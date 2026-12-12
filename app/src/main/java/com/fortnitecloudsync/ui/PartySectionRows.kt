@@ -16,12 +16,24 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 // The three list sections of the Party tab. Each one is a LazyListScope
 // extension, so the rows stay lazy and PartyTab keeps the dialogs.
+
+/** `Players in your party, 3 players`, with the count in words a person reads. */
+internal fun playersHeading(count: Int): String = when (count) {
+    0 -> "Players in your party, none"
+    1 -> "Players in your party, 1 player"
+    else -> "Players in your party, $count players"
+}
+
+/** One member, said as one sentence: the name, the role and the platform. */
+internal fun memberSentence(member: PartyMemberLine): String =
+    "${member.name}. ${member.role}. ${member.platform}."
 
 internal fun LazyListScope.partyMembersSection(
     state: AppState,
@@ -30,10 +42,15 @@ internal fun LazyListScope.partyMembersSection(
 ) {
     item {
         Divider(modifier = Modifier.padding(vertical = 4.dp))
+        val line = playersHeading(state.partyMembers.size)
         Text(
-            "Players in your party. ${state.partyMembers.size}.",
+            line,
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics {
+                heading()
+                contentDescription = line
+            }
         )
     }
     if (state.partyMembers.isEmpty()) {
@@ -46,20 +63,19 @@ internal fun LazyListScope.partyMembersSection(
         }
     } else {
         items(state.partyMembers, key = { it.accountId }) { member ->
-            val spoken = "${member.name}. ${member.role}. ${member.platform}."
+            val spoken = memberSentence(member)
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = spoken },
+                modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text(member.name, style = MaterialTheme.typography.bodyLarge)
+                    // One node for the name and its role. The buttons below keep
+                    // their own sentences, so nothing here is merged away.
                     Text(
-                        "${member.role}, ${member.platform}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        spoken,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.semantics { contentDescription = spoken }
                     )
                     val canPromote = state.isLeader && member.accountId != state.selfAccountId
                     val canKick = state.isLeader && member.accountId != state.selfAccountId
@@ -101,10 +117,17 @@ internal fun LazyListScope.partyInvitesSection(state: AppState, actions: ShellAc
     if (state.invites.isNotEmpty()) {
         item {
             Divider(modifier = Modifier.padding(vertical = 4.dp))
+            val count = state.invites.size
+            val line = "Invitations to you, " +
+                if (count == 1) "1 invitation" else "$count invitations"
             Text(
-                "Invitations to you. ${state.invites.size}.",
+                line,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics {
+                    heading()
+                    contentDescription = line
+                }
             )
         }
         items(state.invites, key = { "invite-" + it.partyId + it.inviterId }) { invite ->
@@ -125,10 +148,17 @@ internal fun LazyListScope.partyJoinRequestsSection(state: AppState, actions: Sh
     if (state.joinRequests.isNotEmpty()) {
         item {
             Divider(modifier = Modifier.padding(vertical = 4.dp))
+            val count = state.joinRequests.size
+            val line = "Requests to join you, " +
+                if (count == 1) "1 request" else "$count requests"
             Text(
-                "Requests to join you. ${state.joinRequests.size}.",
+                line,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics {
+                    heading()
+                    contentDescription = line
+                }
             )
         }
         items(state.joinRequests, key = { "request-" + it.requesterId }) { request ->

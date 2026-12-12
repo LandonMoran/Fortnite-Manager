@@ -18,7 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,7 +34,8 @@ internal fun LazyListScope.partyFriendSection(state: AppState, actions: ShellAct
         Text(
             "Invite a friend to your party",
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() }
         )
     }
     item {
@@ -96,18 +99,21 @@ internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActio
         Text(
             "Chat",
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() }
         )
+        val line = when {
+            state.chatTarget != null -> "Chat open with ${state.chatTitle}. ${state.chatMessages.size} messages."
+            state.chatConversationId.isNotBlank() || state.partyId.isNotBlank() ->
+                "Party chat is ready." +
+                    if (state.chatUnread > 0) " ${state.chatUnread} unread." else ""
+            else -> "No chat is open. Join a party to use party chat."
+        }
         Text(
-            when {
-                state.chatTarget != null -> "Chat open with ${state.chatTitle}. ${state.chatMessages.size} messages."
-                state.chatConversationId.isNotBlank() || state.partyId.isNotBlank() ->
-                    "Party chat is ready." +
-                        if (state.chatUnread > 0) " ${state.chatUnread} unread." else ""
-                else -> "No chat is open. Join a party to use party chat."
-            },
+            line,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { contentDescription = line }
         )
     }
 
@@ -170,14 +176,19 @@ internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActio
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
-                    .semantics { contentDescription = spoken }
+                    .semantics(mergeDescendants = true) { contentDescription = spoken }
             ) {
                 Text(
                     if (line.mine) "You" else line.sender,
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clearAndSetSemantics {}
                 )
-                Text(line.text, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    line.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.clearAndSetSemantics {}
+                )
             }
         }
         item {
