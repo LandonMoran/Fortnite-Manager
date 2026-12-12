@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -87,7 +88,7 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
                             .fillMaxWidth()
                             .heightIn(min = 64.dp)
                             .clickable { actions.chooseMode(mode.key) }
-                            .semantics {
+                            .semantics(mergeDescendants = true) {
                                 contentDescription = mode.spoken + " Choose this mode."
                             },
                         colors = CardDefaults.cardColors(
@@ -96,11 +97,16 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text(mode.name, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                mode.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.clearAndSetSemantics {}
+                            )
                             Text(
                                 "Team sizes: " + mode.teams.joinToString(", ") { it.key },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.clearAndSetSemantics {}
                             )
                         }
                     }
@@ -108,12 +114,18 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
             } else {
                 for (panel in panels) {
                     item(key = "panel:${panel.heading}") {
+                        val count = panel.rows.size
+                        val line = panel.heading + ", " +
+                            if (count == 1) "1 mode" else "$count modes"
                         Text(
-                            panel.heading,
+                            line,
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier
                                 .padding(top = 8.dp)
-                                .semantics { heading() }
+                                .semantics {
+                                    heading()
+                                    contentDescription = line
+                                }
                         )
                     }
                     items(
@@ -137,16 +149,21 @@ private fun DiscoverRowCard(row: DiscoverRow, onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .clickable(onClick = onClick)
-            .semantics { contentDescription = spoken },
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(row.title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                row.title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
             Text(
                 DiscoverRow.playersSpoken(row.playersNow),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clearAndSetSemantics {}
             )
         }
     }

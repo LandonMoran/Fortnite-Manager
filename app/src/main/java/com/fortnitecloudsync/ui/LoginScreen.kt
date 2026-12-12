@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -149,9 +150,15 @@ fun LoginScreen(
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.login_button_busy))
+                        Text(
+                            stringResource(R.string.login_button_busy),
+                            modifier = Modifier.clearAndSetSemantics {}
+                        )
                     } else {
-                        Text(stringResource(R.string.login_button))
+                        Text(
+                            stringResource(R.string.login_button),
+                            modifier = Modifier.clearAndSetSemantics {}
+                        )
                     }
                 }
             }
