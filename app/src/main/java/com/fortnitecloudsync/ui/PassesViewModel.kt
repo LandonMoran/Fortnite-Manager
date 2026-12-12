@@ -27,6 +27,7 @@ import com.fortnitecloudsync.progress.SeasonPassPayload
 import com.fortnitecloudsync.progress.SeasonPasses
 import com.fortnitecloudsync.progress.SeasonXpApi
 import com.fortnitecloudsync.progress.SeasonXpText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,8 +56,16 @@ import kotlinx.coroutines.withContext
  */
 class PassesViewModel(
     application: Application,
-    private val transport: PartyTransport = UrlConnectionTransport()
+    private val transport: PartyTransport
 ) : AndroidViewModel(application) {
+
+    /**
+     * The framework makes this view model by reflection and asks for exactly
+     * `(Application)`. A default parameter makes no such constructor, so the
+     * factory threw at start and the app closed. This one exists for that call;
+     * the two-argument form stays for the tests.
+     */
+    constructor(application: Application) : this(application, UrlConnectionTransport())
 
     private val _state = MutableStateFlow(PassesUiState())
     val state: StateFlow<PassesUiState> = _state.asStateFlow()
@@ -107,23 +116,31 @@ class PassesViewModel(
         if (loadJob?.isActive == true) return
         _state.value = _state.value.copy(busy = true)
         loadJob = viewModelScope.launch {
-            val kind = chosen
-            val season = catalogueOf(kind)
-            readXp()
-            val account = Session.accountId()
-            val bearer = withContext(Dispatchers.IO) { token() }
-            val athena = if (account != null && bearer != null) {
-                withContext(Dispatchers.IO) { AthenaQuery.read(transport, bearer, account) }
-            } else {
-                null
-            }
-            progress = athena
-            publish(kind, season, athena)
+            try {
+                val kind = chosen
+                val season = catalogueOf(kind)
+                readXp()
+                val account = Session.accountId()
+                val bearer = withContext(Dispatchers.IO) { token() }
+                val athena = if (account != null && bearer != null) {
+                    withContext(Dispatchers.IO) { AthenaQuery.read(transport, bearer, account) }
+                } else {
+                    null
+                }
+                progress = athena
+                publish(kind, season, athena)
 
-            if (season == null && athena != null) {
-                speak(CATALOGUE_FAILED)
+                if (season == null && athena != null) {
+                    speak(CATALOGUE_FAILED)
+                }
+                startQuests(athena)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A caught failure speaks one line, as the other screens do. It never closes.
+                _state.value = _state.value.copy(loaded = true, busy = false)
+                speak(PASSES_FAILED)
             }
-            startQuests(athena)
         }
     }
 
@@ -139,9 +156,16 @@ class PassesViewModel(
         if (catalogues.containsKey(kind)) return
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
-            val season = catalogueOf(kind)
-            if (chosen != kind) return@launch
-            publish(kind, season, progress)
+            try {
+                val season = catalogueOf(kind)
+                if (chosen != kind) return@launch
+                publish(kind, season, progress)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(busy = false)
+                speak(PASSES_FAILED)
+            }
         }
     }
 
@@ -242,21 +266,28 @@ class PassesViewModel(
         if (reading.isEmpty()) return
 
         questJob = viewModelScope.launch {
-            val remaining = LinkedHashSet(reading)
-            var answered = 0
-            for (batch in reading.toList().chunked(TEXT_BATCH)) {
-                val answers = withContext(Dispatchers.IO) {
-                    batch.map { id -> id to text.fetch(id) }
+            try {
+                val remaining = LinkedHashSet(reading)
+                var answered = 0
+                for (batch in reading.toList().chunked(TEXT_BATCH)) {
+                    val answers = withContext(Dispatchers.IO) {
+                        batch.map { id -> id to text.fetch(id) }
+                    }
+                    for ((id, words) in answers) {
+                        questTexts[id] = words
+                        if (words != null) answered += 1
+                        remaining.remove(id)
+                    }
+                    if (answered == 0 && remaining.size == reading.size - batch.size) {
+                        _state.value = _state.value.copy(questNotice = TEXT_FAILED)
+                    }
+                    publishQuests(remaining)
                 }
-                for ((id, words) in answers) {
-                    questTexts[id] = words
-                    if (words != null) answered += 1
-                    remaining.remove(id)
-                }
-                if (answered == 0 && remaining.size == reading.size - batch.size) {
-                    _state.value = _state.value.copy(questNotice = TEXT_FAILED)
-                }
-                publishQuests(remaining)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The rows are already drawn; the words stay unavailable and one line says so.
+                _state.value = _state.value.copy(questsBusy = false, questNotice = TEXT_FAILED)
             }
         }
     }
@@ -354,28 +385,35 @@ class PassesViewModel(
             return
         }
         claimJob = viewModelScope.launch {
-            val account = Session.accountId()
-            val bearer = withContext(Dispatchers.IO) { token() }
-            if (account == null || bearer == null) {
+            try {
+                val account = Session.accountId()
+                val bearer = withContext(Dispatchers.IO) { token() }
+                if (account == null || bearer == null) {
+                    _state.value = _state.value.copy(claimBusy = false)
+                    return@launch
+                }
+                val response = withContext(Dispatchers.IO) {
+                    runCatching { transport.send(SeasonOffers.request(account, bearer, offerId)) }.getOrNull()
+                }
+                if (response == null || !response.isSuccess) {
+                    _state.value = _state.value.copy(claimBusy = false)
+                    speak(ClaimText.refused(response?.body.orEmpty(), kind))
+                    return@launch
+                }
+                // A 200 is not proof: read the profile and that pass's item again.
+                val after = withContext(Dispatchers.IO) { AthenaQuery.read(transport, bearer, account) }
+                progress = after ?: progress
+                publish(kind, catalogues[kind], progress)
                 _state.value = _state.value.copy(claimBusy = false)
-                return@launch
-            }
-            val response = withContext(Dispatchers.IO) {
-                runCatching { transport.send(SeasonOffers.request(account, bearer, offerId)) }.getOrNull()
-            }
-            if (response == null || !response.isSuccess) {
+                if (SeasonOffers.claimed(after, kind, offerId)) {
+                    speak(ClaimText.done(name, SeasonOffers.currency(after, kind), kind))
+                } else {
+                    speak(ClaimText.unconfirmed(name))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 _state.value = _state.value.copy(claimBusy = false)
-                speak(ClaimText.refused(response?.body.orEmpty(), kind))
-                return@launch
-            }
-            // A 200 is not proof: read the profile and that pass's item again.
-            val after = withContext(Dispatchers.IO) { AthenaQuery.read(transport, bearer, account) }
-            progress = after ?: progress
-            publish(kind, catalogues[kind], progress)
-            _state.value = _state.value.copy(claimBusy = false)
-            if (SeasonOffers.claimed(after, kind, offerId)) {
-                speak(ClaimText.done(name, SeasonOffers.currency(after, kind), kind))
-            } else {
                 speak(ClaimText.unconfirmed(name))
             }
         }
@@ -391,5 +429,8 @@ class PassesViewModel(
         /** Said once when the catalogue answers nothing. The quests still show. */
         const val CATALOGUE_FAILED =
             "The reward list did not load. Your quests are below."
+
+        /** Said once when the passes screen fails. The app stays open. */
+        const val PASSES_FAILED = "The passes did not load. Refresh your passes."
     }
 }
