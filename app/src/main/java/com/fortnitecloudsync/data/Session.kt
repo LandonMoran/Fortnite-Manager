@@ -2,6 +2,7 @@ package com.fortnitecloudsync.data
 
 import android.content.Context
 import com.fortnitecloudsync.data.token.EncryptedDeviceKeyStore
+import com.fortnitecloudsync.data.token.LaunchToken
 import com.fortnitecloudsync.data.token.SessionKeeper
 import com.fortnitecloudsync.data.token.SharedPreferencesTokenStore
 import com.fortnitecloudsync.data.token.SignInProof
@@ -16,6 +17,9 @@ import com.fortnitecloudsync.data.token.SignInProof
 object Session {
 
     private var keeper: SessionKeeper? = null
+
+    /** One launch token for the process, so its short life is reused. */
+    private var launcher: LaunchToken? = null
 
     fun configure(context: Context) {
         if (keeper == null) {
@@ -83,6 +87,23 @@ object Session {
         return token
     }
 
+    /**
+     * The token the content service takes for a launch link.
+     *
+     * A browser sign-in gives that token straight away. The device key gives an
+     * opaque token instead, so one exchange call and one trade make the `eg1`
+     * token the launch service wants. Null means nothing was sent: an opaque
+     * token there answers 503 and is never reported as a mode change.
+     */
+    fun launchToken(): String? = launch().value()
+
+    /** Why no launch token was made, in one plain sentence, or null. */
+    fun launchFailureSentence(): String? = launch().failure
+
+    private fun launch(): LaunchToken =
+        launcher ?: LaunchToken(savedToken = { epicToken() }, log = StatusLog::add)
+            .also { launcher = it }
+
     /** The EAS token the party and chat services accept. */
     fun partyToken(): String? = keeper?.partyToken()
 
@@ -103,12 +124,14 @@ object Session {
     /** Forget the key and the sign-in, so a lost phone is revocable. */
     fun forgetDevice(): String {
         val line = keeper?.forgetDevice() ?: "Device key removed. You will need to sign in again."
+        launcher?.forget()
         EpicSession.clear()
         return line
     }
 
     fun signOut() {
         keeper?.signOut()
+        launcher?.forget()
         EpicSession.clear()
     }
 }

@@ -146,7 +146,9 @@ data class SwitchReport(
  */
 class ModeSwitch(
     private val tokenProvider: () -> String?,
-    private val transport: EpicTransport = HttpUrlConnectionTransport()
+    private val transport: EpicTransport = HttpUrlConnectionTransport(),
+    /** Why there is no token, when there is none. One plain sentence, or null. */
+    private val failure: () -> String? = { null }
 ) {
 
     companion object {
@@ -214,6 +216,25 @@ class ModeSwitch(
         return send(code, mode.name, team)
     }
 
+    /**
+     * Start one Creative island by its code, with the words for an island.
+     *
+     * One POST and no links check: the island decides its own team size, and the
+     * reply is the proof. Only a `200` with `"status":"notified"` counts as sent,
+     * so he hears "Sent 5003-9856-3648 to Fortnite." only when Epic told the game.
+     */
+    fun startCreativeIsland(code: String): SwitchReport {
+        val trimmed = code.trim()
+        if (trimmed.isEmpty()) {
+            return SwitchReport(
+                false,
+                "An island needs a link code. Nothing was sent.",
+                "island empty"
+            )
+        }
+        return send(trimmed, "Creative island", null, island = true)
+    }
+
     /** Switch to any live link code, passed through as given. */
     fun launchIsland(code: String, teamKey: String?): SwitchReport {
         val trimmed = code.trim()
@@ -235,40 +256,52 @@ class ModeSwitch(
         return send(trimmed, "island", team)
     }
 
-    private fun send(code: String, modeName: String, team: TeamSize?): SwitchReport {
+    private fun send(
+        code: String,
+        modeName: String,
+        team: TeamSize?,
+        island: Boolean = false
+    ): SwitchReport {
         val token = tokenProvider()
         if (token.isNullOrBlank()) {
             return SwitchReport(
                 false,
-                "Not signed in to Epic. Sign in to Epic, then try the switch again. " +
-                    "Nothing was sent.",
+                failure() ?: (
+                    "Not signed in to Epic. Sign in to Epic, then try the switch again. " +
+                        "Nothing was sent."
+                    ),
                 "no token"
             )
         }
 
-        // The live maximum team size, not a hard-coded guess. A missing value
-        // means the team cannot be checked, so nothing is sent.
-        val maximum = try {
-            maxTeamSize(code, token)
-        } catch (e: Exception) {
-            return SwitchReport(
+        // An island sets its own team size, and Epic refuses a code it does not
+        // know, so the links check is for a playlist only. The island path is the
+        // one POST that was proved live on 2026-12-12, byte for byte.
+        if (!island) {
+            // The live maximum team size, not a hard-coded guess. A missing value
+            // means the team cannot be checked, so nothing is sent.
+            val maximum = try {
+                maxTeamSize(code, token)
+            } catch (e: Exception) {
+                return SwitchReport(
+                    false,
+                    "Cannot check the team sizes for this mode, so nothing was sent: ${reason(e)}",
+                    "links: ${reason(e)}"
+                )
+            } ?: return SwitchReport(
                 false,
-                "Cannot check the team sizes for this mode, so nothing was sent: ${reason(e)}",
-                "links: ${reason(e)}"
+                "The links service did not report the team sizes for this mode, so nothing was sent.",
+                "links: no matchmakingV2.maxTeamSize for $code"
             )
-        } ?: return SwitchReport(
-            false,
-            "The links service did not report the team sizes for this mode, so nothing was sent.",
-            "links: no matchmakingV2.maxTeamSize for $code"
-        )
-        if (team != null && team.players > maximum) {
-            return SwitchReport(
-                false,
-                "$modeName allows at most $maximum on a team. " +
-                    "${team.key.replaceFirstChar { it.uppercase() }} needs " +
-                    "${team.players} players. Nothing was sent.",
-                "code=$code max=$maximum team=${team.key}"
-            )
+            if (team != null && team.players > maximum) {
+                return SwitchReport(
+                    false,
+                    "$modeName allows at most $maximum on a team. " +
+                        "${team.key.replaceFirstChar { it.uppercase() }} needs " +
+                        "${team.players} players. Nothing was sent.",
+                    "code=$code max=$maximum team=${team.key}"
+                )
+            }
         }
 
         val response = try {
@@ -286,17 +319,20 @@ class ModeSwitch(
         return when {
             response.status == 200 && state == "notified" -> SwitchReport(
                 true,
-                "Epic told the game to switch. The lobby should change now.",
+                if (island) "Sent $code to Fortnite."
+                else "Epic told the game to switch. The lobby should change now.",
                 detail
             )
             response.status == 200 && state == "queued" -> SwitchReport(
                 true,
-                "Epic saved the switch. The game will use it the next time it starts.",
+                if (island) "Fortnite is closed. Epic saved the island for the next start."
+                else "Epic saved the switch. The game will use it the next time it starts.",
                 detail
             )
             else -> SwitchReport(
                 false,
-                "The mode did not change. " + epicReason(response.status, response.body),
+                (if (island) "The island did not start. " else "The mode did not change. ") +
+                    epicReason(response.status, response.body),
                 detail
             )
         }
@@ -309,7 +345,7 @@ class ModeSwitch(
     }
 
     private fun reason(e: Exception): String =
-        e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+        e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
 
     private fun epicReason(status: Int, body: String): String {
         val message = field(body, "errorMessage") ?: field(body, "message")
