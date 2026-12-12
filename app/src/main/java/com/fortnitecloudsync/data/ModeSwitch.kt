@@ -188,8 +188,11 @@ class ModeSwitch(
             java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
     }
 
-    /** Switch to a mode and team from the table. */
-    fun launch(modeKey: String, teamKey: String?): SwitchReport {
+    /** Switch to a mode and team from the table. Blocked while a launch is out. */
+    fun launch(modeKey: String, teamKey: String?): SwitchReport =
+        guarded { launchNow(modeKey, teamKey) }
+
+    private fun launchNow(modeKey: String, teamKey: String?): SwitchReport {
         val mode = ModeCatalog.byKey(modeKey)
             ?: return SwitchReport(
                 false,
@@ -221,9 +224,14 @@ class ModeSwitch(
      *
      * One POST and no links check: the island decides its own team size, and the
      * reply is the proof. Only a `200` with `"status":"notified"` counts as sent,
-     * so he hears "Sent 5003-9856-3648 to Fortnite." only when Epic told the game.
+     * so he hears "Sent Star Wars Droid Tycoon to Fortnite." only when Epic told
+     * the game. [name] is the row's name, and it is the only thing spoken: the
+     * code stays in the log.
      */
-    fun startCreativeIsland(code: String): SwitchReport {
+    fun startCreativeIsland(code: String, name: String? = null): SwitchReport =
+        guarded { startIslandNow(code, name) }
+
+    private fun startIslandNow(code: String, name: String?): SwitchReport {
         val trimmed = code.trim()
         if (trimmed.isEmpty()) {
             return SwitchReport(
@@ -232,11 +240,18 @@ class ModeSwitch(
                 "island empty"
             )
         }
-        return send(trimmed, "Creative island", null, island = true)
+        return send(trimmed, islandLabel(name, trimmed), null, island = true)
     }
 
+    /** What an island is called out loud: the row's own name, or its link code. */
+    private fun islandLabel(name: String?, code: String): String =
+        name?.trim()?.takeIf { it.isNotEmpty() } ?: code
+
     /** Switch to any live link code, passed through as given. */
-    fun launchIsland(code: String, teamKey: String?): SwitchReport {
+    fun launchIsland(code: String, teamKey: String?): SwitchReport =
+        guarded { launchIslandNow(code, teamKey) }
+
+    private fun launchIslandNow(code: String, teamKey: String?): SwitchReport {
         val trimmed = code.trim()
         if (trimmed.isEmpty()) {
             return SwitchReport(
@@ -254,6 +269,24 @@ class ModeSwitch(
             )
         }
         return send(trimmed, "island", team)
+    }
+
+    /**
+     * One launch in flight at a time.
+     *
+     * A second send while the game is loading is what killed the client, so a
+     * playlist switch and an island start share this one gate. Nothing is sent
+     * and nothing is retried: the gate is released once, when the send answers.
+     */
+    private inline fun guarded(block: () -> SwitchReport): SwitchReport {
+        if (!LaunchGuard.take()) {
+            return SwitchReport(false, LaunchGuard.BUSY_SENTENCE, "guard held, nothing sent")
+        }
+        return try {
+            block()
+        } finally {
+            LaunchGuard.release()
+        }
     }
 
     private fun send(
@@ -309,7 +342,8 @@ class ModeSwitch(
         } catch (e: Exception) {
             return SwitchReport(
                 false,
-                "The mode did not change. The request failed: ${reason(e)}",
+                (if (island) "The island did not start. The request failed: "
+                else "The mode did not change. The request failed: ") + reason(e),
                 "code=$code error=${reason(e)}"
             )
         }
@@ -319,7 +353,7 @@ class ModeSwitch(
         return when {
             response.status == 200 && state == "notified" -> SwitchReport(
                 true,
-                if (island) "Sent $code to Fortnite."
+                if (island) "Sent $modeName to Fortnite."
                 else "Epic told the game to switch. The lobby should change now.",
                 detail
             )
