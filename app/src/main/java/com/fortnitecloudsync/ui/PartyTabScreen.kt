@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 internal fun PartyTab(state: AppState, actions: ShellActions) {
     var kickTarget by remember { mutableStateOf<PartyMemberLine?>(null) }
     var leaveAsked by remember { mutableStateOf(false) }
+    val top = rememberTabTop()
 
     // The tab says where it is before any button: the count, then his own role.
     val memberCount = state.partyMembers.size
@@ -86,12 +87,15 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
                     Text(
                         "Party. Your Fortnite party, from your Epic account.",
                         style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.semantics { heading() }
+                        modifier = Modifier
+                            .tabTop(top)
+                            .semantics { heading() }
                     )
                     Text(
                         partyLine,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { contentDescription = partyLine }
                     )
                 }
                 OutlinedButton(
@@ -115,7 +119,12 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
         item { PlayersLeftSection() }
 
         item {
-            Text("Who can join your party", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Who can join your party",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() }
+            )
             Text(
                 state.joinability?.spoken ?: "Who can join: not known yet.",
                 style = MaterialTheme.typography.bodyMedium,
