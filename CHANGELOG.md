@@ -25,6 +25,18 @@ All notable changes to this project are documented here.
 - **Forget this device.** A button in the Account area clears the key and the
   sign-in, and says "Device key removed. You will need to sign in again."
 
+### Changed — the rolling install link now carries the newest build
+- **The tagged release replaces the rolling `app-release.apk`.** That asset is the
+  file installed from the stable link, so the link no longer keeps an older build.
+- **An older build is never published.** A run compares its version with the
+  newest `v*` tag, and it writes the rolling asset only when its version is the
+  newest one. A build older than the newest tag is skipped.
+- **The two workflows publish in turn.** They take one lock, so a newer build
+  cannot land first and be replaced by an older one that finished later.
+- **The rolling asset comes only from `main`.** A branch build no longer replaces
+  the file that is installed from the stable link.
+- **No app code changed.** The build is still 1.0.19 (21).
+
 ## [1.0.18] - 2026-12-12
 
 ### Added — the quests now live inside the Battle Pass
@@ -195,7 +207,7 @@ Uses `kotlin-core/discovery` unchanged: the same discovery token call, the same
   the real Python module run against the Kotlin port: same request head and order,
   same body bytes, same answer text. The recording covers the list, download,
   upload and delete calls, the type names Python reports, and the shapes that stop
-  a call with Python's own error.
+  a call with its own error.
 - **A blank sign-in sends no request.** With no token, or a token that is empty,
   the file calls say "Authentication required" instead of sending a blank bearer
   header, as Python does.
