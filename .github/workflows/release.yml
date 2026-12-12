@@ -4,6 +4,9 @@ name: Android Release
 # app/build.gradle.kts doesn't yet have a matching tag. Bump the version, merge
 # to main, and this cuts the release (creates the tag, builds + attaches the
 # signed APKs). Can also be run manually via the Actions tab.
+#
+# The same release APK also replaces the rolling `android-latest-settings` asset
+# `app-release.apk`, so the stable install link always carries the newest build.
 on:
   push:
     branches: [ "main" ]
@@ -16,6 +19,11 @@ jobs:
   release:
     name: Build & publish release
     runs-on: ubuntu-latest
+    # One lock with Android CI, so the rolling asset is never written by an older
+    # build after a newer one.
+    concurrency:
+      group: rolling-release
+      cancel-in-progress: false
 
     steps:
       - name: Checkout
@@ -74,6 +82,8 @@ jobs:
              "FortniteCloudSync-v${{ steps.ver.outputs.version }}-release.apk"
           cp "$(find app/build/outputs/apk/debug -name '*.apk' | head -1)" \
              "FortniteCloudSync-v${{ steps.ver.outputs.version }}-debug.apk"
+          # The rolling link uses this exact asset name.
+          cp "FortniteCloudSync-v${{ steps.ver.outputs.version }}-release.apk" app-release.apk
 
       - name: Create tag and GitHub Release
         if: steps.ver.outputs.exists == 'false'
@@ -87,3 +97,18 @@ jobs:
           files: |
             FortniteCloudSync-v${{ steps.ver.outputs.version }}-release.apk
             FortniteCloudSync-v${{ steps.ver.outputs.version }}-debug.apk
+
+      # The rolling install link is replaced with this same build in the same run,
+      # so it carries the new version as soon as the tag exists.
+      - name: Replace the rolling release asset
+        if: steps.ver.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest-settings
+          name: Settings editor build (release)
+          prerelease: true
+          body: |
+            Built from `${{ github.ref_name }}` (`${{ github.sha }}`).
+            Version ${{ steps.ver.outputs.version }}.
+            Tap **app-release.apk** below on your phone to install or update in place.
+          files: app-release.apk
