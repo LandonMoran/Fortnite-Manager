@@ -13,6 +13,7 @@ import com.fortnitecloudsync.data.AppSettings
 import com.fortnitecloudsync.data.AppSettingsStore
 import com.fortnitecloudsync.data.AuthRepository
 import com.fortnitecloudsync.data.CloudStorageRepository
+import com.fortnitecloudsync.data.DiscoverPanel
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
@@ -162,6 +163,12 @@ data class AppState(
     val searchQuery: String = "",
     val searchResults: List<ModeResult> = emptyList(),
     val searchBusy: Boolean = false,
+
+    // The Mode screen's live list, straight from Fortnite's Discover page.
+    val discoverPanels: List<DiscoverPanel> = emptyList(),
+    val discoverLoading: Boolean = false,
+    val discoverLoaded: Boolean = false,
+    val discoverNote: String = "",
 
     // The last sentence to speak, and a number so the screen says each one once.
     val notice: String = "",
