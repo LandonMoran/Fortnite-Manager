@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,10 +20,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -108,7 +113,7 @@ data class ShellActions(
  * Battle Pass, not a tab of their own.
  *
  * The tabs are a scrollable row, so all seven fit on a phone and each one is a
- * named tab for TalkBack. Opening a tab says its name and its state first. The
+ * named tab for TalkBack. Opening a tab says the state that tab holds. The
  * status line stays at the top as a heading.
  *
  * The presence poll runs while this screen is resumed and the phone screen is on,
@@ -161,21 +166,22 @@ fun ShellScreen(
         }
     }
 
-    // The tab that opens says its name and its state, then the status line if he
-    // asked for it. Both go through TalkBack's queue, so neither cuts the other off.
+    // A tab that opens says one line: its state, then the status line if he asked
+    // for it. It does not say the tab's name a second time: the tab control he
+    // just picked already said the plain name, the role and the selected state.
     LaunchedEffect(state.shell.tab) {
-        view.announceForAccessibility(
-            TabSpeech.opening(
-                tab = state.shell.tab,
-                presence = presence,
-                locker = locker,
-                shop = shop,
-                partyPlayers = if (state.partyLoaded) state.partyMembers.size else null
-            )
+        val line = TabSpeech.announcement(
+            tab = state.shell.tab,
+            presence = presence,
+            locker = locker,
+            shop = shop,
+            partyPlayers = if (state.partyLoaded) state.partyMembers.size else null,
+            isLeader = state.isLeader,
+            statusLine = state.statusLine.takeIf {
+                state.appSettings.announceStatusOnOpen && it.isNotBlank()
+            }
         )
-        if (state.appSettings.announceStatusOnOpen && state.statusLine.isNotBlank()) {
-            view.announceForAccessibility(state.statusLine)
-        }
+        if (line.isNotBlank()) view.announceForAccessibility(line)
     }
     // And every result, refusal or failure is said once.
     LaunchedEffect(state.noticeId) {
@@ -220,7 +226,13 @@ fun ShellScreen(
                 Tab(
                     selected = state.shell.tab == tab,
                     onClick = { actions.selectTab(tab) },
-                    text = { Text(tab.label) },
+                    text = {
+                        // The tab's own name node is cleared, so the tab is one
+                        // node: "Battle Pass, tab, selected", said once.
+                        Text(tab.label, modifier = Modifier.clearAndSetSemantics {})
+                    },
+                    // The label is described on the control itself, so the role,
+                    // the selected state and the click action all stay.
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .semantics { contentDescription = tab.spoken }
@@ -232,6 +244,9 @@ fun ShellScreen(
         // the friend requests. Both open a dialog and never cover the tab.
         if (state.shell.tab == ShellTab.PARTY) PartyExtrasBar()
 
+        // Each tab is its own composition, so opening another tab draws the new
+        // screen from its top. The screen's first heading asks for focus, which
+        // puts the cursor at the top of what he now hears.
         Box(modifier = Modifier.weight(1f)) {
             when (state.shell.tab) {
                 ShellTab.SETTINGS -> SettingsRoot(state, actions)
@@ -244,8 +259,6 @@ fun ShellScreen(
 
                 ShellTab.BATTLE_PASS -> PassesTab(passes, passesActions)
 
-                ShellTab.SPRITES -> SpritesTab()
-
                 ShellTab.PARTY -> PartyTab(state, actions)
 
                 ShellTab.PRESENCE -> PresenceTab(presence)
@@ -254,9 +267,15 @@ fun ShellScreen(
     }
 }
 
-/** The one spoken line. It is the first thing on every tab. */
+/**
+ * The one spoken line. It is the first thing on every tab.
+ *
+ * It is a heading, not a live region: the party read refreshes it, and a live
+ * region here changed under him while a list was drawing.
+ */
 @Composable
 private fun StatusLine(text: String) {
+    if (text.isBlank()) return
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium,
@@ -267,11 +286,26 @@ private fun StatusLine(text: String) {
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .semantics {
                 heading()
-                liveRegion = LiveRegionMode.Polite
                 contentDescription = text
             }
     )
 }
+
+/**
+ * A requester for the first node of a tab screen. The tab asks for focus once, so
+ * opening a tab starts at the top of the new screen. Asking is best effort: a node
+ * that is not drawn yet must not crash the screen.
+ */
+@Composable
+internal fun rememberTabTop(): FocusRequester {
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+    return requester
+}
+
+/** Makes one node the place a tab starts. It keeps its own words and its heading. */
+internal fun Modifier.tabTop(requester: FocusRequester): Modifier =
+    this.focusRequester(requester).focusable()
 
 @Composable
 internal fun Notice(text: String) {
