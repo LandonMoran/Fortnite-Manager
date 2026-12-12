@@ -139,7 +139,7 @@ class DiscoverListTest {
     }
 
     @Test
-    fun an_island_row_says_the_app_cannot_start_it() {
+    fun an_island_row_offers_to_start_it() {
         val row = DiscoverList.panels(
             listOf(entry("Featured", "Featured", "7865-8305-9184", 11_116))
         ).single().rows.single()
@@ -147,7 +147,7 @@ class DiscoverListTest {
         assertTrue(row.isIsland)
         assertEquals(
             "Creative island, 11.1 thousand players playing now. " +
-                "This app cannot start Creative islands yet. Nothing was sent.",
+                "Choose this island to start it.",
             DiscoverList.rowSpoken(row)
         )
     }
@@ -176,15 +176,19 @@ class DiscoverListTest {
         assertTrue(tap is DiscoverTap.Launch)
         assertEquals("playlist_blitz", (tap as DiscoverTap.Launch).code)
         assertEquals("squad", tap.teamKey)
+        assertFalse("a playlist is not an island", tap.island)
     }
 
     @Test
-    fun a_tap_on_an_island_sends_nothing() {
+    fun a_tap_on_an_island_sends_its_code_as_an_island() {
         val row = DiscoverList.panels(
             listOf(entry("Featured", "Featured", "7865-8305-9184", 11_116))
         ).single().rows.single()
 
-        assertEquals(DiscoverTap.IslandNotSupported, DiscoverList.tap(row))
+        val tap = DiscoverList.tap(row) as DiscoverTap.Launch
+
+        assertEquals("7865-8305-9184", tap.code)
+        assertTrue("an island is started with the island words", tap.island)
     }
 
     @Test
@@ -220,12 +224,11 @@ class DiscoverListTest {
     }
 
     @Test
-    fun the_island_sentence_promises_nothing() {
+    fun the_island_sentence_offers_the_launch() {
         val line = DiscoverList.ISLAND_SENTENCE
 
-        assertTrue("says it cannot start islands", line.contains("cannot start Creative islands"))
-        assertTrue("says nothing was sent", line.contains("Nothing was sent"))
-        assertFalse("no status code: $line", line.contains("HTTP"))
+        assertEquals("Choose this island to start it.", line)
+        assertFalse("no old refusal: $line", line.contains("cannot"))
     }
 
     @Test

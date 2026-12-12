@@ -96,6 +96,53 @@ class ModeSwitchTest {
     }
 
     @Test
+    fun a_creative_island_is_one_post_and_reads_as_sent() {
+        val transport = FakeTransport(200 to NOTIFIED)
+        val result = ModeSwitch({ TOKEN }, transport).startCreativeIsland("5003-9856-3648")
+
+        assertTrue(result.ok)
+        assertEquals("Sent 5003-9856-3648 to Fortnite.", result.spoken)
+        assertEquals("one call, and no links check", 1, transport.requests.size)
+        assertTrue(transport.requests[0].url.endsWith("/launch/link/5003-9856-3648"))
+        assertEquals("{}", transport.requests[0].body)
+    }
+
+    @Test
+    fun a_creative_island_with_the_game_closed_waits_for_the_next_start() {
+        val transport = FakeTransport(200 to """{"status":"queued"}""")
+        val result = ModeSwitch({ TOKEN }, transport).startCreativeIsland("5003-9856-3648")
+
+        assertTrue(result.ok)
+        assertEquals(
+            "Fortnite is closed. Epic saved the island for the next start.",
+            result.spoken
+        )
+    }
+
+    @Test
+    fun a_creative_island_epic_does_not_know_is_refused() {
+        val transport = FakeTransport(
+            404 to """{"errorCode":"errors.com.epicgames.links.not_found","errorMessage":"Sorry, that link does not exist"}"""
+        )
+        val result = ModeSwitch({ TOKEN }, transport).startCreativeIsland("0000-0000-0000")
+
+        assertFalse(result.ok)
+        assertTrue(result.spoken.startsWith("The island did not start."))
+        assertTrue(result.spoken.contains("that link does not exist"))
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun an_empty_island_code_sends_nothing() {
+        val transport = FakeTransport()
+        val result = ModeSwitch({ TOKEN }, transport).startCreativeIsland("  ")
+
+        assertFalse(result.ok)
+        assertEquals("An island needs a link code. Nothing was sent.", result.spoken)
+        assertTrue(transport.requests.isEmpty())
+    }
+
+    @Test
     fun an_island_code_is_passed_through_as_given() {
         val transport = FakeTransport(200 to LINKS_SQUAD, 200 to NOTIFIED)
         val result = ModeSwitch({ TOKEN }, transport).launchIsland("4059-2791-0712", null)
