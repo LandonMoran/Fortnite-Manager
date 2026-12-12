@@ -4,6 +4,7 @@ import com.fortnitecloud.epic.EPIC_CLIENT_ID
 import com.fortnitecloud.epic.EPIC_CLIENT_SECRET
 import com.fortnitecloudsync.data.EpicTransport
 import com.fortnitecloudsync.data.HttpUrlConnectionTransport
+import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.data.field
 import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.PartyException
@@ -261,6 +262,9 @@ class SessionKeeper(
             )
         )
         lastFailure = null
+        // A sign-in from before the device key existed gets its key here, so the
+        // next renewal needs no browser and no code.
+        if (!device.hasKey(saved.accountId)) device.ensure(newAccess, saved.accountId)
         return newAccess
     }
 
@@ -355,8 +359,8 @@ class SessionKeeper(
         /** Said once, the first time the saved key is used. */
         const val DEVICE_KEY_LINE = "Signed in with your saved key."
 
-        /** Both the key and the refresh token failed, so he signs in again. */
-        const val SIGN_IN_DEVICE_DEAD = "Sign in to Epic again. Your saved key no longer works."
+        /** The key itself was refused, so he signs in again. Spoken after `Sign-in.`. */
+        const val SIGN_IN_DEVICE_DEAD = SignInWords.KEY_REFUSED
 
         /** Said after `Forget this device`. */
         const val DEVICE_KEY_REMOVED = "Device key removed. You will need to sign in again."
