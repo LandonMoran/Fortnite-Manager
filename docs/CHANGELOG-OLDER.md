@@ -1,7 +1,53 @@
 # Changelog, older releases
 
 The newest releases are in [CHANGELOG.md](../CHANGELOG.md). This file keeps
-every entry that was written before 1.0.9, unchanged.
+every entry that was written before 1.0.9, and the 1.0.9 entry, unchanged.
+
+## [1.0.9] - 2026-12-12
+
+### Changed — the words
+Every sentence a person hears through TalkBack now says one thing, in the active
+voice, in the order a listener needs it: what this is, whose data it is, what
+happened, and what to do next. No sentence says "see", "look", "tap" or a colour.
+The app is Fortnite Manager in every sentence.
+
+- **Party.** The joinability line says the state once: "Who can join: anyone",
+  "Who can join: only people you invite", or "Who can join: nobody". The
+  buttons say what a press does, for example "Let anyone join your party" and
+  "Let only people you invite join your party". Joining, leaving, kicking,
+  promoting and the invite and join-request answers all say what changed.
+- **Shop.** Each offer line says the name, the price and the state, and the buy
+  buttons say "Buy <name> for <price> V-Bucks". A refusal says why nothing was
+  bought.
+- **Locker.** The slot lines say what is equipped or "nothing equipped". The
+  equip, archive and style buttons say what a press changes, and a change says
+  which item now holds which slot or style.
+- **Files.** The upload, download and delete lines say which file and what
+  changed. The delete-file question says it deletes the file from Epic's cloud
+  and that the copy on the phone stays. The copy button on the status log is
+  named "Copy the status log".
+- **Fortnite settings.** Each setting says its game tab, its name, its current
+  value and its default. "Save to Fortnite" says it uploads the draft, and the
+  saved copy at `Downloads/FortniteCloudSync/ClientSettings.Sav.bak` is named in
+  the sentence that follows a save.
+- **Account.** The sign-in screen opens with one sentence that says whether a
+  sign-in is saved, whose account it is, and what the next step is.
+- **Mode switch.** The switch says the mode and the team size before it sends,
+  then says what Epic did: "Epic told the game to switch. The lobby should change
+  now." A refused switch says why and adds "Nothing was sent."
+- **Tab announcements.** Opening a tab says the tab name and its state in one
+  sentence, for example "Quests tab. 7 quests." or "Party tab. No party." The
+  countdown is still spoken once per threshold on any tab, and the status line
+  stays the heading at the top.
+
+### Fixed — sign-in
+- **The token request tries IPv4 first.** A dead IPv6 path no longer holds the
+  request until it times out.
+- **A stopped token request says which step stopped.** The app shows the last
+  step (address lookup, connection, sending the code, Epic's status) in the bar.
+- **Sign-in no longer waits with no message and no longer stops after the code.**
+  The request has a hard 30 second limit, the page stays open while the code is
+  traded, and a failure shows its reason with a **Try again** button.
 
 ## [Unreleased]
 
