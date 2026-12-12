@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -114,6 +115,7 @@ private fun SettingsChoiceTab(
     onMode: () -> Unit,
     onAccount: () -> Unit
 ) {
+    val top = rememberTabTop()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -124,7 +126,9 @@ private fun SettingsChoiceTab(
             "Settings. Choose where to change things.",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier
+                .tabTop(top)
+                .semantics { heading() }
         )
 
         CountdownSwitch()
@@ -188,22 +192,27 @@ private fun CountdownSwitch() {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
+            // The switch below owns the words, so these labels are not read twice.
             Text(
                 "Countdown speech",
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clearAndSetSemantics {}
             )
             Text(
                 "Say how many players are left in your match at fixed counts.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clearAndSetSemantics {}
             )
             Text(
                 stateWord,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clearAndSetSemantics {}
             )
         }
+        // The name once, then the state once: "Countdown speech, on, switch".
         Switch(
             checked = on,
             onCheckedChange = { checked ->
@@ -213,8 +222,8 @@ private fun CountdownSwitch() {
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .semantics {
-                    contentDescription = "Countdown speech. $stateWord"
-                    stateDescription = stateWord
+                    contentDescription = "Countdown speech"
+                    stateDescription = if (on) "On" else "Off"
                 }
         )
     }
@@ -259,6 +268,7 @@ private fun FortniteSettingsTab(state: AppState, actions: ShellActions) {
 @Composable
 private fun AppSettingsTab(state: AppState, actions: ShellActions) {
     val settings = state.appSettings
+    val top = rememberTabTop()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -274,7 +284,9 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
             Text(
                 "App settings. These are this app's own settings.",
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() }
+                modifier = Modifier
+                    .tabTop(top)
+                    .semantics { heading() }
             )
         }
         item {
@@ -388,12 +400,22 @@ private fun onOff(value: Boolean): String = if (value) "On." else "Off."
 
 @Composable
 private fun SettingLabel(title: String, value: String) {
-    Column(modifier = Modifier.semantics { contentDescription = "$title. $value" }) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+    Column(
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = "$title. $value"
+        }
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clearAndSetSemantics {}
+        )
         Text(
             value,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.clearAndSetSemantics {}
         )
     }
 }
