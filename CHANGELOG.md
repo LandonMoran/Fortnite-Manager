@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.18] - 2026-12-12
+
+### Added — the quests now live inside the Battle Pass
+- **One quest list, in the Battle Pass.** The tab lists his level and stars, then a
+  `Quests` heading, then his quests. The separate Quests tab is gone: there is one
+  quest list, and it is here.
+- **The groups come from the quest's own data.** The `bucket` is read first, then
+  the template id of its `ChallengeBundle:` item, and only then the words of the
+  quest's template id. The groups, in screen order: Battle Pass, Weekly, Story,
+  Milestone, Event, Daily, Creative, Other. A group with no quest is not drawn.
+  `weeklycreative` is Creative, not Weekly. A daily bonus goal is Event, not Daily.
+- **One sentence per quest.** For example "Quest. Damage opponents beyond 50
+  meters. 1351 of 2000. Not claimed." The description comes from the quest text
+  service, the numbers from the profile and that service, and the state from
+  `quest_state`. A quest with no target says "Progress not available". A claimed
+  quest says "Done. Claimed." A name that is a template name is not read as words.
+- **Each row is one node for TalkBack**, and each group heading is a heading with
+  its count. No row is a live region, so a long list does not talk over itself.
+- **The text is read four quests at a time.** Rows appear first, saying "Reading
+  quest text", then each batch fills in its words. The text is cached for the
+  session. A failed text call never blocks the list: that row says "progress not
+  available" and one sentence says the text did not load.
+- **The requests did not change.** The Battle Pass calls and the quest text call
+  keep their method, URL, headers and body.
+
 ## [1.0.17] - 2026-12-12
 
 ### Fixed — quest progress is Epic's own number, or no number
