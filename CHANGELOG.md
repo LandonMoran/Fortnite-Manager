@@ -2,6 +2,38 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.23] - 2026-12-12
+
+### Added — fill, proved on the party, and the state said before a change
+- **Fill is a party setting, not a launch option.** The launch link's
+  `/Fortnite.com/Matchmaking:MatchFill` is read-only, so a link cannot set fill.
+  The app writes fill on the party, in `Default:PreferredPrivacy_s`: `Fill` for
+  fill on, `NoFill` for no fill. Proved live on his party on 2026-12-12: the PATCH
+  answered `204` with an empty body, and the next read showed revision 6 with
+  `NoFill`; the same PATCH with `Fill` answered `204`, and revision 7 held `Fill`.
+  His party has no `Default:AthenaSquadFill_b`, and the app never uses that key.
+- **Only the read-back is spoken.** After the write the app reads the party again
+  and says what the key holds. A party without the key says "the party does not
+  say whether fill is on."
+- **The app says where he is before it moves him.** Before any mode change it
+  says `Now: Zero Build, Solo, no fill.` After the change it reads the party
+  again and says what it holds, for example `Zero Build, Squad, fill on.`
+- **A half change is said as a half change.** When one part held and another did
+  not, the sentence names both: `Mode and team size held, but fill did not. The
+  party says Zero Build, Squad, fill on.` A party that cannot be read back says
+  `The change is not confirmed. The party could not be read back.`
+- **His order, one tap each.** Pick the mode, then the team size, then fill, then
+  privacy. Nothing is sent until the last answer, and each answer is one button.
+  Fill and privacy on the Party tab follow the same read-back rule.
+- **One change at a time.** A second tap while a change is in flight says `One
+  moment. The last game is still loading.` and sends nothing.
+- **Creative islands have no fill.** An island is private when the party is
+  `INVITE_ONLY` and public when it is `OPEN`, both proved live, and the app words
+  them `Island private: only your party can join.` and `Island public: anyone can
+  join your party.` The app never models fill for an island.
+- **No option names are spoken.** Every control is one TalkBack node with one
+  short sentence.
+
 ## [1.0.22] - 2026-12-12
 
 ### Added — a Sprites tab, and the truth about what it cannot read
