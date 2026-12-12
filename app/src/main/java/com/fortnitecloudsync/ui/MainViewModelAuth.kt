@@ -204,6 +204,23 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         }
     }
 
+    /**
+     * Say the saved-key line once, when the key minted this session. A normal
+     * launch says nothing extra, because the sentence is only held after a use.
+     */
+    fun announceSavedKey() {
+        val line = Session.takeDeviceKeySentence() ?: return
+        speak(line)
+    }
+
+    /** Forget this phone's device key, and the sign-in that depends on it. */
+    fun forgetDevice() {
+        val line = Session.forgetDevice()
+        log(line)
+        logout()
+        _state.value = _state.value.copy(signInError = line)
+    }
+
     fun logout() {
         // Reset the UI first so the user always lands back on the login screen —
         // the transition must never depend on the backend call below.
