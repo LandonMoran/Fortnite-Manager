@@ -15,7 +15,8 @@ object Session {
 
     fun configure(context: Context) {
         if (keeper == null) {
-            keeper = SessionKeeper(SharedPreferencesTokenStore(context))
+            // A party-token failure writes one line to the log CopyLog copies.
+            keeper = SessionKeeper(SharedPreferencesTokenStore(context), log = StatusLog::add)
         }
     }
 
