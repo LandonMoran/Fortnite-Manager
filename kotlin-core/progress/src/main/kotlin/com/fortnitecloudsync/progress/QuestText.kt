@@ -18,14 +18,21 @@ data class QuestText(
     val subtype: String
 )
 
+/** One objective with the number the profile holds and the number the text holds. */
+data class ObjectiveProgress(val id: String, val value: Int, val needed: Int)
+
 /**
  * The quest text service.
  *
  *   GET https://prod.fn-api.cc/v1/quests/{templateId}?lang=en
  *
+ * The answer carries the name, the description and one `count` per objective.
+ * That count is the only place the number a quest must reach comes from: Epic's
+ * own profile holds the progress but never the target.
+ *
  * There are several hundred quests, so a page is read only when a row needs it
  * and the answer is kept for the session. A failed read answers null, and the
- * screen then says the quest id instead of a made-up name.
+ * screen then says "progress not available" instead of a made-up number.
  *
  * The answer is data. Nothing in it is ever run or followed.
  */
@@ -81,18 +88,22 @@ class QuestTextApi(
         /**
          * Read one answer: name, description, objectives {<objectiveId>:
          * {description, count}}, tags and subtype.
+         *
+         * A live name can carry markup, for example
+         * `<img id="BlitzEvergreenTier2"/> Search Golden Chests`, so the tags are
+         * removed before anything is read out.
          */
         fun parse(body: String): QuestText? {
             val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
-            val name = Json.text(root["name"]).orEmpty()
-            val description = Json.text(root["description"]).orEmpty()
+            val name = plain(Json.text(root["name"]).orEmpty())
+            val description = plain(Json.text(root["description"]).orEmpty())
             if (name.isBlank() && description.isBlank()) return null
             val objectives = LinkedHashMap<String, QuestObjective>()
             for ((id, raw) in Json.mapOrNull(root["objectives"]).orEmpty()) {
                 val objective = Json.mapOrNull(raw) ?: continue
                 objectives[id] = QuestObjective(
                     id = id,
-                    description = Json.text(objective["description"]).orEmpty(),
+                    description = plain(Json.text(objective["description"]).orEmpty()),
                     count = Numbers.int(objective["count"]) ?: 1
                 )
             }
@@ -104,17 +115,71 @@ class QuestTextApi(
                 subtype = Json.text(root["subtype"]).orEmpty()
             )
         }
+
+        /** The text without markup tags, and with the spaces they leave behind tidied. */
+        fun plain(value: String): String =
+            value.replace(Regex("<[^>]*>"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
     }
 }
 
-/**
- * How many steps this quest has, from the objectives its completion keys name.
- * With no text, one step is said, so the row still reads `3 of 1`.
- */
-fun QuestProgress.objectiveCount(text: QuestText?): Int {
-    if (text == null) return 1
-    val named = completions.keys.mapNotNull { id -> text.objectives[id]?.count }
-    if (named.isNotEmpty()) return named.sum()
-    val all = text.objectives.values.sumOf { it.count }
-    return if (all > 0) all else 1
+/** The objectives of this quest that the profile names and the text counts. */
+fun QuestProgress.objectives(text: QuestText?): List<ObjectiveProgress> {
+    if (text == null) return emptyList()
+    val out = ArrayList<ObjectiveProgress>()
+    for ((id, value) in ownCompletions()) {
+        val objective = text.objectives[id] ?: continue
+        if (isSkip(objective)) continue
+        out += ObjectiveProgress(
+            id = id,
+            value = value.coerceIn(0, objective.count),
+            needed = objective.count
+        )
+    }
+    return out
 }
+
+/**
+ * The progress line for one quest, or null when it is not known.
+ *
+ * Epic's profile holds the number done. The number needed comes only from the
+ * quest text. When either side is missing for any objective the profile names,
+ * there is no number to say, so this answers null and the screen says
+ * "progress not available" rather than a wrong figure.
+ */
+fun QuestProgress.progressLine(text: QuestText?): String? {
+    if (claimed) return ProgressText.DONE
+
+    val named = ownCompletions().filterKeys { !isSkippedId(it) }
+    if (named.isNotEmpty()) {
+        if (text == null) return null
+        var now = 0
+        var needed = 0
+        for ((id, value) in named) {
+            val objective = text.objectives[id] ?: return null
+            if (objective.count <= 0) return null
+            now += value.coerceIn(0, objective.count)
+            needed += objective.count
+        }
+        if (needed <= 0) return null
+        return ProgressText.progress(now, needed)
+    }
+
+    // Nothing recorded yet: the target is known from the text alone, so the
+    // line is "0 of <target>".
+    val targets = usefulObjectives(text)
+    if (targets.isEmpty()) return null
+    return ProgressText.progress(0, targets.sumOf { it.count })
+}
+
+/** The objectives a player can actually work on. */
+private fun usefulObjectives(text: QuestText?): List<QuestObjective> =
+    text?.objectives?.values?.filter { !isSkip(it) }.orEmpty()
+
+/** An objective with no count, or the hidden "impossible" one a quest carries. */
+private fun isSkip(objective: QuestObjective): Boolean =
+    objective.count <= 0 || isSkippedId(objective.id)
+
+/** The id of a hidden objective, which is not progress a player can make. */
+private fun isSkippedId(id: String): Boolean = id.endsWith("_impossible", ignoreCase = true)
