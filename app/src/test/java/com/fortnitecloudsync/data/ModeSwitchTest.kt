@@ -3,6 +3,7 @@ package com.fortnitecloudsync.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /** A transport that answers from a list and records every request it was given. */
@@ -23,6 +24,12 @@ private const val LINKS_SQUAD = """{"metadata":{"matchmakingV2":{"maxTeamSize":4
 private const val NOTIFIED = """{"status":"notified"}"""
 
 class ModeSwitchTest {
+
+    /** Every test starts with an open gate, so one test cannot block the next. */
+    @Before
+    fun open_the_gate() {
+        LaunchGuard.clear()
+    }
 
     @Test
     fun the_built_request_matches_the_python_tool() {
@@ -98,10 +105,11 @@ class ModeSwitchTest {
     @Test
     fun a_creative_island_is_one_post_and_reads_as_sent() {
         val transport = FakeTransport(200 to NOTIFIED)
-        val result = ModeSwitch({ TOKEN }, transport).startCreativeIsland("5003-9856-3648")
+        val result = ModeSwitch({ TOKEN }, transport)
+            .startCreativeIsland("5003-9856-3648", "Star Wars Droid Tycoon")
 
         assertTrue(result.ok)
-        assertEquals("Sent 5003-9856-3648 to Fortnite.", result.spoken)
+        assertEquals("Sent Star Wars Droid Tycoon to Fortnite.", result.spoken)
         assertEquals("one call, and no links check", 1, transport.requests.size)
         assertTrue(transport.requests[0].url.endsWith("/launch/link/5003-9856-3648"))
         assertEquals("{}", transport.requests[0].body)
@@ -110,13 +118,104 @@ class ModeSwitchTest {
     @Test
     fun a_creative_island_with_the_game_closed_waits_for_the_next_start() {
         val transport = FakeTransport(200 to """{"status":"queued"}""")
-        val result = ModeSwitch({ TOKEN }, transport).startCreativeIsland("5003-9856-3648")
+        val result = ModeSwitch({ TOKEN }, transport)
+            .startCreativeIsland("5003-9856-3648", "Star Wars Droid Tycoon")
 
         assertTrue(result.ok)
         assertEquals(
-            "Fortnite is closed. Epic saved the island for the next start.",
+            "Fortnite is closed. Epic saved Star Wars Droid Tycoon for the next start.",
             result.spoken
         )
+    }
+
+    @Test
+    fun the_island_sentences_carry_the_name_and_never_the_code() {
+        for (answer in listOf(NOTIFIED, """{"status":"queued"}""")) {
+            LaunchGuard.clear()
+            val result = ModeSwitch({ TOKEN }, FakeTransport(200 to answer))
+                .startCreativeIsland("5003-9856-3648", "Star Wars Droid Tycoon")
+            assertTrue(result.ok)
+            assertTrue("the name is read: ${result.spoken}", result.spoken.contains("Star Wars Droid Tycoon"))
+            assertFalse("the code is never read: ${result.spoken}", result.spoken.contains("5003"))
+            assertTrue("the code stays in the log: ${result.detail}", result.detail.contains("5003-9856-3648"))
+        }
+    }
+
+    @Test
+    fun an_island_without_a_name_still_reads_as_the_island() {
+        val result = ModeSwitch({ TOKEN }, FakeTransport(200 to NOTIFIED))
+            .startCreativeIsland("5003-9856-3648")
+
+        assertTrue(result.ok)
+        assertEquals("Sent the island to Fortnite.", result.spoken)
+        assertFalse(result.spoken.contains("5003"))
+    }
+
+    @Test
+    fun a_second_tap_during_a_launch_sends_nothing() {
+        val transport = FakeTransport(200 to NOTIFIED)
+        assertTrue("a launch is out", LaunchGuard.take())
+
+        val result = ModeSwitch({ TOKEN }, transport)
+            .startCreativeIsland("5003-9856-3648", "Star Wars Droid Tycoon")
+
+        assertFalse(result.ok)
+        assertEquals("One moment. The last game is still loading.", result.spoken)
+        assertTrue("no request went out", transport.requests.isEmpty())
+    }
+
+    @Test
+    fun a_playlist_switch_and_an_island_start_block_each_other() {
+        val first = FakeTransport(200 to LINKS_SOLO, 200 to NOTIFIED)
+        assertTrue(ModeSwitch({ TOKEN }, first).launch("reload", "solo").ok)
+        val island = ModeSwitch({ TOKEN }, first)
+            .startCreativeIsland("5003-9856-3648", "Star Wars Droid Tycoon")
+        assertEquals(LaunchGuard.BUSY_SENTENCE, island.spoken)
+        assertEquals("the links check and its POST, then nothing", 2, first.requests.size)
+
+        LaunchGuard.clear()
+        val second = FakeTransport(200 to NOTIFIED, 200 to LINKS_SOLO)
+        assertTrue(
+            ModeSwitch({ TOKEN }, second)
+                .startCreativeIsland("5003-9856-3648", "Star Wars Droid Tycoon").ok
+        )
+        val playlist = ModeSwitch({ TOKEN }, second).launch("reload", "solo")
+        assertEquals(LaunchGuard.BUSY_SENTENCE, playlist.spoken)
+        assertEquals("the island's one POST, then nothing", 1, second.requests.size)
+    }
+
+    @Test
+    fun a_notified_island_is_sent_once_and_never_again() {
+        val transport = FakeTransport(200 to NOTIFIED)
+        val switch = ModeSwitch({ TOKEN }, transport)
+
+        assertTrue(switch.startCreativeIsland("5003-9856-3648", "Star Wars Droid Tycoon").ok)
+        val again = switch.startCreativeIsland("5003-9856-3648", "Star Wars Droid Tycoon")
+
+        assertEquals(LaunchGuard.BUSY_SENTENCE, again.spoken)
+        assertEquals("one POST only", 1, transport.requests.size)
+    }
+
+    @Test
+    fun a_refused_or_failed_send_is_never_retried() {
+        val refused = FakeTransport(
+            503 to """{"errorCode":"errors.com.epicgames.service_unavailable","errorMessage":"There was an issue verifying token"}"""
+        )
+        val result = ModeSwitch({ TOKEN }, refused)
+            .startCreativeIsland("5003-9856-3648", "Star Wars Droid Tycoon")
+        assertFalse(result.ok)
+        assertTrue(result.spoken.startsWith("The island did not start."))
+        assertEquals("one POST, no retry", 1, refused.requests.size)
+
+        LaunchGuard.clear()
+        val broken = object : EpicTransport {
+            override fun send(request: EpicRequest): EpicResponse =
+                throw IllegalStateException("no network")
+        }
+        val failed = ModeSwitch({ TOKEN }, broken)
+            .startCreativeIsland("5003-9856-3648", "Star Wars Droid Tycoon")
+        assertFalse(failed.ok)
+        assertTrue(failed.spoken.startsWith("The island did not start. The request failed: no network"))
     }
 
     @Test
