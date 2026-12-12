@@ -97,6 +97,8 @@ data class ShellActions(
     val vibrateOnSwitch: (Boolean) -> Unit = {},
     val wording: (Wording) -> Unit = {},
     val signOut: () -> Unit = {},
+    /** Forget this phone's key and the sign-in that depends on it. */
+    val forgetDevice: () -> Unit = {},
     val addShortcut: () -> Unit = {}
 )
 
