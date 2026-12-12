@@ -244,6 +244,8 @@ fun ShellScreen(
 
                 ShellTab.BATTLE_PASS -> PassesTab(passes, passesActions)
 
+                ShellTab.SPRITES -> SpritesTab()
+
                 ShellTab.PARTY -> PartyTab(state, actions)
 
                 ShellTab.PRESENCE -> PresenceTab(presence)
