@@ -75,6 +75,8 @@ class AthenaProgress(
     val quests: List<QuestProgress>,
     /** ChallengeBundle GUID -> its template id, joined inside the same profile. */
     val bundles: Map<String, String>,
+    /** `stats.attributes.book_purchased`: the Battle Pass was bought. Null when absent. */
+    val bookPurchased: Boolean?,
     val seasonItems: List<SeasonItem>
 ) {
 
@@ -92,8 +94,31 @@ class AthenaProgress(
     }
 
     /** The season asset for the battle pass, when the profile holds it. */
-    fun battlePassItem(): SeasonItem? =
-        seasonItems.firstOrNull { it.templateId.contains(BATTLE_PASS_TEMPLATE, ignoreCase = true) }
+    fun battlePassItem(): SeasonItem? = seasonItem(SeasonPassKind.BATTLE)
+
+    /**
+     * The one season item a pass keeps its level, its currency and its claimed
+     * offers on. Each pass has its own template:
+     *
+     *   AthenaSeason:athenaseason44
+     *   AthenaSeason:junoseason08pass_seasonasset
+     *   AthenaSeason:musicpasss16_seasonasset
+     */
+    fun seasonItem(kind: SeasonPassKind): SeasonItem? =
+        seasonItems.firstOrNull { kind.names(it.templateId) }
+
+    /**
+     * True when the profile says he owns this pass.
+     *
+     * Only `book_purchased` answers it, and only for the Battle Pass. The athena
+     * profile carries no such flag for the LEGO Pass or the Music Pass, and this
+     * app does not guess one: those passes answer null, which the screen says as
+     * "ownership is not reported". Nothing here spends anything.
+     */
+    fun owned(kind: SeasonPassKind): Boolean? = when (kind) {
+        SeasonPassKind.BATTLE -> bookPurchased
+        else -> null
+    }
 
     companion object {
         const val BATTLE_PASS_TEMPLATE = "athenaseason44"
@@ -161,6 +186,7 @@ class AthenaProgress(
                     .mapNotNull { Json.text(it) },
                 quests = quests,
                 bundles = bundles,
+                bookPurchased = Numbers.flag(attributes["book_purchased"]),
                 seasonItems = seasonItems
             )
         }
@@ -209,6 +235,19 @@ internal object Numbers {
         is Int -> value
         is Double -> value.toInt()
         is String -> value.trim().toIntOrNull()
+        else -> null
+    }
+
+    /** A flag as Epic stores it: a JSON boolean, `"true"`, or a number. */
+    fun flag(value: Any?): Boolean? = when (value) {
+        is Boolean -> value
+        is Long -> value != 0L
+        is Int -> value != 0
+        is String -> when (value.trim().lowercase(Locale.US)) {
+            "true", "1" -> true
+            "false", "0" -> false
+            else -> null
+        }
         else -> null
     }
 }
