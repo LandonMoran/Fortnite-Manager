@@ -1,89 +1,50 @@
 package com.fortnitecloudsync.ui
 
 import android.app.Application
-import android.content.Context
-import android.net.Uri
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.provider.OpenableColumns
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import com.fortnitecloudsync.data.AppBackend
-import com.fortnitecloudsync.data.AppSettings
-import com.fortnitecloudsync.data.AppSettingsStore
-import com.fortnitecloudsync.data.AuthRepository
-import com.fortnitecloudsync.data.CloudStorageRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.fortnitecloudsync.data.ChangeGate
 import com.fortnitecloudsync.data.ChangeVoice
-import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
-import com.fortnitecloudsync.data.ModeCatalog
-import com.fortnitecloudsync.data.GameMode
-import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.PartyChanges
 import com.fortnitecloudsync.data.PartyFill
 import com.fortnitecloudsync.data.PartyPrivacy
 import com.fortnitecloudsync.data.PartyStatusLine
-import com.fortnitecloudsync.data.ResultDetail
-import com.fortnitecloudsync.data.SharedPreferencesAppSettingsStore
+import com.fortnitecloudsync.data.PresenceController
 import com.fortnitecloudsync.data.Session
-import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.StatusCache
-import com.fortnitecloudsync.data.TeamSize
-import com.fortnitecloudsync.data.UsualMode
-import com.fortnitecloudsync.data.Wording
-import com.fortnitecloudsync.data.model.CloudFile
-import com.fortnitecloudsync.data.token.SessionKeeper
-import com.fortnitecloudsync.data.token.SignInProof
-import com.fortnitecloudsync.data.model.FortniteSetting
-import com.fortnitecloudsync.data.model.SettingsGroup
-import com.fortnitecloudsync.data.model.SettingsTab
-import com.fortnitecloud.discovery.ModeResult
-import com.fortnitecloud.discovery.ModeSearch
-import com.fortnitecloud.discovery.UrlConnectionTransport as DiscoveryTransport
 import com.fortnitecloudsync.eosparties.AcceptPartyInvite
 import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.FetchPartyState
-import com.fortnitecloudsync.eosparties.Friend
-import com.fortnitecloudsync.eosparties.Friends
 import com.fortnitecloudsync.eosparties.InvitePartyMember
-import com.fortnitecloudsync.eosparties.KickPartyMember
 import com.fortnitecloudsync.eosparties.PartyException
 import com.fortnitecloudsync.eosparties.PartyInvite
 import com.fortnitecloudsync.eosparties.PartyJoinRequest
 import com.fortnitecloudsync.eosparties.PartyState
-import com.fortnitecloudsync.eosparties.PromotePartyMember
 import com.fortnitecloudsync.eosparties.RequestToJoinParty
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
-import com.fortnitecloudsync.partysocial.ChatApi
-import com.fortnitecloudsync.partysocial.ChatException
-import com.fortnitecloudsync.partysocial.ChatKey
-import com.fortnitecloudsync.partysocial.ChatKeyStore
-import com.fortnitecloudsync.partysocial.ChatMessage
-import com.fortnitecloudsync.partysocial.EpicChat
-import com.fortnitecloudsync.partysocial.Whisper
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.text.ParsePosition
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
 
 /** The Party tab: one read that fills the list. */
 abstract class MainViewModelParty(application: Application) : MainViewModelFields(application) {
 
+    companion object {
+        /** The watch reads the party this often while the Party tab is open. */
+        const val PARTY_WATCH_MS = 15_000L
+    }
+
     // The Party tab ---------------------------------------------------------------
+
+    // The party watch: the last read, and what was said about each member.
+    internal val partyChanges = PartyChanges()
+
+    private var partyWatchJob: Job? = null
 
     fun refreshParty() {
         launchWithLoading { refreshPartyInternal() }
@@ -121,28 +82,14 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             invitePermission = privacy?.invitePermission
             val line = PartyStatusLine.text(state, account, usual, settings.wording)
             StatusCache.save(getApplication(), line, usual)
-            val leader = state.party?.leaderId.orEmpty()
-            val members = state.party?.members.orEmpty().map { member ->
-                PartyMemberLine(
-                    accountId = member.accountId,
-                    name = member.displayName.ifBlank { "Player " + member.accountId.takeLast(4) },
-                    role = if (member.accountId == leader) "leader" else "member",
-                    platform = PartyStatusLine.platform(member)
-                )
-            }
-            val names = members.associate { it.accountId to it.name }
-            // Say who came and who went, but only after the first read of a party
-            // that was already there, so a launch does not read out the list.
-            if (partyReadOnce && settings.announceJoinLeave) {
-                PartyChanges.sentences(lastMembers, names).forEach { speak(it) }
-            }
-            lastMembers = names
-            partyReadOnce = true
+            // Compare with the last read before the screen changes, so the one
+            // sentence per change is ready for the screen that says it once.
+            val changes = partyChanges.observe(PartyChanges.snapshot(state, account))
             _state.value = _state.value.copy(
                 partyBusy = false,
                 partyLoaded = true,
                 statusLine = line,
-                partyMembers = members,
+                partyMembers = partyMemberLines(state),
                 invites = state.invites,
                 joinRequests = state.joinRequests,
                 joinability = privacy?.joinability,
@@ -150,9 +97,12 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 accountLabel = accountLabel(),
                 selfAccountId = account,
                 partyId = state.party?.id.orEmpty(),
-                isLeader = leader.isNotBlank() && leader == account,
+                isLeader = isLeaderOf(state, account),
                 chatConversationId = state.party?.chatConversationId.orEmpty()
             )
+            if (settings.announceJoinLeave) sayPartyChanges(changes)
+            // The Party tab is open, so the watch keeps reading it after this one.
+            if (_state.value.shell.tab == ShellTab.PARTY) startPartyWatch()
         } catch (e: PartyException) {
             _state.value = _state.value.copy(partyBusy = false)
             speak(e.speakable)
@@ -162,12 +112,110 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         }
     }
 
+    // The party watch -------------------------------------------------------------
+
+    /**
+     * Watch the party while the Party tab is open: the same party read the tab
+     * already sends, once every fifteen seconds.
+     *
+     * The app holds no socket that carries party member events, so a repeat of
+     * the party read is the cheapest route that works. Each tick sends one
+     * request, byte for byte the read the tab makes, and a failed read says
+     * nothing.
+     */
+    fun startPartyWatch() {
+        if (partyWatchJob?.isActive == true) return
+        partyWatchJob = viewModelScope.launch {
+            while (isActive) {
+                delay(PARTY_WATCH_MS)
+                val lane = _state.value
+                if (lane.shell.tab != ShellTab.PARTY) break
+                if (lane.isLoading || lane.partyBusy) continue
+                watchPartyOnce()
+            }
+        }
+    }
+
+    /** Stop the watch: the Party tab is closed, or the app is behind another app. */
+    fun stopPartyWatch() {
+        partyWatchJob?.cancel()
+        partyWatchJob = null
+    }
+
+    /** The app is in front again: the watch runs only while the Party tab is open. */
+    fun shellResumed() {
+        if (_state.value.shell.tab == ShellTab.PARTY) startPartyWatch()
+    }
+
+    /** The app went behind another app: no party read runs while he cannot see it. */
+    fun shellPaused() {
+        stopPartyWatch()
+    }
+
+    /** One quiet read of the party, with no sentence of its own. */
+    private suspend fun watchPartyOnce() {
+        val account = Session.accountId() ?: return
+        val api = watchApi() ?: return
+        val state = withContext(Dispatchers.IO) {
+            runCatching { FetchPartyState(api).state() }.getOrNull()
+        } ?: return
+        partyState = state
+        val changes = partyChanges.observe(PartyChanges.snapshot(state, account))
+        _state.value = _state.value.copy(
+            partyLoaded = true,
+            partyMembers = partyMemberLines(state),
+            invites = state.invites,
+            joinRequests = state.joinRequests,
+            selfAccountId = account,
+            partyId = state.party?.id.orEmpty(),
+            isLeader = isLeaderOf(state, account),
+            chatConversationId = state.party?.chatConversationId.orEmpty()
+        )
+        if (settings.announceJoinLeave) sayPartyChanges(changes)
+    }
+
+    /** The party read's token, with no sentence when it is missing. */
+    private fun watchApi(): EosPartyApi? {
+        val account = Session.accountId() ?: return null
+        val token = Session.partyToken() ?: return null
+        return EosPartyApi(UrlConnectionTransport(), { token }, account)
+    }
+
+    /**
+     * Say the changes, one short line each. Nothing is said when the app is in a
+     * match while the Party tab is closed: he asked for silence there.
+     */
+    internal fun sayPartyChanges(lines: List<String>) {
+        if (lines.isEmpty()) return
+        if (_state.value.shell.tab != ShellTab.PARTY && PresenceController.state.value.inMatch) return
+        lines.forEach { speak(it) }
+    }
+
+    private fun partyMemberLines(state: PartyState): List<PartyMemberLine> {
+        val leader = state.party?.leaderId.orEmpty()
+        return state.party?.members.orEmpty().map { member ->
+            PartyMemberLine(
+                accountId = member.accountId,
+                name = member.displayName.ifBlank { "Player " + member.accountId.takeLast(4) },
+                role = if (member.accountId == leader) "leader" else "member",
+                platform = PartyStatusLine.platform(member)
+            )
+        }
+    }
+
+    private fun isLeaderOf(state: PartyState, account: String): Boolean {
+        val leader = state.party?.leaderId.orEmpty()
+        return leader.isNotBlank() && leader == account
+    }
+
     fun acceptInvite(invite: PartyInvite) {
         launchWithLoading {
             val api = partyApi() ?: return@launchWithLoading
             try {
                 withContext(Dispatchers.IO) { AcceptPartyInvite(api).accept(invite) }
                 speak("You joined the party.")
+                // A new party is said by that sentence; the read that follows says nothing.
+                partyChanges.reset()
                 refreshPartyInternal()
             } catch (e: PartyException) {
                 speak(e.speakable)
