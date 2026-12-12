@@ -85,7 +85,19 @@ below. The last line of each section is the one thing that would be wrong.
 
 **Wrong if:** a quest says a template name, such as "Quest_S44_BP_BR_C1_04".
 
-## 9. Party
+## 9. Sprites
+
+- "Sprites. Infinite Season 1. Heading.", then "Epic does not publish your Sprite
+  collection, your Sprite Dust or your Gizmos in the account profile this app
+  reads, so this list is the season's Sprites, not yours."
+- "10 Sprites in Infinite Season 1.", then a card: "Nox, Legendary. All cooldown
+  and recharge times are reduced. You get Nox when you first log in. Summon cost
+  100 Sprite Dust."
+
+**Wrong if:** a Sprite card is read twice, once as that one sentence and then
+again as its name, its ability and its cost.
+
+## 10. Party
 
 - "Party. Your Fortnite party, from your Epic account. Heading."
 - "3 players. You are the leader." (said once, after the tab).
@@ -96,7 +108,7 @@ below. The last line of each section is the one thing that would be wrong.
 **Wrong if:** the tab is announced twice, once as its name and once as "Party
 tab".
 
-## 10. Presence
+## 11. Presence
 
 - "Presence. Players left in your match, from your Epic account. Heading."
 - "Players left. 47 players left. Heading."
@@ -104,7 +116,7 @@ tab".
 
 **Wrong if:** the number is said twice when it changes.
 
-## 11. Mode (inside Settings, "Open your mode")
+## 12. Mode (inside Settings, "Open your mode")
 
 - "Refresh the live mode list from Fortnite, button."
 - A panel: "Battle Royale, 8 modes. Heading."
@@ -112,7 +124,7 @@ tab".
 
 **Wrong if:** a row says a link type, such as "Link type BR:Playlist".
 
-## 12. Account (inside Settings, "Open account")
+## 13. Account (inside Settings, "Open account")
 
 - "Account. Your Epic sign-in, the cloud and this app's version. Heading."
 - "Signed in as ...", "App version 1.0.23."
@@ -132,5 +144,6 @@ tab".
 | Shop | Item shop. 42 offers from your Epic account. |
 | Progress | Your progress. Level and wins from your Epic account. |
 | Battle Pass | Your Battle Pass. Rewards from your Epic account. |
+| Sprites | Sprites. Infinite Season 1. |
 | Party | Party. Your Fortnite party, from your Epic account. |
 | Presence | Presence. Players left in your match, from your Epic account. |
