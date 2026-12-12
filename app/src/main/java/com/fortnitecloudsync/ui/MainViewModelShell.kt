@@ -141,7 +141,10 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     internal fun launchSwitch(mode: GameMode, teamKey: String?) {
         launchWithLoading {
             val report = withContext(Dispatchers.IO) {
-                ModeSwitch({ Session.epicToken() }).launch(mode.key, teamKey)
+                ModeSwitch(
+                    tokenProvider = { Session.launchToken() },
+                    failure = { Session.launchFailureSentence() }
+                ).launch(mode.key, teamKey)
             }
             speak(report.spoken)
             if (!report.ok) return@launchWithLoading
@@ -175,7 +178,10 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     internal fun switchIsland(code: String, teamKey: String?) {
         launchWithLoading {
             val report = withContext(Dispatchers.IO) {
-                ModeSwitch({ Session.epicToken() }).launchIsland(code, teamKey)
+                ModeSwitch(
+                    tokenProvider = { Session.launchToken() },
+                    failure = { Session.launchFailureSentence() }
+                ).launchIsland(code, teamKey)
             }
             speak(report.spoken)
             if (!report.ok) return@launchWithLoading
@@ -288,17 +294,29 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     }
 
     /**
-     * One tap on a Discover row. A playlist goes through the proven launch link.
-     * A Creative island is not started, because no island route is proven yet, and
-     * the app says so instead of pretending.
+     * One tap on a Discover row. A playlist keeps the proven launch link, and a
+     * Creative island sends its code on the same route: one POST, proved live on
+     * 2026-12-12. Nothing is spoken as sent unless Epic answered `notified`.
      */
     fun switchToDiscover(row: DiscoverRow) {
-        when (val tap = DiscoverList.tap(row)) {
-            is DiscoverTap.Launch -> switchIsland(tap.code, tap.teamKey)
-            DiscoverTap.IslandNotSupported -> {
-                log("Island ${row.code} was not started: no proven island launch route.")
-                speak(DiscoverList.ISLAND_SENTENCE)
+        val tap = DiscoverList.tap(row) as DiscoverTap.Launch
+        if (tap.island) startIsland(tap.code) else switchIsland(tap.code, tap.teamKey)
+    }
+
+    /** One Creative island code: send it, then say what Epic did. */
+    internal fun startIsland(code: String) {
+        launchWithLoading {
+            val report = withContext(Dispatchers.IO) {
+                ModeSwitch(
+                    tokenProvider = { Session.launchToken() },
+                    failure = { Session.launchFailureSentence() }
+                ).startCreativeIsland(code)
             }
+            log("Island $code: ${report.detail}")
+            speak(report.spoken)
+            if (!report.ok) return@launchWithLoading
+            afterModeSwitch()
+            if (settings.vibrateOnSwitch) vibrate()
         }
     }
 }

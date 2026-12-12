@@ -70,14 +70,17 @@ data class DiscoverPanel(
     val rows: List<DiscoverRow>
 )
 
-/** What a tap on one row does. */
+/** What a tap on one row does: start that link code. */
 sealed class DiscoverTap {
 
-    /** Start this code through the proven launch link. */
-    data class Launch(val code: String, val teamKey: String?) : DiscoverTap()
-
-    /** A Creative island: the app has no proven way to start one, so nothing is sent. */
-    object IslandNotSupported : DiscoverTap()
+    /**
+     * Start this code through the proven launch link.
+     *
+     * [island] is true for a Creative island code. An island is started with one
+     * POST of its code, the call proved live on 2026-12-12.
+     */
+    data class Launch(val code: String, val teamKey: String?, val island: Boolean = false) :
+        DiscoverTap()
 }
 
 /**
@@ -97,8 +100,8 @@ object DiscoverList {
     const val FALLBACK_SENTENCE =
         "Fortnite's live mode list could not be loaded. Showing the app's own modes."
 
-    /** Said when a Creative island row is chosen. Plain, and it promises nothing. */
-    const val ISLAND_SENTENCE = "This app cannot start Creative islands yet. Nothing was sent."
+    /** Said for a Creative island row: a tap starts it. */
+    const val ISLAND_SENTENCE = "Choose this island to start it."
 
     /** The action a playlist row offers. */
     const val CHOOSE_SENTENCE = "Choose this mode to switch to it."
@@ -155,13 +158,9 @@ object DiscoverList {
             row.spoken + ". " + CHOOSE_SENTENCE
         }
 
-    /** What a tap on [row] does. An island is not started, because no route is proven. */
+    /** What a tap on [row] does: start its code, with the island flag for an island. */
     fun tap(row: DiscoverRow): DiscoverTap =
-        if (row.isIsland) {
-            DiscoverTap.IslandNotSupported
-        } else {
-            DiscoverTap.Launch(row.code, row.teamKey)
-        }
+        DiscoverTap.Launch(row.code, row.teamKey, island = row.isIsland)
 
     private fun headingOf(entry: SurfaceEntry): String {
         entry.panelDisplayName.trim().takeIf { it.isNotEmpty() }?.let { return it }
