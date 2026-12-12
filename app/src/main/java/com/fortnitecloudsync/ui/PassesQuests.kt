@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -32,9 +33,13 @@ import com.fortnitecloudsync.data.QuestRowLine
 internal fun LazyListScope.questsSection(state: PassesUiState) {
     if (state.questGroups.isEmpty() && !state.questsBusy) return
 
+    // The heading carries the count, so moving into the section says how big it is:
+    // "Quests, 12 quests in 5 groups". While the list is still empty it says only
+    // "Quests", and one short line below it says the list is being read.
+    val headingLine = questsHeading(state.questGroups.size, state.questLine)
     item(key = "quests-heading") {
         Text(
-            "Quests",
+            headingLine,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
@@ -42,21 +47,22 @@ internal fun LazyListScope.questsSection(state: PassesUiState) {
                 .padding(top = 12.dp)
                 .semantics {
                     heading()
-                    contentDescription = "Quests"
+                    contentDescription = headingLine
                 }
         )
     }
 
-    item(key = "quests-count") {
-        Text(
-            if (state.questGroups.isEmpty()) "Reading your quests." else state.questLine,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.semantics {
-                contentDescription =
-                    if (state.questGroups.isEmpty()) "Reading your quests." else state.questLine
-            }
-        )
+    if (state.questGroups.isEmpty()) {
+        item(key = "quests-count") {
+            Text(
+                "Reading your quests.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics {
+                    contentDescription = "Reading your quests."
+                }
+            )
+        }
     }
 
     if (state.questNotice.isNotBlank()) {
@@ -69,11 +75,17 @@ internal fun LazyListScope.questsSection(state: PassesUiState) {
     }
 }
 
+/** `Quests`, or `Quests, 12 quests in 5 groups` once the count is read. */
+internal fun questsHeading(groupCount: Int, countLine: String): String {
+    if (groupCount == 0) return "Quests"
+    val count = countLine.trim().trimEnd('.')
+    return if (count.isBlank()) "Quests" else "Quests, $count"
+}
+
 /** A group name with its count, so moving into a group says where it is. */
 @Composable
 private fun GroupHeading(group: QuestGroupLine) {
-    val line = group.name + ", " +
-        if (group.rows.size == 1) "1 quest" else "${group.rows.size} quests"
+    val line = groupHeading(group.name, group.rows.size)
     Text(
         line,
         style = MaterialTheme.typography.titleSmall,
@@ -88,6 +100,10 @@ private fun GroupHeading(group: QuestGroupLine) {
     )
 }
 
+/** `Daily, 12 quests`. One heading, with the count he needs to judge the list. */
+internal fun groupHeading(name: String, count: Int): String =
+    name + ", " + if (count == 1) "1 quest" else "$count quests"
+
 /** One quest. The whole card is one node, and its name is the sentence. */
 @Composable
 private fun QuestRowCard(row: QuestRowLine) {
@@ -100,7 +116,12 @@ private fun QuestRowCard(row: QuestRowLine) {
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(row.sentence, style = MaterialTheme.typography.bodyLarge)
+            // The card already owns the sentence, so the text adds nothing.
+            Text(
+                row.sentence,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
         }
     }
 }

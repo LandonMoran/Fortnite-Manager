@@ -31,15 +31,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fortnitecloudsync.data.LockerActions
 import com.fortnitecloudsync.data.LockerItemLine
+import com.fortnitecloudsync.data.LockerSlotLine
 import com.fortnitecloudsync.data.LockerUiState
 
 /** One spoken result line, the same shape as the shell's. */
@@ -87,8 +87,20 @@ fun LockerTab(state: LockerUiState, actions: LockerActions) {
     }
 }
 
+/** The equip button says the item, never just the verb. */
+internal fun equipSentence(name: String): String = "Equip $name now"
+
+/** One slot row, said as one sentence: what the slot holds, and what opening it does. */
+internal fun slotSentence(slot: LockerSlotLine): String =
+    "${slot.label}: ${slot.equipped}. Choose to open every ${slot.label} item you own."
+
+/** One style choice, said as words: which style, and whether it is on. */
+internal fun styleSentence(channel: String, tag: String, selected: Boolean): String =
+    "$channel: $tag" + if (selected) ", on" else ", off"
+
 @Composable
 private fun LockerRoot(state: LockerUiState, actions: LockerActions) {
+    val top = rememberTabTop()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -103,7 +115,10 @@ private fun LockerRoot(state: LockerUiState, actions: LockerActions) {
                         "Your locker. Items come from your Epic account."
                     },
                     style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .tabTop(top)
+                        .semantics { heading() }
                 )
                 OutlinedButton(
                     onClick = actions.refresh,
@@ -114,7 +129,7 @@ private fun LockerRoot(state: LockerUiState, actions: LockerActions) {
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text("Refresh locker")
+                    Text("Refresh locker", modifier = Modifier.clearAndSetSemantics {})
                 }
             }
         }
@@ -128,24 +143,28 @@ private fun LockerRoot(state: LockerUiState, actions: LockerActions) {
         }
 
         items(state.slots, key = { it.key }) { slot ->
-            val line = "${slot.label}: ${slot.equipped}"
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 64.dp)
                     .clickable { actions.openSlot(slot.key) }
-                    .semantics {
-                        contentDescription = "$line. Choose to open every ${slot.label} item you own."
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = slotSentence(slot)
                     },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text(slot.label, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        slot.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.clearAndSetSemantics {}
+                    )
                     Text(
                         slot.equipped,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clearAndSetSemantics {}
                     )
                 }
             }
@@ -154,11 +173,16 @@ private fun LockerRoot(state: LockerUiState, actions: LockerActions) {
         if (state.presets.isNotEmpty()) {
             item {
                 Divider(modifier = Modifier.padding(vertical = 4.dp))
+                val count = state.presets.size
+                val line = "Saved presets, " + if (count == 1) "1 preset" else "$count presets"
                 Text(
-                    "Saved presets",
+                    line,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.semantics { heading() }
+                    modifier = Modifier.semantics {
+                        heading()
+                        contentDescription = line
+                    }
                 )
             }
             items(state.presets, key = { "preset-" + it.index }) { preset ->
@@ -233,9 +257,13 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
                         contentDescription = label + if (selected) ", selected" else ""
                     }
                 if (selected) {
-                    Button(onClick = { actions.pickRow(index) }, modifier = modifier) { Text(label) }
+                    Button(onClick = { actions.pickRow(index) }, modifier = modifier) {
+                        Text(label, modifier = Modifier.clearAndSetSemantics {})
+                    }
                 } else {
-                    OutlinedButton(onClick = { actions.pickRow(index) }, modifier = modifier) { Text(label) }
+                    OutlinedButton(onClick = { actions.pickRow(index) }, modifier = modifier) {
+                        Text(label, modifier = Modifier.clearAndSetSemantics {})
+                    }
                 }
             }
         }
@@ -293,16 +321,17 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
 private fun ItemRow(item: LockerItemLine, actions: LockerActions) {
     val spoken = item.name + if (item.archived) ", archived" else ""
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = spoken },
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
+            // The name is one node. The buttons below stay reachable, each with
+            // its own full sentence, so this row is not merged into silence.
             Text(
-                if (item.archived) "${item.name}, archived" else item.name,
-                style = MaterialTheme.typography.bodyLarge
+                spoken,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.semantics { contentDescription = spoken }
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -310,15 +339,15 @@ private fun ItemRow(item: LockerItemLine, actions: LockerActions) {
                     onClick = { actions.equip(item.templateId) },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .semantics { contentDescription = "Equip ${item.name} now" }
-                ) { Text("Equip item") }
+                        .semantics { contentDescription = equipSentence(item.name) }
+                ) { Text("Equip item", modifier = Modifier.clearAndSetSemantics {}) }
                 if (item.hasStyles) {
                     OutlinedButton(
                         onClick = { actions.openStyles(item.templateId) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .semantics { contentDescription = "Change the style of ${item.name}" }
-                    ) { Text("Change style") }
+                    ) { Text("Change style", modifier = Modifier.clearAndSetSemantics {}) }
                 }
                 if (item.archived) {
                     OutlinedButton(
@@ -326,7 +355,7 @@ private fun ItemRow(item: LockerItemLine, actions: LockerActions) {
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .semantics { contentDescription = "Unarchive ${item.name} now" }
-                    ) { Text("Unarchive item") }
+                    ) { Text("Unarchive item", modifier = Modifier.clearAndSetSemantics {}) }
                 }
             }
         }
@@ -336,6 +365,7 @@ private fun ItemRow(item: LockerItemLine, actions: LockerActions) {
 /** The style choices for one item. One plain button per owned style tag. */
 @Composable
 private fun StyleSection(state: LockerUiState, actions: LockerActions) {
+    val top = rememberTabTop()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -349,18 +379,23 @@ private fun StyleSection(state: LockerUiState, actions: LockerActions) {
             ) { Text("Back to the item list") }
         }
         item {
+            val count = state.styles.size
+            val line = "Styles for ${state.stylesForName}, " +
+                if (count == 1) "1 style" else "$count styles"
             Text(
-                "Styles for ${state.stylesForName}. Choose one style.",
+                "$line. Choose one style.",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics {
-                    heading()
-                    liveRegion = LiveRegionMode.Polite
-                }
+                modifier = Modifier
+                    .tabTop(top)
+                    .semantics {
+                        heading()
+                        contentDescription = "$line. Choose one style."
+                    }
             )
         }
         items(state.styles, key = { it.channel + "|" + it.tag }) { style ->
-            val label = "${style.channel}: ${style.tag}" + if (style.selected) ", on" else ", off"
+            val label = styleSentence(style.channel, style.tag, style.selected)
             val modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
