@@ -31,8 +31,8 @@ import com.fortnitecloudsync.ui.MainViewModel
 import com.fortnitecloudsync.ui.PassesViewModel
 import com.fortnitecloudsync.ui.ProgressViewModel
 import com.fortnitecloudsync.ui.SessionCheckScreen
-import com.fortnitecloudsync.ui.ShellActions
 import com.fortnitecloudsync.ui.ShellScreen
+import com.fortnitecloudsync.ui.shellActions
 import com.fortnitecloudsync.ui.ShopViewModel
 import com.fortnitecloudsync.ui.WebLoginScreen
 import com.fortnitecloudsync.ui.rememberSessionCheck
@@ -120,48 +120,9 @@ class MainActivity : ComponentActivity() {
                         }
                         ShellScreen(
                             state = state,
-                            actions = ShellActions(
-                                selectTab = { tab -> viewModel.selectTab(tab) },
-                                refreshParty = { viewModel.refreshParty() },
-                                chooseMode = { mode -> viewModel.chooseMode(mode) },
-                                cancelModeChoice = { viewModel.cancelModeChoice() },
-                                chooseTeam = { team -> viewModel.chooseTeam(team) },
-                                confirmSwitch = { viewModel.confirmSwitch() },
-                                cancelSwitch = { viewModel.cancelSwitch() },
-                                search = { query -> viewModel.searchModes(query) },
-                                searchLive = { viewModel.searchLive() },
-                                switchResult = { result -> viewModel.switchToResult(result) },
-                                acceptInvite = { invite -> viewModel.acceptInvite(invite) },
-                                declineInvite = { invite -> viewModel.declineInvite(invite) },
-                                acceptRequest = { request -> viewModel.acceptJoinRequest(request) },
-                                declineRequest = { request -> viewModel.declineJoinRequest(request) },
-                                joinability = { open -> viewModel.setJoinability(open) },
-                                leaveParty = { viewModel.leaveParty() },
-                                promoteMember = { id, name -> viewModel.promoteMember(id, name) },
-                                kickMember = { id, name -> viewModel.kickMember(id, name) },
-                                friendQuery = { query -> viewModel.searchFriends(query) },
-                                inviteFriend = { friend -> viewModel.inviteFriend(friend) },
-                                openPartyChat = { viewModel.openPartyChat() },
-                                openWhisper = { friend -> viewModel.openWhisper(friend) },
-                                closeChat = { viewModel.closeChat() },
-                                chatDraft = { text -> viewModel.chatDraft(text) },
-                                sendChat = { viewModel.sendChat() },
-                                openSettings = { pane -> viewModel.openSettingsPane(pane) },
-                                editSettings = { viewModel.openSettingsEditor() },
-                                backFromSettings = { viewModel.closeSettingsEditor() },
-                                applySetting = { id, value -> viewModel.applySetting(id, value) },
-                                discardSettings = { viewModel.discardSettings() },
-                                saveSettings = { viewModel.saveSettings(this@MainActivity) },
-                                announceOnOpen = { on -> viewModel.setAnnounceStatusOnOpen(on) },
-                                resultDetail = { detail -> viewModel.setResultDetail(detail) },
-                                resultsPerPage = { size -> viewModel.setResultsPerPage(size) },
-                                askBeforeSwitch = { on -> viewModel.setAskBeforeSwitch(on) },
-                                announceJoinLeave = { on -> viewModel.setAnnounceJoinLeave(on) },
-                                vibrateOnSwitch = { on -> viewModel.setVibrateOnSwitch(on) },
-                                wording = { wording -> viewModel.setWording(wording) },
-                                signOut = { viewModel.logout() },
-                                addShortcut = { addHomeScreenShortcut() }
-                            ),
+                            actions = shellActions(viewModel, this@MainActivity) {
+                                addHomeScreenShortcut()
+                            },
                             locker = lockerState,
                             lockerActions = LockerActions(
                                 load = { lockerViewModel.load() },
