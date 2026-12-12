@@ -23,8 +23,22 @@ data class DiscoverRow(
         get() = when (teamSize) {
             1 -> "solo"
             2 -> "duo"
-            3, 4 -> "squad"
+            3 -> "trio"
+            4 -> "squad"
             else -> null
+        }
+
+    /**
+     * The team sizes this row's own record offers: its maximum, and nothing above
+     * it. A row with no team size offers none, and the app does not guess one.
+     */
+    val teams: List<TeamSize>
+        get() = when {
+            teamSize <= 0 -> emptyList()
+            teamSize == 1 -> listOf(TeamSize.SOLO)
+            teamSize == 2 -> listOf(TeamSize.SOLO, TeamSize.DUO)
+            teamSize == 3 -> listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO)
+            else -> listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO, TeamSize.SQUAD)
         }
 
     /** True for a Creative island code, for example `7865-8305-9184`. */

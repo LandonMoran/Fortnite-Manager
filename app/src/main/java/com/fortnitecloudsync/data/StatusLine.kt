@@ -124,6 +124,7 @@ object PartyStatusLine {
     fun teamFromSize(size: Int): String = when {
         size <= 1 -> "solo"
         size == 2 -> "duo"
+        size == 3 -> "trio"
         else -> "squad"
     }
 

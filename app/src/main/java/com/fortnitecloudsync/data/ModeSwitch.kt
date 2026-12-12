@@ -84,10 +84,16 @@ data class GameMode(
         get() = "$name. Team sizes: " + teams.joinToString(", ") { it.spoken } + "."
 }
 
-/** A team size the game knows, and its player count. */
+/**
+ * A team size the game knows, and its player count.
+ *
+ * The links data lists Solo, Duo, Trio and Squad. A mode offers only the sizes its
+ * own data has a code for; a target with no team size offers none.
+ */
 enum class TeamSize(val key: String, val players: Int, val spoken: String) {
     SOLO("solo", 1, "solo, 1 player"),
     DUO("duo", 2, "duo, 2 players"),
+    TRIO("trio", 3, "trio, 3 players"),
     SQUAD("squad", 4, "squad, 4 players");
 
     companion object {
@@ -102,9 +108,11 @@ enum class TeamSize(val key: String, val players: Int, val spoken: String) {
 object ModeCatalog {
 
     val codes: Map<String, Map<String, String>> = mapOf(
+        // Battle Royale has one code for every team size, so it offers all four.
         "br" to mapOf(
             "solo" to "experience_br",
             "duo" to "experience_br",
+            "trio" to "experience_br",
             "squad" to "experience_br"
         ),
         "zero-build" to mapOf(
@@ -121,7 +129,11 @@ object ModeCatalog {
     )
 
     val modes: List<GameMode> = listOf(
-        GameMode("br", "Battle Royale", listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.SQUAD)),
+        GameMode(
+            "br",
+            "Battle Royale",
+            listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO, TeamSize.SQUAD)
+        ),
         GameMode("zero-build", "Zero Build", listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.SQUAD)),
         GameMode("reload", "Reload", listOf(TeamSize.SOLO)),
         GameMode("blitz", "Blitz Royale", listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.SQUAD))

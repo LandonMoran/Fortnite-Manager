@@ -205,23 +205,30 @@ fun ShellScreen(
         }
     }
 
-    if (state.shell.choosingMode != null) {
+    state.shell.choosingTarget?.let { target ->
         TeamSizeDialog(
-            mode = state.shell.choosingMode!!,
+            name = target.name,
+            teams = target.teams,
             onPick = actions.chooseTeam,
             onDismiss = actions.cancelModeChoice
         )
     }
 
-    // The change's own questions, one tap each: fill, then privacy.
+    // The change's own questions, one tap each. A solo target has no fill step, so
+    // it goes straight to privacy. An island asks privacy only, and never fill.
     state.shell.pendingChange?.let { pending ->
-        when (pending.step) {
-            ChangeStep.FILL -> FillDialog(
+        when {
+            pending.target.isIsland -> IslandPrivacyDialog(
+                name = pending.target.name,
+                onPick = actions.choosePrivacy,
+                onDismiss = actions.cancelChange
+            )
+            pending.step == ChangeStep.FILL -> FillDialog(
                 mode = pending.spoken,
                 onPick = actions.chooseFill,
                 onDismiss = actions.cancelChange
             )
-            ChangeStep.PRIVACY -> PrivacyDialog(
+            else -> PrivacyDialog(
                 mode = pending.spoken,
                 onPick = actions.choosePrivacy,
                 onKeep = actions.keepPrivacy,

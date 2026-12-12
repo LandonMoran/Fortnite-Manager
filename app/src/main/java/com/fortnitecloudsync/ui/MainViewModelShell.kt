@@ -14,6 +14,7 @@ import com.fortnitecloudsync.data.AppSettingsStore
 import com.fortnitecloudsync.data.AuthRepository
 import com.fortnitecloudsync.data.ChangeGate
 import com.fortnitecloudsync.data.ChangeRequest
+import com.fortnitecloudsync.data.ChangeTarget
 import com.fortnitecloudsync.data.ChangeVoice
 import com.fortnitecloudsync.data.CloudStorageRepository
 import com.fortnitecloudsync.data.DiscoverFeed
@@ -100,9 +101,15 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         if (tab == ShellTab.PARTY) refreshParty()
     }
 
+    /**
+     * A playlist was picked. The kind is said first, before the team-size question:
+     * `Zero Build, a playlist.`
+     */
     fun chooseMode(modeKey: String) {
-        if (ModeCatalog.byKey(modeKey) == null) return
-        _state.value = _state.value.copy(shell = _state.value.shell.choose(modeKey))
+        val mode = ModeCatalog.byKey(modeKey) ?: return
+        val target = ChangeTarget.playlist(mode)
+        _state.value = _state.value.copy(shell = _state.value.shell.choose(target))
+        speak(target.kindSpoken)
     }
 
     fun cancelModeChoice() {
@@ -110,13 +117,14 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     }
 
     /**
-     * A team size was said. The app asks fill next, then privacy, one tap each,
-     * and sends nothing until the last answer.
+     * A team size was said. A solo target has no fill step, so it asks privacy next;
+     * a duo, trio or squad asks fill first. Nothing is sent until the last answer.
      */
     fun chooseTeam(teamKey: String) {
-        val mode = _state.value.shell.choosingMode ?: return
-        if (TeamSize.byKey(teamKey) == null) return
-        _state.value = _state.value.copy(shell = _state.value.shell.startChange(mode.key, teamKey))
+        val target = _state.value.shell.choosingTarget ?: return
+        val team = TeamSize.byKey(teamKey) ?: return
+        if (team !in target.teams) return
+        _state.value = _state.value.copy(shell = _state.value.shell.startChange(team.key))
     }
 
     /** Fill was answered: ask privacy next. */
@@ -125,16 +133,27 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         _state.value = _state.value.copy(shell = _state.value.shell.withFill(fill))
     }
 
-    /** Privacy was answered: send the change now, in his order. */
+    /**
+     * Privacy was answered: send the change now, in his order. On an island the
+     * answer is the island's own state: private, or public.
+     */
     fun choosePrivacy(open: Boolean) {
         val pending = _state.value.shell.pendingChange ?: return
         _state.value = _state.value.copy(shell = _state.value.shell.stopChange())
-        runChange(pending, if (open) Joinability.OPEN else Joinability.INVITE_ONLY)
+        if (pending.target.isIsland) {
+            runIslandChange(pending.target, private = !open)
+        } else {
+            runChange(pending, if (open) Joinability.OPEN else Joinability.INVITE_ONLY)
+        }
     }
 
-    /** Privacy was left alone: send the change without touching privacy. */
+    /**
+     * Privacy was left alone: send the change without touching privacy. An island
+     * always has a privacy state, so it has no such answer and nothing is sent.
+     */
     fun keepPrivacy() {
         val pending = _state.value.shell.pendingChange ?: return
+        if (pending.target.isIsland) return
         _state.value = _state.value.copy(shell = _state.value.shell.stopChange())
         runChange(pending, null)
     }
@@ -181,7 +200,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     /** A shortcut, a search result or a yes: switch with no questions. */
     internal fun launchSwitch(mode: GameMode, teamKey: String?) {
         val team = TeamSize.byKey(teamKey ?: usual.teamKey) ?: TeamSize.SOLO
-        runChange(PendingChange(mode.key, team.key), privacy = null)
+        val target = ChangeTarget.playlist(mode)
+        runChange(PendingChange(target, team.key), privacy = null)
     }
 
     /**
@@ -197,26 +217,31 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
         launchWithLoading {
             try {
-                val mode = ModeCatalog.byKey(pending.modeKey)
-                val team = TeamSize.byKey(pending.teamKey)
-                if (mode == null || team == null) {
-                    speak("That mode or team size is not in the app's list. Nothing was sent.")
+                val target = pending.target
+                val team = pending.teamKey?.let { TeamSize.byKey(it) }
+                if (team == null) {
+                    speak("That team size is not in the app's list. Nothing was sent.")
                     return@launchWithLoading
                 }
                 val account = Session.accountId()
-                val now = PartyNowReader.of(
+                var now = PartyNowReader.of(
                     partyState, usual, account.orEmpty(), _state.value.joinability
                 )
+                // A solo target has no fill, so the state line does not speak one.
+                if (!pending.hasFillStep) now = now.copy(fill = null)
                 speak(ChangeVoice.now(now))
                 // Let the sentence be read before the first request starts.
                 delay(1_200)
 
                 val runner = ModeChange(
                     launch = { key, chosenTeam ->
-                        ModeSwitch(
+                        val switcher = ModeSwitch(
                             tokenProvider = { Session.launchToken() },
                             failure = { Session.launchFailureSentence() }
-                        ).launch(key, chosenTeam)
+                        )
+                        val code = target.code
+                        if (code != null) switcher.launchIsland(code, chosenTeam)
+                        else switcher.launch(key, chosenTeam)
                     },
                     setFill = { fill ->
                         PartyFill({ Session.epicToken() }, { account }).set(fill)
@@ -226,16 +251,16 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                             .set(joinability, invitePermission ?: InvitePermission.ANY_MEMBER)
                     },
                     readBack = {
-                        readBackNow(mode.name, team.key, pending.fill, privacy)
+                        readBackNow(target.name, team.key, pending.fill, privacy)
                     }
                 )
                 val outcome = withContext(Dispatchers.IO) {
                     runner.run(
                         ChangeRequest(
-                            modeKey = mode.key,
-                            modeName = mode.name,
+                            modeKey = target.modeKey ?: target.code.orEmpty(),
+                            modeName = target.name,
                             teamKey = team.key,
-                            fill = pending.fill,
+                            fill = if (pending.hasFillStep) pending.fill else null,
                             privacy = privacy
                         ),
                         now
@@ -247,12 +272,57 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     log(outcome.detail)
                     return@launchWithLoading
                 }
-                usual = UsualMode(
-                    modeKey = mode.key,
-                    teamKey = team.key,
-                    fill = pending.fill?.on ?: usual.fill
+                val modeKey = target.modeKey
+                if (modeKey != null) {
+                    usual = UsualMode(
+                        modeKey = modeKey,
+                        teamKey = team.key,
+                        fill = if (pending.hasFillStep) pending.fill?.on ?: usual.fill else usual.fill
+                    )
+                    _state.value = _state.value.copy(usualMode = usual)
+                }
+                if (settings.vibrateOnSwitch) vibrate()
+                afterModeSwitch()
+            } finally {
+                changeGate.end()
+            }
+        }
+    }
+
+    /**
+     * A Creative island, in its own steps: the island is started, then its privacy
+     * is written, and the words are the island's two states. No fill is asked or
+     * sent: an island has no fill.
+     */
+    internal fun runIslandChange(target: ChangeTarget, private: Boolean) {
+        if (!changeGate.begin()) {
+            speak(ChangeGate.LOADING)
+            return
+        }
+        launchWithLoading {
+            try {
+                val account = Session.accountId() ?: return@launchWithLoading
+                val report = withContext(Dispatchers.IO) {
+                    ModeSwitch(
+                        tokenProvider = { Session.launchToken() },
+                        failure = { Session.launchFailureSentence() }
+                    ).startCreativeIsland(target.code.orEmpty(), target.name)
+                }
+                log("Island ${target.code}: ${report.detail}")
+                speak(report.spoken)
+                if (!report.ok) return@launchWithLoading
+                val join = if (private) Joinability.INVITE_ONLY else Joinability.OPEN
+                val privacy = withContext(Dispatchers.IO) {
+                    PartyPrivacy({ Session.epicToken() }, { account })
+                        .set(join, invitePermission ?: InvitePermission.ANY_MEMBER)
+                }
+                speak(
+                    if (privacy.ok) {
+                        if (private) ChangeVoice.islandPrivate() else ChangeVoice.islandPublic()
+                    } else {
+                        privacy.spoken
+                    }
                 )
-                _state.value = _state.value.copy(usualMode = usual)
                 if (settings.vibrateOnSwitch) vibrate()
                 afterModeSwitch()
             } finally {
@@ -301,55 +371,16 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
     }
 
-    /** One tap on a search result: switch by its link code. */
+    /** One tap on a search result: the same steps as a Discover row. */
     fun switchToResult(result: ModeResult) {
-        val team = when (result.teamSize) {
-            1 -> "solo"
-            2 -> "duo"
-            3, 4 -> "squad"
-            else -> null
-        }
-        switchIsland(result.code, team)
-    }
-
-    /**
-     * One tap on an island or a live code. An island has no fill, so fill is
-     * never modelled here: the launch link carries the island, and nothing else.
-     */
-    internal fun switchIsland(code: String, teamKey: String?) {
-        if (!changeGate.begin()) {
-            speak(ChangeGate.LOADING)
-            return
-        }
-        launchWithLoading {
-            try {
-                val now = PartyNowReader.of(
-                    partyState, usual, Session.accountId().orEmpty(), _state.value.joinability
-                )
-                speak(ChangeVoice.now(now))
-                delay(1_200)
-                val report = withContext(Dispatchers.IO) {
-                    ModeSwitch(
-                        tokenProvider = { Session.launchToken() },
-                        failure = { Session.launchFailureSentence() }
-                    ).launchIsland(code, teamKey)
-                }
-                speak(report.spoken)
-                if (!report.ok) return@launchWithLoading
-                val named = PartyStatusLine.describe(code)
-                val key = named?.first?.let { name ->
-                    ModeCatalog.modes.firstOrNull { it.name == name }?.key
-                }
-                if (key != null) {
-                    val team = named?.second ?: teamKey ?: usual.teamKey
-                    usual = UsualMode(modeKey = key, teamKey = team, fill = usual.fill)
-                    _state.value = _state.value.copy(usualMode = usual)
-                }
-                afterModeSwitch()
-            } finally {
-                changeGate.end()
-            }
-        }
+        openTarget(
+            DiscoverRow(
+                code = result.code,
+                title = result.title.ifBlank { DiscoverList.spokenName(result.code) },
+                playersNow = result.playersNow,
+                teamSize = result.teamSize
+            )
+        )
     }
 
     internal suspend fun afterModeSwitch() {
@@ -449,32 +480,28 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     }
 
     /**
-     * One tap on a Discover row. A playlist keeps the proven launch link, and a
-     * Creative island sends its code on the same route: one POST, proved live on
-     * 2026-12-12. Nothing is spoken as sent unless Epic answered `notified`.
+     * One tap on a Discover row. The kind is said before the controls, and the kind
+     * decides the steps: a playlist asks its team size, fill and privacy; a Creative
+     * island asks privacy only, and never fill.
      */
     fun switchToDiscover(row: DiscoverRow) {
-        val tap = DiscoverList.tap(row) as DiscoverTap.Launch
-        if (tap.island) startIsland(tap.code, row.title) else switchIsland(tap.code, tap.teamKey)
+        openTarget(row)
     }
 
-    /**
-     * One Creative island code: send it, then say what Epic did. [name] is the
-     * row's name, so the confirmation carries the name and never the code.
-     */
-    internal fun startIsland(code: String, name: String = "the island") {
-        launchWithLoading {
-            val report = withContext(Dispatchers.IO) {
-                ModeSwitch(
-                    tokenProvider = { Session.launchToken() },
-                    failure = { Session.launchFailureSentence() }
-                ).startCreativeIsland(code, name)
-            }
-            log("Island $code: ${report.detail}")
-            speak(report.spoken)
-            if (!report.ok) return@launchWithLoading
-            afterModeSwitch()
-            if (settings.vibrateOnSwitch) vibrate()
+    /** Says which kind of target it is, then starts that target's own steps. */
+    private fun openTarget(row: DiscoverRow) {
+        if (row.isIsland) {
+            val target = ChangeTarget.island(row.code, row.title)
+            _state.value = _state.value.copy(shell = _state.value.shell.startIslandChange(target))
+            speak(target.kindSpoken)
+            return
+        }
+        val target = ChangeTarget.row(row)
+        _state.value = _state.value.copy(shell = _state.value.shell.choose(target))
+        speak(target.kindSpoken)
+        // A record with no team size offers none, so only privacy is asked.
+        if (target.teams.isEmpty()) {
+            _state.value = _state.value.copy(shell = _state.value.shell.startChange(null))
         }
     }
 }

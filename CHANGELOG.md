@@ -2,6 +2,36 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.26] - 2026-12-12
+
+### Fixed — fill is offered only where it means something, and a solo says so
+- **A solo match has no fill step.** His words: "Fill only means something in
+  duos, trios and squads. A solo match has no teammates, so the setting is there
+  and does nothing." When the team size is Solo the fill question is not drawn, it
+  cannot be focused, and fill is not spoken at all. The state line reads
+  `Now: Zero Build, Solo.` A solo change never sends the fill PATCH and never says
+  that fill did not hold.
+- **Fill is asked from Duo up.** Duo, Trio and Squad ask the same fill question
+  and send the proved `Default:PreferredPrivacy_s` PATCH, read back as before.
+
+### Added — the app says what kind of target it is, before the controls
+- **A playlist is `Zero Build, a playlist.`** Battle Royale, Zero Build, Blitz
+  Royale, Reload and every other playlist row say this when they are picked. The
+  steps are mode, team size, fill (from a duo up), privacy.
+- **A Creative island is `Star Wars Droid Tycoon, a Creative island.`** An island
+  asks privacy only, as private or public, and never fill. Its two words are still
+  `Island private: only your party can join.` and
+  `Island public: anyone can join your party.`
+- **Trio.** The links data lists Solo, Duo, Trio and Squad. Battle Royale has one
+  code for every team size, so it offers Trio. Zero Build and Blitz Royale keep
+  the codes the app has: solo, duo and squad, with no trio code to send. A
+  Discover row offers the sizes its own record reports, and a party of three now
+  reads as a trio.
+- **An island offers no team size.** The island's own reply carries no team-size
+  field, so the app offers none and guesses none.
+
+This is 1.0.26 (28), one patch above 1.0.25 (27).
+
 ## [1.0.25] - 2026-12-12
 
 ### Changed — the Sprites tab reads the Sprite service, not the wiki

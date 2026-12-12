@@ -11,14 +11,27 @@ package com.fortnitecloudsync.data
  */
 object ChangeVoice {
 
-    /** The state before anything is sent: `Now: Zero Build, Solo, no fill.` */
+    /**
+     * Which kind of target he picked, said before the controls:
+     * `Zero Build, a playlist.` or `Star Wars Droid Tycoon, a Creative island.`
+     */
+    fun kind(name: String, kind: TargetKind): String = sentence("$name, ${kind.spoken}")
+
+    /**
+     * The state before anything is sent: `Now: Zero Build, Solo, no fill.`
+     *
+     * A target with no fill says none: `Now: Zero Build, Solo.`
+     */
     fun now(state: PartyNow): String = sentence(
-        "Now: ${state.modeName}, ${state.teamWord}, ${state.fill.spoken}"
+        "Now: ${state.modeName}, ${state.teamWord}" + fillPart(state.fill)
     )
 
-    /** What the party holds after the change: `Zero Build, Squad, fill on.` */
+    /**
+     * What the party holds after the change: `Zero Build, Squad, fill on.` A
+     * target with no fill is written the same way, without the fill words.
+     */
     fun after(state: PartyNow): String = sentence(
-        "${state.modeName}, ${state.teamWord}, ${state.fill.spoken}"
+        "${state.modeName}, ${state.teamWord}" + fillPart(state.fill)
     )
 
     /**
@@ -35,7 +48,7 @@ object ChangeVoice {
             else -> "$kept held, but $lost did not."
         }
         return sentence(
-            "$head The party says ${state.modeName}, ${state.teamWord}, ${state.fill.spoken}"
+            "$head The party says ${state.modeName}, ${state.teamWord}" + fillPart(state.fill)
         )
     }
 
@@ -48,6 +61,9 @@ object ChangeVoice {
 
     /** An island made public. */
     fun islandPublic(): String = "Island public: anyone can join your party."
+
+    /** `, fill on` or `, no fill`; nothing at all when fill has no meaning here. */
+    private fun fillPart(fill: Fill?): String = fill?.let { ", ${it.spoken}" } ?: ""
 
     /** One tidy sentence, with a capital letter and a full stop. */
     fun sentence(text: String): String {

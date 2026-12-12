@@ -33,8 +33,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fortnitecloudsync.data.Fill
-import com.fortnitecloudsync.data.GameMode
 import com.fortnitecloudsync.data.SearchSpeech
+import com.fortnitecloudsync.data.TeamSize
 
 @Composable
 internal fun ModeTab(state: AppState, actions: ShellActions) {
@@ -135,19 +135,23 @@ internal fun ModeTab(state: AppState, actions: ShellActions) {
     }
 }
 
-/** The voice question: which team size? Every size is a full size button. */
+/**
+ * The voice question: which team size? Only the sizes the target's own data has
+ * are offered, and each one is a full size button.
+ */
 @Composable
 internal fun TeamSizeDialog(
-    mode: GameMode,
+    name: String,
+    teams: List<TeamSize>,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val question = "Which team size for ${mode.name}?"
+    val question = "Which team size for $name?"
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                mode.name,
+                name,
                 modifier = Modifier.semantics {
                     contentDescription = question
                     liveRegion = LiveRegionMode.Assertive
@@ -157,7 +161,7 @@ internal fun TeamSizeDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(question, style = MaterialTheme.typography.bodyLarge)
-                mode.teams.forEach { team ->
+                teams.forEach { team ->
                     Button(
                         onClick = { onPick(team.key) },
                         modifier = Modifier
@@ -232,6 +236,58 @@ internal fun FillDialog(
                     contentDescription = "Keep my current fill. Nothing changes."
                 }
             ) { Text("Keep my current fill") }
+        }
+    )
+}
+
+/**
+ * The island's own question: private, or public. An island has no fill, and these
+ * two states are the only ones it has.
+ */
+@Composable
+internal fun IslandPrivacyDialog(
+    name: String,
+    onPick: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val question = "Private or public?"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                name,
+                modifier = Modifier.semantics {
+                    contentDescription = "$name. $question"
+                    liveRegion = LiveRegionMode.Assertive
+                }
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(question, style = MaterialTheme.typography.bodyLarge)
+                OutlinedButton(
+                    onClick = { onPick(false) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .semantics { contentDescription = "Private. Only your party can join." }
+                ) { Text("Private", fontSize = 18.sp) }
+                Button(
+                    onClick = { onPick(true) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .semantics { contentDescription = "Public. Anyone can join your party." }
+                ) { Text("Public", fontSize = 18.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.semantics {
+                    contentDescription = "Stop this change. Nothing is sent."
+                }
+            ) { Text("Stop") }
         }
     )
 }
