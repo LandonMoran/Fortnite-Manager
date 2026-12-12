@@ -39,9 +39,11 @@ import com.fortnitecloudsync.data.QuestLine
  * The Quests tab: every tracked quest, one row each, with its name and its
  * progress number.
  *
- * The progress is the game's own count, such as `3 of 10`. The name comes from the
- * quest text lookup, which is asked for the first time a row is shown. Tapping a
- * row says its description and its expiry. Nothing here changes a quest.
+ * The progress is the game's own count, such as `3 of 10`, or "progress not
+ * available" when the quest text does not answer with the number needed. The name
+ * comes from the quest text lookup, which is asked for the first time a row is
+ * shown. Tapping a row says its description and its expiry. Nothing here changes
+ * a quest.
  */
 @Composable
 fun QuestsTab(state: ProgressUiState, actions: ProgressActions) {
@@ -129,7 +131,7 @@ private fun questCountLine(state: ProgressUiState): String {
 private fun QuestRow(quest: QuestLine, actions: ProgressActions) {
     // The words are read the first time this row is shown.
     LaunchedEffect(quest.templateId) { actions.questText(quest.templateId) }
-    val spoken = "Quest. " + quest.label + ". " + quest.progressText + " done. " +
+    val spoken = "Quest. " + quest.label + ". " + quest.progressText + ". " +
         if (quest.claimed) "Claimed." else "Not claimed."
     Card(
         modifier = Modifier
@@ -143,7 +145,7 @@ private fun QuestRow(quest: QuestLine, actions: ProgressActions) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(quest.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                quest.progressText + " done, " + if (quest.claimed) "claimed" else "not claimed",
+                quest.progressText + ", " + if (quest.claimed) "claimed" else "not claimed",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
