@@ -2,6 +2,42 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.32] - 2026-12-12
+
+### Added — his Sprites open on this season, and one control shows every season
+- **The tab opens on this season.** The heading reads
+  `Your Sprites, Infinite Season 1.` and the line under it reads
+  `0 of the season's 10.`: the first number is what he owns from that season, the
+  second is how many Sprites the catalogue lists for it.
+- **One control shows the rest, in words.** `Show all my Sprites, including past
+  seasons` switches to every season, grouped under headings such as
+  `Chapter 7 Season 3, 2 Sprites`. The same control then reads
+  `Show only this season's Sprites`, so it always names what it does next.
+- **The control reads nothing.** Both views are drawn from the one inventory
+  answer, so a filter is never a second call.
+- **Nothing he owns is invisible.** His two Sprites are Chapter 7 Season 3, so
+  the season view adds one line, `You own 2 Sprites from other seasons.` A key
+  the catalogue does not list keeps the last group,
+  `Sprites Epic no longer lists, 1 Sprite`, named in plain words from its key.
+- **Where a season's words come from.** The catalogue's `fromPreviousSeason:
+  false` marks this season's ten entries, and its `released` field holds the words
+  for each season: `Ch8S1` is said as Infinite Season 1 and `CH7S3` as Chapter 7
+  Season 3. No code such as `Ch8S1` reaches a sentence.
+- **Every row still says its level and its mastery**, including a past-season
+  Sprite that is not mastered, and every row is one TalkBack node.
+- **The season's free list stays** under his Sprites, on every answer.
+
+### Tests
+- `SpriteViewsTest`: the season view and its count, a Sprite of this season, the
+  all view in words, the newest season first, the dropped-key group, one
+  inventory call for both views, and the words of a season code.
+- `SpriteCatalogTest` reads this season's code, its count and each Sprite's season
+  from the real reply; `SpritesServiceTest` checks the season each Sprite carries.
+- `ComposeSemanticsTest` draws both views: the headings are headings, every row
+  is one node, and the one control is named for its action.
+
+This is 1.0.32 (34), one patch above 1.0.31 (33), so it installs in place.
+
 ## [1.0.31] - 2026-12-12
 
 ### Fixed — the start close of 1.0.27, in the tagged build
@@ -296,8 +332,9 @@ This is 1.0.25 (27), one patch above 1.0.24 (26), so it installs in place.
   moment. The last game is still loading.` and sends nothing.
 - **Creative islands have no fill.** An island is private when the party is
   `INVITE_ONLY` and public when it is `OPEN`, both proved live, and the app words
-  them `Island private: only your party can join.` and `Island public: anyone can
-  join your party.` The app never models fill for an island.
+  them `Island private: only your party can join.` and
+  `Island public: anyone can join your party.` The app never models fill for an
+  island.
 - **No option names are spoken.** Every control is one TalkBack node with one
   short sentence.
 
