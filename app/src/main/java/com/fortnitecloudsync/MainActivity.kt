@@ -28,7 +28,9 @@ import com.fortnitecloudsync.data.LockerActions
 import com.fortnitecloudsync.data.OwnedSpritesActions
 import com.fortnitecloudsync.data.PassesActions
 import com.fortnitecloudsync.data.ProgressActions
+import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.ShopActions
+import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.data.StartFailure
 import com.fortnitecloudsync.data.token.SignInProof
 import com.fortnitecloudsync.ui.LockerViewModel
@@ -50,6 +52,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // The sign-in store is built here, on its own, before anything else can fail.
+        // A failed settings copy must never leave it unbuilt: the token screens would
+        // then say "Not signed in" while the sign-in itself looked finished.
+        runCatching { Session.configure(this) }
 
         // The settings catalogue reads two JSON files from a folder, so copy them out of the APK's
         // assets once and point the catalogue at the copy. This also sets up the saved session.
@@ -94,15 +101,25 @@ class MainActivity : ComponentActivity() {
                         val check = rememberSessionCheck(state.isAuthenticated)
                         var sessionSentence by remember { mutableStateOf<String?>(null) }
                         LaunchedEffect(check.proof) {
-                            val proof = check.proof
-                            if (proof == SignInProof.REJECTED || proof == SignInProof.UNREACHABLE) {
-                                sessionSentence = check.sentence
-                                viewModel.logout()
-                            }
-                            if (proof == SignInProof.WORKING) {
-                                sessionSentence = null
-                                // Said once, and only when the saved key minted the session.
-                                viewModel.announceSavedKey()
+                            when (check.proof) {
+                                SignInProof.REJECTED -> {
+                                    // Epic answered that this sign-in is dead. It is cleared,
+                                    // and the sign-in screen says so once.
+                                    sessionSentence = check.sentence
+                                    viewModel.logout()
+                                }
+                                SignInProof.UNREACHABLE -> {
+                                    // Epic could not be asked. The sign-in is kept, so a
+                                    // dropped connection never signs him out. The screen
+                                    // says so, and the same check can be asked again.
+                                    sessionSentence = check.sentence ?: SignInWords.NOT_CHECKED
+                                }
+                                SignInProof.WORKING -> {
+                                    sessionSentence = null
+                                    // Said once, and only when the saved key minted the session.
+                                    viewModel.announceSavedKey()
+                                }
+                                SignInProof.NO_SIGN_IN, null -> Unit
                             }
                         }
 
@@ -130,7 +147,10 @@ class MainActivity : ComponentActivity() {
                         } else if (!check.working) {
                             // Nothing about the account or the party is shown behind a
                             // token that Epic has not accepted.
-                            SessionCheckScreen(sentence = check.sentence)
+                            SessionCheckScreen(
+                                sentence = sessionSentence ?: check.sentence,
+                                onRetry = check.retry
+                            )
                         } else {
                             // The home screen shortcut landed here.
                             LaunchedEffect(quickSwitch, state.isAuthenticated) {
