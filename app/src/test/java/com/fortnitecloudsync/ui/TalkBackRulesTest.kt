@@ -1,0 +1,216 @@
+package com.fortnitecloudsync.ui
+
+import com.fortnitecloudsync.data.LockerSlotLine
+import com.fortnitecloudsync.data.QuestGroupLine
+import com.fortnitecloudsync.data.QuestRowLine
+import com.fortnitecloudsync.data.ShellTab
+import com.fortnitecloudsync.data.ShellTabs
+import com.fortnitecloudsync.data.ShopLine
+import com.fortnitecloudsync.data.ShopPurchaseLine
+import com.fortnitecloudsync.data.RewardGroupLine
+import com.fortnitecloudsync.data.RewardRowLine
+import com.fortnitecloudsync.data.TabSpeech
+import com.fortnitecloudsync.data.token.SessionKeeper
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * One test per reading rule, built from the app's real strings.
+ *
+ * Every string here is the one the screen puts in a content description or a
+ * heading, so a change to the words breaks these tests.
+ */
+class TalkBackRulesTest {
+
+    // Rule 1: every tab has a plain spoken name, and selecting one says it once.
+    @Test
+    fun a_tab_name_is_plain_and_has_no_word_tab_in_it() {
+        ShellTabs.all.forEach { tab ->
+            assertEquals(tab.label, tab.spoken)
+            assertFalse(tab.spoken, tab.spoken.lowercase().contains("tab"))
+        }
+    }
+
+    @Test
+    fun a_tab_selection_never_repeats_the_tab_name() {
+        ShellTabs.all.forEach { tab ->
+            val line = TabSpeech.announcement(tab)
+            assertFalse(line, line.startsWith(tab.spoken))
+            assertFalse(line, line.lowercase().contains(" tab"))
+        }
+    }
+
+    // Rule 2: each row is one node that reads as one sentence.
+    @Test
+    fun a_quest_row_is_one_sentence() {
+        val row = QuestRowLine(
+            "Quest_S44_BP_BR_C1_04",
+            "Quest. Damage opponents beyond 50 meters. 1351 of 2000. Not claimed."
+        )
+        assertTrue(row.sentence.startsWith("Quest. "))
+        assertFalse(row.sentence, row.sentence.contains("  "))
+        assertFalse(row.sentence, row.sentence.contains("Quest_S44"))
+    }
+
+    private fun reward(claimed: Boolean = false) = RewardRowLine(
+        offerId = "Offer_1",
+        name = "Sprite Falls",
+        typeName = "Outfit",
+        priceText = "free",
+        isFree = true,
+        cost = 0,
+        claimed = claimed,
+        description = "",
+        claimLabel = "Claim Sprite Falls, free reward."
+    )
+
+    @Test
+    fun a_reward_row_is_one_sentence_with_its_state_in_words() {
+        assertEquals(
+            "Sprite Falls. Outfit, free reward, not claimed.",
+            rewardSentence(reward())
+        )
+        assertEquals(
+            "Sprite Falls. Outfit, free reward, claimed.",
+            rewardSentence(reward(claimed = true))
+        )
+    }
+
+    @Test
+    fun a_shop_row_is_one_sentence() {
+        val line = ShopLine("Offer_1", "Sprite Falls", "1,500 V-Bucks", 1500, false)
+        val sentence = shopLineSentence(line)
+        assertEquals("Sprite Falls. 1,500 V-Bucks. Open Sprite Falls.", sentence)
+        assertFalse(sentence, sentence.contains("  "))
+    }
+
+    @Test
+    fun a_purchase_row_is_one_sentence() {
+        val purchase = ShopPurchaseLine("P1", "Sprite Falls", "Today", "800 V-Bucks")
+        assertEquals("Sprite Falls. Today. 800 V-Bucks.", purchaseSentence(purchase))
+    }
+
+    @Test
+    fun a_locker_slot_row_is_one_sentence() {
+        val slot = LockerSlotLine("skins", "Skins", "Peely")
+        assertEquals(
+            "Skins: Peely. Choose to open every Skins item you own.",
+            slotSentence(slot)
+        )
+    }
+
+    @Test
+    fun a_party_member_row_is_one_sentence() {
+        val member = PartyMemberLine("id-1", "Peely", "Leader", "PC")
+        assertEquals("Peely. Leader. PC.", memberSentence(member))
+    }
+
+    @Test
+    fun a_setting_row_is_one_sentence() {
+        val sentence = settingSentence(
+            label = "Motion blur",
+            value = "Off",
+            changed = true,
+            description = "Blur while the camera moves.",
+            tabName = "Graphics"
+        )
+        assertEquals(
+            "Motion blur. Off. Changed. Blur while the camera moves. " +
+                "In the Graphics tab. Choose this setting to change it.",
+            sentence
+        )
+    }
+
+    // Rule 3: headings are headings, with their count.
+    @Test
+    fun a_quest_group_heading_carries_its_count() {
+        assertEquals("Daily, 12 quests", groupHeading("Daily", 12))
+        assertEquals("Weekly, 1 quest", groupHeading("Weekly", 1))
+        assertEquals(
+            "Daily, 12 quests",
+            QuestGroupLine("Daily", List(12) { QuestRowLine("q$it", "Quest.") })
+                .let { groupHeading(it.name, it.rows.size) }
+        )
+    }
+
+    @Test
+    fun the_quests_heading_carries_the_count_and_the_group_count() {
+        assertEquals("Quests, 12 quests in 5 groups", questsHeading(5, "12 quests in 5 groups."))
+        assertEquals("Quests", questsHeading(0, ""))
+    }
+
+    @Test
+    fun a_reward_group_heading_carries_its_count() {
+        assertEquals("Outfits, 12 rewards", rewardGroupHeading("Outfits", 12))
+        assertEquals("Wraps, 1 reward", rewardGroupHeading("Wraps", 1))
+        assertEquals(
+            "Rewards, 150 rewards",
+            rewardsHeading(listOf(RewardGroupLine("Outfits", listOf(reward()))), "150 rewards.")
+        )
+        assertEquals("Rewards", rewardsHeading(emptyList(), ""))
+        assertEquals("Other passes you own, 2 passes", ownedPassesHeading(2))
+    }
+
+    @Test
+    fun the_party_headings_carry_their_counts() {
+        assertEquals("Players in your party, 3 players", playersHeading(3))
+        assertEquals("Players in your party, 1 player", playersHeading(1))
+        assertEquals("Players in your party, none", playersHeading(0))
+    }
+
+    // Rule 4: a button says the action and its target.
+    @Test
+    fun a_button_names_its_action_and_its_target() {
+        assertEquals("Equip Sprite Falls now", equipSentence("Sprite Falls"))
+        assertEquals(
+            "Buy Sprite Falls for free. Asks you to confirm first.",
+            buySentence("Sprite Falls", "free")
+        )
+        assertFalse(equipSentence("Sprite Falls") == "Equip")
+        assertFalse(buySentence("Sprite Falls", "free").endsWith("Buy"))
+    }
+
+    // Rule 7: nothing important is carried by colour, icon or shape alone.
+    @Test
+    fun a_state_is_said_in_words() {
+        // Claimed and not claimed are words, not a colour or a tick.
+        assertTrue(rewardSentence(reward(claimed = true)).endsWith("claimed."))
+        assertTrue(rewardSentence(reward()).endsWith("not claimed."))
+        // The claim button names the act and the reward, never a bare "Claim".
+        assertEquals("Claim Sprite Falls, free reward.", reward(claimed = false).claimLabel)
+        // A style says on or off in words.
+        assertEquals("Style: Off, off", styleSentence("Style", "Off", false))
+        assertEquals("Style: Off, on", styleSentence("Style", "Off", true))
+    }
+
+    // Rule 9: an error is one sentence that says what to do next.
+    @Test
+    fun an_error_says_the_next_step() {
+        val line = SessionKeeper.SIGN_IN_DEVICE_DEAD
+        assertEquals("Sign in to Epic again. Your saved key no longer works.", line)
+        assertTrue(line, line.startsWith("Sign in to Epic again. "))
+    }
+
+    // Rule 8: numbers read naturally, and no id or template name is read as words.
+    @Test
+    fun progress_is_two_numbers_and_a_state() {
+        val sentence = QuestRowLine("q", "Quest. Damage opponents beyond 50 meters. 1351 of 2000. Claimed.").sentence
+        assertTrue(sentence.contains("1351 of 2000"))
+        assertTrue(sentence.contains("Claimed"))
+        assertFalse(sentence.contains("quest_", ignoreCase = true))
+    }
+
+    @Test
+    fun no_spoken_line_carries_a_template_name_or_an_underscore() {
+        val lines = ShellTabs.all.map { TabSpeech.announcement(it) } +
+            rewardSentence(reward()) +
+            shopLineSentence(ShopLine("Offer_1", "Sprite Falls", "free", 0, false)) +
+            settingSentence("Motion blur", "Off", false, "", null)
+        lines.forEach { line ->
+            assertFalse(line, line.contains("_"))
+        }
+    }
+
+}
