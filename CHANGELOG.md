@@ -2,6 +2,42 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.27] - 2026-12-12
+
+### Added — three passes, each with its own rewards, and a purchase check that spends nothing
+- **The LEGO Pass and the Music Pass have their own catalogues.** Both are proved
+  live on 2026-12-12 on the same service as the Battle Pass:
+  `GET https://fnapi.osirion.gg/v1/season-passes/lego-pass?lang=en` answers `200`
+  with `modeId: "juno"`, `LEGO® Pass`, `Winter Wishes`, max level 29 and 15
+  rewards in `JunoSeason08PassCategory1`; `GET .../v1/season-passes/festival-pass?lang=en`
+  answers `200` with `modeId: "music"`, `Music Pass`, `TwinDrill Diva`, max level
+  29 and 15 rewards in `MusicPassS16_Category`. The names in the brief,
+  `/v1/season-passes/lego`, `.../juno` and `.../music`, are not routes: each one
+  answers the 805-byte documentation page, so the app never calls them.
+- **The screen switches between three passes.** `Battle Pass`, `LEGO Pass` and
+  `Music Pass`, each one TalkBack node that says its name and whether it is
+  chosen. The open pass shows its own level against its own cap (`Level 22 of
+  29`), its own currency (`3 pass currency`, or `21 Battle Stars`), its own
+  rewards and the claimed state from its own `AthenaSeason:` item's
+  `purchased_offers`.
+- **A pass with no catalogue still says its level.** `Level 22 of 29` stays, and
+  the reward section says `Rewards for the LEGO Pass are not available.` The
+  Battle Pass's rewards are never reused for another pass.
+- **The service's currency ids are never read aloud.** `JunoSeasonPassCurrency`
+  and `MusicPassNote` are said as `pass currency`. A price reads `2 pass
+  currency`.
+- **Claiming stays on the Battle Pass, where it is proved.** The LEGO Pass and
+  the Music Pass rows are plain text and one sentence says why: `Claiming is off
+  on the LEGO Pass. The claim is not proved for this pass.` No claim was sent for
+  either pass in this chat, so neither one pretends to have one.
+- **A read-only ownership line, and no purchase anywhere.** `Battle Pass: owned.`
+  comes from `stats.attributes.book_purchased` in the profile read the app
+  already makes. The athena profile carries no ownership flag for the LEGO Pass
+  or the Music Pass, so those lines say `ownership is not reported` rather than
+  guess. Nothing in this change buys a pass, a tier or a level.
+- **The quests do not change.** Their rows, their XP and the progress screen are
+  untouched, and the quests show on the Battle Pass only.
+
 ## [1.0.26] - 2026-12-12
 
 ### Fixed — fill is offered only where it means something, and a solo says so
@@ -64,7 +100,6 @@ This is 1.0.26 (28), one patch above 1.0.25 (27).
 - **Quests, rewards, the party, fill and the sign-in are untouched.**
 
 This is 1.0.25 (27), one patch above 1.0.24 (26), so it installs in place.
-
 ## [1.0.24] - 2026-12-12
 
 ### Added — fill, proved on the party, and the state said before a change
@@ -311,7 +346,7 @@ The words are what he hears, so they need their own version.
   "10 of 10".
 - **The hidden `_impossible` objective is not counted.**
 - **A live quest name no longer reads its image tag.** The text service can
-  answer `<img id="..."/> Search Golden Chests`; the tag is removed.
+  answer `<img id="..."/>` Search Golden Chests; the tag is removed.
 - **The requests did not change.** Same methods, URLs, headers and bodies.
 
 ## [1.0.16] - 2026-12-12
@@ -395,10 +430,6 @@ The words are what he hears, so they need their own version.
   the read fails or comes back empty, the four fixed modes are shown and one
   short sentence says the live list could not be loaded. A raw code and a raw
   status are never read out.
-
-Uses `kotlin-core/discovery` unchanged: the same discovery token call, the same
-`CreativeDiscoverySurface_Frontend` surface call and the same
-`/links/api/fn/mnemonic/{code}` call, with the same method, URL, headers and body.
 
 ## [1.0.12] - 2026-12-12
 
