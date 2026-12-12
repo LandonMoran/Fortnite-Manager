@@ -118,8 +118,13 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                 val proof = withContext(Dispatchers.IO) { authRepository.startSession() }
                 val signInLine = when {
                     !ready -> SignInWords.NOT_READY
+                    // A stored key means Epic will not ask him for a code again.
+                    proof == SignInProof.WORKING && Session.hasDeviceKey() ->
+                        SignInWords.SIGNED_IN_NO_ASK
                     proof == SignInProof.WORKING -> SignInWords.SIGNED_IN
-                    proof == SignInProof.REJECTED -> SignInWords.EXPIRED
+                    // The reason Epic ended it, when it said one: a refused key says so.
+                    proof == SignInProof.REJECTED ->
+                        Session.endedSentence() ?: SignInWords.EXPIRED
                     proof == SignInProof.UNREACHABLE -> SignInWords.NOT_CHECKED
                     else -> SignInWords.NOT_SIGNED_IN
                 }
@@ -138,7 +143,8 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                     // No saved sign-in says nothing: nothing ended. Only a saved
                     // sign-in that failed gets a sentence, and it says what to do.
                     val sentence = when (proof) {
-                        SignInProof.REJECTED -> SessionKeeper.SIGN_IN_AGAIN
+                        SignInProof.REJECTED ->
+                            Session.endedSentence() ?: SessionKeeper.SIGN_IN_AGAIN
                         // Epic could not be asked. The sign-in is kept, so the words
                         // never ask for a new sign-in.
                         SignInProof.UNREACHABLE -> SignInWords.NOT_CHECKED
@@ -169,5 +175,3 @@ internal const val SETTINGS_FILE_NAME_VALUE = "ClientSettings.Sav"
 /** A settings file the editor can open: ClientSettings*.Sav, except the Switch one. */
 internal fun isSettingsFileName(name: String): Boolean =
     name.startsWith("ClientSettings", ignoreCase = true) &&
-        name.endsWith(".Sav", ignoreCase = true) &&
-        !name.equals("ClientSettingsSwitch.Sav", ignoreCase = true)
