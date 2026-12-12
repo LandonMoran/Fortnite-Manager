@@ -61,12 +61,17 @@ data class SeasonItem(
  * The athena profile, for the Progress screen: the season level and XP, the
  * account level, the season number and the quests.
  *
- * The XP here is XP inside the current level, not a season total. The profile
- * carries nothing about the next level, so nothing about it is said.
+ * The XP here is XP inside the current level, not a season total. `book_level`
+ * and `book_xp` are the same two numbers and are the ones the next-level line
+ * reads, because a cost is checked against the Battle Pass level.
  */
 class AthenaProgress(
     val level: Int?,
     val xp: Int?,
+    /** The Battle Pass level, `book_level`. */
+    val bookLevel: Int?,
+    /** The XP inside that level, `book_xp`. */
+    val bookXp: Int?,
     val accountLevel: Int?,
     val seasonNumber: Int?,
     val seasonWins: Int?,
@@ -92,6 +97,12 @@ class AthenaProgress(
         val others = rest.filter { !it.active }
         return tracked + activeTimed + activeOpen + others
     }
+
+    /**
+     * The one next-level line, or `""` when no remainder can be stated. The
+     * arithmetic and the honesty checks live in `LevelXp`.
+     */
+    val nextLevelText: String get() = LevelXp.line(bookLevel, bookXp, seasonNumber)
 
     /** The season asset for the battle pass, when the profile holds it. */
     fun battlePassItem(): SeasonItem? = seasonItem(SeasonPassKind.BATTLE)
@@ -179,6 +190,8 @@ class AthenaProgress(
             return AthenaProgress(
                 level = Numbers.int(attributes["level"]),
                 xp = Numbers.int(attributes["xp"]),
+                bookLevel = Numbers.int(attributes["book_level"]),
+                bookXp = Numbers.int(attributes["book_xp"]),
                 accountLevel = Numbers.int(attributes["accountLevel"]),
                 seasonNumber = Numbers.int(attributes["season_num"]),
                 seasonWins = season?.let { Numbers.int(it["numWins"]) },

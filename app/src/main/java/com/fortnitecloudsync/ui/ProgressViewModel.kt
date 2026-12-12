@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.fortnitecloudsync.data.ProgressUiState
 import com.fortnitecloudsync.data.QuestLine
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.progress.AthenaProgress
+import com.fortnitecloudsync.progress.LevelXp
 import com.fortnitecloudsync.progress.ProgressText
 import com.fortnitecloudsync.progress.QuestProgress
 import com.fortnitecloudsync.progress.QuestTextApi
@@ -24,7 +26,8 @@ import kotlinx.coroutines.withContext
  *
  * One QueryProfile read on athena gives the level, the XP and every quest. The
  * quest words come from fn-api.cc one row at a time, and are kept for the
- * session. Nothing here writes, and nothing says how much XP is left.
+ * session. Nothing here writes. The XP left in the level comes from the same
+ * read, through `LevelXp`, and every read is logged so the curve can be checked.
  */
 class ProgressViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -74,11 +77,13 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             progress = fresh
+            StatusLog.add(LevelXp.logLine(fresh.bookLevel, fresh.bookXp, fresh.seasonNumber))
             _state.value = _state.value.copy(
                 loaded = true,
                 busy = false,
                 levelText = fresh.level?.let { ProgressText.level(it) }.orEmpty(),
                 xpText = fresh.xp?.let { ProgressText.xp(it) }.orEmpty(),
+                nextLevelText = fresh.nextLevelText,
                 accountLevelText = fresh.accountLevel?.let { ProgressText.accountLevel(it) }.orEmpty(),
                 seasonText = fresh.seasonNumber?.let { ProgressText.season(it) }.orEmpty(),
                 winsText = fresh.seasonWins?.let { ProgressText.wins(it) }.orEmpty(),

@@ -1,24 +1,25 @@
 package com.fortnitecloudsync.progress
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /**
- * The hard rule from the owner: the app never says how much XP is left before
- * the next level. Epic publishes no table for it, so any such line would be a
- * made-up number.
+ * The owner's wording rule, as it stands for Infinite Season 1.
  *
- * This test reads every Kotlin source in the app and the modules. It fails if
- * the banned wording appears anywhere, or if the Progress lines carry it.
+ * The app may say how much XP is left, but only from the one checked helper
+ * (`LevelXp`) and only when the profile proves it. A made-up remainder is still
+ * banned, and so is a next-level number on any other line.
  */
 class WordingRuleTest {
 
-    private val banned = listOf("XP to go", "to level", "remaining XP", "80,000")
+    // Words a guess would use, and which no line may carry.
+    private val banned = listOf("XP to go", "remaining XP")
 
     @Test
-    fun no_source_says_how_much_xp_is_left() {
+    fun no_source_says_a_made_up_remainder() {
         val root = File("../..").canonicalFile
         assertTrue("the repository root was not found", root.isDirectory)
 
@@ -40,7 +41,28 @@ class WordingRuleTest {
     }
 
     @Test
-    fun the_progress_lines_carry_no_next_level_number() {
+    fun the_one_next_level_line_says_the_checked_number_and_the_rule_once() {
+        val line = LevelXp.line(level = 22, xp = 40602, seasonNumber = 44)
+
+        assertEquals(
+            "39,398 XP to level 23. A level costs 80,000 XP this season.",
+            line
+        )
+        // Two short sentences in one node, and the cost is said once.
+        assertEquals(2, line.count { it == '.' })
+        assertEquals(1, line.split("80,000").size - 1)
+    }
+
+    @Test
+    fun a_line_with_no_number_is_blank_rather_than_a_guess() {
+        assertEquals("", LevelXp.line(level = null, xp = 40602, seasonNumber = 44))
+        assertEquals("", LevelXp.line(level = 22, xp = null, seasonNumber = 44))
+        assertEquals("", LevelXp.line(level = 22, xp = 40602, seasonNumber = 43))
+        assertEquals(LevelXpText.UNKNOWN, LevelXp.line(level = 22, xp = 80000, seasonNumber = 44))
+    }
+
+    @Test
+    fun the_other_progress_lines_carry_no_next_level_number() {
         val lines = listOf(
             ProgressText.level(20),
             ProgressText.xp(19175),
@@ -50,9 +72,8 @@ class WordingRuleTest {
             ProgressText.progress(3, 5)
         )
         for (line in lines) {
-            for (phrase in banned) {
-                assertTrue("$line carries $phrase", !line.contains(phrase))
-            }
+            assertFalse("$line carries a next-level number", line.contains("to level"))
+            assertFalse("$line carries the cost", line.contains("80,000"))
         }
         // And the one thing the screen does say is the raw XP, not a total.
         assertEquals("19,175 XP", ProgressText.xp(19175))

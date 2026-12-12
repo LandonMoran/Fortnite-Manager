@@ -16,6 +16,8 @@ data class ProgressUiState(
     val busy: Boolean = false,
     val levelText: String = "",
     val xpText: String = "",
+    /** `39,398 XP to level 23.` and the one sentence about the cost. Blank when unproved. */
+    val nextLevelText: String = "",
     val accountLevelText: String = "",
     val seasonText: String = "",
     val winsText: String = "",

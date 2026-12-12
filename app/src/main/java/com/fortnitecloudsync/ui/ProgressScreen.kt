@@ -30,11 +30,12 @@ import com.fortnitecloudsync.data.ProgressActions
 import com.fortnitecloudsync.data.ProgressUiState
 
 /**
- * The Progress tab: the level, the XP, the account level, the season and the wins.
+ * The Progress tab: the level, the XP, the XP left in this level, the account
+ * level, the season and the wins.
  *
  * Quests have their own tab now, so this screen says nothing about them. The XP is
- * the number Epic keeps inside the current level; there is no line about the next
- * level, because Epic publishes no such number.
+ * the number Epic keeps inside the current level. The one next-level line comes
+ * from `LevelXp`, which states a number only when the read proves it.
  */
 @Composable
 fun ProgressTab(state: ProgressUiState, actions: ProgressActions) {
@@ -84,6 +85,7 @@ fun ProgressTab(state: ProgressUiState, actions: ProgressActions) {
 
         item { StatLine(state.levelText) }
         item { StatLine(state.xpText) }
+        item { StatLine(state.nextLevelText) }
         item { StatLine(state.accountLevelText) }
         item { StatLine(state.seasonText) }
         item { StatLine(state.winsText) }
@@ -93,7 +95,8 @@ fun ProgressTab(state: ProgressUiState, actions: ProgressActions) {
 @Composable
 private fun StatLine(text: String) {
     if (text.isBlank()) return
-    // One node, one line. The text is not repeated as a description.
+    // One node, one line. The text is not repeated as a description, and the
+    // line is not a live region, so a refresh does not read it out again.
     Text(
         text = text,
         style = MaterialTheme.typography.bodyLarge

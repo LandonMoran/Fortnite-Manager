@@ -121,6 +121,22 @@ class AthenaProgressTest {
     }
 
     @Test
+    fun the_next_level_line_reads_book_level_and_book_xp_and_needs_both() {
+        // This profile has book_level and book_xp, so the line is proved.
+        val withBook = AthenaProgress.parse(
+            """{"profileChanges":[{"profile":{"stats":{"attributes":{
+                "book_level":22,"book_xp":40602,"season_num":44}}}}]}"""
+        )!!
+
+        assertEquals(
+            "39,398 XP to level 23. A level costs 80,000 XP this season.",
+            withBook.nextLevelText
+        )
+        // This profile has no book_level or book_xp, so there is no line at all.
+        assertEquals("", progress.nextLevelText)
+    }
+
+    @Test
     fun a_body_that_is_not_a_profile_is_refused_and_says_no_number() {
         assertEquals(null, AthenaProgress.parse("not json"))
         assertEquals(null, AthenaProgress.parse("""{"profileChanges":[]}"""))
