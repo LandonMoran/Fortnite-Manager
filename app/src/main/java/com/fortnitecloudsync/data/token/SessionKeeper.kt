@@ -281,9 +281,12 @@ class SessionKeeper(
     private fun seconds(value: Long, fallback: Long): Long =
         if (value > 0) value * 1000L else fallback * 1000L
 
+    /** The number after one quoted key, e.g. `"expires_in":7200`. */
     private fun numberField(body: String, name: String): Long? =
-        Regex("\"" + Regex.escape(name) + "\\s*:\\s*([0-9]+)")
+        Regex(quoted(name) + ":\\s*([0-9]+)")
             .find(body)?.groupValues?.get(1)?.toLongOrNull()
+
+    private fun quoted(name: String): String = "\"" + Regex.escape(name) + "\""
 
     companion object {
         const val ACCOUNT_HOST = "https://account-public-service-prod03.ol.epicgames.com"
