@@ -19,6 +19,7 @@ module with no caller is not wired.
 | 8 | Item shop: catalog, V-Bucks balance, buy guard | Implemented | `kotlin-core/shop/.../ShopService.catalog` / `history` (`Currency:MtxPurchased` in common_core) / `purchase`; `BuyGuard` and `ConfirmedBuy`; UI `ShopTab` → `ShopViewModel.buy` / `confirmBuy` |
 | 9 | Progress: level, XP, season wins, quests, Battle Pass with claimed offers | Implemented | `kotlin-core/progress/.../AthenaProgress`, `QuestTextApi`, `SeasonPasses`; UI `ProgressViewModel`, `PassesViewModel` |
 | 10 | Settings tables: read and write with the Python byte offsets | Implemented | `kotlin-core/settings-core/.../ClientSettings.parseFile` / `SettingsFile.toBytes` (offset walk checked against the Python fixtures); app bridge `data/bridge/SettingsBridge`; UI `SettingsPanels` / `SettingsScreen` |
+| 11 | Sprites, Sprite Dust, Gizmos | Not readable | No profile holds them. Ownership and XP are in the Magpie inventory (`GET /api/magpie/v2/deployment/:deploymentId/domain/:domain/account/:accountId/workspace/:workspace/linkMode/:linkMode/inventory`, EOS Connect token with the `MagpieService` feature), and the item definitions are in the Extractable Relics catalog (`GET /fortnite/api/game/v2/extractablerelics/:moduleId/:version/getBackendCatalog/`, user access token). The app reads neither, so the Sprites tab is a reference list from the Fortnite Wiki and says so | `kotlin-core/progress/.../SpriteReference`, `SpritesText`; UI `SpritesTab` |
 
 ## What this audit changed
 
@@ -55,3 +56,11 @@ module with no caller is not wired.
 3. **A live check on the phone.** No call in this audit was made against the
    account. The new buttons and the typed-code search are unit tested, not tried
    on the device.
+4. **The Sprite reads (item 11).** The inventory call needs an EOS Connect
+   token with the `MagpieService` feature, the fields `deploymentId`, `domain`,
+   `accountId`, `workspace` and `linkMode`, and two query parameters the page
+   marks as needed or useful: `moduleFilters` in the form
+   `{moduleId}:{itemFilter}` and `includeMetadata=true`. Without that filter the
+   call has nothing to return. A request with no token answers 401
+   `invalid_token` (`Jwt is missing`, 1014) on every path, so the gateway checks
+   the token before the route. No call has been made with a real token yet.
