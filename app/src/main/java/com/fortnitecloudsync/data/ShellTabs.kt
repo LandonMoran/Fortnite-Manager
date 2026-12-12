@@ -1,7 +1,7 @@
 package com.fortnitecloudsync.data
 
 /**
- * The seven tabs, in the order he asked for. There are no other tabs.
+ * The eight tabs, in the order he asked for. There are no other tabs.
  *
  * [label] is drawn. [spoken] is what TalkBack says for the tab itself: the plain
  * name, and nothing else. The tab control already carries the role "tab" and its
@@ -15,6 +15,7 @@ enum class ShellTab(val label: String, val spoken: String) {
     SHOP("Shop", "Shop"),
     PROGRESS("Progress", "Progress"),
     BATTLE_PASS("Battle Pass", "Battle Pass"),
+    SPRITES("Sprites", "Sprites"),
     PARTY("Party", "Party"),
     PRESENCE("Presence", "Presence")
 }

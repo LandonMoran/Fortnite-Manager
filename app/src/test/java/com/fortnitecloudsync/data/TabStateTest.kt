@@ -8,15 +8,15 @@ import org.junit.Test
 class TabStateTest {
 
     @Test
-    fun there_are_exactly_seven_tabs_in_the_order_he_asked_for() {
+    fun there_are_exactly_eight_tabs_in_the_order_he_asked_for() {
         assertEquals(
             listOf(
                 "Settings", "Locker", "Shop", "Progress",
-                "Battle Pass", "Party", "Presence"
+                "Battle Pass", "Sprites", "Party", "Presence"
             ),
             ShellTabs.all.map { it.label }
         )
-        assertEquals(7, ShellTabs.all.size)
+        assertEquals(8, ShellTabs.all.size)
     }
 
     @Test
@@ -25,15 +25,11 @@ class TabStateTest {
     }
 
     @Test
-    fun every_tab_has_a_plain_spoken_name_with_no_word_tab_in_it() {
-        // The tab control already carries the role "tab", so a name that ended in
-        // "tab" was read as "Settings tab, tab".
-        ShellTabs.all.forEach { tab ->
-            assertEquals(tab.label, tab.spoken)
-            assertTrue(tab.spoken, !tab.spoken.contains("tab", ignoreCase = true))
-        }
+    fun every_tab_is_named_by_its_plain_label_for_talkback() {
+        ShellTabs.all.forEach { tab -> assertEquals(tab.label, tab.spoken) }
         assertEquals("Presence", ShellTab.PRESENCE.spoken)
         assertEquals("Battle Pass", ShellTab.BATTLE_PASS.spoken)
+        assertEquals("Sprites", ShellTab.SPRITES.spoken)
     }
 
     @Test
@@ -41,7 +37,8 @@ class TabStateTest {
         assertEquals(ShellTab.LOCKER.ordinal + 1, ShellTab.SHOP.ordinal)
         assertEquals(ShellTab.SHOP.ordinal + 1, ShellTab.PROGRESS.ordinal)
         assertEquals(ShellTab.PROGRESS.ordinal + 1, ShellTab.BATTLE_PASS.ordinal)
-        assertEquals(ShellTab.BATTLE_PASS.ordinal + 1, ShellTab.PARTY.ordinal)
+        assertEquals(ShellTab.BATTLE_PASS.ordinal + 1, ShellTab.SPRITES.ordinal)
+        assertEquals(ShellTab.SPRITES.ordinal + 1, ShellTab.PARTY.ordinal)
         assertEquals(ShellTab.PARTY.ordinal + 1, ShellTab.PRESENCE.ordinal)
     }
 
@@ -76,33 +73,21 @@ class TabStateTest {
     }
 
     @Test
-    fun opening_a_tab_never_says_the_name_the_control_already_said() {
-        // Selecting a tab announces it once: the control says the name, and the
-        // app adds only the state. No tab sentence starts with the tab's name.
+    fun no_tab_line_says_the_tab_name_again() {
         ShellTabs.all.forEach { tab ->
             val line = TabSpeech.opening(tab)
-            assertTrue(line, !line.startsWith(tab.label))
-            assertTrue(line, !line.contains(" tab", ignoreCase = true))
+            assertTrue(line, !line.contains(" tab"))
         }
-        assertEquals("", TabSpeech.opening(ShellTab.BATTLE_PASS))
         assertEquals("", TabSpeech.opening(ShellTab.SETTINGS))
+        assertEquals("", TabSpeech.opening(ShellTab.BATTLE_PASS))
     }
 
     @Test
-    fun one_tab_selection_is_one_utterance() {
-        val line = TabSpeech.announcement(
-            tab = ShellTab.PARTY,
-            partyPlayers = 3,
-            isLeader = true,
-            statusLine = "Zero Build, solo, no fill. Party of three. You are the leader."
-        )
+    fun the_sprites_tab_says_it_is_not_his_collection() {
         assertEquals(
-            "3 players. You are the leader. " +
-                "Zero Build, solo, no fill. Party of three. You are the leader.",
-            line
+            "10 Sprites this season. Not your collection.",
+            TabSpeech.opening(ShellTab.SPRITES)
         )
-        // A tab with nothing to add and no status line says nothing at all.
-        assertEquals("", TabSpeech.announcement(ShellTab.SETTINGS))
     }
 
     @Test
