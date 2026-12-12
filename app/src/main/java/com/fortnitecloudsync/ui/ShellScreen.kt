@@ -37,6 +37,7 @@ import com.fortnitecloudsync.data.CountdownSetting
 import com.fortnitecloudsync.data.LockerActions
 import com.fortnitecloudsync.data.LockerUiState
 import com.fortnitecloudsync.data.PassesActions
+import com.fortnitecloudsync.data.DiscoverRow
 import com.fortnitecloudsync.data.PassesUiState
 import com.fortnitecloudsync.data.PresenceController
 import com.fortnitecloudsync.data.ProgressActions
@@ -64,6 +65,9 @@ data class ShellActions(
     val search: (String) -> Unit = {},
     val searchLive: () -> Unit = {},
     val switchResult: (ModeResult) -> Unit = {},
+    val loadDiscover: () -> Unit = {},
+    val refreshDiscover: () -> Unit = {},
+    val switchDiscover: (DiscoverRow) -> Unit = {},
     val acceptInvite: (PartyInvite) -> Unit = {},
     val declineInvite: (PartyInvite) -> Unit = {},
     val acceptRequest: (PartyJoinRequest) -> Unit = {},
