@@ -54,6 +54,8 @@ import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.ShellTabs
 import com.fortnitecloudsync.data.ShopActions
 import com.fortnitecloudsync.data.ShopUiState
+import com.fortnitecloudsync.data.OwnedSpritesActions
+import com.fortnitecloudsync.data.OwnedSpritesUiState
 import com.fortnitecloudsync.data.TabSpeech
 import com.fortnitecloudsync.data.Wording
 import com.fortnitecloudsync.eosparties.Friend
@@ -145,7 +147,9 @@ fun ShellScreen(
     progress: ProgressUiState = ProgressUiState(),
     progressActions: ProgressActions = ProgressActions(),
     passes: PassesUiState = PassesUiState(),
-    passesActions: PassesActions = PassesActions()
+    passesActions: PassesActions = PassesActions(),
+    sprites: OwnedSpritesUiState = OwnedSpritesUiState(),
+    spritesActions: OwnedSpritesActions = OwnedSpritesActions()
 ) {
     val view = LocalView.current
     val context = LocalContext.current
@@ -187,6 +191,7 @@ fun ShellScreen(
             shop = shop,
             partyPlayers = if (state.partyLoaded) state.partyMembers.size else null,
             isLeader = state.isLeader,
+            sprites = sprites,
             statusLine = state.statusLine.takeIf {
                 state.appSettings.announceStatusOnOpen && it.isNotBlank()
             }
@@ -293,7 +298,7 @@ fun ShellScreen(
 
                 ShellTab.BATTLE_PASS -> PassesTab(passes, passesActions)
 
-                ShellTab.SPRITES -> SpritesTab()
+                ShellTab.SPRITES -> SpritesTab(sprites, spritesActions)
 
                 ShellTab.PARTY -> PartyTab(state, actions)
 

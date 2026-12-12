@@ -16,6 +16,9 @@ import java.util.Locale
  */
 object SpritesText {
 
+    /** The heading over the season's list, under his own Sprites. */
+    const val SEASON_HEADING = "This season's Sprites"
+
     /** Said at the top. It names what the app cannot read, and why. */
     const val UNREADABLE =
         "Epic does not publish your Sprite collection, your Sprite Dust or your Gizmos " +

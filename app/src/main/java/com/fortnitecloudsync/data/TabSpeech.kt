@@ -27,10 +27,12 @@ object TabSpeech {
         partyPlayers: Int? = null,
         /** True when he leads the party, false when not, null when not read. */
         isLeader: Boolean? = null,
+        /** His own Sprites, or null before they are read. */
+        sprites: OwnedSpritesUiState? = null,
         /** The status line, when the app setting asks for it. Otherwise null. */
         statusLine: String? = null
     ): String {
-        val state = state(tab, presence, locker, shop, partyPlayers, isLeader)
+        val state = state(tab, presence, locker, shop, partyPlayers, isLeader, sprites)
         return listOf(state, statusLine.orEmpty())
             .filter { it.isNotBlank() }
             .joinToString(" ")
@@ -46,8 +48,9 @@ object TabSpeech {
         locker: LockerUiState? = null,
         shop: ShopUiState? = null,
         partyPlayers: Int? = null,
-        isLeader: Boolean? = null
-    ): String = state(tab, presence, locker, shop, partyPlayers, isLeader)
+        isLeader: Boolean? = null,
+        sprites: OwnedSpritesUiState? = null
+    ): String = state(tab, presence, locker, shop, partyPlayers, isLeader, sprites)
 
     /** The tab's own state, with no tab name in it. Empty when there is none. */
     fun state(
@@ -56,14 +59,15 @@ object TabSpeech {
         locker: LockerUiState? = null,
         shop: ShopUiState? = null,
         partyPlayers: Int? = null,
-        isLeader: Boolean? = null
+        isLeader: Boolean? = null,
+        sprites: OwnedSpritesUiState? = null
     ): String = when (tab) {
         // These three have no count of their own. Their first heading says what
         // they hold, so the tab adds nothing.
         ShellTab.SETTINGS -> ""
         ShellTab.PROGRESS -> ""
         ShellTab.BATTLE_PASS -> ""
-        ShellTab.SPRITES -> spritesSpeech()
+        ShellTab.SPRITES -> spritesSpeech(sprites)
         ShellTab.LOCKER -> lockerSpeech(locker)
         ShellTab.SHOP -> shopSpeech(shop)
         ShellTab.PARTY -> partySpeech(partyPlayers, isLeader)
@@ -71,10 +75,18 @@ object TabSpeech {
     }
 
     /**
-     * The Sprites tab: that it lists the season, and the one fact that matters
-     * more. It is a reference list, not his collection.
+     * The Sprites tab: how many Sprites were read from his account, and nothing
+     * before the read. The count is the one the screen's heading says. The
+     * season's list under them needs no line of its own: its heading says it.
      */
-    private fun spritesSpeech(): String = "The season's Sprite list. Not your collection."
+    private fun spritesSpeech(state: OwnedSpritesUiState?): String {
+        if (state == null || !state.loaded) return "Not read yet."
+        return when (state.lines.size) {
+            0 -> "No Sprites yet."
+            1 -> "1 Sprite."
+            else -> "${state.lines.size} Sprites."
+        }
+    }
 
     /** The party: how many players, then whether he leads it. */
     fun partySpeech(partyPlayers: Int?, isLeader: Boolean?): String = when {
