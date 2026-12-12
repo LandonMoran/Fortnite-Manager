@@ -1,0 +1,140 @@
+package com.fortnitecloudsync.ui
+
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fortnitecloudsync.data.LockerActions
+import com.fortnitecloudsync.data.LockerSlotLine
+import com.fortnitecloudsync.data.LockerUiState
+import com.fortnitecloudsync.data.PassesActions
+import com.fortnitecloudsync.data.PassesUiState
+import com.fortnitecloudsync.data.QuestGroupLine
+import com.fortnitecloudsync.data.QuestRowLine
+import com.fortnitecloudsync.data.RewardGroupLine
+import com.fortnitecloudsync.data.RewardRowLine
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * The reading rules that only the real composables can prove: one merged node per
+ * row, a heading that is a heading, and no live region over a list.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [33])
+class ComposeSemanticsTest {
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val quest = "Quest. Damage opponents beyond 50 meters. 1351 of 2000. Not claimed."
+
+    @Test
+    fun a_quest_row_is_one_node_with_one_sentence() {
+        rule.setContent {
+            PassesTab(
+                state = PassesUiState(
+                    loaded = true,
+                    questGroups = listOf(
+                        QuestGroupLine(
+                            "Daily",
+                            listOf(QuestRowLine("Quest_S44_BP_BR_C1_04", quest))
+                        )
+                    ),
+                    questLine = "1 quest in 1 group."
+                ),
+                actions = PassesActions()
+            )
+        }
+        // One node, and its name is the whole sentence.
+        val row = rule.onNodeWithContentDescription(quest)
+        row.assertIsDisplayed()
+        // No live region on a row, so a long list does not talk over itself.
+        row.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+        // The inner text was cleared, so no second node repeats the sentence.
+        rule.onNodeWithText(quest).assertDoesNotExist()
+    }
+
+    @Test
+    fun a_quest_group_heading_is_a_heading_with_its_count() {
+        rule.setContent {
+            PassesTab(
+                state = PassesUiState(
+                    loaded = true,
+                    questGroups = listOf(
+                        QuestGroupLine(
+                            "Daily",
+                            (1..12).map { QuestRowLine("q$it", quest) }
+                        )
+                    ),
+                    questLine = "12 quests in 1 group."
+                ),
+                actions = PassesActions()
+            )
+        }
+        rule.onNodeWithContentDescription("Daily, 12 quests")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun the_reward_row_is_one_node_and_its_claim_button_names_the_reward() {
+        val reward = RewardRowLine(
+            offerId = "Offer_1",
+            name = "Sprite Falls",
+            typeName = "Outfit",
+            priceText = "free",
+            isFree = true,
+            cost = 0,
+            claimed = false,
+            description = "",
+            claimLabel = "Claim Sprite Falls, free reward."
+        )
+        rule.setContent {
+            PassesTab(
+                state = PassesUiState(
+                    loaded = true,
+                    rewardGroups = listOf(RewardGroupLine("Outfits", listOf(reward))),
+                    rewardsLine = "1 reward."
+                ),
+                actions = PassesActions()
+            )
+        }
+        val row = rule.onNodeWithContentDescription(
+            "Sprite Falls. Outfit, free reward, not claimed."
+        )
+        row.assertIsDisplayed()
+        // No live region on a row, so a long list does not talk over itself.
+        row.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+        // The button says what it does and to what.
+        rule.onNodeWithContentDescription("Claim Sprite Falls, free reward.").assertIsDisplayed()
+        // The group heading is a heading with its count.
+        rule.onNodeWithContentDescription("Outfits, 1 reward")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun a_locker_slot_is_one_node() {
+        rule.setContent {
+            LockerTab(
+                state = LockerUiState(
+                    loaded = true,
+                    slots = listOf(LockerSlotLine("skins", "Skins", "Peely"))
+                ),
+                actions = LockerActions()
+            )
+        }
+        val row = rule.onNodeWithContentDescription(
+            "Skins: Peely. Choose to open every Skins item you own."
+        )
+        row.assertIsDisplayed()
+        rule.onNodeWithText("Peely").assertDoesNotExist()
+    }
+}
