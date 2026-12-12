@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fortnitecloudsync.data.LockerActions
 import com.fortnitecloudsync.data.LockerSlotLine
 import com.fortnitecloudsync.data.LockerUiState
+import com.fortnitecloudsync.data.PassChoiceLine
 import com.fortnitecloudsync.data.PassesActions
 import com.fortnitecloudsync.data.PassesUiState
 import com.fortnitecloudsync.data.QuestGroupLine
@@ -118,6 +119,71 @@ class ComposeSemanticsTest {
         rule.onNodeWithContentDescription("Outfits, 1 reward")
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun each_pass_choice_is_one_node_and_says_its_name_and_state() {
+        rule.setContent {
+            PassesTab(
+                state = PassesUiState(
+                    loaded = true,
+                    passChoices = listOf(
+                        PassChoiceLine("br", "Battle Pass", false),
+                        PassChoiceLine("juno", "LEGO Pass", true),
+                        PassChoiceLine("music", "Music Pass", false)
+                    ),
+                    passName = "LEGO Pass",
+                    levelText = "Level 22 of 29",
+                    currencyText = "3 pass currency",
+                    passLine = "LEGO Pass: not owned.",
+                    claimLine = "Claiming is off on the LEGO Pass. The claim is not proved for this pass."
+                ),
+                actions = PassesActions()
+            )
+        }
+        // The chosen pass says its name and that it is chosen, in one node.
+        rule.onNodeWithContentDescription("LEGO Pass, chosen")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected))
+            .assertIsDisplayed()
+        // The other two say their names only.
+        rule.onNodeWithContentDescription("Battle Pass").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Music Pass").assertIsDisplayed()
+        // A mode id is never read aloud.
+        rule.onNodeWithContentDescription("juno").assertDoesNotExist()
+        rule.onNodeWithContentDescription("music").assertDoesNotExist()
+    }
+
+    @Test
+    fun a_reward_on_a_pass_with_no_proved_claim_has_no_claim_button() {
+        val reward = RewardRowLine(
+            offerId = "Offer_1",
+            name = "Sprite Falls",
+            typeName = "Outfit",
+            priceText = "free",
+            isFree = true,
+            cost = 0,
+            claimed = false,
+            description = "",
+            claimLabel = "Claim Sprite Falls, free reward.",
+            canClaim = false
+        )
+        rule.setContent {
+            PassesTab(
+                state = PassesUiState(
+                    loaded = true,
+                    passChoices = listOf(PassChoiceLine("juno", "LEGO Pass", true)),
+                    claimLine = "Claiming is off on the LEGO Pass. The claim is not proved for this pass.",
+                    rewardGroups = listOf(RewardGroupLine("LEGO Pass", listOf(reward))),
+                    rewardsLine = "1 reward."
+                ),
+                actions = PassesActions()
+            )
+        }
+        rule.onNodeWithContentDescription("Sprite Falls. Outfit, free reward, not claimed.")
+            .assertIsDisplayed()
+        // Nothing to tap, so no claim is ever sent for this pass.
+        rule.onNodeWithContentDescription("Claim Sprite Falls, free reward.")
+            .assertDoesNotExist()
     }
 
     @Test
