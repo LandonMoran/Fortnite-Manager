@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.15] - 2026-12-12
+
+### Changed — the branch is read from Epic, not guessed
+- **The app reads the Fortnite build Epic serves now.** Two calls, and no user
+  token: a launcher token with `grant_type=client_credentials`, then the Live
+  build list. The branch is the last Fortnite `buildVersion` cut at the first
+  `-CL-`, so `++Fortnite+Release-44.00-CL-61384392-Windows` becomes
+  `++Fortnite+Release-44.00`.
+- **A new Fortnite release no longer breaks the mode list.** The live branch is
+  tried first. When that read fails, the branches the app knows are tried in
+  order, and then the four fixed modes, exactly as before.
+- **The launcher token is kept in memory** until 60 seconds before `expires_in`
+  runs out. It is never stored, and there is no refresh token.
+- **The log line says where the branch came from:** "Fortnite's live mode list is
+  loaded. Branch ++Fortnite+Release-44.00 (from Epic's build list)." or "(from
+  the app's fallback list)".
+- **The requests did not change.** The two launcher calls keep the method, URL,
+  header names and order, the Basic credentials and the body the live call
+  proved, and the tests assert each one.
+
 ## [1.0.14] - 2026-12-12
 
 ### Fixed — the live mode list now loads on a live account
