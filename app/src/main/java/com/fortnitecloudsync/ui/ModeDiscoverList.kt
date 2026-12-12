@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.fortnitecloudsync.data.DiscoverList
 import com.fortnitecloudsync.data.DiscoverRow
 import com.fortnitecloudsync.data.ModeCatalog
 
@@ -130,7 +131,7 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
 /** One Discover row. TalkBack reads the whole row as one sentence. */
 @Composable
 private fun DiscoverRowCard(row: DiscoverRow, onClick: () -> Unit) {
-    val spoken = row.spoken + ". Choose this mode to switch to it."
+    val spoken = DiscoverList.rowSpoken(row)
     Card(
         modifier = Modifier
             .fillMaxWidth()
