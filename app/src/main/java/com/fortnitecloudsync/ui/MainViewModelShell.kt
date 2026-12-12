@@ -279,7 +279,10 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     discoverLoaded = true,
                     discoverNote = ""
                 )
-                log("Fortnite's live mode list is loaded. Branch ${feed.branchUsed ?: "unknown"}.")
+                log(
+                    "Fortnite's live mode list is loaded. Branch " +
+                        "${feed.branchUsed ?: "unknown"} (${feed.branchSource.spoken})."
+                )
             }
         }
     }
