@@ -79,7 +79,11 @@ class MainActivity : ComponentActivity() {
                             sessionSentence = check.sentence
                             viewModel.logout()
                         }
-                        if (proof == SignInProof.WORKING) sessionSentence = null
+                        if (proof == SignInProof.WORKING) {
+                            sessionSentence = null
+                            // Said once, and only when the saved key minted the session.
+                            viewModel.announceSavedKey()
+                        }
                     }
 
                     if (showWebLogin && !state.isAuthenticated) {
