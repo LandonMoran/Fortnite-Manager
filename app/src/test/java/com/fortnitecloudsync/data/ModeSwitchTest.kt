@@ -3,6 +3,7 @@ package com.fortnitecloudsync.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /** A transport that answers from a list and records every request it was given. */
@@ -23,6 +24,12 @@ private const val LINKS_SQUAD = """{"metadata":{"matchmakingV2":{"maxTeamSize":4
 private const val NOTIFIED = """{"status":"notified"}"""
 
 class ModeSwitchTest {
+
+    /** The launch gate is shared by every test in this process; open it each time. */
+    @Before
+    fun openTheLaunchGate() {
+        LaunchGuard.clear()
+    }
 
     @Test
     fun the_built_request_matches_the_python_tool() {
