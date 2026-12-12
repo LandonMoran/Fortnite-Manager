@@ -2,6 +2,33 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.12] - 2026-12-12
+
+### Fixed — the party token no longer fails after a sign-in
+- **A saved party token that Epic refuses is replaced, not kept.** The party
+  token is minted in two steps, and the exchange code can be spent only once. A
+  saved token can be dead: it was minted by an earlier build, or its code was
+  already spent. The app now throws the saved party tokens away and spends one
+  fresh exchange code before it says anything. Before this, every party call
+  failed for good and the app blamed the sign-in.
+- **A new sign-in throws the old party tokens away.** The saved party access
+  token, refresh token and expiry are cleared when a sign-in is saved, so tokens
+  from another account or another build cannot come back.
+- **Two party calls cannot spend the same code twice.** The Party tab, the chat,
+  the friends list and the join requests all ask for the party token. One lock
+  now makes one mint, and the other callers wait and reuse its result.
+- **The sentence names the party part, and keeps the sign-in.** It says "Epic
+  signed you in, but the party service would not take it. Try the Party tab
+  again." A party failure no longer marks the Epic sign-in as dead, or tells him
+  to sign in again.
+- **The log keeps the step, the status and Epic's own code.** One line is written
+  to the status log that CopyLog copies, for example "Party token: the token
+  exchange failed (HTTP 403) [errors.com.epicgames.account.oauth.
+  exchange_code_not_found]". The next fault is one line, not a guess.
+- **The requests did not change.** Method, URL, header names, header order, the
+  Basic credentials, `deployment_id` and the literal-space scope are the ones a
+  live session proved.
+
 ## [1.0.11] - 2026-12-12
 
 ### Fixed — the audit's logic fixes are in
@@ -100,132 +127,5 @@ The app is Fortnite Manager in every sentence.
   The request has a hard 30 second limit, the page stays open while the code is
   traded, and a failure shows its reason with a **Try again** button.
 
-## [Unreleased]
-
-### Fixed — 1.0.7
-- **A first run no longer says a sign-in ended.** With nothing saved there is no
-  saved sign-in, so the app says nothing about one. The sign-in screen shows
-  "Not signed in yet." and a button named "Sign in to Epic".
-- **The saved sign-in is proved before any signed-in screen opens.** One cheap
-  call to Epic's own token check runs at launch. A token Epic rejects is cleared
-  and the sign-in screen opens with one sentence that says what to do next. A
-  call that gets no answer keeps the sign-in but still opens the sign-in screen,
-  so account and party data never sit behind a token that was not proved.
-- **The words are written for a blind listener.** Tab, button, state, error and
-  progress sentences now say the thing and its state, name the action and its
-  result, and never say "see", "look at", "tap the icon", a colour or a
-  position. The fixed sign-in screen sentences live in `strings.xml`.
-
-### Added
-- **`mode live`: change the Fortnite lobby now.** `mode set` still sets the
-  next launch; `mode live <name>` changes the lobby that is open, in a solo
-  party. It writes the member meta, the party meta with his exact config, and
-  removes his own membership once, then polls for the client to rejoin. The
-  client keeps our link only when our timestamp is one second ahead of the
-  timestamp it wrote, so the tool reads that timestamp, writes ours one second
-  later, and tries three times at most. It refuses a party of more than one
-  member, a match and matchmaking, and it never deletes the party. Every
-  timestamp and attempt goes to `.session/live.log`.
-- **Fortnite settings editor.** Open your account's `ClientSettings.Sav` from the
-  file list and change single settings instead of only replacing the whole file.
-  The settings use Fortnite's own tabs, sections and names, with the game's default
-  shown for each one; a search box finds a setting by name or description. Changes
-  stay in a draft until **Save to Fortnite** uploads them, and the file from before
-  the save is kept at `Downloads/FortniteCloudSync/ClientSettings.Sav.bak`.
-- The editor is FA11y's settings code (its ClientSettings reader/writer, the
-  settings catalog and the game's defaults), copied into the app's Python backend
-  as `fa11y_settings/` and `data/`, so it runs on the phone through Chaquopy.
-
-### Changed
-- **The download is about half the size.** Android stored the embedded Python
-  libraries uncompressed, which cost about 8 MB of the APK for nothing; they are
-  compressed now and Android unpacks them once, at install time. Unused translated
-  resources are also dropped. The release build went from 22.3 MB to 13.0 MB, and
-  the debug build from 36.9 MB to 27.8 MB. The build that the install link offers
-  is now the code-shrunk release build instead of the debug build.
-- **Sign-in now follows FA11y's flow.** The app opens Epic's own sign-in page, asks
-  Epic's redirect page for the code once the browser is signed in, and reads the
-  answer from page text or page source (`fa11y_epic/epic_redirect.py`, copied from
-  FA11y unchanged). The manual URL/JSON/code paste screen is gone. When Epic says
-  the browser is not signed in to Fortnite yet, the app goes back to the sign-in
-  page and says so, instead of failing with no reason.
-- **The settings editor does much less work.** A change now sends back only the
-  setting that changed (about 0.5 KB instead of about 72 KB), so the app parses one
-  small message and redraws one row instead of the whole list. The Python side also
-  reports how long it took (`ms`), and the app logs a warning when a change takes
-  more than 120 ms.
-
-### Fixed
-- **The token request now tries IPv4 first.** One phone's name lookup gave 9 IPv6 and
-  7 IPv4 addresses, and the request stopped right after the lookup, even though the same
-  phone loaded Epic's pages in the sign-in browser. `requests` connects to the addresses
-  one at a time, so a dead IPv6 path holds it until the timeout and the IPv4 addresses are
-  never tried; a browser tests both at once. The token request and the token check now
-  put the IPv4 answers first, keep the IPv6 answers behind them, and check the first two
-  IPv4 addresses with a 3 second limit, which the bar shows. The step log also counts the
-  IPv4 and IPv6 answers instead of printing all of them.
-- **The sign-in screen now says which step of the token request stopped.** The request
-  writes each step to a file (the address lookup, the connection, sending the code,
-  Epic's status), and the app logs them and shows the last one in the bar when Epic does
-  not answer. A slow address lookup is caught separately, because the request timeout
-  does not cover it.
-- **Sign-in no longer waits forever on Epic's answer.** The token request is one
-  blocking call, so the old 45 second coroutine timeout could not stop it: the app
-  waited with no message. The request now runs on its own thread with a hard 30 second
-  limit, the app logs when it starts, how long Epic took, and why it failed, and the
-  sign-in screen shows that reason with a **Try again** button. The request timeouts
-  are 8 s to connect and 15 s to read, so Epic's answer fits inside the limit.
-- **Sign-in no longer stops after the code is read.** The sign-in page closed the moment
-  the code was found, and the code was then traded for a token with no time limit and
-  no message, so a slow or refused exchange looked like a freeze. The page now stays
-  open and says "Signing you in with Epic…", the exchange gives up after 45 seconds
-  with a clear message, and **Start over** gets a fresh code. The token request now
-  uses the host FA11y uses, shorter timeouts, and unquoted codes.
-- The sign-in page now says to finish signing in on the page (two-step codes included)
-  instead of looking idle, and Epic's redirect page is read 1.2 s after it loads, so a
-  code that the page fills in late is not missed.
-
-## [1.0.1] - 2026-06-25
-
-### Changed
-- Compressed the release build with R8 code shrinking/obfuscation and resource
-  shrinking, cutting the release APK from ~31 MB to ~22 MB (~29% smaller). This
-  only affects the Kotlin/Compose app code; the embedded Python runtime is
-  unchanged. Added ProGuard keep rules for Chaquopy, the Python bridge, data
-  models, and reflectively-created ViewModels. Verified on-device (login,
-  download, upload) via 1.0.1-beta1.
-
-## [1.0.0] - 2026-06-25
-
-First release of the **Android app**. It brings the desktop tool's Epic Games
-cloud-storage features to your phone, reusing the same Python backend so the
-auth and cloud logic stays identical to the desktop script.
-
-### Added
-- **Android app** built with Jetpack Compose, embedding the Python backend via
-  Chaquopy (the desktop auth/cloud-storage code runs unchanged on-device).
-- **In-app Epic Games sign-in** — log in inside the app with a built-in browser
-  (supports Epic, Xbox, and 2FA); the authorization code is captured
-  automatically, with no copy/paste. A manual paste flow remains as a fallback.
-- **Cloud file management** — list the files in your Epic cloud storage, with optional
-  filtering of restricted/platform files (Switch, UUID-named saves).
-- **Downloads** — a per-file download button (one tap grabs just that file) plus
-  "Download All". Files are saved to the public **`Downloads/FortniteCloudSync/`**
-  folder so they're visible and shareable in the Files app. Re-downloads replace
-  rather than duplicate.
-- **Uploads & delete** — upload one or more files (replacing same-named cloud
-  files) and delete cloud files with confirmation.
-- **Status log** with a copy-to-clipboard button on every screen for easy
-  troubleshooting.
-
-### Build & distribution
-- Every build is signed with one shared key, so updates install in place with no
-  uninstall/reinstall, and a future store release can update over sideloaded
-  builds.
-- CI publishes a debug APK to a rolling `android-latest` GitHub Release for
-  direct, no-zip installation; tagged `v*` releases publish versioned APKs.
-
-### Notes
-- Targets `arm64-v8a` devices.
-- `.sav` files are encrypted by Epic; the app downloads/uploads them intact but
-  cannot read their contents (only Fortnite can apply them).
+Older releases, and the notes that were written before 1.0.9, are in
+[docs/CHANGELOG-OLDER.md](docs/CHANGELOG-OLDER.md).
