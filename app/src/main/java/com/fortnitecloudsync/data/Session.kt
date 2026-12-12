@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.data
 
 import android.content.Context
+import com.fortnitecloudsync.data.token.EncryptedDeviceKeyStore
 import com.fortnitecloudsync.data.token.SessionKeeper
 import com.fortnitecloudsync.data.token.SharedPreferencesTokenStore
 import com.fortnitecloudsync.data.token.SignInProof
@@ -8,6 +9,9 @@ import com.fortnitecloudsync.data.token.SignInProof
 /**
  * The app's one sign-in. It keeps the tokens in app-private storage and renews
  * them silently, so a launch never needs a browser or a one-time code.
+ *
+ * The device key is kept too, encrypted with a key from the Android keystore, so
+ * a launch renews with the key before the saved refresh token.
  */
 object Session {
 
@@ -16,7 +20,12 @@ object Session {
     fun configure(context: Context) {
         if (keeper == null) {
             // A party-token failure writes one line to the log CopyLog copies.
-            keeper = SessionKeeper(SharedPreferencesTokenStore(context), log = StatusLog::add)
+            // The device key is kept encrypted, with a key from the Android keystore.
+            keeper = SessionKeeper(
+                store = SharedPreferencesTokenStore(context),
+                deviceKeyStore = EncryptedDeviceKeyStore(context),
+                log = StatusLog::add
+            )
         }
     }
 
@@ -81,6 +90,22 @@ object Session {
 
     /** One spoken sentence after a failed renewal, or null when nothing failed. */
     fun lastFailureSentence(): String? = keeper?.lastFailure
+
+    /** Why Epic ended the saved sign-in, kept after the store was cleared. */
+    fun endedSentence(): String? = keeper?.endedSentence
+
+    /** The line about the saved key, said once, then null. */
+    fun takeDeviceKeySentence(): String? = keeper?.takeDeviceKeySentence()
+
+    /** True when this phone holds a device key. */
+    fun hasDeviceKey(): Boolean = keeper?.hasDeviceKey() == true
+
+    /** Forget the key and the sign-in, so a lost phone is revocable. */
+    fun forgetDevice(): String {
+        val line = keeper?.forgetDevice() ?: "Device key removed. You will need to sign in again."
+        EpicSession.clear()
+        return line
+    }
 
     fun signOut() {
         keeper?.signOut()

@@ -40,7 +40,8 @@ data class SessionCheck(val proof: SignInProof? = null) {
     /** The one sentence a failed check needs. Null when nothing failed. */
     val sentence: String?
         get() = when (proof) {
-            SignInProof.REJECTED -> SessionKeeper.SIGN_IN_AGAIN
+            // The key failure has its own words, so the app can say what ended.
+            SignInProof.REJECTED -> Session.endedSentence() ?: SessionKeeper.SIGN_IN_AGAIN
             SignInProof.UNREACHABLE -> SessionKeeper.SIGN_IN_UNPROVED
             else -> null
         }
