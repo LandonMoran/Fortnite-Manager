@@ -55,5 +55,6 @@ internal fun shellActions(
     vibrateOnSwitch = { on -> viewModel.setVibrateOnSwitch(on) },
     wording = { wording -> viewModel.setWording(wording) },
     signOut = { viewModel.logout() },
+    forgetDevice = { viewModel.forgetDevice() },
     addShortcut = onAddShortcut
 )

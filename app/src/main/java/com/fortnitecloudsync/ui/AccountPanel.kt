@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * The Account screen, inside the Settings tab: who is signed in, what the cloud
- * holds, the app version and the way out.
+ * holds, the app version, the way to forget this phone's key and the way out.
  *
  * Every line is written to be heard, and each button names what it does and what
  * happens next.
@@ -64,6 +64,17 @@ internal fun AccountTab(state: AppState, actions: ShellActions) {
                         "Add a home screen shortcut. It switches your usual mode when you open it."
                 }
         ) { Text("Add a home screen shortcut") }
+        Button(
+            onClick = actions.forgetDevice,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .semantics {
+                    contentDescription =
+                        "Forget this device. It removes the saved key and signs you out. " +
+                            "You will need to sign in again."
+                }
+        ) { Text("Forget this device") }
         Button(
             onClick = actions.signOut,
             modifier = Modifier
