@@ -18,6 +18,9 @@ import com.fortnitecloudsync.data.QuestGroupLine
 import com.fortnitecloudsync.data.QuestRowLine
 import com.fortnitecloudsync.data.RewardGroupLine
 import com.fortnitecloudsync.data.RewardRowLine
+import com.fortnitecloudsync.data.OwnedSpriteLine
+import com.fortnitecloudsync.data.OwnedSpritesActions
+import com.fortnitecloudsync.data.OwnedSpritesUiState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -184,6 +187,36 @@ class ComposeSemanticsTest {
         // Nothing to tap, so no claim is ever sent for this pass.
         rule.onNodeWithContentDescription("Claim Sprite Falls, free reward.")
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun his_sprite_is_one_node_with_one_sentence() {
+        rule.setContent {
+            SpritesTab(
+                state = OwnedSpritesUiState(
+                    loaded = true,
+                    heading = "Sprites you own, 2 Sprites",
+                    lines = listOf(
+                        OwnedSpriteLine("Spitfire_Variation_A", "Fire Sprite, level 1 of 5, not mastered."),
+                        OwnedSpriteLine("Water_Variant_Base", "Water Sprite, level 1 of 5, not mastered.")
+                    ),
+                    dustLine = "210 Sprite Dust.",
+                    starterLine = "Your starter Sprite is the Fire Sprite."
+                ),
+                actions = OwnedSpritesActions()
+            )
+        }
+        val row = rule.onNodeWithContentDescription("Water Sprite, level 1 of 5, not mastered.")
+        row.assertIsDisplayed()
+        // No live region on a Sprite, so two Sprites never talk over each other.
+        row.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+        // The inner text was cleared, so no second node repeats the sentence.
+        rule.onNodeWithText("Water Sprite, level 1 of 5, not mastered.").assertDoesNotExist()
+        // The Dust and the starter are one line each, not part of a Sprite node.
+        rule.onNodeWithContentDescription("210 Sprite Dust.").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Your starter Sprite is the Fire Sprite.").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Sprites you own, 2 Sprites")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
     }
 
     @Test
