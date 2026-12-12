@@ -344,13 +344,13 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
 
         item {
             SettingLabel(
-                "Tell me when someone joins or leaves my party",
+                "Tell me when someone joins, leaves or gets ready in my party",
                 onOff(settings.announceJoinLeave)
             )
         }
         item {
             OnOffRow(
-                name = "party join and leave speech",
+                name = "party join, leave, leader and ready speech",
                 on = settings.announceJoinLeave,
                 onClick = { actions.announceJoinLeave(!settings.announceJoinLeave) }
             )
