@@ -300,17 +300,20 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
      */
     fun switchToDiscover(row: DiscoverRow) {
         val tap = DiscoverList.tap(row) as DiscoverTap.Launch
-        if (tap.island) startIsland(tap.code) else switchIsland(tap.code, tap.teamKey)
+        if (tap.island) startIsland(tap.code, row.title) else switchIsland(tap.code, tap.teamKey)
     }
 
-    /** One Creative island code: send it, then say what Epic did. */
-    internal fun startIsland(code: String) {
+    /**
+     * One Creative island code: send it, then say what Epic did. [name] is the
+     * row's name, so the confirmation carries the name and never the code.
+     */
+    internal fun startIsland(code: String, name: String = "the island") {
         launchWithLoading {
             val report = withContext(Dispatchers.IO) {
                 ModeSwitch(
                     tokenProvider = { Session.launchToken() },
                     failure = { Session.launchFailureSentence() }
-                ).startCreativeIsland(code)
+                ).startCreativeIsland(code, name)
             }
             log("Island $code: ${report.detail}")
             speak(report.spoken)

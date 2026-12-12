@@ -125,6 +125,7 @@ object Session {
     fun forgetDevice(): String {
         val line = keeper?.forgetDevice() ?: "Device key removed. You will need to sign in again."
         launcher?.forget()
+        LaunchGuard.clear()
         EpicSession.clear()
         return line
     }
@@ -132,6 +133,7 @@ object Session {
     fun signOut() {
         keeper?.signOut()
         launcher?.forget()
+        LaunchGuard.clear()
         EpicSession.clear()
     }
 }
