@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloudsync.sprites.SpritesText
+
 /**
  * The one line said when a tab opens: the state that tab holds, and the status line
  * when he asked for it.
@@ -75,12 +77,19 @@ object TabSpeech {
     }
 
     /**
-     * The Sprites tab: how many Sprites were read from his account, and nothing
-     * before the read. The count is the one the screen's heading says. The
-     * season's list under them needs no line of its own: its heading says it.
+     * The Sprites tab: the count the screen says under its heading, and nothing
+     * before the read. This season it is `0 of the season's 10.`; with every
+     * season on screen it is `2 Sprites in 1 group.` The heading itself names the
+     * season, so this line never says it a second time. The season's free list
+     * under them needs no line of its own: its heading says it.
      */
     private fun spritesSpeech(state: OwnedSpritesUiState?): String {
         if (state == null || !state.loaded) return "Not read yet."
+        if (state.showAll) {
+            if (state.totalCount == 0) return "No Sprites yet."
+            return SpritesText.allCount(state.totalCount, state.groupCount)
+        }
+        if (state.countLine.isNotBlank()) return state.countLine
         return when (state.lines.size) {
             0 -> "No Sprites yet."
             1 -> "1 Sprite."

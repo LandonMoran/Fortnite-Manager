@@ -86,15 +86,17 @@ class TabStateTest {
     fun the_sprites_tab_says_its_count_only_after_they_are_read() {
         assertEquals("Not read yet.", TabSpeech.opening(ShellTab.SPRITES))
 
+        // The season view on open: the count line the screen says under its heading.
         val read = OwnedSpritesUiState(
             loaded = true,
-            heading = "Sprites you own, 2 Sprites",
-            lines = listOf(
-                OwnedSpriteLine("Spitfire_Variation_A", "Fire Sprite, level 1 of 5, not mastered."),
-                OwnedSpriteLine("Water_Variant_Base", "Water Sprite, level 1 of 5, not mastered.")
-            )
+            heading = "Your Sprites, Infinite Season 1.",
+            countLine = "0 of the season's 10.",
+            lines = emptyList(),
+            otherLine = "You own 2 Sprites from other seasons.",
+            totalCount = 2,
+            groupCount = 1
         )
-        assertEquals("2 Sprites.", TabSpeech.opening(ShellTab.SPRITES, sprites = read))
+        assertEquals("0 of the season's 10.", TabSpeech.opening(ShellTab.SPRITES, sprites = read))
         assertEquals(
             "No Sprites yet.",
             TabSpeech.opening(ShellTab.SPRITES, sprites = OwnedSpritesUiState(loaded = true))
@@ -108,6 +110,23 @@ class TabStateTest {
                     lines = listOf(OwnedSpriteLine("Nox", "Nox, level 1 of 5, not mastered."))
                 )
             )
+        )
+    }
+
+    @Test
+    fun the_sprites_tab_says_the_group_count_in_the_all_view() {
+        val all = OwnedSpritesUiState(
+            loaded = true,
+            showAll = true,
+            countLine = "2 Sprites in 1 group.",
+            heading = "Your Sprites, all seasons.",
+            totalCount = 2,
+            groupCount = 1
+        )
+        assertEquals("2 Sprites in 1 group.", TabSpeech.opening(ShellTab.SPRITES, sprites = all))
+        assertEquals(
+            "No Sprites yet.",
+            TabSpeech.opening(ShellTab.SPRITES, sprites = all.copy(totalCount = 0, groupCount = 0))
         )
     }
 

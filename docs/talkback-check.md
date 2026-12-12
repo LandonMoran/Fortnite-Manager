@@ -89,22 +89,30 @@ must not be a live region.
 
 ## 9. Sprites
 
-- "Your Sprites. Read from your Epic account. Heading.", then "2 Sprites." (said
-  once, after the tab).
-- "Sprites you own, 2 Sprites. Heading.", then one card per Sprite:
-  "Fire Sprite, level 1 of 5, not mastered.", "Water Sprite, level 1 of 5, not
-  mastered."
-- "210 Sprite Dust.", then "Your starter Sprite is the Fire Sprite."
-- Under them, this season's list: "This season's Sprites. Heading.", then "10
-  Sprites in Infinite Season 1.", then a card: "Nox, Legendary. All cooldown and
-  recharge times are reduced. You get Nox when you first log in. Summon cost 100
-  Sprite Dust."
+- On open the tab says the count once: "0 of the season's 10." Then the heading
+  says the season: "Your Sprites, Infinite Season 1. Heading.", then the same
+  count line, then the one control: "Show all my Sprites, including past
+  seasons. Button."
+- "You own 2 Sprites from other seasons.", then "210 Sprite Dust.", then "Your
+  starter Sprite is the Fire Sprite."
+- Press the control. The heading says "Your Sprites, all seasons. Heading.", then
+  "2 Sprites in 1 group.", then the group heading "Chapter 7 Season 3, 2 Sprites.
+  Heading.", then one card per Sprite: "Fire Sprite, level 1 of 5, not
+  mastered.", "Water Sprite, level 1 of 5, not mastered." The control now says
+  "Show only this season's Sprites. Button."
+- A key the catalogue no longer lists is the last group: "Sprites Epic no longer
+  lists, 1 Sprite. Heading."
+- Under them, this season's free list: "This season's Sprites. Heading.", then
+  "10 Sprites in Infinite Season 1.", then a card: "Nox, Legendary. All cooldown
+  and recharge times are reduced. You get Nox when you first log in. Summon cost
+  100 Sprite Dust."
 - When Epic does not answer: "Epic did not answer for your Sprites. Try again
   later.", and the season's list stays under it.
 
 **Wrong if:** a Sprite is called by an inventory key such as
-`Water_Variant_Base`, or a Sprite card is read twice, once as its one sentence
-and then again as its name, its level and its mastery.
+`Water_Variant_Base`, a season is said as a code such as `Ch8S1`, or a Sprite card
+is read twice, once as its one sentence and then again as its name, its level and
+its mastery.
 
 ## 10. Party
 
@@ -153,6 +161,6 @@ tab".
 | Shop | Item shop. 42 offers from your Epic account. |
 | Progress | Your progress. Level and wins from your Epic account. |
 | Battle Pass | Your Battle Pass. Rewards from your Epic account. |
-| Sprites | Your Sprites. Read from your Epic account. |
+| Sprites | Your Sprites, Infinite Season 1. |
 | Party | Party. Your Fortnite party, from your Epic account. |
 | Presence | Presence. Players left in your match, from your Epic account. |
