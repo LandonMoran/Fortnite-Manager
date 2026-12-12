@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.14] - 2026-12-12
+
+### Fixed — the live mode list now loads on a live account
+- **The branch is tried in order, and the one that works is kept.** Epic refuses
+  the discovery token for `++Fortnite+Release-37.00` with 403
+  `operation_forbidden`. The app tries that branch first, then
+  `++Fortnite+Release-44.00`, `43.00` and `42.00`, and remembers the branch that
+  answered for the rest of the session. The log line names the branch.
+- **The Browse surface is read, not the Frontend one.** On a live account the
+  Frontend surface answers with one panel and no rows. The Browse surface answers
+  with 57 panels and 635 rows, in Epic's order, under Epic's own headings.
+- **Category links and empty rows are dropped.** A row with a blank code, a
+  `reference_` category link, or a `globalCCU` below zero is not a mode, so it is
+  not listed.
+- **The name comes from `metadata.title`.** That is where the links record keeps
+  the title; the top-level `title` is null. The app's own mode names come next,
+  then the code made readable. A Creative island with no title reads "Creative
+  island", never a raw code.
+- **A Creative island row says it cannot be started.** No island launch route is
+  proven yet, so a tap on an island row says "This app cannot start Creative
+  islands yet. Nothing was sent." and sends nothing. Playlist rows keep the
+  proven launch link.
+- **The requests did not change.** Same method, URL, header names and order, the
+  same `X-Epic-Access-Token` header and the same body; the tests assert each one.
+
 ## [1.0.13] - 2026-12-12
 
 ### Added — the Mode screen opens on Fortnite's own list
