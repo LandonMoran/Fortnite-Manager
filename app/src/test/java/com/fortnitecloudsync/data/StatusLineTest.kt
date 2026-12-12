@@ -69,7 +69,7 @@ class StatusLineTest {
             leader = FRIEND,
             meta = mapOf(
                 "Default:PlaylistName_s" to "playlist_nobuildbr_duo",
-                "Default:TeamFillOption_s" to "Fill"
+                "Default:PreferredPrivacy_s" to "Fill"
             )
         )
         val line = PartyStatusLine.text(state, ME, UsualMode())
