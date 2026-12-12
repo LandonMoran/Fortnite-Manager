@@ -43,6 +43,9 @@ import com.fortnitecloudsync.data.PassesUiState
  * The rewards keep the payload's own order and its own page grouping. There is
  * no tier number, because none is published, and there is no claim button,
  * because a claim spends a Battle Star for good.
+ *
+ * His quests are one section of this same list, under their own heading and
+ * grouped by the categories the quests carry. There is no other quest screen.
  */
 @Composable
 fun PassesTab(state: PassesUiState, actions: PassesActions) {
@@ -136,6 +139,9 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
         }
         item { StatLine(state.levelText) }
         item { StatLine(state.starsText) }
+
+        // His quests, inside the Battle Pass, one row each.
+        questsSection(state)
 
         items(state.pages, key = { "page-" + it.number }) { page ->
             PageSection(page, actions)
