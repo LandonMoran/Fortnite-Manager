@@ -3,11 +3,13 @@ package com.fortnitecloudsync.data.token
 import com.fortnitecloudsync.data.EpicRequest
 import com.fortnitecloudsync.data.EpicResponse
 import com.fortnitecloudsync.data.EpicTransport
+import com.fortnitecloudsync.data.LaunchGuard
 import com.fortnitecloudsync.data.ModeSwitch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.util.Base64
 
@@ -45,6 +47,12 @@ private const val CODE_NOT_FOUND =
 private const val PC_BASIC = "ec684b8c687f479fadea3cb2ad83f5c6:e1f31c211f28413186262d37a13fc84d"
 
 class LaunchTokenTest {
+
+    /** Every test starts with an open launch gate, so one test cannot block the next. */
+    @Before
+    fun open_the_gate() {
+        LaunchGuard.clear()
+    }
 
     @Test
     fun the_exchange_request_is_the_proved_one() {
@@ -166,7 +174,7 @@ class LaunchTokenTest {
         ).startCreativeIsland("5003-9856-3648")
 
         assertTrue(report.ok)
-        assertEquals("Sent 5003-9856-3648 to Fortnite.", report.spoken)
+        assertEquals("Sent the island to Fortnite.", report.spoken)
         val sent = launchTransport.requests.single()
         assertEquals("bearer $JWT", sent.headers.first { it.first == "Authorization" }.second)
         assertFalse(
