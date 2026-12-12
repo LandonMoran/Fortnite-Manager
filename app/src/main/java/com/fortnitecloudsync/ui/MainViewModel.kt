@@ -175,3 +175,5 @@ internal const val SETTINGS_FILE_NAME_VALUE = "ClientSettings.Sav"
 /** A settings file the editor can open: ClientSettings*.Sav, except the Switch one. */
 internal fun isSettingsFileName(name: String): Boolean =
     name.startsWith("ClientSettings", ignoreCase = true) &&
+        name.endsWith(".Sav", ignoreCase = true) &&
+        !name.equals("ClientSettingsSwitch.Sav", ignoreCase = true)
