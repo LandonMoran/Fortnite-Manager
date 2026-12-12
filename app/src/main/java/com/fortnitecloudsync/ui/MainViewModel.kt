@@ -26,6 +26,7 @@ import com.fortnitecloudsync.data.ResultDetail
 import com.fortnitecloudsync.data.SharedPreferencesAppSettingsStore
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.ShellState
+import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.StatusCache
 import com.fortnitecloudsync.data.StatusLog
@@ -111,23 +112,36 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
             // so it runs off the main thread.
             _state.value = _state.value.copy(isLoading = true)
             viewModelScope.launch {
+                // The store is read before the proof, so "the sign-in never started"
+                // and "the sign-in is gone" are never said with the same words.
+                val ready = Session.isReady()
                 val proof = withContext(Dispatchers.IO) { authRepository.startSession() }
+                val signInLine = when {
+                    !ready -> SignInWords.NOT_READY
+                    proof == SignInProof.WORKING -> SignInWords.SIGNED_IN
+                    proof == SignInProof.REJECTED -> SignInWords.EXPIRED
+                    proof == SignInProof.UNREACHABLE -> SignInWords.NOT_CHECKED
+                    else -> SignInWords.NOT_SIGNED_IN
+                }
                 if (proof == SignInProof.WORKING) {
                     _state.value = _state.value.copy(
                         isAuthenticated = true,
                         accountLabel = accountLabel(),
-                        isLoading = false
+                        isLoading = false,
+                        signInLine = signInLine
                     )
                     log("Signed in with the saved Epic sign-in.")
                     refreshFilesInternal()
                     refreshPartyInternal()
                 } else {
-                    _state.value = _state.value.copy(isLoading = false)
+                    _state.value = _state.value.copy(isLoading = false, signInLine = signInLine)
                     // No saved sign-in says nothing: nothing ended. Only a saved
                     // sign-in that failed gets a sentence, and it says what to do.
                     val sentence = when (proof) {
                         SignInProof.REJECTED -> SessionKeeper.SIGN_IN_AGAIN
-                        SignInProof.UNREACHABLE -> SessionKeeper.SIGN_IN_UNPROVED
+                        // Epic could not be asked. The sign-in is kept, so the words
+                        // never ask for a new sign-in.
+                        SignInProof.UNREACHABLE -> SignInWords.NOT_CHECKED
                         SignInProof.NO_SIGN_IN, SignInProof.WORKING -> null
                     }
                     if (sentence != null) {
