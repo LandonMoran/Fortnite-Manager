@@ -9,26 +9,11 @@ import com.fortnitecloud.discovery.UrlConnectionTransport
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
-/**
- * The branch that answered last, kept for the rest of the session.
- *
- * Epic refuses the discovery token for a branch it no longer serves, so the app
- * asks the live branch first and then the branches it knows. The one that
- * answered is tried first next time, which saves refused calls on every read.
- */
-object DiscoverBranch {
-
-    @Volatile
-    var branch: String? = null
-
-    /** Forget the remembered branch. Tests call this; the app never needs to. */
-    fun reset() {
-        branch = null
-    }
-}
-
 /** Where the branch that answered came from, for the log line. */
 enum class BranchSource(val spoken: String) {
+
+    /** The branch that worked last time. */
+    SAVED("saved"),
 
     /** Epic's own build list. */
     LIVE("from Epic's build list"),
@@ -51,9 +36,10 @@ enum class BranchSource(val spoken: String) {
  *    panels, in Discover's order, with `linkCode` and `globalCCU` per row;
  * 3. `GET /links/api/fn/mnemonic/{code}` once per code, for the real name.
  *
- * The branch comes from Epic's live build list first, so a new Fortnite release
- * does not break the list. When that read fails, the branches the app knows are
- * tried in order.
+ * The branch that worked last time is tried first, so most starts ask Epic
+ * nothing for the branch. Only when that branch fails does the app ask the
+ * launcher for the live branch, once. If that also fails, the branches the app
+ * knows are tried, and then the screen shows its own four modes.
  *
  * Nothing here polls. The screen asks once when it opens, and again only when he
  * presses Refresh.
@@ -64,7 +50,8 @@ class DiscoverFeed(
     private val transport: DiscoveryTransport = UrlConnectionTransport(),
     private val branches: List<String> = BRANCHES,
     private val nameThreads: Int = 8,
-    private val launcher: LauncherClient = LauncherClient(transport)
+    private val launcher: LauncherClient = LauncherClient(transport),
+    private val store: BranchStore = DiscoverBranch
 ) {
 
     /** The branch that answered this read, or null when none did. For the log line. */
@@ -87,32 +74,65 @@ class DiscoverFeed(
             throw IllegalStateException("No Epic sign-in, so the live list was not asked for")
         }
 
-        // The live branch first, then the remembered one, then the known list.
-        val live = launcher.liveBranch()
-        val order = LinkedHashSet<String>()
-        if (live != null) order += live
-        order += branchOrder(DiscoverBranch.branch, branches)
-
+        val tried = LinkedHashSet<String>()
         var last: Exception? = null
-        for (branch in order) {
-            try {
-                val panels = read(token, account, branch)
-                if (panels.isEmpty()) {
-                    last = IllegalStateException("No rows on $branch")
-                    continue
-                }
-                branchUsed = branch
-                branchSource = if (branch == live) BranchSource.LIVE else BranchSource.FALLBACK
-                DiscoverBranch.branch = branch
+
+        // 1. The branch that worked last time. No launcher call at all.
+        val saved = store.read()?.takeIf { it.isNotBlank() }
+        if (saved != null) {
+            tried += saved
+            val panels = attempt(saved, token, account) { last = it }
+            if (panels != null) {
+                branchUsed = saved
+                branchSource = BranchSource.SAVED
                 return panels
-            } catch (e: Exception) {
-                // A refused branch, a refused surface or a dead connection: the
-                // next branch is tried, and the last reason is kept.
-                last = e
             }
         }
+
+        // 2. The launcher, once, for the branch Epic serves now.
+        val live = launcher.liveBranch()
+        if (live != null && tried.add(live)) {
+            val panels = attempt(live, token, account) { last = it }
+            if (panels != null) {
+                // The new branch worked: keep it and throw the old one away.
+                store.write(live)
+                branchUsed = live
+                branchSource = BranchSource.LIVE
+                return panels
+            }
+        }
+
+        // 3. The branches the app knows.
+        for (branch in branches) {
+            if (!tried.add(branch)) continue
+            val panels = attempt(branch, token, account) { last = it }
+            if (panels != null) {
+                store.write(branch)
+                branchUsed = branch
+                branchSource = BranchSource.FALLBACK
+                return panels
+            }
+        }
+
         branchSource = BranchSource.NONE
         throw last ?: IllegalStateException("No branch answered")
+    }
+
+    /** One read on [branch], or null when it fails or comes back with no rows. */
+    private fun attempt(
+        branch: String,
+        token: String,
+        account: String,
+        remember: (Exception) -> Unit
+    ): List<DiscoverPanel>? = try {
+        read(token, account, branch).takeIf { it.isNotEmpty() }
+            ?: run {
+                remember(IllegalStateException("No rows on $branch"))
+                null
+            }
+    } catch (e: Exception) {
+        remember(e)
+        null
     }
 
     private fun read(token: String, account: String, branch: String): List<DiscoverPanel> {
@@ -159,17 +179,13 @@ class DiscoverFeed(
 
     companion object {
 
-        /** The branch the app knows. Epic refuses it now, so it is only tried first. */
+        /** The branch the app knows. Epic refuses it now, so it is only tried last. */
         const val BRANCH_37 = "++Fortnite+Release-37.00"
         const val BRANCH_44 = "++Fortnite+Release-44.00"
         const val BRANCH_43 = "++Fortnite+Release-43.00"
         const val BRANCH_42 = "++Fortnite+Release-42.00"
 
-        /** The branches to try, in order, after the one the app knows. */
+        /** The branches to try, in order, after the saved one and the live one. */
         val BRANCHES = listOf(BRANCH_37, BRANCH_44, BRANCH_43, BRANCH_42)
-
-        /** The remembered branch first, then the list, with no branch twice. */
-        fun branchOrder(remembered: String?, branches: List<String> = BRANCHES): List<String> =
-            (listOfNotNull(remembered) + branches).distinct()
     }
 }
