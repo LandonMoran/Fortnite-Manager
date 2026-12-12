@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.17] - 2026-12-12
+
+### Fixed — quest progress is Epic's own number, or no number
+- **The progress of a quest is Epic's own count, checked against the quest.** A
+  quest line adds up only the `completion_<objective>` values that name that
+  quest. A value stored under another quest's name is not counted.
+- **The needed number comes only from the quest text.** Epic's profile holds the
+  progress and never the target: a live profile has `completion_quest_..._obj0`
+  values and no count. When the text does not answer, the row says "progress not
+  available" instead of a made-up "of 1".
+- **A value above the target reads as the target.** A quest at 12 of 10 says
+  "10 of 10".
+- **The hidden `_impossible` objective is not counted.**
+- **A live quest name no longer reads its image tag.** The text service can
+  answer `<img id="..."/> Search Golden Chests`; the tag is removed.
+- **The requests did not change.** Same methods, URLs, headers and bodies.
+
 ## [1.0.16] - 2026-12-12
 
 ### Changed — the branch that worked is reused
