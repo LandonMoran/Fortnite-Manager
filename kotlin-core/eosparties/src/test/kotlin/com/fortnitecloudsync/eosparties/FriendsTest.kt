@@ -35,7 +35,7 @@ private const val TWO_FRIENDS = """
 {"friends":[
  {"accountId":"$FRIEND","displayName":"Sam","alias":"sam123","groups":["FRIEND"]},
  {"accountId":"$OTHER","alias":"Alexa","groups":["FRIEND"]}
-],"incomingRequests":[]}
+]}
 """
 
 class FriendsTest {
@@ -54,14 +54,44 @@ class FriendsTest {
         assertNull(request.body)
     }
 
+    // The route below, and the 200 [], were proved live on 2026-12-12. The
+    // path /incomingRequests answered 404, so it is not used.
     @Test
-    fun theFriendRequestsComeFromTheSameSummaryAnswer() {
+    fun theRequestsReadUsesTheIncomingRoute() {
+        val transport = RecordingTransport(PartyResponse(200, "[]"))
+        friends(transport).requests()
+
+        val request = transport.requests.single()
+        assertEquals("GET", request.method)
+        assertEquals(
+            "https://friends-public-service-prod06.ol.epicgames.com/friends/api/v1/$ME/incoming",
+            request.url
+        )
+        assertNull(request.body)
+        assertEquals("Bearer $TOKEN", request.headers["Authorization"])
+        assertEquals("application/json", request.headers["Accept"])
+        assertEquals(EpicUserAgent.VALUE, request.headers["User-Agent"])
+        assertTrue("no content type on a read", "Content-Type" !in request.headers)
+    }
+
+    @Test
+    fun anEmptyIncomingListHasNoRequests() {
+        // The live answer for an account with nothing waiting: 200 and [].
+        val transport = RecordingTransport(PartyResponse(200, "[]"))
+
+        assertTrue(friends(transport).requests().isEmpty())
+        assertEquals("one read, no retry", 1, transport.requests.size)
+    }
+
+    @Test
+    fun aRequestEntryIsShapedLikeTheLiveList() {
+        // The live entry carries the account id, created and favorite. An alias
+        // is used when the service sends one.
         val transport = RecordingTransport(
             PartyResponse(
                 200,
-                """{"friends":[],"incomingRequests":[
-                  {"accountId":"$FRIEND","displayName":"Sam","sent_at":"2026-12-12T00:00:00Z"},
-                  {"accountId":"$OTHER","alias":"Alexa"}]}"""
+                """[{"accountId":"$FRIEND","created":"2026-12-12T00:00:00Z","favorite":false},
+                    {"accountId":"$OTHER","alias":"Alexa","created":"2026-12-11T00:00:00Z","favorite":true}]"""
             )
         )
 
@@ -69,15 +99,21 @@ class FriendsTest {
 
         assertEquals(2, requests.size)
         assertEquals(FRIEND, requests[0].accountId)
-        assertEquals("Sam", requests[0].displayName)
+        assertEquals("", requests[0].displayName)
+        assertEquals(OTHER, requests[1].accountId)
         assertEquals("Alexa", requests[1].displayName)
-        assertEquals("one read answers both lists", 1, transport.requests.size)
     }
 
     @Test
-    fun anAnswerWithNoRequestsHasNone() {
-        val transport = RecordingTransport(PartyResponse(200, TWO_FRIENDS))
-        assertTrue(friends(transport).requests().isEmpty())
+    fun aRefusedRequestsReadSaysWhichList() {
+        val transport = RecordingTransport(PartyResponse(403, """{"errorCode":"errors.com.epicgames.forbidden"}"""))
+        try {
+            friends(transport).requests()
+            fail("expected a PartyException")
+        } catch (e: PartyException) {
+            assertEquals(403, e.status)
+            assertEquals("Epic refused the friend requests. Sign in again.", e.speakable)
+        }
     }
 
     @Test
