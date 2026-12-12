@@ -6,85 +6,80 @@ import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyTransport
 import java.util.Locale
 
-// One reward in a season pass, as the payload sends it: an offer with its
-// price, and the item it gives.
-data class PassReward(
-    val offerId: String,
-    val currency: String,
-    val cost: Int,
-    val isFree: Boolean,
-    val itemName: String,
-    val itemDescription: String,
-    val templateId: String,
-    val setName: String,
-    /** True when the profile's purchased_offers holds this offer id. */
-    val claimed: Boolean
-)
-
-// One group of rewards. The payload numbers the pages itself; there is no tier
-// number anywhere public, so none is invented.
-data class PassPage(val number: Int, val rewards: List<PassReward>)
-
-data class SeasonPass(
-    val seasonName: String,
-    val seasonNumber: Int?,
-    val maxLevel: Int?,
-    val pages: List<PassPage>
-) {
-    val rewardCount: Int get() = pages.sumOf { it.rewards.size }
-
-    /** The page list with the profile's claimed offers marked. */
-    fun withClaimed(offerIds: Set<String>): SeasonPass = copy(
-        pages = pages.map { page ->
-            page.copy(rewards = page.rewards.map { reward ->
-                reward.copy(claimed = offerIds.contains(reward.offerId))
-            })
-        }
-    )
-}
-
-// Another pass he owns, such as the LEGO Pass or the Music Pass.
+// Another pass he owns, such as LEGO Pass or Music Pass.
 data class OwnedPass(
     val id: String,
     val name: String,
+    val seasonName: String,
     val level: Int?,
     val maxLevel: Int?
 )
 
 /** The words the Passes screen says. */
 object PassesText {
-    fun page(number: Int, of: Int): String = "page $number of $of"
-
-    fun battleStars(count: Int): String = "$count Battle Stars"
 
     fun level(value: Int): String = "Level $value"
 
-    /** `LEGO Pass, level 20 of 29`. */
-    fun ownedPass(name: String, level: Int, maxLevel: Int): String =
-        "$name, level $level of $maxLevel"
+    fun battleStars(count: Int): String =
+        if (count == 1) "1 Battle Star" else "$count Battle Stars"
 
-    /** A reward's price: free, or its cost in the offer's own currency. */
+    /** `LEGO Pass, Winter Wishes, level 22 of 29`. */
+    fun ownedPass(name: String, seasonName: String, level: Int, maxLevel: Int): String {
+        val season = seasonName.trim()
+        val where = if (season.isEmpty()) name else "$name, $season"
+        return "$where, level $level of $maxLevel"
+    }
+
+    /** A reward's price: free, or its cost in stars. */
     fun price(cost: Int, currency: String, isFree: Boolean): String {
         if (isFree || cost <= 0) return "free"
         val unit = when (currency) {
-            "AthenaBattleStar" -> "Battle Stars"
+            "AthenaBattleStar" -> if (cost == 1) "Battle Star" else "Battle Stars"
             "" -> "units"
             else -> currency
         }
         return String.format(Locale.US, "%,d %s", cost, unit)
     }
+
+    /** `free` or `not free`: the row says which, next to its price. */
+    fun freeOrPaid(isFree: Boolean): String = if (isFree) "free" else "not free"
+
+    /**
+     * The description only when it adds words the name does not hold. A
+     * description that repeats the name says nothing new, so it is not said.
+     */
+    fun description(name: String, description: String): String? {
+        val text = description.trim()
+        if (text.isEmpty()) return null
+        val nameWords = words(name)
+        val extra = words(text).filterNot { it in nameWords }
+        return if (extra.isEmpty()) null else text
+    }
+
+    private fun words(value: String): Set<String> =
+        value.lowercase(Locale.US)
+            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.isNotEmpty() }
+            .toSet()
 }
 
+// One pass in the passes list.
+data class OwnedSummary(
+    val id: String,
+    val name: String,
+    val seasonName: String,
+    val maxLevel: Int?,
+    val seasonNumber: Int?
+)
+
 /**
- * The season pass payload.
+ * The season pass payloads.
  *
  *   GET https://fnapi.osirion.gg/v1/season-passes/battle-pass?lang=en
+ *   GET https://fnapi.osirion.gg/v1/season-passes?lang=en
  *
- * Each entry is an offer with one or more rewards. The claimed flag comes from
- * the athena profile, never from this payload.
- *
- * This module holds no claim call. A claim spends a Battle Star for good and
- * the route is not proven on season 44.
+ * Both answers are kept for the session by the caller, so a row never makes a
+ * call of its own.
  */
 class SeasonPassPayload(
     private val transport: PartyTransport,
@@ -96,7 +91,7 @@ class SeasonPassPayload(
 
     fun listUrl(): String = baseUrl.trimEnd('/') + "/v1/season-passes?lang=en"
 
-    fun battlePass(): SeasonPass? = get(battlePassUrl())?.let { SeasonPasses.parseBattlePass(it) }
+    fun battlePass(): SeasonPass? = get(battlePassUrl())?.let { SeasonPassCatalogue.parse(it) }
 
     fun passes(): List<OwnedSummary> = get(listUrl())?.let { SeasonPasses.parsePassList(it) }.orEmpty()
 
@@ -124,76 +119,25 @@ class SeasonPassPayload(
     }
 }
 
-// One pass in the passes list.
-data class OwnedSummary(
-    val id: String,
-    val name: String,
-    val maxLevel: Int?,
-    val seasonNumber: Int?
-)
-
 object SeasonPasses {
-
-    /** Read the battle pass payload. The pages keep the payload's own order. */
-    fun parseBattlePass(body: String): SeasonPass? {
-        val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
-        val seasonName = Json.text(root["seasonName"]).orEmpty()
-        val pagesRaw = Json.listOrNull(root["pages"]) ?: Json.listOrNull(root["rewards"])
-        val pages = pagesRaw.orEmpty().mapIndexedNotNull { index, raw ->
-            val page = Json.mapOrNull(raw) ?: return@mapIndexedNotNull null
-            val entries = Json.listOrNull(page["rewards"])
-                ?: Json.listOrNull(page["entries"])
-                ?: listOf(raw)
-            val rewards = entries.mapNotNull { entry -> reward(entry) }
-            val number = Numbers.int(page["page"]) ?: Numbers.int(page["number"]) ?: (index + 1)
-            PassPage(number, rewards)
-        }
-        if (pages.isEmpty()) return null
-        return SeasonPass(
-            seasonName = seasonName,
-            seasonNumber = Numbers.int(root["seasonNumber"]),
-            maxLevel = Numbers.int(root["maxLevel"]),
-            pages = pages
-        )
-    }
-
-    private fun reward(raw: Any?): PassReward? {
-        val entry = Json.mapOrNull(raw) ?: return null
-        val offer = Json.mapOrNull(entry["offer"]).orEmpty()
-        val offerId = Json.text(offer["id"]).orEmpty()
-        if (offerId.isBlank()) return null
-        val items = Json.listOrNull(entry["rewards"]).orEmpty().mapNotNull { Json.mapOrNull(it) }
-        val item = items.mapNotNull { Json.mapOrNull(it["item"]) }.firstOrNull()
-            ?: Json.mapOrNull(entry["item"])
-            ?: emptyMap()
-        val type = Json.mapOrNull(item["type"]).orEmpty()
-        val set = Json.mapOrNull(item["set"]).orEmpty()
-        return PassReward(
-            offerId = offerId,
-            currency = Json.text(offer["currency"]).orEmpty(),
-            cost = Numbers.int(offer["cost"]) ?: 0,
-            isFree = offer["isFreeReward"] == true,
-            itemName = Json.text(item["name"]).orEmpty(),
-            itemDescription = Json.text(item["description"]).orEmpty(),
-            templateId = Json.text(type["template"]).orEmpty(),
-            setName = Json.text(set["name"]).orEmpty(),
-            claimed = false
-        )
-    }
 
     /** Read the passes list. Entries without an id and a name are skipped. */
     fun parsePassList(body: String): List<OwnedSummary> {
         val root = runCatching { Json.parse(body) }.getOrNull()
         val entries = Json.listOrNull(root)
-            ?: Json.mapOrNull(root)?.let { Json.listOrNull(it["passes"]) ?: Json.listOrNull(it["items"]) }
+            ?: Json.mapOrNull(root)?.let { Json.listOrNull(it["seasonPasses"]) }
+            ?: Json.mapOrNull(root)?.let { Json.listOrNull(it["passes"]) }
+            ?: Json.mapOrNull(root)?.let { Json.listOrNull(it["items"]) }
         return entries.orEmpty().mapNotNull { raw ->
             val entry = Json.mapOrNull(raw) ?: return@mapNotNull null
-            val id = Json.text(entry["id"]) ?: Json.text(entry["passType"]) ?: Json.text(entry["type"])
-            val name = Json.text(entry["name"]) ?: Json.text(entry["title"]) ?: Json.text(entry["seasonName"])
+            val id = Json.text(entry["modeId"]) ?: Json.text(entry["id"]) ?: Json.text(entry["passType"])
+            val name = Json.text(entry["passName"]) ?: Json.text(entry["name"])
+                ?: Json.text(entry["title"]) ?: Json.text(entry["seasonName"])
             if (id.isNullOrBlank() || name.isNullOrBlank()) return@mapNotNull null
             OwnedSummary(
                 id = id,
-                name = name,
+                name = plainName(name),
+                seasonName = Json.text(entry["seasonName"]).orEmpty(),
                 maxLevel = Numbers.int(entry["maxLevel"]) ?: Numbers.int(entry["max_level"]),
                 seasonNumber = Numbers.int(entry["seasonNumber"]) ?: Numbers.int(entry["number"])
             )
@@ -203,6 +147,7 @@ object SeasonPasses {
     /**
      * A pass he owns an item for. The athena item names the pass and its own
      * season: `AthenaSeason:junoseason08pass_seasonasset` is juno, season 8.
+     * The level comes from that item, and the cap from the catalogue.
      */
     fun ownedPasses(
         summaries: List<OwnedSummary>,
@@ -219,8 +164,13 @@ object SeasonPasses {
         OwnedPass(
             id = summary.id,
             name = summary.name,
+            seasonName = summary.seasonName,
             level = level,
             maxLevel = summary.maxLevel
         )
     }
+
+    /** `LEGO® Pass` reads as `LEGO Pass`: the mark is not a word he hears. */
+    fun plainName(value: String): String =
+        value.replace("®", "").replace("™", "").replace(Regex("\\s+"), " ").trim()
 }
