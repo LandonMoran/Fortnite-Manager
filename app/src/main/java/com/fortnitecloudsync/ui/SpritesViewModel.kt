@@ -7,6 +7,7 @@ import com.fortnitecloudsync.data.OwnedSpriteGroupLine
 import com.fortnitecloudsync.data.OwnedSpriteLine
 import com.fortnitecloudsync.data.OwnedSpritesUiState
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.sprites.SpriteException
 import com.fortnitecloudsync.sprites.SpriteReading
@@ -62,8 +63,16 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
             try {
+                // A missing token is said as a sign-in problem, and no request is sent
+                // with an empty bearer.
+                val epic = withContext(Dispatchers.IO) { Session.epicToken() }
+                if (epic.isNullOrBlank()) {
+                    _state.value = _state.value.copy(busy = false)
+                    speak(Session.lastFailureSentence() ?: SignInWords.NOT_FINISHED)
+                    return@launch
+                }
                 val answer = withContext(Dispatchers.IO) {
-                    service.read(Session.epicToken(), Session.accountId())
+                    service.read(epic, Session.accountId())
                 }
                 reading = answer
                 _state.value = present(answer, _state.value.showAll)

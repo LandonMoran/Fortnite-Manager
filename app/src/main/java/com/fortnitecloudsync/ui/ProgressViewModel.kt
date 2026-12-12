@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.fortnitecloudsync.data.ProgressUiState
 import com.fortnitecloudsync.data.QuestLine
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.progress.AthenaProgress
@@ -70,10 +71,12 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                 _state.value = _state.value.copy(busy = false)
                 return@launch
             }
-            val fresh = withContext(Dispatchers.IO) { AthenaQuery.read(transport, bearer, account) }
+            val answer = withContext(Dispatchers.IO) { AthenaQuery.answer(transport, bearer, account) }
+            val fresh = answer.progress
             if (fresh == null) {
                 _state.value = _state.value.copy(busy = false)
-                speak("Epic sent no progress. Check your connection, then refresh progress again.")
+                // A refusal is Epic's answer, so it is never called a connection problem.
+                speak(SignInWords.profileFailure(refused = answer.refused, unreadable = answer.unreadable))
                 return@launch
             }
             progress = fresh
