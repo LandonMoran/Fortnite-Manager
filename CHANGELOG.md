@@ -4,6 +4,22 @@ All notable changes to this project are documented here.
 
 ## [1.0.23] - 2026-12-12
 
+### Fixed — one launch at a time, against the crash of 2026-12-12
+- **A second tap during a launch sends nothing.** A playlist switch and a
+  Creative island start share one guard, because a second send during a join is
+  what killed the game. The second tap says "One moment. The last game is still
+  loading." and no request goes out.
+- **Nothing is retried.** A `200` with `"status":"notified"` is sent once. A
+  timeout, a network error and a refusal send one request and never a second.
+- **The guard clears by itself.** It stays closed for 20 seconds after the send
+  answers, because the game takes about ten seconds to load; a tap after that
+  time goes through, so the app cannot stay blocked. It also clears on sign-out
+  and on Forget this device.
+- **An island is spoken by its name.** The confirmation is "Sent Star Wars
+  Droid Tycoon to Fortnite.", and a queued island says "Fortnite is closed.
+  Epic saved Star Wars Droid Tycoon for the next start." The link code is never
+  read aloud; it stays in the log.
+
 ### Changed — every screen is written to be heard
 - **A tab is announced once.** The tab control says its plain name, its role and
   whether it is selected. The name no longer ends in `tab`, so TalkBack used to
