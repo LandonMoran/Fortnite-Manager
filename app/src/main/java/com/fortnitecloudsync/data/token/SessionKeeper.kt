@@ -28,18 +28,18 @@ enum class SignInProof {
 /**
  * Keeps the sign-in alive without asking for a browser.
  *
- * Two tokens are kept, each renewed one minute before it expires:
+ * The Epic `eg1` access token is renewed one minute before it expires. There are
+ * two ways to renew, and the order matters:
  *
- * * the Epic `eg1` access token, from `grant_type=refresh_token`; Epic answers
- *   with a new refresh token and the old one stops working, so the new one is
- *   saved every time;
- * * the party (EAS) token, minted in the two proven steps and then renewed with
- *   its own refresh token. [PartyTokens] holds that half.
+ * * the device key first, when this phone holds one. [DeviceKeySession] holds
+ *   that half, and its request uses the Android game client;
+ * * the saved refresh token next. Epic answers with a new refresh token and the
+ *   old one stops working, so the new one is saved every time.
  *
- * The two are kept apart. The Epic sign-in is either working or not; the party
- * token is a second, smaller thing that can fail on its own. A party failure
- * never marks the Epic sign-in dead, and it never says "sign in again", because
- * a new sign-in would not mend a party token.
+ * The party (EAS) token is a third, smaller thing, minted in the two proven steps
+ * and renewed with its own refresh token. [PartyTokens] holds that half. A party
+ * failure never marks the Epic sign-in dead, and it never says "sign in again",
+ * because a new sign-in would not mend a party token.
  *
  * There are two different states, and they are never mixed up:
  *
@@ -53,6 +53,8 @@ enum class SignInProof {
  */
 class SessionKeeper(
     private val store: TokenStore,
+    /** Null in tests that do not use a device key, so they make no extra call. */
+    deviceKeyStore: DeviceKeyStore? = null,
     private val epicTransport: EpicTransport = HttpUrlConnectionTransport(),
     private val partyTransport: PartyTransport = UrlConnectionTransport(),
     private val clientId: String = EPIC_CLIENT_ID,
@@ -66,8 +68,14 @@ class SessionKeeper(
     var lastFailure: String? = null
         private set
 
+    /** The sentence for a sign-in Epic ended, kept after the store is cleared. */
+    var endedSentence: String? = null
+        private set
+
     /** One lock, so two callers never spend the same exchange code or refresh token twice. */
     private val partyLock = Any()
+
+    private val device = DeviceKeySession(store, deviceKeyStore, epicTransport, now, log)
 
     private val party = PartyTokens(
         store = store,
@@ -93,12 +101,20 @@ class SessionKeeper(
 
     fun accountId(): String? = store.read()?.accountId
 
+    /** True when a device key is stored for this phone. */
+    fun hasDeviceKey(): Boolean = device.hasKey()
+
+    /** The line about the saved key, said once, then forgotten. Null after that. */
+    fun takeDeviceKeySentence(): String? = device.takeLine()
+
     /**
      * Keep what a finished sign-in returned.
      *
      * A new sign-in is a new account or a new session, so the party tokens from
      * the old one are thrown away. They were minted for the old sign-in and can
      * be dead; keeping them is what made every party call fail after a sign-in.
+     *
+     * The one device key for this phone is made here, with the token Epic just sent.
      */
     fun saveSignIn(
         accessToken: String,
@@ -129,6 +145,17 @@ class SessionKeeper(
         renewalFailed = false
         partyFailed = false
         lastFailure = null
+        device.ensure(accessToken, accountId)
+    }
+
+    /**
+     * Forget the key and the sign-in. A lost phone must be revocable, so this
+     * clears both, and the next launch shows the sign-in screen.
+     */
+    fun forgetDevice(): String {
+        device.clear()
+        signOut()
+        return DEVICE_KEY_REMOVED
     }
 
     /** Restore the Epic token silently. Null means there is no working token. */
@@ -142,12 +169,15 @@ class SessionKeeper(
      * no answer does not clear anything: the sign-in is only unproved.
      */
     fun prove(): SignInProof {
+        endedSentence = null
         if (!hasSignIn()) {
             lastFailure = null
             return SignInProof.NO_SIGN_IN
         }
         val token = epicToken() ?: return when (lastFailure) {
-            SIGN_IN_AGAIN -> {
+            SIGN_IN_AGAIN, SIGN_IN_DEVICE_DEAD -> {
+                // Kept before the clear, so the sign-in screen can say why.
+                endedSentence = lastFailure
                 signOut()
                 SignInProof.REJECTED
             }
@@ -188,8 +218,20 @@ class SessionKeeper(
             return current
         }
 
-        // No saved refresh token means there is nothing to renew, and no sentence.
-        val refresh = saved.epicRefreshToken?.takeIf { it.isNotBlank() } ?: return null
+        // The saved key is tried before the saved refresh token.
+        var triedKey = false
+        if (device.hasKey(saved.accountId)) {
+            triedKey = true
+            val renewed = device.renew(saved.accountId)
+            if (renewed != null) {
+                lastFailure = null
+                return renewed
+            }
+        }
+
+        // No saved refresh token means there is nothing else to renew.
+        val refresh = saved.epicRefreshToken?.takeIf { it.isNotBlank() }
+            ?: return if (triedKey) fail(dead = device.refused) else null
         if (saved.epicRefreshExpiresAtMs in 1 until nowMs) return fail(dead = true)
 
         val response = try {
@@ -253,9 +295,11 @@ class SessionKeeper(
         }
     }
 
-    /** Forget everything. The next sign-in writes a fresh pair. */
+    /** Forget everything, the device key too. The next sign-in writes a fresh key. */
     fun signOut() {
         store.write(SavedTokens())
+        device.clear()
+        device.reset()
         party.forget()
         renewalFailed = false
         partyFailed = false
@@ -271,8 +315,10 @@ class SessionKeeper(
     /** A saved sign-in failed. [dead] means Epic rejected it, not the connection. */
     private fun fail(
         dead: Boolean,
-        sentence: String = if (dead) SIGN_IN_AGAIN else SIGN_IN_UNPROVED
+        sentence: String = if (!dead) SIGN_IN_UNPROVED
+        else if (device.refused) SIGN_IN_DEVICE_DEAD else SIGN_IN_AGAIN
     ): String? {
+        if (dead) device.clear()
         renewalFailed = true
         lastFailure = sentence
         return null
@@ -305,6 +351,15 @@ class SessionKeeper(
         /** The party token failed. The Epic sign-in is still good, and saying so matters. */
         const val PARTY_REFUSED =
             "Epic signed you in, but the party service would not take it. Try the Party tab again."
+
+        /** Said once, the first time the saved key is used. */
+        const val DEVICE_KEY_LINE = "Signed in with your saved key."
+
+        /** Both the key and the refresh token failed, so he signs in again. */
+        const val SIGN_IN_DEVICE_DEAD = "Sign in to Epic again. Your saved key no longer works."
+
+        /** Said after `Forget this device`. */
+        const val DEVICE_KEY_REMOVED = "Device key removed. You will need to sign in again."
 
         /** The statuses Epic uses for a token that is not valid. */
         private val DEAD_STATUSES = setOf(400, 401, 403)
