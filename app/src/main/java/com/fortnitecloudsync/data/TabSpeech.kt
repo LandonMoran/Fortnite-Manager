@@ -22,6 +22,9 @@ object TabSpeech {
         ShellTab.SHOP -> shopSpeech(shop)
         ShellTab.PROGRESS -> "Progress tab."
         ShellTab.BATTLE_PASS -> "Battle Pass tab."
+        // The Sprites tab reads nothing from his account, so it says the season's
+        // count and that the list is not his collection.
+        ShellTab.SPRITES -> "Sprites tab. 10 Sprites this season. Not your collection."
         ShellTab.PARTY -> when {
             partyPlayers == null -> "Party tab. Not read yet."
             partyPlayers <= 0 -> "Party tab. No party."
