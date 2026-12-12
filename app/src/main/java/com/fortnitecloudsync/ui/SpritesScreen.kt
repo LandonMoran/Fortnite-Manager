@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -85,19 +86,31 @@ fun SpritesTab() {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    // The card is one node, so its words are cleared here. The
+                    // card's own sentence says all four lines once.
                     Text(
                         "${sprite.name}, ${sprite.rarity}",
                         style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clearAndSetSemantics {}
                     )
-                    Text(sprite.ability, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        sprite.ability,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.clearAndSetSemantics {}
+                    )
                     if (sprite.note.isNotBlank()) {
-                        Text(sprite.note, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            sprite.note,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.clearAndSetSemantics {}
+                        )
                     }
                     Text(
                         "Summon cost ${SpritesText.cost(sprite.summonCost)}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clearAndSetSemantics {}
                     )
                 }
             }
