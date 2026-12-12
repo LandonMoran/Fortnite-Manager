@@ -10,6 +10,9 @@ import java.util.Locale
 // `quest_state`, one `completion_<objectiveId>` per objective, the
 // `challenge_bundle_id` (the GUID of a ChallengeBundle item, never a template
 // id), `bucket` and `expiry_time`.
+//
+// The number done is Epic's own. The number needed is not here: it comes from the
+// quest text (see `QuestText.kt`).
 data class QuestProgress(
     val templateId: String,
     val itemId: String,
@@ -20,8 +23,18 @@ data class QuestProgress(
     val bucket: String?,
     val expiry: String?
 ) {
-    /** Every completion value added up. */
-    val completed: Int get() = completions.values.sum()
+    /** The quest name without its `Quest:` prefix, which its completion keys start with. */
+    val questName: String get() = templateId.removePrefix("Quest:")
+
+    /**
+     * Only the completion keys that belong to this quest. An item can hold a key
+     * that names another quest, and that value is not this quest's progress.
+     */
+    fun ownCompletions(): Map<String, Int> =
+        completions.filterKeys { it.startsWith(questName, ignoreCase = true) }
+
+    /** Every completion value of this quest added up. */
+    val completed: Int get() = ownCompletions().values.sum()
 
     val claimed: Boolean get() = state.equals("Claimed", ignoreCase = true)
 
@@ -179,6 +192,12 @@ object ProgressText {
 
     /** `3` completions of `1` -> `3 of 1`. The two numbers are Epic's own. */
     fun progress(completed: Int, count: Int): String = "$completed of $count"
+
+    /** Said when no reply carries the number a progress line needs. */
+    const val NOT_AVAILABLE = "progress not available"
+
+    /** Said when the quest is finished. */
+    const val DONE = "done"
 
     fun grouped(value: Int): String = String.format(Locale.US, "%,d", value)
 }
