@@ -71,10 +71,10 @@ object TabSpeech {
     }
 
     /**
-     * The Sprites tab: how many Sprites the season lists, and the one fact that
-     * matters more. It is a reference list, not his collection.
+     * The Sprites tab: that it lists the season, and the one fact that matters
+     * more. It is a reference list, not his collection.
      */
-    private fun spritesSpeech(): String = "10 Sprites this season. Not your collection."
+    private fun spritesSpeech(): String = "The season's Sprite list. Not your collection."
 
     /** The party: how many players, then whether he leads it. */
     fun partySpeech(partyPlayers: Int?, isLeader: Boolean?): String = when {

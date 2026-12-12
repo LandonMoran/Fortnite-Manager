@@ -85,7 +85,7 @@ class TabStateTest {
     @Test
     fun the_sprites_tab_says_it_is_not_his_collection() {
         assertEquals(
-            "10 Sprites this season. Not your collection.",
+            "The season's Sprite list. Not your collection.",
             TabSpeech.opening(ShellTab.SPRITES)
         )
     }
