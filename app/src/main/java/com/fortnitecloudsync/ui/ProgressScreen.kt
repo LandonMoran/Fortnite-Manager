@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +39,7 @@ import com.fortnitecloudsync.data.ProgressUiState
 @Composable
 fun ProgressTab(state: ProgressUiState, actions: ProgressActions) {
     val view = LocalView.current
+    val top = rememberTabTop()
 
     LaunchedEffect(Unit) { actions.load() }
     LaunchedEffect(state.noticeId) {
@@ -61,6 +63,7 @@ fun ProgressTab(state: ProgressUiState, actions: ProgressActions) {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .weight(1f)
+                        .tabTop(top)
                         .semantics { heading() }
                 )
                 OutlinedButton(
@@ -72,7 +75,7 @@ fun ProgressTab(state: ProgressUiState, actions: ProgressActions) {
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text("Refresh progress")
+                    Text("Refresh progress", modifier = Modifier.clearAndSetSemantics {})
                 }
             }
         }
@@ -90,9 +93,9 @@ fun ProgressTab(state: ProgressUiState, actions: ProgressActions) {
 @Composable
 private fun StatLine(text: String) {
     if (text.isBlank()) return
+    // One node, one line. The text is not repeated as a description.
     Text(
         text = text,
-        style = MaterialTheme.typography.bodyLarge,
-        modifier = Modifier.semantics { contentDescription = text }
+        style = MaterialTheme.typography.bodyLarge
     )
 }

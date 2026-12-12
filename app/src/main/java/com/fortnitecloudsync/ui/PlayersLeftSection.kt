@@ -9,13 +9,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -29,28 +28,23 @@ import com.fortnitecloudsync.data.PresenceController
  * words as the content description so TalkBack reads the line itself. When there
  * is no number it shows one plain sentence about that, and never a stand-in count.
  *
- * The line is a polite live region, so a new number is read out when it arrives.
- * The view also announces the sentence once per change, so the number is heard
- * even when focus sits on the button.
+ * The line is a polite live region, so a new number is read when it arrives, even
+ * when focus sits on the button. The view used to announce the same sentence a
+ * second time; it now says it once.
  */
 @Composable
 internal fun PlayersLeftSection() {
     val state by PresenceController.state.collectAsState()
-    val view = LocalView.current
-
-    LaunchedEffect(state.sentence) {
-        val sentence = state.sentence
-        if (!sentence.isNullOrBlank()) view.announceForAccessibility(sentence)
-    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            "Players left in your match.",
+            "Players left in your match",
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() }
         )
 
         val sentence = state.sentence
