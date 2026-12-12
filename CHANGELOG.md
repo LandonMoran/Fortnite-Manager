@@ -2,6 +2,63 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.34] - 2026-12-12
+
+### Fixed — he signs in once, ever
+- **One key is made at the first sign-in, and it is the only way in after that.**
+  The app asks Epic for a `deviceAuth` key with the token the sign-in just
+  returned, and keeps the device id, the account id and the secret in private
+  app storage, encrypted with a key from the Android keystore. No code, no
+  browser and no new sign-in are needed again on this phone.
+- **A renewal is the four calls proved live at 17:10 on 2026-12-12.** The key's
+  `device_auth` grant on the Android game client (with `account_id`, which Epic
+  requires; without it the answer is 400 `account_id is required`), a `GET` to
+  `/account/api/oauth/exchange` for one code, the code traded with
+  `token_type=eg1` on the PC client, and the `eg1` token that answered the
+  profile read and the Sprites inventory.
+- **The `eg1` token is what every screen gets.** The key's own token is opaque,
+  so the app trades it once before it is saved. The profile, the party, the
+  Sprites and the launch link all take the `eg1` token they took before.
+- **The Android bearer is reused and refreshed.** It is kept with its own refresh
+  token, and `grant_type=refresh_token` renews it when it is close to expiry, so
+  it never runs out while he is using the app. That refresh token is bound to the
+  Android client, so it is stored apart from the Epic one and never sent with the
+  PC client.
+- **A refused refresh is not the end.** If the Android refresh answers no, the
+  key is used instead, because the key does not expire.
+- **A sign-in from an earlier build gets its key too.** After a renewal through
+  the saved refresh token, a phone without a key makes one, so the next renewal
+  needs no browser and no code.
+- **Only a refused key asks for a new sign-in.** A 401 or 403 from the key means
+  he changed his password or revoked the key, and only then is the sign-in
+  cleared. A 400, a 500 or a dropped connection is not a refusal.
+- **The secret never leaves the phone.** It is not in the repository, not in a
+  test, not in a log line and not in these notes. A test reads every log line a
+  renewal writes and fails if the secret or the device id is in one.
+
+### Changed — the words on Settings
+- **`Sign-in. Signed in, and it will not ask again.`** is said when a key is
+  stored, on the first line of Settings and after a finished sign-in.
+- **`Sign-in. Not signed in.`** when nothing is saved.
+- **`Sign-in. The key was refused. Sign in again.`** when Epic answered 401 or
+  403 to the key. The screen that sent the request says the same sentence.
+- **`Sign-in. Signed in.`** on a sign-in that worked and has no key yet.
+- **One line about the saved key, said once.** `Signed in with your saved key.`
+  is spoken the first time a key mints a token in a session, and never again.
+
+### Tests
+- `DeviceKeyRenewalTest`: a key stored at the first sign-in and kept off the log,
+  a renewal in the proved order, a refused key, a refused Android refresh that
+  falls back to the key, a fresh Android refresh that does not spend the key, a
+  profile read from the renewed token, one key made once and reused, and no
+  secret in a log line.
+- `DeviceKeyTest` now checks the Android refresh token in its own field, and that
+  only a 401 on the key says the key was refused.
+- `TalkBackRulesTest` checks the exact new key line.
+
+The stored tokens gained the Android bearer and its refresh token, so this is
+1.0.34 (36), one patch above 1.0.33 (35), and it installs in place.
+
 ## [1.0.32] - 2026-12-12
 
 ### Added — his Sprites open on this season, and one control shows every season
