@@ -81,6 +81,22 @@ class EasToken(
         accessExpiresAtMs = saved.expiresAtMs
     }
 
+    /**
+     * Drop every token and code this instance holds.
+     *
+     * A saved token can be dead, and Epic spends an exchange code the moment it
+     * accepts it. The caller throws both away before it spends a fresh code.
+     */
+    fun forget() {
+        accessToken = null
+        refreshToken = null
+        accountId = null
+        grantedScope = null
+        accessExpiresAtMs = 0L
+        exchangeCode = null
+        exchangeCodeExpiresAtMs = 0L
+    }
+
     // A token that the party service accepts right now. Refreshes, or exchanges
     // a fresh code, only when it has to.
     fun validToken(epicAccessToken: String): String {
@@ -92,14 +108,14 @@ class EasToken(
                 ?: throw PartyException.fromMessage(
                     operation = "the party token",
                     status = null,
-                    message = "Epic did not return a party token. Please sign in again."
+                    message = "Epic did not return a party token. Try the Party tab again."
                 )
         }
         return exchange(epicAccessToken).accessToken
             ?: throw PartyException.fromMessage(
                 operation = "the party token",
                 status = null,
-                message = "Epic did not return a party token. Please sign in again."
+                message = "Epic did not return a party token. Try the Party tab again."
             )
     }
 
@@ -134,7 +150,7 @@ class EasToken(
             ?: throw PartyException.fromMessage(
                 operation = "refreshing the party token",
                 status = null,
-                message = "There is no refresh token, so please sign in again."
+                message = "There is no party refresh token. Try the Party tab again."
             )
         val response = transport.send(
             PartyRequest(
@@ -179,7 +195,7 @@ class EasToken(
             ?: throw PartyException.fromMessage(
                 operation = "reading the exchange code",
                 status = response.status,
-                message = "Epic did not return an exchange code. Please sign in again."
+                message = "Epic did not return an exchange code. Try the Party tab again."
             )
         val seconds = field(response.body, "expiresInSeconds")?.toLongOrNull() ?: DEFAULT_CODE_SECONDS
         exchangeCode = code
@@ -192,7 +208,7 @@ class EasToken(
             ?: throw PartyException.fromMessage(
                 operation = "the party token",
                 status = null,
-                message = "Epic did not return a party token. Please sign in again."
+                message = "Epic did not return a party token. Try the Party tab again."
             )
         accessToken = token
         refreshToken = field(body, "refresh_token") ?: refreshToken
@@ -205,13 +221,20 @@ class EasToken(
 
     private fun failure(operation: String, response: PartyResponse): PartyException {
         val speakable = when (response.status) {
-            401, 403 -> "Epic refused $operation. Please sign in again."
+            // The party service said no to the party token, not to the Epic sign-in.
+            401, 403 -> "The party service would not take your Epic sign-in for $operation. " +
+                "Try the Party tab again."
             404 -> "Epic could not find the account for $operation."
             429 -> "Epic is busy with $operation. Wait a moment and try again."
             in 500..599 -> "Epic had a problem with $operation. Try again in a moment."
             else -> "Epic refused $operation. It sent code ${response.status}."
         }
-        return PartyException.fromMessage(operation = operation, status = response.status, message = speakable)
+        // Keeps Epic's own errorCode, so the log line carries it.
+        return PartyException.fromResponse(
+            operation = operation,
+            response = response,
+            speakable = speakable
+        )
     }
 
     companion object {
