@@ -25,13 +25,11 @@ class TabStateTest {
     }
 
     @Test
-    fun every_tab_is_named_as_a_tab_for_talkback() {
-        ShellTabs.all.forEach { tab ->
-            assertTrue(tab.spoken, tab.spoken.endsWith(" tab"))
-            assertTrue(tab.spoken, tab.spoken.startsWith(tab.label))
-        }
-        assertEquals("Presence tab", ShellTab.PRESENCE.spoken)
-        assertEquals("Battle Pass tab", ShellTab.BATTLE_PASS.spoken)
+    fun every_tab_is_named_by_its_plain_label_for_talkback() {
+        ShellTabs.all.forEach { tab -> assertEquals(tab.label, tab.spoken) }
+        assertEquals("Presence", ShellTab.PRESENCE.spoken)
+        assertEquals("Battle Pass", ShellTab.BATTLE_PASS.spoken)
+        assertEquals("Sprites", ShellTab.SPRITES.spoken)
     }
 
     @Test
@@ -75,21 +73,26 @@ class TabStateTest {
     }
 
     @Test
-    fun every_tab_speaks_its_own_name_when_it_opens() {
+    fun no_tab_line_says_the_tab_name_again() {
         ShellTabs.all.forEach { tab ->
             val line = TabSpeech.opening(tab)
-            assertTrue(line, line.startsWith(tab.label))
+            assertTrue(line, !line.contains(" tab"))
         }
-        assertEquals("Battle Pass tab.", TabSpeech.opening(ShellTab.BATTLE_PASS))
+        assertEquals("", TabSpeech.opening(ShellTab.SETTINGS))
+        assertEquals("", TabSpeech.opening(ShellTab.BATTLE_PASS))
+    }
+
+    @Test
+    fun the_sprites_tab_says_it_is_not_his_collection() {
         assertEquals(
-            "Sprites tab. 10 Sprites this season. Not your collection.",
+            "10 Sprites this season. Not your collection.",
             TabSpeech.opening(ShellTab.SPRITES)
         )
     }
 
     @Test
     fun the_locker_tab_says_its_counts_only_after_they_are_read() {
-        assertEquals("Locker tab. Not read yet.", TabSpeech.opening(ShellTab.LOCKER))
+        assertEquals("Not read yet.", TabSpeech.opening(ShellTab.LOCKER))
 
         val read = LockerUiState(
             loaded = true,
@@ -101,14 +104,14 @@ class TabStateTest {
             archivedCount = 4
         )
         assertEquals(
-            "Locker tab. 2 slots, 1 preset, 4 archived items.",
+            "2 slots, 1 preset, 4 archived items.",
             TabSpeech.opening(ShellTab.LOCKER, locker = read)
         )
     }
 
     @Test
     fun the_shop_tab_says_the_count_and_the_part_that_was_read() {
-        assertEquals("Shop tab. Not read yet.", TabSpeech.opening(ShellTab.SHOP))
+        assertEquals("Not read yet.", TabSpeech.opening(ShellTab.SHOP))
 
         val read = ShopUiState(
             loaded = true,
@@ -119,17 +122,17 @@ class TabStateTest {
             )
         )
         assertEquals(
-            "Shop tab. 2 offers in the Daily part.",
+            "2 offers in the Daily part.",
             TabSpeech.opening(ShellTab.SHOP, shop = read)
         )
     }
 
     @Test
     fun the_party_tab_says_how_many_players_or_that_there_is_no_party() {
-        assertEquals("Party tab. Not read yet.", TabSpeech.opening(ShellTab.PARTY))
-        assertEquals("Party tab. No party.", TabSpeech.opening(ShellTab.PARTY, partyPlayers = 0))
-        assertEquals("Party tab. 1 player.", TabSpeech.opening(ShellTab.PARTY, partyPlayers = 1))
-        assertEquals("Party tab. 2 players.", TabSpeech.opening(ShellTab.PARTY, partyPlayers = 2))
+        assertEquals("Not read yet.", TabSpeech.opening(ShellTab.PARTY))
+        assertEquals("No party.", TabSpeech.opening(ShellTab.PARTY, partyPlayers = 0))
+        assertEquals("1 player.", TabSpeech.opening(ShellTab.PARTY, partyPlayers = 1))
+        assertEquals("2 players.", TabSpeech.opening(ShellTab.PARTY, partyPlayers = 2))
     }
 
     @Test
@@ -161,7 +164,7 @@ class TabStateTest {
             inMatch = true
         )
         assertEquals(
-            "Presence tab. 47 players left. Reload. In a match.",
+            "47 players left. Reload. In a match.",
             TabSpeech.presence(reading)
         )
     }
@@ -169,8 +172,8 @@ class TabStateTest {
     @Test
     fun the_presence_tab_invents_nothing_without_a_number() {
         val reading = PresenceUiState(checked = true, mode = "Reload", inMatch = true)
-        assertEquals("Presence tab. Epic sent no number. Reload.", TabSpeech.presence(reading))
-        assertEquals("Presence tab. No reading yet.", TabSpeech.presence(null))
-        assertEquals("Presence tab. No reading yet.", TabSpeech.presence(PresenceUiState()))
+        assertEquals("Epic sent no number. Reload.", TabSpeech.presence(reading))
+        assertEquals("No reading yet.", TabSpeech.presence(null))
+        assertEquals("No reading yet.", TabSpeech.presence(PresenceUiState()))
     }
 }

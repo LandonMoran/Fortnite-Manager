@@ -29,6 +29,7 @@ import com.fortnitecloudsync.data.PresenceUiState
  */
 @Composable
 internal fun PresenceTab(state: PresenceUiState) {
+    val top = rememberTabTop()
     val line = state.sentence ?: "No number from Epic"
     val place = if (state.inMatch) "In a match" else "Not in a match"
     val checking = "Checking players left."
@@ -47,7 +48,9 @@ internal fun PresenceTab(state: PresenceUiState) {
             },
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier
+                .tabTop(top)
+                .semantics { heading() }
         )
 
         // The count is the first thing on the tab, and it is the biggest text.
