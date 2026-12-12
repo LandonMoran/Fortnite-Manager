@@ -8,15 +8,15 @@ import org.junit.Test
 class TabStateTest {
 
     @Test
-    fun there_are_exactly_seven_tabs_in_the_order_he_asked_for() {
+    fun there_are_exactly_eight_tabs_in_the_order_he_asked_for() {
         assertEquals(
             listOf(
                 "Settings", "Locker", "Shop", "Progress",
-                "Battle Pass", "Party", "Presence"
+                "Battle Pass", "Sprites", "Party", "Presence"
             ),
             ShellTabs.all.map { it.label }
         )
-        assertEquals(7, ShellTabs.all.size)
+        assertEquals(8, ShellTabs.all.size)
     }
 
     @Test
@@ -39,7 +39,8 @@ class TabStateTest {
         assertEquals(ShellTab.LOCKER.ordinal + 1, ShellTab.SHOP.ordinal)
         assertEquals(ShellTab.SHOP.ordinal + 1, ShellTab.PROGRESS.ordinal)
         assertEquals(ShellTab.PROGRESS.ordinal + 1, ShellTab.BATTLE_PASS.ordinal)
-        assertEquals(ShellTab.BATTLE_PASS.ordinal + 1, ShellTab.PARTY.ordinal)
+        assertEquals(ShellTab.BATTLE_PASS.ordinal + 1, ShellTab.SPRITES.ordinal)
+        assertEquals(ShellTab.SPRITES.ordinal + 1, ShellTab.PARTY.ordinal)
         assertEquals(ShellTab.PARTY.ordinal + 1, ShellTab.PRESENCE.ordinal)
     }
 
@@ -80,6 +81,10 @@ class TabStateTest {
             assertTrue(line, line.startsWith(tab.label))
         }
         assertEquals("Battle Pass tab.", TabSpeech.opening(ShellTab.BATTLE_PASS))
+        assertEquals(
+            "Sprites tab. 10 Sprites this season. Not your collection.",
+            TabSpeech.opening(ShellTab.SPRITES)
+        )
     }
 
     @Test
