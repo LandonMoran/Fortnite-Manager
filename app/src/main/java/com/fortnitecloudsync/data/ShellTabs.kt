@@ -1,17 +1,18 @@
 package com.fortnitecloudsync.data
 
 /**
- * The eight tabs, in the order he asked for. There are no other tabs.
+ * The seven tabs, in the order he asked for. There are no other tabs.
  *
  * [label] is drawn. [spoken] is what TalkBack says for the tab itself, and it ends
  * in "tab" so the control is named as a tab.
+ *
+ * The quests are not a tab: they are one section inside the Battle Pass.
  */
 enum class ShellTab(val label: String, val spoken: String) {
     SETTINGS("Settings", "Settings tab"),
     LOCKER("Locker", "Locker tab"),
     SHOP("Shop", "Shop tab"),
     PROGRESS("Progress", "Progress tab"),
-    QUESTS("Quests", "Quests tab"),
     BATTLE_PASS("Battle Pass", "Battle Pass tab"),
     PARTY("Party", "Party tab"),
     PRESENCE("Presence", "Presence tab")

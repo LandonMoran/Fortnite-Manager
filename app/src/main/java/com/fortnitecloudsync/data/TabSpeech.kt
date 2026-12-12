@@ -12,7 +12,6 @@ object TabSpeech {
     fun opening(
         tab: ShellTab,
         presence: PresenceUiState? = null,
-        quests: Int = 0,
         locker: LockerUiState? = null,
         shop: ShopUiState? = null,
         /** How many players are in the party, or null when the party was not read. */
@@ -22,11 +21,6 @@ object TabSpeech {
         ShellTab.LOCKER -> lockerSpeech(locker)
         ShellTab.SHOP -> shopSpeech(shop)
         ShellTab.PROGRESS -> "Progress tab."
-        ShellTab.QUESTS -> when {
-            quests <= 0 -> "Quests tab."
-            quests == 1 -> "Quests tab. 1 quest."
-            else -> "Quests tab. $quests quests."
-        }
         ShellTab.BATTLE_PASS -> "Battle Pass tab."
         ShellTab.PARTY -> when {
             partyPlayers == null -> "Party tab. Not read yet."
