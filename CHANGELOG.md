@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.31] - 2026-12-12
+
+### Fixed — the start close of 1.0.27, in the tagged build
+- **1.0.30 (32) was tagged from a build made before this fix.** That APK still
+  closed at start. The notes for the cause and the proof are in the 1.0.30
+  section below.
+- **This build carries that fix.** `PassesViewModel` has the `(Application)`
+  constructor the framework asks for, so the first screen is made on every
+  start. `StartupTest` opens the real `MainActivity` with no saved session.
+- **This build also carries the start guard.** A crash while the first screen is
+  built is recorded once, and the next launch draws the tab list with one spoken
+  line: `Something failed at start. Open Progress.` No upload, no analysis.
+- **The Passes tab can no longer close the app.** A failed catalogue read, XP
+  read, claim or quest text says `The passes did not load. Refresh your passes.`
+  Two reward groups with one title cannot make two equal list keys, and a reward
+  with no name is said as `Unnamed reward`.
+- **Nothing else changed.** The party watch, the passes and the Sprites are the
+  same as 1.0.30.
+
+This is 1.0.31 (33), one patch above 1.0.30 (32), so it installs in place.
+
 ## [1.0.30] - 2026-12-12
 
 ### Fixed — the app opens again, and a start failure says so
@@ -41,7 +62,8 @@ All notable changes to this project are documented here.
 - `PassesParseTest` reads empty, null and one-item replies, and a profile with no
   purchase flag.
 
-This is 1.0.30 (32), one patch above 1.0.29 (31), so it installs in place.
+The 1.0.30 tag was cut from a build made before this fix, so 1.0.31 (33) is the
+first tagged build that opens.
 
 ### Added — your party says who joins, leaves, leads and is ready
 - **One short line per change, said once.** `Sam joined your party.`
