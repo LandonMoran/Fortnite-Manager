@@ -8,15 +8,20 @@ import org.junit.Test
 class TabStateTest {
 
     @Test
-    fun there_are_exactly_eight_tabs_in_the_order_he_asked_for() {
+    fun there_are_exactly_seven_tabs_in_the_order_he_asked_for() {
         assertEquals(
             listOf(
                 "Settings", "Locker", "Shop", "Progress",
-                "Quests", "Battle Pass", "Party", "Presence"
+                "Battle Pass", "Party", "Presence"
             ),
             ShellTabs.all.map { it.label }
         )
-        assertEquals(8, ShellTabs.all.size)
+        assertEquals(7, ShellTabs.all.size)
+    }
+
+    @Test
+    fun the_quests_are_not_a_tab_of_their_own() {
+        assertTrue(ShellTabs.all.none { it.label == "Quests" })
     }
 
     @Test
@@ -30,11 +35,10 @@ class TabStateTest {
     }
 
     @Test
-    fun locker_shop_progress_quests_and_the_pass_are_their_own_tabs() {
+    fun locker_shop_progress_and_the_pass_are_their_own_tabs() {
         assertEquals(ShellTab.LOCKER.ordinal + 1, ShellTab.SHOP.ordinal)
         assertEquals(ShellTab.SHOP.ordinal + 1, ShellTab.PROGRESS.ordinal)
-        assertEquals(ShellTab.PROGRESS.ordinal + 1, ShellTab.QUESTS.ordinal)
-        assertEquals(ShellTab.QUESTS.ordinal + 1, ShellTab.BATTLE_PASS.ordinal)
+        assertEquals(ShellTab.PROGRESS.ordinal + 1, ShellTab.BATTLE_PASS.ordinal)
         assertEquals(ShellTab.BATTLE_PASS.ordinal + 1, ShellTab.PARTY.ordinal)
         assertEquals(ShellTab.PARTY.ordinal + 1, ShellTab.PRESENCE.ordinal)
     }
@@ -75,9 +79,7 @@ class TabStateTest {
             val line = TabSpeech.opening(tab)
             assertTrue(line, line.startsWith(tab.label))
         }
-        assertEquals("Quests tab. 7 quests.", TabSpeech.opening(ShellTab.QUESTS, quests = 7))
-        assertEquals("Quests tab. 1 quest.", TabSpeech.opening(ShellTab.QUESTS, quests = 1))
-        assertEquals("Quests tab.", TabSpeech.opening(ShellTab.QUESTS))
+        assertEquals("Battle Pass tab.", TabSpeech.opening(ShellTab.BATTLE_PASS))
     }
 
     @Test
