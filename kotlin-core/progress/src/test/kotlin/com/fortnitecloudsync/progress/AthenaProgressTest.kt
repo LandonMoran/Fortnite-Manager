@@ -60,13 +60,21 @@ class AthenaProgressTest {
     }
 
     @Test
-    fun every_completion_key_on_a_quest_is_added_up() {
+    fun a_quest_adds_up_only_the_completion_keys_that_name_it() {
         val quest = progress.quests.first { it.templateId == "Quest:quest_s44_bp_br_c1_06" }
 
         assertEquals(3, quest.completions["quest_s44_bp_br_c1_06_obj0"])
         assertEquals(2, quest.completions["quest_s44_bp_br_c1_06_obj1"])
         assertEquals(5, quest.completed)
-        assertEquals("5 of 1", ProgressText.progress(quest.completed, quest.objectiveCount(null)))
+        assertEquals(2, quest.ownCompletions().size)
+    }
+
+    @Test
+    fun without_the_quest_text_there_is_no_number_to_say() {
+        val quest = progress.quests.first { it.templateId == "Quest:quest_s44_bp_br_c1_06" }
+
+        assertEquals(null, quest.progressLine(null))
+        assertEquals("progress not available", ProgressText.NOT_AVAILABLE)
     }
 
     @Test
