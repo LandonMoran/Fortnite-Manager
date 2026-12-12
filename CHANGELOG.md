@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.22] - 2026-12-12
+
+### Added — a Creative island starts from the Mode tab
+- **A Creative island row is no longer refused.** A tap on an island sends its
+  link code with one POST and says "Sent 5003-9856-3648 to Fortnite." when Epic
+  answers `200 {"status":"notified"}`. Proved live on 2026-12-12: the island
+  5003-9856-3648 switched on the Xbox. Playlist rows keep their calls and words.
+- **The launch path works from the saved key.** A sign-in kept by the device key
+  gives an opaque token, and the launch service refuses that with 503 "There was
+  an issue verifying token". The app now trades it: `GET /account/api/oauth/
+  exchange` for a one-time code, then `grant_type=exchange_code` with
+  `token_type=eg1` and the PC game client for the `eg1` token the launch service
+  takes. A browser sign-in already returns that token, so it is used as it is.
+- **Nothing is called sent unless Epic said so.** Only `200` with
+  `"status":"notified"` reads as sent. A 503, a 404 and every other answer say
+  "The island did not start." and why. An opaque token is never sent to the
+  launch service, so the 503 cannot happen from the app itself.
+- **The island row now offers the start.** It reads "Choose this island to
+  start it." instead of "This app cannot start Creative islands yet."
+- **The log keeps one line per island:** the code, the status and Epic's reply.
+- **Every mode switch uses the launch token**, so a playlist switch also works
+  from the saved key. The words and the calls did not change.
+
+The change is 1.0.22 (24). 1.0.21 shipped the friend-request answers.
+
 ## [1.0.21] - 2026-12-12
 
 ### Added — accept or decline a friend request in the app
