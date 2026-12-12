@@ -83,10 +83,31 @@ class TabStateTest {
     }
 
     @Test
-    fun the_sprites_tab_says_it_is_not_his_collection() {
+    fun the_sprites_tab_says_its_count_only_after_they_are_read() {
+        assertEquals("Not read yet.", TabSpeech.opening(ShellTab.SPRITES))
+
+        val read = OwnedSpritesUiState(
+            loaded = true,
+            heading = "Sprites you own, 2 Sprites",
+            lines = listOf(
+                OwnedSpriteLine("Spitfire_Variation_A", "Fire Sprite, level 1 of 5, not mastered."),
+                OwnedSpriteLine("Water_Variant_Base", "Water Sprite, level 1 of 5, not mastered.")
+            )
+        )
+        assertEquals("2 Sprites.", TabSpeech.opening(ShellTab.SPRITES, sprites = read))
         assertEquals(
-            "The season's Sprite list. Not your collection.",
-            TabSpeech.opening(ShellTab.SPRITES)
+            "No Sprites yet.",
+            TabSpeech.opening(ShellTab.SPRITES, sprites = OwnedSpritesUiState(loaded = true))
+        )
+        assertEquals(
+            "1 Sprite.",
+            TabSpeech.opening(
+                ShellTab.SPRITES,
+                sprites = OwnedSpritesUiState(
+                    loaded = true,
+                    lines = listOf(OwnedSpriteLine("Nox", "Nox, level 1 of 5, not mastered."))
+                )
+            )
         )
     }
 

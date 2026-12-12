@@ -135,6 +135,7 @@ dependencies {
     implementation(project(":shop"))
     implementation(project(":progress"))
     implementation(project(":presence"))
+    implementation(project(":sprites"))
 
     testImplementation("junit:junit:4.13.2")
     // Compose semantics tests on the JVM: Robolectric runs the composables, and
