@@ -16,6 +16,7 @@ import com.fortnitecloudsync.data.CloudStorageRepository
 import com.fortnitecloudsync.data.DiscoverFeed
 import com.fortnitecloudsync.data.DiscoverList
 import com.fortnitecloudsync.data.DiscoverRow
+import com.fortnitecloudsync.data.DiscoverTap
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
@@ -255,13 +256,12 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         if (_state.value.discoverLoading) return
         _state.value = _state.value.copy(discoverLoading = true)
         viewModelScope.launch {
+            val feed = DiscoverFeed(
+                tokenProvider = { Session.epicToken() },
+                accountId = { Session.accountId() }
+            )
             val panels = withContext(Dispatchers.IO) {
-                runCatching {
-                    DiscoverFeed(
-                        tokenProvider = { Session.epicToken() },
-                        accountId = { Session.accountId() }
-                    ).load()
-                }.getOrNull()
+                runCatching { feed.load() }.getOrNull()
             }.orEmpty()
             if (panels.isEmpty()) {
                 // One short sentence, and the app's own modes under it.
@@ -279,13 +279,23 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     discoverLoaded = true,
                     discoverNote = ""
                 )
-                log("Fortnite's live mode list is loaded.")
+                log("Fortnite's live mode list is loaded. Branch ${feed.branchUsed ?: "unknown"}.")
             }
         }
     }
 
-    /** One tap on a Discover row: switch by that row's own link code. */
+    /**
+     * One tap on a Discover row. A playlist goes through the proven launch link.
+     * A Creative island is not started, because no island route is proven yet, and
+     * the app says so instead of pretending.
+     */
     fun switchToDiscover(row: DiscoverRow) {
-        switchIsland(row.code, row.teamKey)
+        when (val tap = DiscoverList.tap(row)) {
+            is DiscoverTap.Launch -> switchIsland(tap.code, tap.teamKey)
+            DiscoverTap.IslandNotSupported -> {
+                log("Island ${row.code} was not started: no proven island launch route.")
+                speak(DiscoverList.ISLAND_SENTENCE)
+            }
+        }
     }
 }
