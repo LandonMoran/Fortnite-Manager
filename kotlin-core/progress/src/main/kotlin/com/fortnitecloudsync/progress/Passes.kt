@@ -30,11 +30,50 @@ object PassesText {
         return "$where, level $level of $maxLevel"
     }
 
-    /** A reward's price: free, or its cost in stars. */
+    /** `Level 22 of 29`, and `Level 22` when no catalogue carries the cap. */
+    fun levelOf(level: Int, max: Int?): String =
+        if (max == null || max <= 0) level(level) else "Level $level of $max"
+
+    /**
+     * The currency a pass keeps on its own season item. The Battle Pass holds
+     * Battle Stars; the LEGO Pass and the Music Pass hold a pass currency the
+     * service names `JunoSeasonPassCurrency` and `MusicPassNote`. The service
+     * ids are never read aloud.
+     */
+    fun passCurrency(count: Int, kind: SeasonPassKind): String = when (kind) {
+        SeasonPassKind.BATTLE -> battleStars(count)
+        else -> if (count == 1) "1 pass currency" else "$count pass currency"
+    }
+
+    /** `Battle Star` or `pass currency`: the unit inside a sentence. */
+    fun currencyUnit(kind: SeasonPassKind): String =
+        if (kind == SeasonPassKind.BATTLE) "Battle Star" else "pass currency"
+
+    /**
+     * The read-only ownership line. It is said only from a reply that carries
+     * the flag, and a missing flag is said as missing, never guessed.
+     */
+    fun ownership(kind: SeasonPassKind, owned: Boolean?): String = when (owned) {
+        true -> kind.spokenName + ": owned."
+        false -> kind.spokenName + ": not owned."
+        null -> kind.spokenName + ": ownership is not reported."
+    }
+
+    /** Said instead of rewards when this pass has no catalogue. */
+    fun rewardsUnavailable(kind: SeasonPassKind): String =
+        "Rewards for the " + kind.spokenName + " are not available."
+
+    /** The one sentence that says why a pass has no claim button. */
+    fun claimOff(kind: SeasonPassKind): String =
+        "Claiming is off on the " + kind.spokenName +
+            ". The claim is not proved for this pass."
+
+    /** A reward's price: free, or its cost in its own currency. */
     fun price(cost: Int, currency: String, isFree: Boolean): String {
         if (isFree || cost <= 0) return "free"
         val unit = when (currency) {
             "AthenaBattleStar" -> if (cost == 1) "Battle Star" else "Battle Stars"
+            "JunoSeasonPassCurrency", "MusicPassNote" -> "pass currency"
             "" -> "units"
             else -> currency
         }
@@ -76,9 +115,11 @@ data class OwnedSummary(
  * The season pass payloads.
  *
  *   GET https://fnapi.osirion.gg/v1/season-passes/battle-pass?lang=en
+ *   GET https://fnapi.osirion.gg/v1/season-passes/lego-pass?lang=en
+ *   GET https://fnapi.osirion.gg/v1/season-passes/festival-pass?lang=en
  *   GET https://fnapi.osirion.gg/v1/season-passes?lang=en
  *
- * Both answers are kept for the session by the caller, so a row never makes a
+ * Every answer is kept for the session by the caller, so a row never makes a
  * call of its own.
  */
 class SeasonPassPayload(
@@ -87,11 +128,19 @@ class SeasonPassPayload(
     private val userAgent: String = EpicUserAgent.VALUE
 ) {
 
-    fun battlePassUrl(): String = baseUrl.trimEnd('/') + "/v1/season-passes/battle-pass?lang=en"
+    /** The catalogue route of one pass. Each name is proved live. */
+    fun passUrl(kind: SeasonPassKind): String =
+        baseUrl.trimEnd('/') + "/v1/season-passes/" + kind.route + "?lang=en"
+
+    fun battlePassUrl(): String = passUrl(SeasonPassKind.BATTLE)
 
     fun listUrl(): String = baseUrl.trimEnd('/') + "/v1/season-passes?lang=en"
 
-    fun battlePass(): SeasonPass? = get(battlePassUrl())?.let { SeasonPassCatalogue.parse(it) }
+    /** One pass's catalogue, or null when its reply is not a catalogue. */
+    fun pass(kind: SeasonPassKind): SeasonPass? =
+        get(passUrl(kind))?.let { SeasonPassCatalogue.parse(it) }
+
+    fun battlePass(): SeasonPass? = pass(SeasonPassKind.BATTLE)
 
     fun passes(): List<OwnedSummary> = get(listUrl())?.let { SeasonPasses.parsePassList(it) }.orEmpty()
 

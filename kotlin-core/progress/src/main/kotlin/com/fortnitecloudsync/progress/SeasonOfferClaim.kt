@@ -53,17 +53,25 @@ object SeasonOffers {
     )
 
     /**
-     * True only when the season item holds this offer id in `purchased_offers`.
-     * The compare ignores case, because the profile does not promise the case the
-     * catalogue used.
+     * True only when that pass's own season item holds this offer id in
+     * `purchased_offers`. The compare ignores case, because the profile does not
+     * promise the case the catalogue used.
      */
-    fun claimed(progress: AthenaProgress?, offerId: String): Boolean {
-        val offers = progress?.battlePassItem()?.purchasedOffers ?: return false
+    fun claimed(progress: AthenaProgress?, kind: SeasonPassKind, offerId: String): Boolean {
+        val offers = progress?.seasonItem(kind)?.purchasedOffers ?: return false
         return offers.any { it.equals(offerId, ignoreCase = true) }
     }
 
+    /** The Battle Pass's own offers, for the Battle Pass rows. */
+    fun claimed(progress: AthenaProgress?, offerId: String): Boolean =
+        claimed(progress, SeasonPassKind.BATTLE, offerId)
+
+    /** The currency that pass holds now, or null when the profile is unknown. */
+    fun currency(progress: AthenaProgress?, kind: SeasonPassKind): Int? =
+        progress?.seasonItem(kind)?.seasonTotal
+
     /** The Battle Stars the profile holds now, or null when the profile is unknown. */
-    fun stars(progress: AthenaProgress?): Int? = progress?.battlePassItem()?.seasonTotal
+    fun stars(progress: AthenaProgress?): Int? = currency(progress, SeasonPassKind.BATTLE)
 
     /**
      * A reward he can afford: a free one always, a paid one only when the stars
@@ -101,6 +109,14 @@ object ClaimText {
     fun done(name: String, stars: Int?): String =
         if (stars == null) "Claimed $name." else "Claimed $name. ${stars(stars)} left."
 
+    /** The same sentence with the currency of the pass that was claimed. */
+    fun done(name: String, count: Int?, kind: SeasonPassKind): String =
+        if (count == null) {
+            "Claimed $name."
+        } else {
+            "Claimed $name. ${PassesText.passCurrency(count, kind)} left."
+        }
+
     /** Said when Epic answered but the read-back does not hold the offer id. */
     fun unconfirmed(name: String): String =
         "Epic did not show $name as claimed. Nothing is changed."
@@ -109,16 +125,26 @@ object ClaimText {
     fun tooDear(name: String, cost: Int, stars: Int): String =
         "You do not have enough Battle Stars for $name. It costs ${stars(cost)} and you have $stars."
 
+    /** The same sentence with the currency of the pass on screen. */
+    fun tooDear(name: String, cost: Int, held: Int, kind: SeasonPassKind): String =
+        "You do not have enough " + PassesText.currencyUnit(kind) + " for $name. " +
+            "It costs ${PassesText.passCurrency(cost, kind)} and you have $held."
+
     /**
      * Epic's refusal, in plain words. Its own `errorMessage` is used when it is
-     * short and readable; the star case gets its own sentence.
+     * short and readable; the currency case gets its own sentence.
      */
-    fun refused(body: String): String {
+    fun refused(body: String, kind: SeasonPassKind = SeasonPassKind.BATTLE): String {
         val text = body.lowercase(Locale.US)
         if (text.contains("not enough") || text.contains("not_enough") ||
             text.contains("insufficient") || text.contains("currency")
         ) {
-            return "Epic would not claim it: not enough Battle Stars."
+            val unit = if (kind == SeasonPassKind.BATTLE) {
+                "Battle Stars"
+            } else {
+                "pass currency"
+            }
+            return "Epic would not claim it: not enough " + unit + "."
         }
         val message = runCatching {
             com.fortnitecloudsync.eosparties.Json.mapOrNull(
