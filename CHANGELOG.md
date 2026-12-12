@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.16] - 2026-12-12
+
+### Changed — the branch that worked is reused
+- **The saved branch is tried first, with no launcher call.** The branch that
+  worked last time is kept for the session and stored in the app's own settings,
+  so a normal start reads the mode list at once.
+- **The launcher is asked only when that branch fails.** A 403, a refused
+  surface, a dead connection or an empty list sends one launcher call, at most
+  once. When the live branch answers, it replaces the old one, and every later
+  call uses the new one.
+- **When both fail, the known branch list is tried, then the four fixed modes.**
+  No loop, and no new sentence for the player.
+- **The log line says which branch was used:** "Branch ++Fortnite+Release-44.00
+  (saved).", "(from Epic's build list)" or "(from the app's fallback list)".
+- **The requests did not change.** Same method, URL, header names and order, the
+  same Basic credentials and body, and the tests assert each one.
+
 ## [1.0.15] - 2026-12-12
 
 ### Changed — the branch is read from Epic, not guessed
