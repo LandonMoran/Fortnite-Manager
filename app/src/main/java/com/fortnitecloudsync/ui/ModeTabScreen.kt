@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -31,11 +32,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fortnitecloudsync.data.GameMode
-import com.fortnitecloudsync.data.ModeCatalog
 import com.fortnitecloudsync.data.SearchSpeech
 
 @Composable
 internal fun ModeTab(state: AppState, actions: ShellActions) {
+    // One read when the screen opens. The Refresh button does the next one.
+    LaunchedEffect(Unit) { actions.loadDiscover() }
     Column(modifier = Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = state.searchQuery,
@@ -124,41 +126,8 @@ internal fun ModeTab(state: AppState, actions: ShellActions) {
             return
         }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item {
-                Text(
-                    "Choose a game mode from Epic, then choose a team size.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            items(ModeCatalog.modes, key = { it.key }) { mode ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 64.dp)
-                        .clickable { actions.chooseMode(mode.key) }
-                        .semantics {
-                            contentDescription = mode.spoken + " Choose this mode."
-                        },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(mode.name, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Team sizes: " + mode.teams.joinToString(", ") { it.key },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
+        // Fortnite's own Discover page, loaded once when this screen opens.
+        DiscoverPanels(state, actions)
     }
 }
 
