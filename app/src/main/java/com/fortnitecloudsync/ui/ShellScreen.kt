@@ -38,7 +38,9 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.fortnitecloud.discovery.ModeResult
+import com.fortnitecloudsync.data.ChangeStep
 import com.fortnitecloudsync.data.CountdownSetting
+import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.LockerActions
 import com.fortnitecloudsync.data.LockerUiState
 import com.fortnitecloudsync.data.PassesActions
@@ -65,6 +67,14 @@ data class ShellActions(
     val chooseMode: (String) -> Unit = {},
     val cancelModeChoice: () -> Unit = {},
     val chooseTeam: (String) -> Unit = {},
+    /** Fill answered, then privacy answered: the change is sent after the last one. */
+    val chooseFill: (Fill) -> Unit = {},
+    val choosePrivacy: (Boolean) -> Unit = {},
+    val keepPrivacy: () -> Unit = {},
+    val cancelChange: () -> Unit = {},
+    /** The Party tab's own fill buttons, and the island privacy pair. */
+    val fill: (Fill) -> Unit = {},
+    val islandPrivate: (Boolean) -> Unit = {},
     val confirmSwitch: () -> Unit = {},
     val cancelSwitch: () -> Unit = {},
     val search: (String) -> Unit = {},
@@ -203,6 +213,23 @@ fun ShellScreen(
         )
     }
 
+    // The change's own questions, one tap each: fill, then privacy.
+    state.shell.pendingChange?.let { pending ->
+        when (pending.step) {
+            ChangeStep.FILL -> FillDialog(
+                mode = pending.spoken,
+                onPick = actions.chooseFill,
+                onDismiss = actions.cancelChange
+            )
+            ChangeStep.PRIVACY -> PrivacyDialog(
+                mode = pending.spoken,
+                onPick = actions.choosePrivacy,
+                onKeep = actions.keepPrivacy,
+                onDismiss = actions.cancelChange
+            )
+        }
+    }
+
     state.pendingSwitch?.let { pending ->
         ConfirmDialog(
             question = "Switch to ${pending.spoken}?",
@@ -258,6 +285,8 @@ fun ShellScreen(
                 ShellTab.PROGRESS -> ProgressTab(progress, progressActions)
 
                 ShellTab.BATTLE_PASS -> PassesTab(passes, passesActions)
+
+                ShellTab.SPRITES -> SpritesTab()
 
                 ShellTab.PARTY -> PartyTab(state, actions)
 
