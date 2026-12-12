@@ -27,11 +27,21 @@ data class DiscoverRow(
             else -> null
         }
 
+    /** True for a Creative island code, for example `7865-8305-9184`. */
+    val isIsland: Boolean
+        get() = isIslandCode(code)
+
     /** One sentence, in the order a listener needs it: the name, then the players. */
     val spoken: String
         get() = "$title, " + playersSpoken(playersNow)
 
     companion object {
+
+        /** The four-four-four shape of a Creative island code. */
+        private val ISLAND_CODE = Regex("^[0-9A-Za-z]{4}-[0-9A-Za-z]{4}-[0-9A-Za-z]{4}$")
+
+        /** True when [code] is a Creative island code, not a playlist name. */
+        fun isIslandCode(code: String): Boolean = ISLAND_CODE.matches(code.trim())
 
         /** A player count in plain words, for example "12 thousand players playing now". */
         fun playersSpoken(count: Int?): String = when {
@@ -60,12 +70,26 @@ data class DiscoverPanel(
     val rows: List<DiscoverRow>
 )
 
+/** What a tap on one row does. */
+sealed class DiscoverTap {
+
+    /** Start this code through the proven launch link. */
+    data class Launch(val code: String, val teamKey: String?) : DiscoverTap()
+
+    /** A Creative island: the app has no proven way to start one, so nothing is sent. */
+    object IslandNotSupported : DiscoverTap()
+}
+
 /**
  * Turns the discovery surface reply into the rows the Mode screen draws.
  *
  * The panel order and the row order are the ones Epic sent, so the screen reads
  * like the Discover page in the game. A code that appears twice on one panel is
  * shown once; the same code on two panels keeps both places, as the game does.
+ *
+ * A row that is not a mode is dropped: a blank code, a `reference_` category
+ * link, and a row whose `globalCCU` is below zero. The Browse surface sends all
+ * three, and none of them is a mode a player can start.
  */
 object DiscoverList {
 
@@ -73,8 +97,17 @@ object DiscoverList {
     const val FALLBACK_SENTENCE =
         "Fortnite's live mode list could not be loaded. Showing the app's own modes."
 
+    /** Said when a Creative island row is chosen. Plain, and it promises nothing. */
+    const val ISLAND_SENTENCE = "This app cannot start Creative islands yet. Nothing was sent."
+
+    /** The action a playlist row offers. */
+    const val CHOOSE_SENTENCE = "Choose this mode to switch to it."
+
     /** The panel heading the screen shows: Epic's display name first, then its panel name. */
     const val DEFAULT_HEADING = "Discover"
+
+    /** The name an island row falls back to when the links record has no title. */
+    const val ISLAND_NAME = "Creative island"
 
     /**
      * The panels, in Epic's order. [records] holds the links record of each code,
@@ -86,6 +119,7 @@ object DiscoverList {
     ): List<DiscoverPanel> {
         val headings = LinkedHashMap<String, MutableList<DiscoverRow>>()
         for (entry in entries) {
+            if (!isMode(entry)) continue
             val heading = headingOf(entry)
             val rows = headings.getOrPut(heading) { mutableListOf() }
             if (rows.any { it.code == entry.code }) continue
@@ -100,6 +134,35 @@ object DiscoverList {
         return headings.map { (heading, rows) -> DiscoverPanel(heading, rows) }
     }
 
+    /**
+     * True when a surface row is a mode a player can start. A category link
+     * (`reference_...`) and a row with a negative count are not modes.
+     */
+    fun isMode(entry: SurfaceEntry): Boolean {
+        val code = entry.code.trim()
+        if (code.isEmpty()) return false
+        if (code.startsWith("reference_")) return false
+        val players = entry.playersNow
+        if (players != null && players < 0) return false
+        return true
+    }
+
+    /** The whole sentence one row reads: the mode, then what a tap does. */
+    fun rowSpoken(row: DiscoverRow): String =
+        if (row.isIsland) {
+            row.spoken + ". " + ISLAND_SENTENCE
+        } else {
+            row.spoken + ". " + CHOOSE_SENTENCE
+        }
+
+    /** What a tap on [row] does. An island is not started, because no route is proven. */
+    fun tap(row: DiscoverRow): DiscoverTap =
+        if (row.isIsland) {
+            DiscoverTap.IslandNotSupported
+        } else {
+            DiscoverTap.Launch(row.code, row.teamKey)
+        }
+
     private fun headingOf(entry: SurfaceEntry): String {
         entry.panelDisplayName.trim().takeIf { it.isNotEmpty() }?.let { return it }
         entry.panelName.trim().takeIf { it.isNotEmpty() }?.let { return spokenName(it) }
@@ -113,6 +176,7 @@ object DiscoverList {
     fun titleOf(code: String, record: ModeResult?): String {
         record?.title?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
         EpicModes.byCode(code)?.name?.let { return it }
+        if (DiscoverRow.isIslandCode(code)) return ISLAND_NAME
         return spokenName(code)
     }
 
