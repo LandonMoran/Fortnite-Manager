@@ -24,9 +24,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +72,7 @@ internal fun SettingsRoot(state: AppState, actions: ShellActions) {
             SettingsPane.FORTNITE -> FortniteSettingsTab(state, actions)
             SettingsPane.CHOICE -> SettingsChoiceTab(
                 actions = actions,
+                signInLine = state.signInLine,
                 onMode = { extra = MODE_SCREEN },
                 onAccount = { extra = ACCOUNT_SCREEN }
             )
@@ -112,6 +115,8 @@ private fun SettingsSubScreen(title: String, onBack: () -> Unit, content: @Compo
 @Composable
 private fun SettingsChoiceTab(
     actions: ShellActions,
+    /** `Signed in.`, `Not signed in.` or `Sign-in expired.` Said first, before any tool. */
+    signInLine: String,
     onMode: () -> Unit,
     onAccount: () -> Unit
 ) {
@@ -129,6 +134,18 @@ private fun SettingsChoiceTab(
             modifier = Modifier
                 .tabTop(top)
                 .semantics { heading() }
+        )
+
+        // The honest state of the sign-in, in plain words. It is the one line that
+        // tells him which half is broken when a tab says it has no token.
+        Text(
+            "Sign-in: $signInLine",
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = "Sign-in. $signInLine"
+            }
         )
 
         CountdownSwitch()
