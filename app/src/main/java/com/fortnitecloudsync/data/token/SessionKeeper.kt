@@ -2,20 +2,13 @@ package com.fortnitecloudsync.data.token
 
 import com.fortnitecloud.epic.EPIC_CLIENT_ID
 import com.fortnitecloud.epic.EPIC_CLIENT_SECRET
-import com.fortnitecloud.epic.PYTHON_REQUESTS_USER_AGENT
-import com.fortnitecloud.epic.refreshTokenBody
-import com.fortnitecloudsync.data.EpicRequest
 import com.fortnitecloudsync.data.EpicTransport
 import com.fortnitecloudsync.data.HttpUrlConnectionTransport
 import com.fortnitecloudsync.data.field
-import com.fortnitecloudsync.eosparties.EasToken
-import com.fortnitecloudsync.eosparties.EasTokenState
 import com.fortnitecloudsync.eosparties.EosPartyApi
-import com.fortnitecloudsync.eosparties.EpicUserAgent
 import com.fortnitecloudsync.eosparties.PartyException
 import com.fortnitecloudsync.eosparties.PartyTransport
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
-import java.util.Base64
 
 /** What a saved sign-in turned out to be. */
 enum class SignInProof {
@@ -41,7 +34,12 @@ enum class SignInProof {
  *   with a new refresh token and the old one stops working, so the new one is
  *   saved every time;
  * * the party (EAS) token, minted in the two proven steps and then renewed with
- *   its own refresh token.
+ *   its own refresh token. [PartyTokens] holds that half.
+ *
+ * The two are kept apart. The Epic sign-in is either working or not; the party
+ * token is a second, smaller thing that can fail on its own. A party failure
+ * never marks the Epic sign-in dead, and it never says "sign in again", because
+ * a new sign-in would not mend a party token.
  *
  * There are two different states, and they are never mixed up:
  *
@@ -60,15 +58,32 @@ class SessionKeeper(
     private val clientId: String = EPIC_CLIENT_ID,
     private val clientSecret: String = EPIC_CLIENT_SECRET,
     private val deploymentId: String = EosPartyApi.FORTNITE_DEPLOYMENT_ID,
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    private val log: (String) -> Unit = {}
 ) {
 
     /** The last failure, as one sentence TalkBack can read. Null when there was none. */
     var lastFailure: String? = null
         private set
 
-    private var eas: EasToken? = null
+    /** One lock, so two callers never spend the same exchange code or refresh token twice. */
+    private val partyLock = Any()
+
+    private val party = PartyTokens(
+        store = store,
+        transport = partyTransport,
+        clientId = clientId,
+        clientSecret = clientSecret,
+        deploymentId = deploymentId,
+        now = now,
+        log = log
+    )
+
+    /** The Epic sign-in failed. It must never be set by a party failure. */
     private var renewalFailed = false
+
+    /** The party token failed. It must never close the Epic sign-in. */
+    private var partyFailed = false
 
     /** True when a saved sign-in can be tried without the browser. */
     fun hasSignIn(): Boolean {
@@ -78,7 +93,13 @@ class SessionKeeper(
 
     fun accountId(): String? = store.read()?.accountId
 
-    /** Keep what a finished sign-in returned. */
+    /**
+     * Keep what a finished sign-in returned.
+     *
+     * A new sign-in is a new account or a new session, so the party tokens from
+     * the old one are thrown away. They were minted for the old sign-in and can
+     * be dead; keeping them is what made every party call fail after a sign-in.
+     */
     fun saveSignIn(
         accessToken: String,
         refreshToken: String?,
@@ -98,11 +119,15 @@ class SessionKeeper(
                     nowMs + refreshExpiresInSeconds * 1000L
                 } else {
                     saved.epicRefreshExpiresAtMs
-                }
+                },
+                easAccessToken = null,
+                easRefreshToken = null,
+                easExpiresAtMs = 0L
             )
         )
-        eas = null
+        party.forget()
         renewalFailed = false
+        partyFailed = false
         lastFailure = null
     }
 
@@ -130,7 +155,7 @@ class SessionKeeper(
         }
 
         val status = try {
-            epicTransport.send(verifyRequest(token)).status
+            epicTransport.send(SessionRequests.verify(token)).status
         } catch (e: Exception) {
             return SignInProof.UNREACHABLE
         }
@@ -168,7 +193,7 @@ class SessionKeeper(
         if (saved.epicRefreshExpiresAtMs in 1 until nowMs) return fail(dead = true)
 
         val response = try {
-            epicTransport.send(refreshRequest(refresh))
+            epicTransport.send(SessionRequests.refresh(refresh, clientId, clientSecret))
         } catch (e: Exception) {
             return fail(dead = false)
         }
@@ -198,94 +223,44 @@ class SessionKeeper(
     }
 
     /**
-     * The party (EAS) token. It is minted once, reused until a minute before it
-     * expires, then renewed with its own refresh token.
+     * The party (EAS) token, for the Party tab, the chat and the friends lists.
+     *
+     * The whole call takes one lock, so two callers never spend the same exchange
+     * code or refresh token twice: the second caller waits, then reuses the token
+     * the first one minted. A saved token that Epic refuses is replaced, once,
+     * before anything bad is said.
      */
-    fun partyToken(): String? {
-        if (renewalFailed) return null
+    fun partyToken(): String? = synchronized(partyLock) {
+        // The "do not spin" rule, for the party part only.
+        if (partyFailed) return null
+        // The Epic sign-in keeps its own flag and its own sentence.
         val epic = epicToken() ?: return null
-        val saved = store.read() ?: return noSignIn()
-
-        val token = eas ?: EasToken(
-            transport = partyTransport,
-            clientId = clientId,
-            clientSecret = clientSecret,
-            deploymentId = deploymentId,
-            nowMs = now
-        ).also { created ->
-            if (!saved.easAccessToken.isNullOrBlank()) {
-                created.restore(
-                    EasTokenState(
-                        accessToken = saved.easAccessToken,
-                        refreshToken = saved.easRefreshToken,
-                        accountId = saved.accountId,
-                        expiresAtMs = saved.easExpiresAtMs
-                    )
-                )
-            }
-        }.also { eas = it }
-
-        return try {
-            val granted = token.validToken(epic)
-            val state = token.state()
-            val latest = store.read() ?: saved
-            store.write(
-                latest.copy(
-                    easAccessToken = state.accessToken,
-                    easRefreshToken = state.refreshToken,
-                    easExpiresAtMs = state.expiresAtMs,
-                    accountId = state.accountId ?: latest.accountId
-                )
-            )
+        try {
+            val granted = party.mint(epic)
             lastFailure = null
             granted
         } catch (e: PartyException) {
-            fail(dead = false, sentence = PARTY_REFUSED)
+            // One line, with the step, the status and Epic's own code.
+            log("Party token: " + e.logLine)
+            partyFailed = true
+            lastFailure = PARTY_REFUSED
+            null
         } catch (e: Exception) {
-            fail(dead = false, sentence = PARTY_REFUSED)
+            log("Party token: " + (e.message ?: e::class.java.simpleName))
+            partyFailed = true
+            lastFailure = PARTY_REFUSED
+            null
         }
     }
 
     /** Forget everything. The next sign-in writes a fresh pair. */
     fun signOut() {
         store.write(SavedTokens())
-        eas = null
+        party.forget()
         renewalFailed = false
+        partyFailed = false
         lastFailure = null
     }
-
-    private fun refreshRequest(refreshToken: String): EpicRequest = EpicRequest(
-        method = "POST",
-        url = ACCOUNT_HOST + TOKEN_PATH,
-        // `requests` writes its own headers first and the call's headers after them, in this
-        // order, as the recorded Python token request shows. The refresh is the same endpoint
-        // and the same shape, so it keeps those lines and that order.
-        headers = listOf(
-            "User-Agent" to PYTHON_REQUESTS_USER_AGENT,
-            "Accept-Encoding" to "gzip, deflate",
-            "Accept" to "*/*",
-            "Connection" to "keep-alive",
-            "Authorization" to "basic " + Base64.getEncoder()
-                .encodeToString("$clientId:$clientSecret".toByteArray(Charsets.UTF_8)),
-            "Content-Type" to "application/x-www-form-urlencoded"
-        ),
-        // `urllib.parse.urlencode`, as the Python token request writes it: a space is `+`.
-        body = refreshTokenBody(refreshToken)
-    )
-
-    /** The one cheap call that needs a real token: Epic's own token check. */
-    private fun verifyRequest(token: String): EpicRequest = EpicRequest(
-        method = "GET",
-        url = ACCOUNT_HOST + VERIFY_PATH,
-        headers = listOf(
-            "Authorization" to "bearer $token",
-            "Accept" to "*/*",
-            "User-Agent" to EpicUserAgent.VALUE,
-            "Accept-Encoding" to "gzip, deflate",
-            "Connection" to "keep-alive"
-        ),
-        body = null
-    )
 
     /** Nothing is saved, so nothing has ended. Say nothing. */
     private fun noSignIn(): String? {
@@ -307,7 +282,7 @@ class SessionKeeper(
         if (value > 0) value * 1000L else fallback * 1000L
 
     private fun numberField(body: String, name: String): Long? =
-        Regex("\"" + Regex.escape(name) + "\"\\s*:\\s*([0-9]+)")
+        Regex("\"" + Regex.escape(name) + "\\s*:\\s*([0-9]+)")
             .find(body)?.groupValues?.get(1)?.toLongOrNull()
 
     companion object {
@@ -324,9 +299,9 @@ class SessionKeeper(
         const val SIGN_IN_UNPROVED =
             "Epic could not confirm your saved sign-in. Check your connection, then sign in again."
 
-        /** The party service refused the token. This is not an ended Epic sign-in. */
+        /** The party token failed. The Epic sign-in is still good, and saying so matters. */
         const val PARTY_REFUSED =
-            "The party service refused your sign-in. Sign in again."
+            "Epic signed you in, but the party service would not take it. Try the Party tab again."
 
         /** The statuses Epic uses for a token that is not valid. */
         private val DEAD_STATUSES = setOf(400, 401, 403)
