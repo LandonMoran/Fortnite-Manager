@@ -2,93 +2,125 @@ package com.fortnitecloudsync.progress
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// The shape of the battle pass payload: offers with rewards, kept in pages.
-private const val BATTLE_PASS = """
-{"seasonName":"Infinite Season 1","seasonNumber":44,"maxLevel":200,
- "pages":[
-  {"page":1,"rewards":[
-    {"offer":{"id":"5B20A4B64DB0CA24180F9FB95EEE4D0B","currency":"AthenaBattleStar","cost":1,
-              "isFreeReward":false},
-     "rewards":[{"item":{"name":"Sprout Keep Farmer","description":"A farmer of sprouts.",
-                      "type":{"template":"AthenaCharacter:Character_SproutKeep_Farm"},
-                      "set":{"name":"Sprout"}}}]},
-    {"offer":{"id":"offer-free-one","currency":"AthenaBattleStar","cost":0,"isFreeReward":true},
-     "rewards":[{"item":{"name":"Free Spray","description":"A spray.",
-                      "type":{"template":"AthenaSpray:spray_free"},"set":{"name":""}}}]}
+// The live catalogue on 2026-12-12, trimmed to two entries of the first category:
+// free Sprite Falls, and paid Heartbeat Wings.
+private const val CATALOGUE = """
+{"success":true,"seasonPass":{"modeId":"br","passName":"Battle Pass",
+ "seasonName":"Infinite Season 1","seasonNumber":44,"minLevel":1,"maxLevel":200,
+ "categories":[
+  {"id":"Set_SproutKeep","title":"Rosie","subTitle":"REWARDS","pages":[
+    {"id":"page1","entries":[
+      {"type":"Reward","offer":{"id":"9FA9A3E8413D1958E88106B5A23BB4C0",
+        "currency":"AthenaBattleStar","cost":1,"isFreeReward":true},
+       "rewards":[{"item":{"id":"LoadingScreen_SpriteFalls","name":"Sprite Falls",
+        "description":"Why, ain't nothin' as cute as one of my lil Sprites!\n\nArt by Edwin Huang.",
+        "type":{"id":"loadingscreen","template":"AthenaLoadingScreen:LoadingScreen_SpriteFalls",
+                  "name":"Loading Screen"},
+        "set":{"id":"SwiftVigilant","name":"Sprite Keeper"}}}]},
+      {"type":"Reward","offer":{"id":"BBB6326649743C62BDBCD4868BA5C89B",
+        "currency":"AthenaBattleStar","cost":1,"isFreeReward":false},
+       "rewards":[{"item":{"id":"Glider_HeartbeatWings","name":"Heartbeat Wings",
+        "description":"Vitals are stable... and swooping up and down...",
+        "type":{"id":"glider","template":"AthenaGlider:Glider_HeartbeatWings","name":"Glider"},
+        "set":{"id":"SwiftVigilant","name":"Sprite Keeper"}}}]}
+    ]}
   ]},
-  {"page":2,"rewards":[
-    {"offer":{"id":"offer-two","currency":"AthenaBattleStar","cost":5,"isFreeReward":false},
-     "rewards":[{"item":{"name":"Pickaxe Thing","description":"A pickaxe.",
-                      "type":{"template":"AthenaPickaxe:pickaxe_id_thing"},"set":{"name":"Set Two"}}}]}
-  ]}
- ]}
+  {"id":"Set_MarkedBullet","title":"Aria","subTitle":"REWARDS","pages":[]}
+ ]}}
 """
 
+// The live passes list on 2026-12-12, trimmed to the three passes he owns.
 private const val LIST = """
-[{"id":"br","name":"Battle Pass","maxLevel":200,"seasonNumber":44},
- {"id":"juno","name":"LEGO Pass","maxLevel":29,"seasonNumber":8},
- {"id":"music","name":"Music Pass","maxLevel":29,"seasonNumber":16}]
+{"success":true,"seasonPasses":[
+ {"modeId":"br","passName":"Battle Pass","seasonName":"Infinite Season 1","maxLevel":200,"seasonNumber":44},
+ {"modeId":"juno","passName":"LEGO® Pass","seasonName":"Winter Wishes","maxLevel":29,"seasonNumber":8},
+ {"modeId":"music","passName":"Music Pass","seasonName":"TwinDrill Diva","maxLevel":29,"seasonNumber":16}]}
 """
 
 class PassesTest {
 
-    @Test
-    fun the_battle_pass_keeps_the_payload_order_and_its_offers() {
-        val pass = SeasonPasses.parseBattlePass(BATTLE_PASS)!!
+    private val pass = SeasonPassCatalogue.parse(CATALOGUE)!!
 
+    @Test
+    fun the_catalogue_keeps_its_categories_and_its_offers() {
         assertEquals("Infinite Season 1", pass.seasonName)
         assertEquals(44, pass.seasonNumber)
         assertEquals(200, pass.maxLevel)
-        assertEquals(2, pass.pages.size)
-        assertEquals(3, pass.rewardCount)
-        assertEquals(listOf(1, 2), pass.pages.map { it.number })
+        assertEquals(1, pass.categories.size)
+        assertEquals("Rosie", pass.categories.single().title)
+        assertEquals(2, pass.rewardCount)
+        assertEquals(
+            listOf("9FA9A3E8413D1958E88106B5A23BB4C0", "BBB6326649743C62BDBCD4868BA5C89B"),
+            pass.allRewards().map { it.offerId }
+        )
+    }
 
-        val first = pass.pages.first().rewards.first()
-        assertEquals("5B20A4B64DB0CA24180F9FB95EEE4D0B", first.offerId)
-        assertEquals("AthenaBattleStar", first.currency)
-        assertEquals(1, first.cost)
-        assertFalse(first.isFree)
-        assertEquals("Sprout Keep Farmer", first.itemName)
-        assertEquals("AthenaCharacter:Character_SproutKeep_Farm", first.templateId)
-        assertEquals("Sprout", first.setName)
+    @Test
+    fun a_free_reward_row_reads_from_the_catalogue() {
+        val reward = pass.allRewards().first { it.offerId == "9FA9A3E8413D1958E88106B5A23BB4C0" }
+
+        assertEquals("Sprite Falls", reward.itemName)
+        assertEquals("Loading Screen", reward.itemType)
+        assertEquals("Sprite Keeper", reward.setName)
+        assertEquals(1, reward.cost)
+        assertTrue(reward.isFree)
+        assertTrue(reward.freeForPlayer)
+        assertEquals("free", PassesText.price(reward.cost, reward.currency, reward.isFree))
+        assertEquals("Claim Sprite Falls, free reward.", ClaimText.label("Sprite Falls", reward, 21))
+        assertEquals(
+            "Why, ain't nothin' as cute as one of my lil Sprites!\n\nArt by Edwin Huang.",
+            PassesText.description("Sprite Falls", reward.itemDescription)
+        )
+    }
+
+    @Test
+    fun a_paid_row_names_the_cost_and_the_stars_he_holds() {
+        val reward = pass.allRewards().first { it.offerId == "BBB6326649743C62BDBCD4868BA5C89B" }
+
+        assertEquals("Heartbeat Wings", reward.itemName)
+        assertEquals("Glider", reward.itemType)
+        assertFalse(reward.freeForPlayer)
+        assertEquals("1 Battle Star", PassesText.price(reward.cost, reward.currency, reward.isFree))
+        assertEquals(
+            "Claim Heartbeat Wings, 1 Battle Star, 21 available.",
+            ClaimText.label("Heartbeat Wings", reward, 21)
+        )
+    }
+
+    @Test
+    fun a_description_that_only_repeats_the_name_is_not_said() {
+        assertNull(PassesText.description("Sprite Falls", "Sprite Falls"))
+        assertNull(PassesText.description("Sprite Falls", "  "))
+        assertEquals(
+            "A wrap for the night.",
+            PassesText.description("Sprite Falls", "A wrap for the night.")
+        )
     }
 
     @Test
     fun the_claimed_flag_comes_from_the_profile_purchased_offers() {
-        val pass = SeasonPasses.parseBattlePass(BATTLE_PASS)!!
-        val marked = pass.withClaimed(setOf("5B20A4B64DB0CA24180F9FB95EEE4D0B"))
+        val marked = pass.withClaimed(setOf("9fa9a3e8413d1958e88106b5a23bb4c0"))
 
-        val rewards = marked.pages.flatMap { it.rewards }
-        assertTrue(rewards.first { it.offerId == "5B20A4B64DB0CA24180F9FB95EEE4D0B" }.claimed)
-        assertFalse(rewards.first { it.offerId == "offer-free-one" }.claimed)
-        assertFalse(rewards.first { it.offerId == "offer-two" }.claimed)
+        assertTrue(marked.allRewards().first { it.offerId == "9FA9A3E8413D1958E88106B5A23BB4C0" }.claimed)
+        assertFalse(marked.allRewards().first { it.offerId == "BBB6326649743C62BDBCD4868BA5C89B" }.claimed)
     }
 
     @Test
-    fun a_free_reward_says_free_and_a_paid_one_names_its_stars() {
-        assertEquals("free", PassesText.price(0, "AthenaBattleStar", true))
-        assertEquals("free", PassesText.price(0, "AthenaBattleStar", false))
-        assertEquals("5 Battle Stars", PassesText.price(5, "AthenaBattleStar", false))
-    }
-
-    @Test
-    fun the_page_line_is_the_payload_grouping() {
-        assertEquals("page 1 of 26", PassesText.page(1, 26))
-    }
-
-    @Test
-    fun only_a_pass_he_owns_an_item_for_is_shown() {
+    fun only_a_pass_he_owns_an_item_for_is_shown_with_its_season_and_cap() {
         val summaries = SeasonPasses.parsePassList(LIST)
         assertEquals(3, summaries.size)
+        assertEquals("LEGO Pass", summaries.first { it.id == "juno" }.name)
+        assertEquals("Winter Wishes", summaries.first { it.id == "juno" }.seasonName)
 
         val seasonItems = listOf(
             SeasonItem(
                 templateId = "AthenaSeason:junoseason08pass_seasonasset",
                 itemId = "leg-guid",
-                level = 20,
+                level = 22,
                 seasonTotal = 3,
                 purchasedOffers = emptyList()
             )
@@ -97,9 +129,12 @@ class PassesTest {
 
         assertEquals(1, owned.size)
         assertEquals("LEGO Pass", owned.single().name)
-        assertEquals(20, owned.single().level)
+        assertEquals(22, owned.single().level)
         assertEquals(29, owned.single().maxLevel)
-        assertEquals("LEGO Pass, level 20 of 29", PassesText.ownedPass("LEGO Pass", 20, 29))
+        assertEquals(
+            "LEGO Pass, Winter Wishes, level 22 of 29",
+            PassesText.ownedPass(owned.single().name, owned.single().seasonName, 22, 29)
+        )
     }
 
     @Test
@@ -110,9 +145,9 @@ class PassesTest {
     }
 
     @Test
-    fun a_body_that_is_not_a_pass_is_refused() {
-        assertEquals(null, SeasonPasses.parseBattlePass("not json"))
-        assertEquals(null, SeasonPasses.parseBattlePass("""{"pages":[]}"""))
+    fun a_body_that_is_not_a_catalogue_is_refused() {
+        assertNull(SeasonPassCatalogue.parse("not json"))
+        assertNull(SeasonPassCatalogue.parse("""{"seasonPass":{"categories":[]}}"""))
         assertTrue(SeasonPasses.parsePassList("not json").isEmpty())
     }
 }
