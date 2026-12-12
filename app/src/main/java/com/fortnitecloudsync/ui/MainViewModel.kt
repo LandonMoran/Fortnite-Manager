@@ -28,6 +28,7 @@ import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.StatusCache
+import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.data.TeamSize
 import com.fortnitecloudsync.data.UsualMode
 import com.fortnitecloudsync.data.Wording
@@ -85,6 +86,9 @@ import java.util.concurrent.atomic.AtomicReference
 class MainViewModel(application: Application) : MainViewModelAuth(application) {
 
         init {
+            // The sign-in keeps its own object, so it writes through this line into the
+            // status log CopyLog copies.
+            StatusLog.sink = { message -> log(message) }
             val app = getApplication<Application>()
             usual = StatusCache.usualMode(app)
             settings = settingsStore.read()
