@@ -1,15 +1,25 @@
 package com.fortnitecloudsync.data.token
 
+import com.fortnitecloud.epic.EPIC_CLIENT_ID
+import com.fortnitecloud.epic.EPIC_CLIENT_SECRET
 import com.fortnitecloudsync.data.EpicTransport
 import com.fortnitecloudsync.data.field
 
 /**
- * The device-key half of the sign-in: make the one key, use it, and forget it.
+ * The device-key half of the sign-in: make the one key, use it, and never ask him again.
  *
- * The key is made right after a sign-in, with the login token Epic just sent.
- * Later it mints a new login token with the Android game client, so no browser
- * and no saved refresh token are needed. Epic refuses that grant for the PC
- * client, so [DeviceAuthRequests.renew] uses the Android id for this step only.
+ * The key is made right after the first sign-in, with the login token Epic just
+ * sent. From then on it mints a new login token with the Android game client, so
+ * no browser and no new code are ever needed.
+ *
+ * One renewal is four calls, in the proved order:
+ *
+ * 1. the key's `device_auth` grant on the Android client, unless a fresh Android
+ *    bearer or its refresh token is already saved (2026-12-12: 200, 7200 s);
+ * 2. `GET /oauth/exchange` with that bearer, which answers one code;
+ * 3. `POST /oauth/token` `grant_type=exchange_code&exchange_code=<code>&token_type=eg1`
+ *    with the PC client, which answers the `eg1` JWT every screen wants;
+ * 4. that `eg1` token is what is saved and returned.
  *
  * The secret is never logged and never spoken. A key from another account is
  * replaced, so this phone holds one key at most.
@@ -19,10 +29,12 @@ internal class DeviceKeySession(
     private val keys: DeviceKeyStore?,
     private val transport: EpicTransport,
     private val now: () -> Long,
-    private val log: (String) -> Unit
+    private val log: (String) -> Unit,
+    private val clientId: String = EPIC_CLIENT_ID,
+    private val clientSecret: String = EPIC_CLIENT_SECRET
 ) {
 
-    /** Epic refused the saved key in this process. */
+    /** Epic refused the saved key in this process. That means a new sign-in is needed. */
     var refused = false
         private set
 
@@ -50,7 +62,8 @@ internal class DeviceKeySession(
      *
      * A stored key is never replaced while it belongs to the same account. A key
      * from another account is cleared first, so there is still only one. A failed
-     * create is not a failed sign-in: the saved refresh token still works.
+     * create is not a failed sign-in: the saved refresh token still works, and the
+     * next renewal tries again.
      */
     fun ensure(accessToken: String, accountId: String) {
         val store = keys ?: return
@@ -75,46 +88,105 @@ internal class DeviceKeySession(
             return
         }
         store.write(DeviceKey(deviceId, account, secret))
+        // The values themselves are never written to a log line.
         log("Device key: saved for this phone.")
     }
 
     /**
-     * Renew with the saved key and keep what Epic sends. Null means Epic refused
-     * it or did not answer, so the caller tries the saved refresh token.
+     * Renew with the saved key and keep what Epic sends.
+     *
+     * Returns the `eg1` token, or null when the renewal did not finish. A 401 or
+     * 403 from the key means he changed his password or revoked the key, so
+     * [refused] is set and the sign-in is cleared by the caller.
      */
     fun renew(accountId: String): String? {
         val key = keys?.read()?.takeIf { it.accountId == accountId } ?: return null
-        val response = try {
-            transport.send(DeviceAuthRequests.renew(key.deviceId, key.accountId, key.secret))
-        } catch (e: Exception) {
-            refused = false
-            log("Device key: no answer from Epic. The saved refresh token is tried next.")
-            return null
-        }
-        if (response.status != 200) {
-            refused = true
-            log("Device key: Epic answered HTTP ${response.status}. The saved refresh token is tried next.")
-            return null
-        }
-        val access = field(response.body, "access_token")
-        if (access.isNullOrBlank()) {
-            refused = true
-            log("Device key: Epic returned no token. The saved refresh token is tried next.")
-            return null
-        }
         val nowMs = now()
-        val refresh = field(response.body, "refresh_token")
-        val accessSeconds = seconds(response.body, "expires_in") ?: DEFAULT_ACCESS_SECONDS
-        val refreshSeconds = seconds(response.body, "refresh_expires_in")
         val latest = tokens.read() ?: SavedTokens()
+
+        // 1. A bearer we already hold, or a fresh one from its own refresh token.
+        var bearer = latest.androidAccessToken?.takeIf {
+            it.isNotBlank() && nowMs < latest.androidExpiresAtMs - EXPIRY_MARGIN_MS
+        }
+        var refreshToken = latest.androidRefreshToken
+        var bearerExpiresAtMs = latest.androidExpiresAtMs
+        var refreshExpiresAtMs = latest.androidRefreshExpiresAtMs
+        if (bearer == null) {
+            val savedRefresh = refreshToken?.takeIf {
+                it.isNotBlank() && nowMs < refreshExpiresAtMs - EXPIRY_MARGIN_MS
+            }
+            if (savedRefresh != null) {
+                val answered = try {
+                    transport.send(DeviceAuthRequests.refreshAndroid(savedRefresh))
+                } catch (e: Exception) {
+                    refused = false
+                    log("Device key: no answer for the Android token. The key is used.")
+                    null
+                }
+                if (answered?.status == 200) {
+                    bearer = field(answered.body, "access_token")?.takeIf { it.isNotBlank() }
+                    refreshToken = field(answered.body, "refresh_token") ?: refreshToken
+                    bearerExpiresAtMs = nowMs + secondsOr(answered.body, "expires_in") * 1000L
+                    refreshExpiresAtMs = seconds(answered.body, "refresh_expires_in").let {
+                        if (it > 0) nowMs + it * 1000L else refreshExpiresAtMs
+                    }
+                } else if (answered != null) {
+                    // The saved Android token is dead; the key below is the sure way.
+                    log("Device key: the saved Android token answered HTTP ${answered.status}. The key is used.")
+                }
+            }
+        }
+
+        // 2. The key itself. It does not expire, so it is always the last way in.
+        if (bearer == null) {
+            val response = try {
+                transport.send(DeviceAuthRequests.renew(key.deviceId, key.accountId, key.secret))
+            } catch (e: Exception) {
+                refused = false
+                log("Device key: no answer from Epic. The saved refresh token is tried next.")
+                return null
+            }
+            if (response.status == 401 || response.status == 403) {
+                // He changed his password, or revoked the key. Only a new sign-in helps.
+                refused = true
+                log("Device key: Epic refused the key with HTTP ${response.status}.")
+                return null
+            }
+            if (response.status != 200) {
+                refused = false
+                log("Device key: Epic answered HTTP ${response.status}. The saved refresh token is tried next.")
+                return null
+            }
+            bearer = field(response.body, "access_token")?.takeIf { it.isNotBlank() }
+            if (bearer == null) {
+                refused = false
+                log("Device key: Epic returned no token. The saved refresh token is tried next.")
+                return null
+            }
+            refreshToken = field(response.body, "refresh_token") ?: refreshToken
+            bearerExpiresAtMs = nowMs + secondsOr(response.body, "expires_in") * 1000L
+            refreshExpiresAtMs = seconds(response.body, "refresh_expires_in").let {
+                if (it > 0) nowMs + it * 1000L else refreshExpiresAtMs
+            }
+        }
+
+        // 3. The eg1 token every screen wants: one code, then one trade.
+        val traded = trade(bearer) ?: run {
+            refused = false
+            log("Device key: the key worked, but Epic gave no eg1 token. The saved refresh token is tried next.")
+            return null
+        }
+
         tokens.write(
             latest.copy(
                 accountId = key.accountId,
-                epicAccessToken = access,
-                epicRefreshToken = refresh ?: latest.epicRefreshToken,
-                epicExpiresAtMs = nowMs + accessSeconds * 1000L,
-                epicRefreshExpiresAtMs = refreshSeconds?.let { nowMs + it * 1000L }
-                    ?: latest.epicRefreshExpiresAtMs
+                epicAccessToken = traded.token,
+                epicRefreshToken = latest.epicRefreshToken,
+                epicExpiresAtMs = nowMs + traded.seconds * 1000L,
+                androidAccessToken = bearer,
+                androidRefreshToken = refreshToken,
+                androidExpiresAtMs = bearerExpiresAtMs,
+                androidRefreshExpiresAtMs = refreshExpiresAtMs
             )
         )
         refused = false
@@ -123,8 +195,44 @@ internal class DeviceKeySession(
             said = true
             line = SessionKeeper.DEVICE_KEY_LINE
         }
-        log("Device key: Epic sent a new login token.")
-        return access
+        log("Device key: Epic sent a new eg1 token.")
+        return traded.token
+    }
+
+    /** The `eg1` token for one bearer: the exchange, then the code trade. */
+    private fun trade(bearer: String): Traded? {
+        // A browser sign-in already gives the token every screen wants.
+        if (bearer.startsWith(LaunchToken.EG1_PREFIX)) {
+            return Traded(bearer, DEFAULT_ACCESS_SECONDS)
+        }
+        val codeResponse = try {
+            transport.send(LaunchTokenRequests.exchange(bearer))
+        } catch (e: Exception) {
+            log("Device key: no answer for the eg1 code.")
+            return null
+        }
+        if (codeResponse.status != 200) {
+            log("Device key: the eg1 code answered HTTP ${codeResponse.status}.")
+            return null
+        }
+        val code = field(codeResponse.body, "code")
+        if (code.isNullOrBlank()) {
+            log("Device key: Epic sent no eg1 code.")
+            return null
+        }
+        val tradeResponse = try {
+            transport.send(LaunchTokenRequests.mint(code, clientId, clientSecret))
+        } catch (e: Exception) {
+            log("Device key: no answer when trading the eg1 code.")
+            return null
+        }
+        if (tradeResponse.status != 200) {
+            log("Device key: the eg1 trade answered HTTP ${tradeResponse.status}.")
+            return null
+        }
+        val token = field(tradeResponse.body, "access_token")
+            ?.takeIf { it.startsWith(LaunchToken.EG1_PREFIX) } ?: return null
+        return Traded(token, secondsOr(tradeResponse.body, "expires_in"))
     }
 
     /** Drop the stored key. */
@@ -139,12 +247,21 @@ internal class DeviceKeySession(
         said = false
     }
 
-    /** The number after one quoted key, e.g. `"expires_in":7200`. */
-    private fun seconds(body: String, name: String): Long? =
+    /** The number after one quoted key, e.g. `"expires_in":7200`. 0 when it is absent. */
+    private fun seconds(body: String, name: String): Long =
         Regex("\"" + Regex.escape(name) + "\":\\s*([0-9]+)")
-            .find(body)?.groupValues?.get(1)?.toLongOrNull()
+            .find(body)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+
+    /** The same number, with the two hours Epic always sends when it is absent. */
+    private fun secondsOr(body: String, name: String): Long =
+        seconds(body, name).takeIf { it > 0 } ?: DEFAULT_ACCESS_SECONDS
+
+    private data class Traded(val token: String, val seconds: Long)
 
     private companion object {
         const val DEFAULT_ACCESS_SECONDS = 7_200L
+
+        /** Renew this far before the end, so a screen never races the expiry. */
+        const val EXPIRY_MARGIN_MS = 60_000L
     }
 }
