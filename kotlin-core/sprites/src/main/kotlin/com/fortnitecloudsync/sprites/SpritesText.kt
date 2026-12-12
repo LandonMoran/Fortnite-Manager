@@ -14,12 +14,57 @@ object SpritesText {
     /** A real answer with no Sprite in it. */
     const val EMPTY = "You own no Sprites yet."
 
-    /** The heading over his own Sprites, with the count that was read. */
-    fun ownedHeading(count: Int): String = when (count) {
-        0 -> "Sprites you own, none"
-        1 -> "Sprites you own, 1 Sprite"
-        else -> "Sprites you own, $count Sprites"
+    /** The heading when the catalogue could not say which season a Sprite came from. */
+    const val PLAIN_HEADING = "Your Sprites."
+
+    /** The heading of the all-seasons view. */
+    const val ALL_HEADING = "Your Sprites, all seasons."
+
+    /** The one control, named for what it does next. */
+    const val SHOW_ALL = "Show all my Sprites, including past seasons"
+
+    /** The same control when every season is already on screen. */
+    const val SHOW_SEASON = "Show only this season's Sprites"
+
+    /** The last group: a Sprite key the catalogue does not list. */
+    const val UNLISTED_GROUP = "Sprites Epic no longer lists"
+
+    /** `Your Sprites, Infinite Season 1.` */
+    fun heading(seasonName: String): String = "Your Sprites, ${seasonName.trim().trimEnd('.')}."
+
+    /** The heading over his own Sprites when the season is not known. */
+    fun plainHeading(): String = PLAIN_HEADING
+
+    /**
+     * `2 of the season's 10.` The first number is what he owns from this season,
+     * the second is how many the catalogue lists for it.
+     */
+    fun seasonCount(owned: Int, total: Int?): String = when {
+        total == null -> "$owned of the season's Sprites."
+        total == 1 -> "$owned of the season's 1 Sprite."
+        else -> "$owned of the season's $total."
     }
+
+    /** `2 Sprites.` Said when the season is not known, so no season is claimed. */
+    fun totalCount(count: Int): String = "$count " + if (count == 1) "Sprite." else "Sprites."
+
+    /** The all-seasons view: `2 Sprites in 1 group.` or `2 Sprites in 2 groups.` */
+    fun allCount(count: Int, groups: Int): String = when {
+        count == 0 -> "No Sprites."
+        groups == 1 -> "$count " + (if (count == 1) "Sprite in 1 group." else "Sprites in 1 group.")
+        else -> "$count Sprites in $groups groups."
+    }
+
+    /** `Chapter 7 Season 3, 3 Sprites` */
+    fun groupHeading(label: String, count: Int): String = "${label.trim()}, ${countSprites(count)}"
+
+    /** `1 Sprite` or `3 Sprites` */
+    fun countSprites(count: Int): String = "$count " + if (count == 1) "Sprite" else "Sprites"
+
+    /** One line that keeps his Sprites of other seasons from being invisible. */
+    fun others(count: Int): String =
+        if (count == 1) "You own 1 Sprite from another season."
+        else "You own $count Sprites from other seasons."
 
     /**
      * One owned Sprite in one sentence: its name, its level, and whether it is

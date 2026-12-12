@@ -4,24 +4,70 @@ import com.fortnitecloudsync.eosparties.Json
 import com.fortnitecloudsync.eosparties.PartyRequest
 
 /**
+ * One Sprite in the free catalogue: the keys that name it, and the season it came
+ * from.
+ *
+ * [key] is the id the entry was reached by, so a variant's own id and the Sprite's
+ * id both answer with a name and a season. [seasonCode] and [seasonLabel] are the
+ * catalogue's own `season` and `released` values, such as `CH7S3` and
+ * `Chapter 7 Season 3`.
+ */
+data class CatalogSprite(
+    val key: String,
+    val name: String,
+    val seasonCode: String?,
+    val seasonLabel: String?,
+    val dexNumber: Int?
+)
+
+/**
  * The free Sprite catalogue, keyless.
  *
  *   GET https://prod.fn-api.cc/v1/sprites
  *
- * It is 79 entries and about 1.4 MB. Each entry has an `id`, a plain `name`, and
- * a `variants` list whose `id` is the key the inventory uses. So
- * `Water_Variant_Base` is named by its own variant, and its name is
- * `Water Sprite`; `Spitfire_Variation_A` is `Fire Sprite` in this season's
- * catalogue. A raw key is never spoken: the catalogue's own name is.
+ * It is 79 entries and about 1.4 MB. Each entry has an `id`, a plain `name`, a
+ * `season` code, the words for that season in `released`, and a `variants` list
+ * whose `id` is the key the inventory uses. So `Water_Variant_Base` is named by
+ * its own variant, and its name is `Water Sprite`, from Chapter 7 Season 3;
+ * `Spitfire_Variation_A` is `Fire Sprite`, also from Chapter 7 Season 3. A raw
+ * key is never spoken: the catalogue's own name is.
+ *
+ * The season the game plays now is marked by `fromPreviousSeason: false`; the
+ * season code those entries share is [currentSeasonCode]. The catalogue also has
+ * a `currentSeason` flag, but that one means the Sprite can still be met now, so
+ * a Chapter 7 Sprite carries it and is not this season's.
  *
  * The answer is data. Nothing in it is run or followed.
  */
-class SpriteCatalog(private val names: Map<String, String>) {
+class SpriteCatalog internal constructor(
+    private val byKey: Map<String, CatalogSprite>,
+    private val sprites: List<CatalogSprite>,
+    /** The season code the catalogue marks as this season's, or null when none. */
+    val currentSeasonCode: String?
+) {
+
+    /** The catalogue's entry for one inventory key, or null when it lists none. */
+    fun sprite(key: String): CatalogSprite? = byKey[key]
 
     /** The plain name of one inventory key, or null when the catalogue has none. */
-    fun name(key: String): String? = names[key]
+    fun name(key: String): String? = byKey[key]?.name
 
-    val size: Int get() = names.size
+    val size: Int get() = byKey.size
+
+    /**
+     * How many Sprites the catalogue lists for one season, one per Sprite and not
+     * one per variant.
+     */
+    fun countInSeason(code: String?): Int {
+        if (code.isNullOrBlank()) return 0
+        return sprites.count { it.seasonCode.equals(code, ignoreCase = true) }
+    }
+
+    /** The words one season is known by, such as `Chapter 7 Season 3`. */
+    fun seasonLabel(code: String?): String? {
+        if (code.isNullOrBlank()) return null
+        return sprites.firstOrNull { it.seasonCode.equals(code, ignoreCase = true) }?.seasonLabel
+    }
 
     companion object {
         const val BASE_URL = "https://prod.fn-api.cc"
@@ -40,29 +86,58 @@ class SpriteCatalog(private val names: Map<String, String>) {
         )
 
         /**
-         * Every `id` and variant `id` in the catalogue, mapped to its name. Null
-         * when the body is not the catalogue, so a refusal is never read as an
-         * empty list of names.
+         * Every `id` and variant `id` in the catalogue, each with its name and its
+         * season. Null when the body is not the catalogue, so a refusal is never
+         * read as an empty list of names.
          */
         fun parse(body: String): SpriteCatalog? {
             val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
             val data = Json.listOrNull(root["data"]) ?: return null
-            val names = LinkedHashMap<String, String>()
+            val names = LinkedHashMap<String, CatalogSprite>()
+            val sprites = ArrayList<CatalogSprite>()
+            val currentVotes = LinkedHashMap<String, Int>()
             for (raw in data) {
                 val sprite = Json.mapOrNull(raw) ?: continue
                 val name = Json.text(sprite["name"])?.trim().orEmpty()
-                if (name.isNotEmpty()) {
-                    Json.text(sprite["id"])?.let { names[it] = name }
+                val id = Json.text(sprite["id"])
+                val seasonCode = Json.text(sprite["season"])?.trim()?.takeIf { it.isNotEmpty() }
+                val seasonLabel = Json.text(sprite["released"])?.trim()?.takeIf { it.isNotEmpty() }
+                val entry = CatalogSprite(
+                    key = id.orEmpty(),
+                    name = name,
+                    seasonCode = seasonCode,
+                    seasonLabel = seasonLabel,
+                    dexNumber = number(sprite["dexNumber"])
+                )
+                if (id != null) {
+                    if (name.isNotEmpty()) sprites.add(entry)
+                    names[id] = entry
                 }
                 for (rawVariant in Json.listOrNull(sprite["variants"]).orEmpty()) {
                     val variant = Json.mapOrNull(rawVariant) ?: continue
-                    val variantName = Json.text(variant["name"])?.trim().orEmpty()
                     val key = Json.text(variant["id"]) ?: continue
+                    val variantName = Json.text(variant["name"])?.trim().orEmpty()
                     // A variant with no name of its own keeps the Sprite's name.
-                    names[key] = variantName.ifEmpty { name }
+                    names[key] = entry.copy(key = key, name = variantName.ifEmpty { name })
+                }
+                // A Sprite Epic still releases this season marks that season.
+                if (seasonCode != null && sprite["fromPreviousSeason"] == false) {
+                    currentVotes[seasonCode] = (currentVotes[seasonCode] ?: 0) + 1
                 }
             }
-            return if (names.isEmpty()) null else SpriteCatalog(names)
+            if (names.isEmpty()) return null
+            val current = currentVotes.maxByOrNull { it.value }?.key
+                ?: sprites.maxByOrNull { it.dexNumber ?: Int.MIN_VALUE }?.seasonCode
+            return SpriteCatalog(names, sprites, current)
+        }
+
+        /** A number arrives as a number. Anything else is no number at all. */
+        private fun number(value: Any?): Int? = when (value) {
+            is Long -> value.toInt()
+            is Int -> value
+            is Double -> value.toInt()
+            is String -> value.toIntOrNull()
+            else -> null
         }
     }
 }

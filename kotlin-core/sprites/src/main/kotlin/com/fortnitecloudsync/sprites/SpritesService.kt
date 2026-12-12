@@ -11,7 +11,13 @@ data class SpriteFact(
     val key: String,
     val name: String,
     val level: Int?,
-    val mastered: Boolean?
+    val mastered: Boolean?,
+    /** The season the Sprite came from, or null when the catalogue named none. */
+    val seasonCode: String? = null,
+    /** The season in words, such as `Chapter 7 Season 3`. */
+    val seasonLabel: String? = null,
+    /** The catalogue's own number, used only to put the newest season first. */
+    val dexNumber: Int? = null
 ) {
     val sentence: String get() = SpritesText.sprite(name, level, mastered)
 }
@@ -21,7 +27,13 @@ data class SpriteReading(
     val sprites: List<SpriteFact>,
     val dust: Int?,
     /** The plain name of his starter Sprite, when the module metadata named one. */
-    val starter: String?
+    val starter: String?,
+    /** The season code the app opens on, or null when the catalogue was not read. */
+    val currentSeasonCode: String? = null,
+    /** `Infinite Season 1`. */
+    val currentSeasonName: String = "",
+    /** How many Sprites the catalogue lists for that season. */
+    val seasonTotal: Int? = null
 ) {
     val dustLine: String? get() = dust?.let { SpritesText.dust(it) }
     val starterLine: String? get() = starter?.let { SpritesText.starter(it) }
@@ -29,10 +41,14 @@ data class SpriteReading(
 
 /**
  * The one Sprites read: an EOS token, the Sprite module of his inventory, and the
- * free catalogue for the plain names.
+ * free catalogue for the plain names and the seasons.
  *
  * It is read only. Nothing here claims, extracts, equips or buys anything, and
  * every call is a GET except the one POST that mints the token.
+ *
+ * One read answers both views. This season's Sprites and every season's Sprites
+ * come from the same inventory call, so showing a past season is a display
+ * choice and never a second network call.
  *
  * The inventory is read once per read; the catalogue and the token are kept for
  * the session, because the catalogue is 1.4 MB and never changes within a day.
@@ -61,19 +77,31 @@ class SpritesService(
         val bearer = token.valid(epicAccessToken)
         val inventory = readInventory(accountId, bearer)
         val names = catalogue()
+        val currentCode = names?.currentSeasonCode
+        val currentName = SpriteSeasons.gameName(currentCode, names?.seasonLabel(currentCode))
         val sprites = inventory.sprites.map { owned ->
-            val name = names?.name(owned.key) ?: SpriteKey.plain(owned.key)
+            val entry = names?.sprite(owned.key)
             SpriteFact(
                 key = owned.key,
-                name = name,
+                name = entry?.name ?: SpriteKey.plain(owned.key),
                 level = owned.xp?.let { SpriteLevels.level(it) },
-                mastered = owned.mastered
+                mastered = owned.mastered,
+                seasonCode = entry?.seasonCode,
+                seasonLabel = entry?.seasonLabel,
+                dexNumber = entry?.dexNumber
             )
         }
         val starter = inventory.starterKey?.let { key ->
             names?.name(key) ?: SpriteKey.plain(key)
         }
-        return SpriteReading(sprites = sprites, dust = inventory.dust, starter = starter)
+        return SpriteReading(
+            sprites = sprites,
+            dust = inventory.dust,
+            starter = starter,
+            currentSeasonCode = currentCode,
+            currentSeasonName = currentName,
+            seasonTotal = names?.countInSeason(currentCode)
+        )
     }
 
     /**
