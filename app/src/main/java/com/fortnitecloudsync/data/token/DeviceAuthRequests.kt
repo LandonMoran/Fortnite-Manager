@@ -5,17 +5,21 @@ import java.net.URLEncoder
 import java.util.Base64
 
 /**
- * The two device-key requests, proved live on 2026-12-12.
+ * The two device-key requests and the Android refresh, proved live on 2026-12-12.
  *
  * * create: `POST /account/public/account/{accountId}/deviceAuth` with the login
  *   token as a bearer, and `{}` as the body. Epic answers with `deviceId`,
  *   `accountId` and `secret`.
  * * renew: `POST /account/api/oauth/token` with `grant_type=device_auth` and the
- *   three values, as one form body.
+ *   three values, as one form body. `account_id` is required: without it Epic
+ *   answers 400 `account_id is required`.
+ * * refresh: `POST /account/api/oauth/token` with `grant_type=refresh_token` and
+ *   the Android token's own refresh token.
  *
- * The renew request uses the **Android game client** credentials. Epic refuses
- * that grant for the PC client with 400 `unauthorized_client`, so the Android id
- * is used for this step only. Every other call keeps the client it uses today.
+ * All three use the **Android game client** credentials. Epic refuses the
+ * device_auth grant for the PC client with 400 `unauthorized_client`, so the
+ * Android id is used for this step only. The token that arrives is opaque, so
+ * [DeviceKeySession] trades it for the `eg1` token every screen wants.
  */
 internal object DeviceAuthRequests {
 
@@ -55,6 +59,29 @@ internal object DeviceAuthRequests {
                 "device_id" to deviceId,
                 "account_id" to accountId,
                 "secret" to secret
+            )
+        )
+    )
+
+    /**
+     * Refresh the bearer the key minted, with its own refresh token.
+     *
+     * A refresh token belongs to the client that minted it, so this one is sent
+     * with the Android client and never with the PC client.
+     */
+    fun refreshAndroid(refreshToken: String): EpicRequest = EpicRequest(
+        method = "POST",
+        url = SessionKeeper.ACCOUNT_HOST + SessionKeeper.TOKEN_PATH,
+        headers = listOf(
+            "Authorization" to "basic " + Base64.getEncoder().encodeToString(
+                "$ANDROID_CLIENT_ID:$ANDROID_CLIENT_SECRET".toByteArray(Charsets.UTF_8)
+            ),
+            "Content-Type" to "application/x-www-form-urlencoded"
+        ),
+        body = form(
+            listOf(
+                "grant_type" to "refresh_token",
+                "refresh_token" to refreshToken
             )
         )
     )

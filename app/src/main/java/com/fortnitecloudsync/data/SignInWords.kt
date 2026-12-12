@@ -16,6 +16,20 @@ object SignInWords {
     /** A token is saved and Epic accepted it. */
     const val SIGNED_IN = "Signed in."
 
+    /**
+     * Signed in, and a device key is stored, so Epic will not ask for a code again.
+     * Spoken after `Sign-in.`, so the whole line is `Sign-in. Signed in, and it will
+     * not ask again.`
+     */
+    const val SIGNED_IN_NO_ASK = "Signed in, and it will not ask again."
+
+    /**
+     * Epic refused the stored device key: he changed his password or revoked the key.
+     * Spoken after `Sign-in.`, so the whole line is `Sign-in. The key was refused.
+     * Sign in again.`
+     */
+    const val KEY_REFUSED = "The key was refused. Sign in again."
+
     /** Nothing is saved. He has never signed in, or he signed out. */
     const val NOT_SIGNED_IN = "Not signed in."
 

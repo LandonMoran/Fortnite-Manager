@@ -24,7 +24,11 @@ class SharedPreferencesTokenStore(context: Context) : TokenStore {
                 epicRefreshExpiresAtMs = json.optLong("epicRefreshExpiresAtMs", 0L),
                 easAccessToken = json.optString("easAccessToken").takeIf { it.isNotBlank() },
                 easRefreshToken = json.optString("easRefreshToken").takeIf { it.isNotBlank() },
-                easExpiresAtMs = json.optLong("easExpiresAtMs", 0L)
+                easExpiresAtMs = json.optLong("easExpiresAtMs", 0L),
+                androidAccessToken = json.optString("androidAccessToken").takeIf { it.isNotBlank() },
+                androidRefreshToken = json.optString("androidRefreshToken").takeIf { it.isNotBlank() },
+                androidExpiresAtMs = json.optLong("androidExpiresAtMs", 0L),
+                androidRefreshExpiresAtMs = json.optLong("androidRefreshExpiresAtMs", 0L)
             )
         } catch (e: Exception) {
             null
@@ -41,6 +45,10 @@ class SharedPreferencesTokenStore(context: Context) : TokenStore {
             .put("easAccessToken", tokens.easAccessToken ?: "")
             .put("easRefreshToken", tokens.easRefreshToken ?: "")
             .put("easExpiresAtMs", tokens.easExpiresAtMs)
+            .put("androidAccessToken", tokens.androidAccessToken ?: "")
+            .put("androidRefreshToken", tokens.androidRefreshToken ?: "")
+            .put("androidExpiresAtMs", tokens.androidExpiresAtMs)
+            .put("androidRefreshExpiresAtMs", tokens.androidRefreshExpiresAtMs)
         prefs.edit().putString(KEY, json.toString()).apply()
     }
 
