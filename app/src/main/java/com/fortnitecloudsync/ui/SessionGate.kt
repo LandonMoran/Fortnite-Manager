@@ -3,10 +3,12 @@ package com.fortnitecloudsync.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +23,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.data.token.SessionKeeper
 import com.fortnitecloudsync.data.token.SignInProof
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +45,9 @@ data class SessionCheck(val proof: SignInProof? = null) {
         get() = when (proof) {
             // The key failure has its own words, so the app can say what ended.
             SignInProof.REJECTED -> Session.endedSentence() ?: SessionKeeper.SIGN_IN_AGAIN
-            SignInProof.UNREACHABLE -> SessionKeeper.SIGN_IN_UNPROVED
+            // Epic could not be asked. Nothing was cleared, so the words say the
+            // sign-in is kept and the check can be tried again.
+            SignInProof.UNREACHABLE -> SignInWords.NOT_CHECKED
             else -> null
         }
 
@@ -51,17 +56,25 @@ data class SessionCheck(val proof: SignInProof? = null) {
         get() = proof == SignInProof.WORKING
 }
 
+/** The held answer, and the one way to ask again after Epic could not be asked. */
+class SessionCheckState(val check: SessionCheck, val retry: () -> Unit) {
+    val proof: SignInProof? get() = check.proof
+    val sentence: String? get() = check.sentence
+    val working: Boolean get() = check.working
+}
+
 /** Run the check once each time a sign-in is restored, and hold its answer. */
 @Composable
-fun rememberSessionCheck(active: Boolean): SessionCheck {
+fun rememberSessionCheck(active: Boolean): SessionCheckState {
     var check by remember { mutableStateOf(SessionCheck()) }
-    LaunchedEffect(active) {
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(active, attempt) {
         check = SessionCheck()
         if (!active) return@LaunchedEffect
         val proof = withContext(Dispatchers.IO) { Session.proveSignIn() }
         check = SessionCheck(proof)
     }
-    return check
+    return SessionCheckState(check) { attempt += 1 }
 }
 
 /**
@@ -69,7 +82,7 @@ fun rememberSessionCheck(active: Boolean): SessionCheck {
  * about the account or the party, because nothing is proved yet.
  */
 @Composable
-fun SessionCheckScreen(sentence: String?) {
+fun SessionCheckScreen(sentence: String?, onRetry: (() -> Unit)? = null) {
     val line = sentence ?: "Checking your saved Epic sign-in."
     Column(
         modifier = Modifier
@@ -87,5 +100,17 @@ fun SessionCheckScreen(sentence: String?) {
                 contentDescription = line
             }
         )
+        // Epic could not be asked. The saved sign-in is kept, so asking again is
+        // the whole fix, and a sign-in is not needed.
+        if (sentence != null && onRetry != null) {
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier
+                    .heightIn(min = 56.dp)
+                    .semantics { contentDescription = "Try the Epic sign-in check again" }
+            ) {
+                Text("Try the check again")
+            }
+        }
     }
 }

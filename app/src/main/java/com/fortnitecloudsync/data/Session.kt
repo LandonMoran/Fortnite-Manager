@@ -33,6 +33,15 @@ object Session {
         }
     }
 
+    /**
+     * True when the sign-in store exists.
+     *
+     * False means the start-up setup did not finish, so no token can be read or
+     * saved. Every screen must say that plainly instead of "not signed in": the
+     * sign-in may look finished and still leave nothing to read.
+     */
+    fun isReady(): Boolean = keeper != null
+
     /** True when a sign-in is saved. It does not mean the sign-in still works. */
     fun hasSignIn(): Boolean = keeper?.hasSignIn() == true
 

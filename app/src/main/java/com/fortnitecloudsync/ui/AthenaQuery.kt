@@ -7,6 +7,27 @@ import com.fortnitecloudsync.progress.AthenaProgress
 import java.util.UUID
 
 /**
+ * What one profile read turned out to be.
+ *
+ * [status] is Epic's own status, or 0 when no answer arrived. It is kept so a
+ * screen can say whether Epic refused the token or the connection failed: the
+ * two need different words, and only one of them needs a new sign-in.
+ */
+data class AthenaAnswer(
+    val progress: AthenaProgress? = null,
+    val status: Int = 0,
+    val sent: Boolean = false
+) {
+    /** Epic answered, and its answer was no. */
+    val refused: Boolean
+        get() = status == 401 || status == 403
+
+    /** Epic answered 200, and the body was not a profile. */
+    val unreadable: Boolean
+        get() = status in 200..299 && progress == null
+}
+
+/**
  * The one read the Progress and Passes tabs share: QueryProfile on athena.
  *
  * It is the same route the locker already uses. The answer is data; nothing in
@@ -20,7 +41,11 @@ object AthenaQuery {
         "/fortnite/api/game/v2/profile/" + accountId + "/client/QueryProfile?profileId=athena&rvn=-1"
 
     /** The profile, or null when the read failed or the body is not a profile. */
-    fun read(transport: PartyTransport, bearer: String, accountId: String): AthenaProgress? {
+    fun read(transport: PartyTransport, bearer: String, accountId: String): AthenaProgress? =
+        answer(transport, bearer, accountId).progress
+
+    /** The same read, with Epic's status kept, so the screen can say the true sentence. */
+    fun answer(transport: PartyTransport, bearer: String, accountId: String): AthenaAnswer {
         val response = try {
             transport.send(
                 PartyRequest(
@@ -37,9 +62,12 @@ object AthenaQuery {
                 )
             )
         } catch (e: Exception) {
-            return null
+            return AthenaAnswer(status = 0, sent = true)
         }
-        if (!response.isSuccess) return null
-        return AthenaProgress.parse(response.body)
+        return AthenaAnswer(
+            progress = if (response.isSuccess) AthenaProgress.parse(response.body) else null,
+            status = response.status,
+            sent = true
+        )
     }
 }
