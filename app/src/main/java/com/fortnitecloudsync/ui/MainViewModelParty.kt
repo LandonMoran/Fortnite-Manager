@@ -13,13 +13,17 @@ import com.fortnitecloudsync.data.AppSettings
 import com.fortnitecloudsync.data.AppSettingsStore
 import com.fortnitecloudsync.data.AuthRepository
 import com.fortnitecloudsync.data.CloudStorageRepository
+import com.fortnitecloudsync.data.ChangeGate
+import com.fortnitecloudsync.data.ChangeVoice
 import com.fortnitecloudsync.data.DownloadSaver
+import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.ModeCatalog
 import com.fortnitecloudsync.data.GameMode
 import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.PartyChanges
+import com.fortnitecloudsync.data.PartyFill
 import com.fortnitecloudsync.data.PartyPrivacy
 import com.fortnitecloudsync.data.PartyStatusLine
 import com.fortnitecloudsync.data.ResultDetail
@@ -142,6 +146,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 invites = state.invites,
                 joinRequests = state.joinRequests,
                 joinability = privacy?.joinability,
+                partyFill = privacy?.fill,
                 accountLabel = accountLabel(),
                 selfAccountId = account,
                 partyId = state.party?.id.orEmpty(),
@@ -217,6 +222,61 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 speak(e.speakable)
             } catch (e: Exception) {
                 speak("The join request could not be declined. Check your connection, then try again.")
+            }
+        }
+    }
+
+    /**
+     * Fill on or no fill. The write goes on the party, then the party is read back
+     * and only the read-back is spoken.
+     */
+    fun setFill(fill: Fill) {
+        if (!changeGate.begin()) {
+            speak(ChangeGate.LOADING)
+            return
+        }
+        launchWithLoading {
+            try {
+                val account = Session.accountId() ?: return@launchWithLoading
+                val report = withContext(Dispatchers.IO) {
+                    PartyFill({ Session.epicToken() }, { account }).set(fill)
+                }
+                speak(report.spoken)
+                if (report.ok) usual = usual.copy(fill = fill.on)
+                refreshPartyInternal()
+            } finally {
+                changeGate.end()
+            }
+        }
+    }
+
+    /**
+     * An island has no fill and only two privacy states. Private is the proved
+     * `INVITE_ONLY` party joinability; public is the proved `OPEN` one.
+     */
+    fun setIslandPrivacy(private: Boolean) {
+        if (!changeGate.begin()) {
+            speak(ChangeGate.LOADING)
+            return
+        }
+        launchWithLoading {
+            try {
+                val account = Session.accountId() ?: return@launchWithLoading
+                val target = if (private) Joinability.INVITE_ONLY else Joinability.OPEN
+                val report = withContext(Dispatchers.IO) {
+                    PartyPrivacy({ Session.epicToken() }, { account })
+                        .set(target, invitePermission ?: InvitePermission.ANY_MEMBER)
+                }
+                speak(
+                    if (report.ok) {
+                        if (private) ChangeVoice.islandPrivate() else ChangeVoice.islandPublic()
+                    } else {
+                        report.spoken
+                    }
+                )
+                refreshPartyInternal()
+            } finally {
+                changeGate.end()
             }
         }
     }

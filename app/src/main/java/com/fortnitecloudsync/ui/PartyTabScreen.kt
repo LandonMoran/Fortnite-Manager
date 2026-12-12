@@ -29,6 +29,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fortnitecloudsync.data.ChangeVoice
+import com.fortnitecloudsync.data.Fill
 
 /**
  * The Party tab. The header says where the party stands and offers the one
@@ -39,6 +41,7 @@ import androidx.compose.ui.unit.dp
 internal fun PartyTab(state: AppState, actions: ShellActions) {
     var kickTarget by remember { mutableStateOf<PartyMemberLine?>(null) }
     var leaveAsked by remember { mutableStateOf(false) }
+    val top = rememberTabTop()
 
     // The tab says where it is before any button: the count, then his own role.
     val memberCount = state.partyMembers.size
@@ -86,12 +89,15 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
                     Text(
                         "Party. Your Fortnite party, from your Epic account.",
                         style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.semantics { heading() }
+                        modifier = Modifier
+                            .tabTop(top)
+                            .semantics { heading() }
                     )
                     Text(
                         partyLine,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { contentDescription = partyLine }
                     )
                 }
                 OutlinedButton(
@@ -115,7 +121,12 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
         item { PlayersLeftSection() }
 
         item {
-            Text("Who can join your party", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Who can join your party",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() }
+            )
             Text(
                 state.joinability?.spoken ?: "Who can join: not known yet.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -143,6 +154,87 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
                     spoken = "Let only people you invite join your party" +
                         if (inviteOnly) ", selected" else "",
                     onClick = { actions.joinability(false) }
+                )
+            }
+        }
+
+        // Fill is a party setting, like privacy. One node per choice.
+        item {
+            Text(
+                "Fill your squad",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            val fillLine = when (state.partyFill) {
+                Fill.ON -> "Fill is on."
+                Fill.OFF -> "No fill."
+                null -> "Fill: not known yet."
+            }
+            Text(
+                fillLine,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { contentDescription = fillLine }
+            )
+        }
+        item {
+            val fillOn = state.partyFill == Fill.ON
+            val noFill = state.partyFill == Fill.OFF
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceButton(
+                    text = "Fill on",
+                    selected = fillOn,
+                    spoken = "Fill on. Other players can join your squad" +
+                        if (fillOn) ", selected" else "",
+                    onClick = { actions.fill(Fill.ON) }
+                )
+                ChoiceButton(
+                    text = "No fill",
+                    selected = noFill,
+                    spoken = "No fill. Only your party plays" +
+                        if (noFill) ", selected" else "",
+                    onClick = { actions.fill(Fill.OFF) }
+                )
+            }
+        }
+
+        // An island has no fill and only two privacy states. Both buttons write
+        // the proved party joinability and read it back.
+        item {
+            Text(
+                "Creative island privacy",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            val islandLine = when (state.joinability?.wire) {
+                "INVITE_ONLY" -> ChangeVoice.islandPrivate()
+                "OPEN" -> ChangeVoice.islandPublic()
+                else -> "Island privacy: not known yet."
+            }
+            Text(
+                islandLine,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { contentDescription = islandLine }
+            )
+        }
+        item {
+            val private = state.joinability?.wire == "INVITE_ONLY"
+            val public = state.joinability?.wire == "OPEN"
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceButton(
+                    text = "Island private",
+                    selected = private,
+                    spoken = "Island private. Only your party can join" +
+                        if (private) ", selected" else "",
+                    onClick = { actions.islandPrivate(true) }
+                )
+                ChoiceButton(
+                    text = "Island public",
+                    selected = public,
+                    spoken = "Island public. Anyone can join your party" +
+                        if (public) ", selected" else "",
+                    onClick = { actions.islandPrivate(false) }
                 )
             }
         }
