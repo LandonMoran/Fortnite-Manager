@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -109,7 +110,7 @@ internal fun ModeTab(state: AppState, actions: ShellActions) {
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
                             .clickable { actions.switchResult(result) }
-                            .semantics {
+                            .semantics(mergeDescendants = true) {
                                 contentDescription = "$line. Choose this mode to switch to it."
                             },
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -118,7 +119,9 @@ internal fun ModeTab(state: AppState, actions: ShellActions) {
                         Text(
                             text = line,
                             style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(16.dp)
+                            modifier = Modifier
+                                .padding(16.dp)
+                                .clearAndSetSemantics {}
                         )
                     }
                 }
@@ -189,9 +192,14 @@ internal fun ChoiceButton(
     val modifier = Modifier
         .heightIn(min = 56.dp)
         .semantics { contentDescription = spoken }
+    // The control speaks one sentence; its own label adds nothing a second time.
     if (selected) {
-        Button(onClick = onClick, modifier = modifier) { Text(text) }
+        Button(onClick = onClick, modifier = modifier) {
+            Text(text, modifier = Modifier.clearAndSetSemantics {})
+        }
     } else {
-        OutlinedButton(onClick = onClick, modifier = modifier) { Text(text) }
+        OutlinedButton(onClick = onClick, modifier = modifier) {
+            Text(text, modifier = Modifier.clearAndSetSemantics {})
+        }
     }
 }
