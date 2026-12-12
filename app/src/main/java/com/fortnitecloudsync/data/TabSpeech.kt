@@ -63,11 +63,18 @@ object TabSpeech {
         ShellTab.SETTINGS -> ""
         ShellTab.PROGRESS -> ""
         ShellTab.BATTLE_PASS -> ""
+        ShellTab.SPRITES -> spritesSpeech()
         ShellTab.LOCKER -> lockerSpeech(locker)
         ShellTab.SHOP -> shopSpeech(shop)
         ShellTab.PARTY -> partySpeech(partyPlayers, isLeader)
         ShellTab.PRESENCE -> presence(presence)
     }
+
+    /**
+     * The Sprites tab: how many Sprites the season lists, and the one fact that
+     * matters more. It is a reference list, not his collection.
+     */
+    private fun spritesSpeech(): String = "10 Sprites this season. Not your collection."
 
     /** The party: how many players, then whether he leads it. */
     fun partySpeech(partyPlayers: Int?, isLeader: Boolean?): String = when {
