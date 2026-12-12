@@ -15,7 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,7 +31,12 @@ internal fun SectionHeading(text: String) {
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp)
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .semantics {
+                heading()
+                contentDescription = text
+            }
     )
 }
 
@@ -43,35 +50,35 @@ internal fun SettingRow(
         "choice" -> setting.choices.firstOrNull { it.value == setting.value }?.label ?: setting.value
         else -> if (setting.value.isBlank()) "Game default" else setting.value
     }
-    val spoken = buildString {
-        append(setting.label)
-        append(". ")
-        append(valueText)
-        append(".")
-        if (setting.changed) append(" Changed.")
-        if (tabName != null) {
-            append(" In the ")
-            append(tabName)
-            append(" tab.")
-        }
-        append(" Choose this setting to change it.")
-    }
+    val spoken = settingSentence(
+        label = setting.label,
+        value = valueText,
+        changed = setting.changed,
+        description = if (setting.showDescription) setting.description else "",
+        tabName = tabName
+    )
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
-            .semantics { contentDescription = spoken },
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = setting.label,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (setting.changed) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .clearAndSetSemantics {}
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -80,16 +87,46 @@ internal fun SettingRow(
                     color = if (setting.changed) MaterialTheme.colorScheme.tertiary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clearAndSetSemantics {}
                 )
             }
             if (setting.showDescription && setting.description.isNotBlank()) {
                 Text(
                     text = setting.description,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clearAndSetSemantics {}
                 )
             }
         }
     }
+}
+
+/**
+ * One setting as one sentence: its name, its value, whether the draft changed it,
+ * which tab holds it, and what choosing it does.
+ */
+internal fun settingSentence(
+    label: String,
+    value: String,
+    changed: Boolean,
+    description: String,
+    tabName: String?
+): String = buildString {
+    append(label)
+    append(". ")
+    append(value)
+    append(".")
+    if (changed) append(" Changed.")
+    if (description.isNotBlank()) {
+        append(" ")
+        append(description)
+    }
+    if (tabName != null) {
+        append(" In the ")
+        append(tabName)
+        append(" tab.")
+    }
+    append(" Choose this setting to change it.")
 }

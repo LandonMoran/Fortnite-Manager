@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +51,7 @@ import com.fortnitecloudsync.data.RewardRowLine
 @Composable
 fun PassesTab(state: PassesUiState, actions: PassesActions) {
     val view = LocalView.current
+    val top = rememberTabTop()
 
     LaunchedEffect(Unit) { actions.load() }
     LaunchedEffect(state.noticeId) {
@@ -57,11 +59,12 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
     }
 
     if (state.pendingClaim != null) {
+        // Both answers name the reward, so a button is never a bare "yes".
         ConfirmDialog(
             question = state.claimQuestion,
             body = "One reward is claimed now, and it is kept.",
-            confirm = "Yes, claim it",
-            dismiss = "No, keep it",
+            confirm = "Yes, claim ${state.pendingName}",
+            dismiss = "No, keep ${state.pendingName}",
             onConfirm = actions.confirmClaim,
             onDismiss = actions.cancelClaim
         )
@@ -84,6 +87,7 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .weight(1f)
+                        .tabTop(top)
                         .semantics { heading() }
                 )
                 OutlinedButton(
@@ -95,7 +99,7 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text("Refresh Battle Pass")
+                    Text("Refresh Battle Pass", modifier = Modifier.clearAndSetSemantics {})
                 }
             }
         }
@@ -116,11 +120,15 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
 
         if (state.ownedPasses.isNotEmpty()) {
             item {
+                val ownedLine = ownedPassesHeading(state.ownedPasses.size)
                 Text(
-                    "Other passes you own",
+                    ownedLine,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.semantics { heading() }
+                    modifier = Modifier.semantics {
+                        heading()
+                        contentDescription = ownedLine
+                    }
                 )
             }
             items(state.ownedPasses, key = { "owned-" + it }) { line ->
@@ -158,13 +166,14 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
         if (state.rewardGroups.isNotEmpty()) {
             item {
                 Divider(modifier = Modifier.padding(vertical = 4.dp))
+                val heading = rewardsHeading(state.rewardGroups, state.rewardsLine)
                 Text(
-                    "Rewards",
+                    heading,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.semantics {
                         heading()
-                        contentDescription = "Rewards"
+                        contentDescription = heading
                     }
                 )
                 Text(
@@ -181,20 +190,40 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
     }
 }
 
+/** One stat line. The text is the node, so it is not said a second time. */
 @Composable
 private fun StatLine(text: String) {
     if (text.isBlank()) return
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyLarge,
-        modifier = Modifier.semantics { contentDescription = text }
-    )
+    Text(text = text, style = MaterialTheme.typography.bodyLarge)
+}
+
+/** `Rewards, 150 rewards` once the count is read, and `Rewards` before that. */
+internal fun rewardsHeading(groups: List<RewardGroupLine>, countLine: String): String {
+    if (groups.isEmpty()) return "Rewards"
+    val count = countLine.trim().trimEnd('.')
+    return if (count.isBlank()) "Rewards" else "Rewards, $count"
+}
+
+/** `Other passes you own, 2 passes`: a heading says how many rows it holds. */
+internal fun ownedPassesHeading(count: Int): String =
+    "Other passes you own, " + if (count == 1) "1 pass" else "$count passes"
+
+/** `Outfits, 12 rewards`: a group says how big it is before its rows. */
+internal fun rewardGroupHeading(name: String, count: Int): String =
+    name + ", " + if (count == 1) "1 reward" else "$count rewards"
+
+/** One reward, said as one sentence: the name, its kind, its price and its state. */
+internal fun rewardSentence(reward: RewardRowLine): String {
+    val description = reward.description.trim()
+    return reward.name + ". " + reward.rowLine + "." +
+        if (description.isBlank()) "" else " $description"
 }
 
 @Composable
 private fun RewardGroup(group: RewardGroupLine, actions: PassesActions) {
+    val line = rewardGroupHeading(group.name, group.rows.size)
     Text(
-        group.name,
+        line,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
@@ -202,7 +231,7 @@ private fun RewardGroup(group: RewardGroupLine, actions: PassesActions) {
             .padding(top = 8.dp)
             .semantics {
                 heading()
-                contentDescription = group.name
+                contentDescription = line
             }
     )
     group.rows.forEach { reward -> RewardRow(reward, actions) }
@@ -214,8 +243,7 @@ private fun RewardGroup(group: RewardGroupLine, actions: PassesActions) {
  */
 @Composable
 private fun RewardRow(reward: RewardRowLine, actions: PassesActions) {
-    val spoken = reward.name + ". " + reward.rowLine + "." +
-        if (reward.description.isBlank()) "" else " " + reward.description
+    val spoken = rewardSentence(reward)
 
     Card(
         modifier = Modifier
@@ -225,30 +253,50 @@ private fun RewardRow(reward: RewardRowLine, actions: PassesActions) {
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(reward.name, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                reward.rowLine,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (reward.description.isNotBlank()) {
-                Text(reward.description, style = MaterialTheme.typography.bodySmall)
-            }
-            if (reward.claimed) {
+            // The words are one node: the name, the kind, the price and the state
+            // are heard as one sentence, not as four fragments.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) { contentDescription = spoken }
+            ) {
                 Text(
-                    "Claimed",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.semantics { contentDescription = spoken }
+                    reward.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.clearAndSetSemantics {}
                 )
-            } else {
+                Text(
+                    reward.rowLine,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clearAndSetSemantics {}
+                )
+                if (reward.description.isNotBlank()) {
+                    Text(
+                        reward.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.clearAndSetSemantics {}
+                    )
+                }
+                if (reward.claimed) {
+                    Text(
+                        "Claimed",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.clearAndSetSemantics {}
+                    )
+                }
+            }
+            if (!reward.claimed) {
+                // The button says its action and its target, for example
+                // "Claim Sprite Falls, free reward."
                 Button(
                     onClick = { actions.askClaim(reward.offerId) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .semantics { contentDescription = reward.claimLabel + " " + spoken }
+                        .semantics { contentDescription = reward.claimLabel }
                 ) {
-                    Text(reward.claimLabel)
+                    Text(reward.claimLabel, modifier = Modifier.clearAndSetSemantics {})
                 }
             }
         }
