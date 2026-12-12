@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -180,7 +181,9 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
                     modifier = Modifier.semantics { contentDescription = state.rewardsLine }
                 )
             }
-            items(state.rewardGroups, key = { "group-" + it.name }) { group ->
+            // The index is in the key, so two categories that share a title can
+            // never give the list two equal keys (which would crash the tab).
+            itemsIndexed(state.rewardGroups, key = { index, group -> "group-$index-" + group.name }) { _, group ->
                 RewardGroup(group, actions)
             }
         } else if (state.rewardsNotice.isNotBlank()) {
@@ -264,13 +267,15 @@ internal fun rewardGroupHeading(name: String, count: Int): String =
 /** One reward, said as one sentence: the name, its kind, its price and its state. */
 internal fun rewardSentence(reward: RewardRowLine): String {
     val description = reward.description.trim()
-    return reward.name + ". " + reward.rowLine + "." +
+    // A reply with no name still gets a name he can hear.
+    val name = reward.name.ifBlank { "Unnamed reward" }
+    return name + ". " + reward.rowLine + "." +
         if (description.isBlank()) "" else " $description"
 }
 
 @Composable
 private fun RewardGroup(group: RewardGroupLine, actions: PassesActions) {
-    val line = rewardGroupHeading(group.name, group.rows.size)
+    val line = rewardGroupHeading(group.name.ifBlank { "Rewards" }, group.rows.size)
     Text(
         line,
         style = MaterialTheme.typography.titleSmall,
