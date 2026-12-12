@@ -90,6 +90,8 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
             try {
                 withContext(Dispatchers.IO) { PromotePartyMember(api).promote(partyId, accountId) }
                 speak("$name is now the leader.")
+                // He already heard this change; the read that follows says nothing.
+                partyChanges.reset()
                 refreshPartyInternal()
             } catch (e: PartyException) {
                 speak(e.speakable)
@@ -110,6 +112,8 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
             try {
                 withContext(Dispatchers.IO) { KickPartyMember(api).kick(partyId, accountId) }
                 speak("$name is no longer in your party.")
+                // He already heard this change; the read that follows says nothing.
+                partyChanges.reset()
                 refreshPartyInternal()
             } catch (e: PartyException) {
                 speak(e.speakable)
