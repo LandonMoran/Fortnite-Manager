@@ -2,6 +2,34 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.29] - 2026-12-12
+
+### Added — the XP left in this Battle Pass level
+- **One new line in Progress, after the level and the XP.** For his account it
+  reads `39,398 XP to level 23.` The number is the flat level cost minus
+  `book_xp`, and the next level is `book_level` plus one.
+- **The rule is said once, in the same row.** `A level costs 80,000 XP this
+  season.` Two short sentences in one TalkBack node, and the row is not a live
+  region, so a refresh does not read it out again.
+- **The cost is a per-season constant, not a typed number.** `LevelXpCost` holds
+  one entry for season 44 (`80_000`). A new season adds one entry and no other
+  code changes.
+- **Checked against his own history.** At level 20 with 78,025 XP the line said
+  1,975 to level 21, and the level then rose. At level 22 with 40,602 XP it says
+  39,398 to level 23. Both reads are tests.
+- **No line when the profile cannot prove it.** A missing `book_level` or
+  `book_xp`, or a season with no known cost, shows no row at all. An XP value at
+  or above the cost means the level should have risen, so the row says `XP to the
+  next level is not known right now.` instead of a wrong number.
+- **Each read is logged.** The status log gets one line with `book_level`,
+  `book_xp`, the season and the words the screen says, so the curve can be
+  checked from the history.
+- **The profile read did not change.** The Progress tab already reads QueryProfile
+  on athena; the same answer carries `book_level` and `book_xp`, so there is no
+  new endpoint, call, header or body.
+
+This is 1.0.29 (31), one patch above 1.0.28 (30), so it installs in place.
+
 ## [1.0.28] - 2026-12-12
 
 ### Added - the Sprites tab reads his own Sprites
