@@ -2,6 +2,39 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.25] - 2026-12-12
+
+### Changed — the Sprites tab reads the Sprite service, not the wiki
+- **One keyless call, kept for the session.** `GET https://prod.fn-api.cc/v1/sprites`
+  needs no key, no token and no header. The first open of the tab makes the call,
+  and every later open in the same session reads the answer from memory.
+- **Only this season's Sprites are listed, and the count comes from the answer.**
+  The reply carries 79 Sprites across `CH7S3`, `Ch7MS`, `Ch7S4` and `Ch8S1`. The
+  tab keeps the `Ch8S1` entries and counts them, so `10 Sprites in Infinite
+  Season 1.` is read from the list, not typed into the app. A Chapter 7 Sprite is
+  never shown.
+- **The cards are in the service's dex order**, 70 to 79: Nox first, Fin last.
+- **The new fields are said where they mean something.** Each card adds one
+  sentence: `Ability Nox Haste, with levels 1 to 5.` and, when a variant carries
+  one, `Infinite Fin needs level 10.` A variant that needs level 1 adds nothing.
+  The Sprite's own `minInfiniteLevel`, `maxInfiniteLevel` and `infiniteLevels` are
+  null on all 79 entries; the numbers live on `variants[]`, which is where the app
+  reads them.
+- **A perk's numbers are not said.** `perks[].scaling[].levels[]` gives a value
+  for each level 1 to 5 but never says what it counts, so no value is read out.
+  The card says how many levels the perk reaches and no more.
+- **A failed read is one sentence and no card.** `The Sprite list did not load.
+  Check the connection, then open this tab again.` The list stays empty, the app
+  does not crash, and the call is not repeated in this session.
+- **The honesty line stays.** The tab still says the Sprite collection, the Sprite
+  Dust and the Gizmos are not in the profile this app reads. The wording now names
+  the Sprite service, because the list is a service's, not a wiki's.
+- **The tab's own line no longer states a count.** It says `The season's Sprite
+  list. Not your collection.`, because the count is known only after the read.
+- **Quests, rewards, the party, fill and the sign-in are untouched.**
+
+This is 1.0.25 (27), one patch above 1.0.24 (26), so it installs in place.
+
 ## [1.0.24] - 2026-12-12
 
 ### Added — fill, proved on the party, and the state said before a change
@@ -404,17 +437,17 @@ Uses `kotlin-core/discovery` unchanged: the same discovery token call, the same
 
 ### Changed
 - **The main screen code is now ten small files.** The one 60 KB file that held all
-the screen messages became ten files, each under 13 KB, one for each kind of work:
-app settings, state, party actions, the shared fields, the shell, chat, files, the
-Party tab, sign-in and the Fortnite settings editor. A small `MainViewModel.kt`
-still ties them together, so no screen code changed. Behaviour is the same.
+  the screen messages became ten files, each under 13 KB, one for each kind of work:
+  app settings, state, party actions, the shared fields, the shell, chat, files, the
+  Party tab, sign-in and the Fortnite settings editor. A small `MainViewModel.kt`
+  still ties them together, so no screen code changed. Behaviour is the same.
 - **Every spoken message says what happened and what to do next.** For example, a
-refused sign-in says the code works once and expires in about 5 minutes, and to
-start the sign-in again. Declining a party invite says the invite is gone and to
-ask the player to invite you again. Uploading a file says the cloud copy is
-replaced and the copy on your phone stays. A failed Fortnite settings read says
-Epic sent no answer and to check the connection. A failed setting change says
-Epic did not keep it and to choose the value again.
+  refused sign-in says the code works once and expires in about 5 minutes, and to
+  start the sign-in again. Declining a party invite says the invite is gone and to
+  ask the player to invite you again. Uploading a file says the cloud copy is
+  replaced and the copy on your phone stays. A failed Fortnite settings read says
+  Epic sent no answer and to check the connection. A failed setting change says
+  Epic did not keep it and to choose the value again.
 
 The notes for 1.0.9, and the notes that were written before it, are in
 [docs/CHANGELOG-OLDER.md](docs/CHANGELOG-OLDER.md).
