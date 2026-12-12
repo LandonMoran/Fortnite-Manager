@@ -169,7 +169,10 @@ class MainActivity : ComponentActivity() {
                             passesActions = PassesActions(
                                 load = { passesViewModel.load() },
                                 refresh = { passesViewModel.refresh() },
-                                openReward = { id -> passesViewModel.openReward(id) }
+                                openReward = { id -> passesViewModel.openReward(id) },
+                                askClaim = { id -> passesViewModel.askClaim(id) },
+                                confirmClaim = { passesViewModel.confirmClaim() },
+                                cancelClaim = { passesViewModel.cancelClaim() }
                             )
                         )
                     }
