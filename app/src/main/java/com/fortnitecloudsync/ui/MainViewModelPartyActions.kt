@@ -131,7 +131,7 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
         viewModelScope.launch {
             val found = withContext(Dispatchers.IO) {
                 runCatching {
-                    Friends(UrlConnectionTransport(), { Session.partyToken() }, account).search(query)
+                    Friends(UrlConnectionTransport(), { Session.epicToken() }, account).search(query)
                 }.getOrNull()
             }
             if (_state.value.friendQuery != query) return@launch
@@ -148,8 +148,17 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
         launchWithLoading {
             val api = partyApi() ?: return@launchWithLoading
             try {
-                withContext(Dispatchers.IO) { InvitePartyMember(api).invite(friend.accountId) }
-                speak("You invited ${friend.displayName}.")
+                val response = withContext(Dispatchers.IO) {
+                    InvitePartyMember(api).invite(friend.accountId)
+                }
+                // 409 proves an invite is already waiting, so say that, not "invited".
+                speak(
+                    if (response.status == 409) {
+                        "An invite to ${friend.displayName} was already waiting."
+                    } else {
+                        "You invited ${friend.displayName}."
+                    }
+                )
                 refreshPartyInternal()
             } catch (e: PartyException) {
                 speak(inviteSentence(e, friend.displayName))
@@ -162,9 +171,13 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
     /** The invite only works when his game is online and in a party. Say that plainly. */
     internal fun inviteSentence(error: PartyException, name: String): String = when {
         error.errorCode?.contains("user_is_offline") == true ->
-            "$name is not online. Ask them to open Fortnite, then invite again."
+            "Epic refused the invite: that player is offline."
         error.errorCode?.contains("user_has_no_party") == true ->
-            "Your game is not in a party. Join the party in Fortnite, then invite again."
+            "Epic refused the invite: your game is not in a party."
+        error.errorCode?.contains("user_busy") == true ->
+            "Epic refused the invite: that player is busy."
+        error.errorCode?.contains("invite_already_exists") == true ->
+            "An invite to $name was already waiting."
         else -> error.speakable
     }
 }

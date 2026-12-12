@@ -14,7 +14,7 @@ module with no caller is not wired.
 | 3 | Mode switch by launch link | Implemented | `app/.../data/ModeSwitch.launch` / `launchIsland`, UI `ModeTab` → `MainViewModel.switchMode` / `switchToResult` |
 | 4 | Discover pane: search over live link codes, resolve a code and its link type | Implemented | `kotlin-core/discovery/.../ModeSearch.search`, `lookup`, `record` (`GET /links/api/fn/mnemonic/{code}`, `linkType`); UI `ModeTab` → `MainViewModel.searchLive` |
 | 5 | Party: read, invite, join, ask to join, leave, party chat send | Implemented | Read `FetchPartyState.state`; invite `InvitePartyMember.invite`; join `AcceptPartyInvite.accept` → `JoinPartyById.join`; ask to join `RequestToJoinParty.send` through `PartyExtrasBar` (new **Ask to join** button, Party tab); leave `KickPartyMember.leave`; chat `EpicChat.send` from `MainViewModel.sendChat` |
-| 6 | Friends list and friend requests | Partial (read-only) | `kotlin-core/eosparties/.../Friends.all` and `Friends.requests` (`GET /friends/api/v1/{accountId}/summary`); UI `PartyTab` friend list, and `PartyExtrasBar` → **Friend requests** dialog. Accepting a request has no proven call in this repository, so there is no button |
+| 6 | Friends list and friend requests | Implemented | `kotlin-core/eosparties/.../Friends.all`, `Friends.requests` (`GET /friends/api/v1/{accountId}/summary`), `Friends.accept` (`POST /friends/api/v1/{me}/friends/{friendId}`) and `Friends.decline` (`DELETE` on the same path); UI `PartyTab` friend list, and `PartyExtrasBar` → **Friend requests** dialog with an Accept and a Decline button per request |
 | 7 | Locker: read and write the active loadout group, backup before write | Implemented | Read `LockerService.group`, `AthenaProfile.items`; write `LockerService.equipWithStyles` / `applyPreset` (`PUT /active-loadout-group`, whole schema sent back); backup `LockerBackup.save` → `locker-backup.json` in the app's files, set in `AppBackend.prepare` |
 | 8 | Item shop: catalog, V-Bucks balance, buy guard | Implemented | `kotlin-core/shop/.../ShopService.catalog` / `history` (`Currency:MtxPurchased` in common_core) / `purchase`; `BuyGuard` and `ConfirmedBuy`; UI `ShopTab` → `ShopViewModel.buy` / `confirmBuy` |
 | 9 | Progress: level, XP, season wins, quests, Battle Pass with claimed offers | Implemented | `kotlin-core/progress/.../AthenaProgress`, `QuestTextApi`, `SeasonPasses`; UI `ProgressViewModel`, `PassesViewModel` |
@@ -47,10 +47,11 @@ module with no caller is not wired.
    field is `stash.globalcash`. No screen has a place for it and no meaning for
    that number is proven, so the app does not read it. Showing it as V-Bucks
    would be a wrong number. Tell me what the number is, and where it should go.
-2. **Accepting a friend request (item 6).** Reading the requests is done. The
-   accept call is a write that no proven source in this repository covers, so
-   the app says to accept it in Fortnite. If you have the working call, I will
-   add it with its test.
+2. **A live call for the three writes (item 5 and 6).** The accept and decline
+   calls follow the friends service's own documented routes and fortnitepy, and
+   the party invite and the Whisper follow FA11y and the module's earlier live
+   proof. The routes answered `401` to an unauthenticated probe, so they exist.
+   No call has been made with a real token yet.
 3. **A live check on the phone.** No call in this audit was made against the
    account. The new buttons and the typed-code search are unit tested, not tried
    on the device.

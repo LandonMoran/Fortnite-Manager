@@ -20,7 +20,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
@@ -59,8 +61,9 @@ data class PartyExtrasState(
  *
  * The friends summary is one read for both lists. Requesting to join goes to the
  * player, not to a party id, exactly as `RequestToJoinParty.send` sends it.
- * Accepting a friend request has no proven call in this repository, so there is
- * no button for it and the dialog says where to accept it.
+ * A friend request is answered with the friends service's own POST or DELETE,
+ * the two calls `Friends.accept` and `Friends.decline` send. The button says the
+ * player's name, and the result is one short sentence.
  */
 class PartyExtrasViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -89,7 +92,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    Friends(transport, { Session.partyToken() }, accountId()).search(wanted)
+                    Friends(transport, { Session.epicToken() }, accountId()).search(wanted)
                 }
             }
             _state.value = _state.value.copy(busy = false, searched = true)
@@ -142,7 +145,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    Friends(transport, { Session.partyToken() }, accountId()).requests()
+                    Friends(transport, { Session.epicToken() }, accountId()).requests()
                 }
             }
             _state.value = _state.value.copy(busy = false, requestsRead = true)
@@ -160,6 +163,55 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 _state.value = _state.value.copy(requests = emptyList())
                 speak(sentence(error, "friend requests"))
             }
+        }
+    }
+
+    /** Accept one request. Nothing is said to have worked until the reply says so. */
+    fun accept(request: FriendRequest) = respond(request, accept = true)
+
+    /** Decline one request. A 404 also leaves no request, so it counts as declined. */
+    fun decline(request: FriendRequest) = respond(request, accept = false)
+
+    private fun respond(request: FriendRequest, accept: Boolean) {
+        if (_state.value.busy) return
+        _state.value = _state.value.copy(busy = true, notice = "")
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val operation =
+                        if (accept) "accepting the friend request" else "declining the friend request"
+                    val token = Session.epicToken()
+                        ?: throw PartyException.fromMessage(
+                            operation,
+                            null,
+                            Session.lastFailureSentence()
+                                ?: "Not signed in to Epic. Sign in to Epic first."
+                        )
+                    val friends = Friends(transport, { token }, accountId())
+                    if (accept) friends.accept(request) else friends.decline(request)
+                }
+            }
+            _state.value = _state.value.copy(busy = false)
+            result.onSuccess {
+                _state.value = _state.value.copy(
+                    requests = _state.value.requests.filterNot {
+                        it.accountId == request.accountId
+                    }
+                )
+                speak(if (accept) "Friend request accepted." else "Friend request declined.")
+            }
+            result.onFailure { error ->
+                speak(friendSentence(error, accept))
+            }
+        }
+    }
+
+    private fun friendSentence(error: Throwable, accept: Boolean): String {
+        val party = error as? PartyException
+        return party?.speakable ?: if (accept) {
+            "Epic did not accept the friend request. Check your connection, then try again."
+        } else {
+            "Epic did not decline the friend request. Check your connection, then try again."
         }
     }
 
@@ -236,6 +288,8 @@ internal fun PartyExtrasBar() {
     if (requests) {
         FriendRequestsDialog(
             state = state,
+            onAccept = viewModel::accept,
+            onDecline = viewModel::decline,
             onClose = { requests = false }
         )
     }
@@ -313,6 +367,8 @@ private fun AskToJoinDialog(
 @Composable
 private fun FriendRequestsDialog(
     state: PartyExtrasState,
+    onAccept: (FriendRequest) -> Unit,
+    onDecline: (FriendRequest) -> Unit,
     onClose: () -> Unit
 ) {
     AlertDialog(
@@ -322,7 +378,7 @@ private fun FriendRequestsDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.busy) {
                     Text(
-                        "Reading your friend requests now.",
+                        "Talking to Epic now.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 } else if (state.requests.isEmpty()) {
@@ -332,24 +388,47 @@ private fun FriendRequestsDialog(
                     )
                 } else {
                     state.requests.forEach { request ->
-                        val name = request.displayName.ifBlank { "A player" }
+                        val name = request.displayName.ifBlank { "a player" }
                         val line = "$name asks to be your friend."
-                        Text(
-                            line,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.semantics { contentDescription = line }
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                line,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.semantics { contentDescription = line }
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { onAccept(request) },
+                                    enabled = !state.busy,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .semantics {
+                                            contentDescription =
+                                                "Accept friend request from $name"
+                                        }
+                                ) { Text("Accept") }
+                                OutlinedButton(
+                                    onClick = { onDecline(request) },
+                                    enabled = !state.busy,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .semantics {
+                                            contentDescription =
+                                                "Decline friend request from $name"
+                                        }
+                                ) { Text("Decline") }
+                            }
+                        }
                     }
-                    Text(
-                        "This app reads the requests only. Accept a request in Fortnite.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
                 }
                 if (state.notice.isNotBlank()) {
                     Text(
                         state.notice,
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.semantics { contentDescription = state.notice }
+                        modifier = Modifier.semantics {
+                            contentDescription = state.notice
+                            liveRegion = LiveRegionMode.Assertive
+                        }
                     )
                 }
             }
