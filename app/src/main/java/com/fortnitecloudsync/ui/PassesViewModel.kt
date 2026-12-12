@@ -3,14 +3,17 @@ package com.fortnitecloudsync.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.fortnitecloudsync.data.PassPageLine
-import com.fortnitecloudsync.data.PassRewardLine
 import com.fortnitecloudsync.data.PassesUiState
 import com.fortnitecloudsync.data.QuestGroupLine
 import com.fortnitecloudsync.data.QuestRowLine
+import com.fortnitecloudsync.data.RewardGroupLine
+import com.fortnitecloudsync.data.RewardRowLine
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.eosparties.PartyTransport
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.progress.AthenaProgress
+import com.fortnitecloudsync.progress.ClaimText
+import com.fortnitecloudsync.progress.OwnedSummary
 import com.fortnitecloudsync.progress.PassesText
 import com.fortnitecloudsync.progress.QuestGroups
 import com.fortnitecloudsync.progress.QuestList
@@ -20,6 +23,9 @@ import com.fortnitecloudsync.progress.QuestTextApi
 import com.fortnitecloudsync.progress.SeasonPass
 import com.fortnitecloudsync.progress.SeasonPassPayload
 import com.fortnitecloudsync.progress.SeasonPasses
+import com.fortnitecloudsync.progress.SeasonXpApi
+import com.fortnitecloudsync.progress.SeasonXpText
+import com.fortnitecloudsync.progress.SeasonOffers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,36 +35,45 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The Battle Pass tab: read only.
+ * The Battle Pass tab: the season, the rewards, the claim and his quests.
  *
- * The payload gives the season name, the level, the pages and the rewards. The
- * claimed flag comes from the athena profile's purchased_offers. There is no
- * claim call here: a claim spends a Battle Star for good, and the route is not
- * proven on season 44.
+ * The two catalogue replies are read once and kept for the session, so no row
+ * makes a call. The claimed flag comes from the athena profile's
+ * `purchased_offers`, and a claim is only ever reported as done when a profile
+ * read after the claim holds the offer id.
  *
- * The quests come from the same athena read. Each quest needs one text call for
- * its words and its target, so the rows are drawn first and the text is read in
- * small batches; every batch replaces the rows with the ones whose words arrived.
+ * The quests come from the same profile read. Each quest needs one text call for
+ * its words and its target, so the rows are drawn first and the text arrives in
+ * small batches.
  */
-class PassesViewModel(application: Application) : AndroidViewModel(application) {
+class PassesViewModel(
+    application: Application,
+    private val transport: PartyTransport = UrlConnectionTransport()
+) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow(PassesUiState())
     val state: StateFlow<PassesUiState> = _state.asStateFlow()
 
-    private val transport = UrlConnectionTransport()
     private val payload = SeasonPassPayload(transport)
     private val text = QuestTextApi(transport)
-    private var pass: SeasonPass? = null
+    private val xpService = SeasonXpApi(transport)
+
     private var noticeSeq = 0L
 
-    /** The quests, once the profile is read. */
+    /** The catalogue, kept for the session. Null means it was not read yet. */
+    private var catalogue: SeasonPass? = null
+    private var catalogueFailed = false
+    private var summaries: List<OwnedSummary>? = null
+
+    /** The season XP of each quest, kept for the session. Null means it failed. */
+    private var xp: Map<String, Int>? = null
+    private var xpAsked = false
+
+    private var progress: AthenaProgress? = null
     private var questSections: List<QuestSection> = emptyList()
-
-    /** The text read for a quest. A null value means the service answered nothing. */
     private val questTexts = HashMap<String, QuestText?>()
-
-    /** The text read for the rows on screen. */
     private var questJob: Job? = null
+    private var claimJob: Job? = null
 
     private fun speak(sentence: String) {
         noticeSeq += 1
@@ -82,13 +97,13 @@ class PassesViewModel(application: Application) : AndroidViewModel(application) 
     fun refresh() {
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
-            val season = withContext(Dispatchers.IO) { payload.battlePass() }
-            if (season == null) {
-                _state.value = _state.value.copy(busy = false)
-                speak("The Battle Pass could not be read. Check your connection, then refresh it again.")
-                return@launch
+            val season = catalogue ?: withContext(Dispatchers.IO) { payload.battlePass() }
+                ?.also { catalogue = it }
+            if (season == null) catalogueFailed = true
+            if (summaries == null) {
+                summaries = withContext(Dispatchers.IO) { payload.passes() }
             }
-            val summaries = withContext(Dispatchers.IO) { payload.passes() }
+            readXp()
             val account = Session.accountId()
             val bearer = withContext(Dispatchers.IO) { token() }
             val athena = if (account != null && bearer != null) {
@@ -96,50 +111,78 @@ class PassesViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 null
             }
+            progress = athena
+            publishSeason(season, athena)
 
-            val item = athena?.battlePassItem()
-            val claimed = item?.purchasedOffers.orEmpty().toSet()
-            val marked = season.withClaimed(claimed)
-            pass = marked
-
-            val owned = if (athena != null) {
-                SeasonPasses.ownedPasses(summaries, athena.seasonItems)
-                    .mapNotNull { owned ->
-                        val level = owned.level ?: return@mapNotNull null
-                        val max = owned.maxLevel ?: return@mapNotNull null
-                        PassesText.ownedPass(owned.name, level, max)
-                    }
-            } else {
-                emptyList()
+            if (season == null && athena != null) {
+                speak(CATALOGUE_FAILED)
             }
-
-            _state.value = _state.value.copy(
-                loaded = true,
-                busy = false,
-                seasonName = marked.seasonName,
-                levelText = item?.level?.let { PassesText.level(it) }.orEmpty(),
-                starsText = item?.seasonTotal?.let { PassesText.battleStars(it) }.orEmpty(),
-                pages = marked.pages.map { page ->
-                    PassPageLine(
-                        number = page.number,
-                        label = PassesText.page(page.number, marked.pages.size),
-                        rewards = page.rewards.map { reward ->
-                            PassRewardLine(
-                                offerId = reward.offerId,
-                                name = reward.itemName.ifBlank { reward.offerId },
-                                priceText = PassesText.price(reward.cost, reward.currency, reward.isFree),
-                                description = reward.itemDescription,
-                                claimed = reward.claimed
-                            )
-                        }
-                    )
-                },
-                ownedPasses = owned
-            )
-
             startQuests(athena)
         }
     }
+
+    /** One XP list for the session; a failed read is not asked again. */
+    private suspend fun readXp() {
+        if (xp != null || xpAsked) return
+        xpAsked = true
+        xp = withContext(Dispatchers.IO) { xpService.seasonXp() }
+        if (xp == null) speak(SeasonXpText.FAILED)
+    }
+
+    /** The header, the stars and the reward rows, from the profile read. */
+    private fun publishSeason(season: SeasonPass?, athena: AthenaProgress?) {
+        val item = athena?.battlePassItem()
+        val stars = item?.seasonTotal
+        val marked = season?.withClaimed(item?.purchasedOffers.orEmpty().toSet())
+        if (marked != null) catalogue = marked
+
+        val owned = if (athena != null) {
+            SeasonPasses.ownedPasses(summaries.orEmpty(), athena.seasonItems).mapNotNull { owned ->
+                val level = owned.level ?: return@mapNotNull null
+                val max = owned.maxLevel ?: return@mapNotNull null
+                PassesText.ownedPass(owned.name, owned.seasonName, level, max)
+            }
+        } else {
+            emptyList()
+        }
+
+        _state.value = _state.value.copy(
+            loaded = true,
+            busy = false,
+            seasonName = marked?.seasonName.orEmpty(),
+            levelText = item?.level?.let { PassesText.level(it) }.orEmpty(),
+            starsText = stars?.let { PassesText.battleStars(it) }.orEmpty(),
+            rewardGroups = marked?.let { groups(it, stars) }.orEmpty(),
+            rewardsLine = marked?.let { rewardsCount(it.rewardCount) }.orEmpty(),
+            // Said only when the profile shows he holds more than one pass with a level.
+            poolLine = if (owned.size >= 1 && stars != null) SeasonXpText.POOL else "",
+            ownedPasses = owned
+        )
+    }
+
+    private fun groups(pass: SeasonPass, stars: Int?): List<RewardGroupLine> =
+        pass.categories.map { category ->
+            RewardGroupLine(
+                name = category.title,
+                rows = category.rewards.map { reward ->
+                    val name = reward.itemName.ifBlank { reward.offerId }
+                    RewardRowLine(
+                        offerId = reward.offerId,
+                        name = name,
+                        typeName = reward.itemType,
+                        priceText = PassesText.price(reward.cost, reward.currency, reward.isFree),
+                        isFree = reward.freeForPlayer,
+                        cost = reward.cost,
+                        claimed = reward.claimed,
+                        description = PassesText.description(name, reward.itemDescription).orEmpty(),
+                        claimLabel = ClaimText.label(name, reward, stars)
+                    )
+                }
+            )
+        }
+
+    private fun rewardsCount(count: Int): String =
+        if (count == 1) "1 reward." else "$count rewards."
 
     /**
      * Draw the quest rows now, then read their text a few at a time. A failed
@@ -186,7 +229,7 @@ class PassesViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Replace the quest rows with the words that are known now. */
     private fun publishQuests(reading: Set<String>) {
-        val groups = QuestList.build(questSections, questTexts, reading)
+        val groups = QuestList.build(questSections, questTexts, reading, xp)
         _state.value = _state.value.copy(
             questGroups = groups.map { group ->
                 QuestGroupLine(
@@ -199,28 +242,85 @@ class PassesViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    /** Say one reward: its name, its description and whether it is claimed. */
+    /** Say one reward: its name, its description, its price and its state. */
     fun openReward(offerId: String) {
-        val row = _state.value.pages.flatMap { it.rewards }.firstOrNull { it.offerId == offerId }
-        val reward = pass?.pages.orEmpty()
-            .flatMap { it.rewards }
-            .firstOrNull { it.offerId == offerId }
-        if (row == null && reward == null) {
+        val row = _state.value.rewardGroups.flatMap { it.rows }.firstOrNull { it.offerId == offerId }
+        if (row == null) {
             speak("That reward is not in this Battle Pass. Refresh the Battle Pass.")
             return
         }
-        val name = (row?.name ?: reward?.itemName).orEmpty().ifBlank { offerId }
-        val description = (row?.description ?: reward?.itemDescription).orEmpty()
-        val price = row?.priceText
-            ?: reward?.let { PassesText.price(it.cost, it.currency, it.isFree) }
-            ?: ""
-        val claimed = row?.claimed ?: reward?.claimed ?: false
         val parts = ArrayList<String>()
-        parts.add("Reward. $name")
-        if (description.isNotBlank()) parts.add(description)
-        if (price.isNotBlank()) parts.add(price)
-        parts.add(if (claimed) "Claimed" else "Not claimed")
+        parts.add("Reward. " + row.name)
+        if (row.description.isNotBlank()) parts.add(row.description)
+        if (row.typeName.isNotBlank()) parts.add(row.typeName)
+        parts.add(row.priceText)
+        parts.add(if (row.claimed) "Claimed" else "Not claimed")
         speak(parts.joinToString(". ") + ".")
+    }
+
+    /**
+     * Ask first, then claim one reward. A claimed reward and one he cannot
+     * afford are answered at once, and nothing is sent for either.
+     */
+    fun askClaim(offerId: String) {
+        val row = _state.value.rewardGroups.flatMap { it.rows }.firstOrNull { it.offerId == offerId }
+        if (row == null) {
+            speak("That reward is not in this Battle Pass. Refresh the Battle Pass.")
+            return
+        }
+        if (row.claimed) {
+            speak("${row.name} is already claimed.")
+            return
+        }
+        val cost = row.cost
+        val stars = SeasonOffers.stars(progress)
+        if (!row.isFree && stars != null && stars < cost) {
+            speak(ClaimText.tooDear(row.name, cost, stars))
+            return
+        }
+        if (!row.isFree && stars == null) {
+            speak("The Battle Star count is not read yet. Refresh the Battle Pass.")
+            return
+        }
+        _state.value = _state.value.copy(pendingClaim = offerId, pendingName = row.name)
+    }
+
+    fun cancelClaim() {
+        _state.value = _state.value.copy(pendingClaim = null, pendingName = "")
+    }
+
+    /** The yes path: one claim, then a profile read, then the one sentence. */
+    fun confirmClaim() {
+        val offerId = _state.value.pendingClaim ?: return
+        val name = _state.value.pendingName
+        _state.value = _state.value.copy(pendingClaim = null, pendingName = "", claimBusy = true)
+        if (claimJob?.isActive == true) return
+        claimJob = viewModelScope.launch {
+            val account = Session.accountId()
+            val bearer = withContext(Dispatchers.IO) { token() }
+            if (account == null || bearer == null) {
+                _state.value = _state.value.copy(claimBusy = false)
+                return@launch
+            }
+            val response = withContext(Dispatchers.IO) {
+                runCatching { transport.send(SeasonOffers.request(account, bearer, offerId)) }.getOrNull()
+            }
+            if (response == null || !response.isSuccess) {
+                _state.value = _state.value.copy(claimBusy = false)
+                speak(ClaimText.refused(response?.body.orEmpty()))
+                return@launch
+            }
+            // A 200 is not proof: read the profile and the season item again.
+            val after = withContext(Dispatchers.IO) { AthenaQuery.read(transport, bearer, account) }
+            progress = after ?: progress
+            publishSeason(catalogue, progress)
+            _state.value = _state.value.copy(claimBusy = false)
+            if (SeasonOffers.claimed(after, offerId)) {
+                speak(ClaimText.done(name, SeasonOffers.stars(after)))
+            } else {
+                speak(ClaimText.unconfirmed(name))
+            }
+        }
     }
 
     companion object {
@@ -229,5 +329,9 @@ class PassesViewModel(application: Application) : AndroidViewModel(application) 
 
         /** Said once when the text service answers nothing. */
         const val TEXT_FAILED = "Quest text did not load, so some progress is not available."
+
+        /** Said once when the catalogue answers nothing. The quests still show. */
+        const val CATALOGUE_FAILED =
+            "The reward list did not load. Your quests are below."
     }
 }
