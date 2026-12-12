@@ -43,14 +43,16 @@ data class RewardRowLine(
     val name: String,
     /** The item kind, for example Outfit, Wrap or Loading Screen. */
     val typeName: String,
-    /** `free`, or the cost in stars. */
+    /** `free`, or the cost in stars or pass currency. */
     val priceText: String,
     val isFree: Boolean,
     val cost: Int,
     val claimed: Boolean,
     /** Said only when it adds words the name does not hold. */
     val description: String,
-    val claimLabel: String
+    val claimLabel: String,
+    /** True only on a pass whose claim is proved. A plain row sends nothing. */
+    val canClaim: Boolean = true
 ) {
     /** `Outfit, free reward, not claimed`. */
     val rowLine: String
@@ -70,21 +72,38 @@ data class QuestRowLine(val templateId: String, val sentence: String)
 /** One group of quest rows, under its own heading. */
 data class QuestGroupLine(val name: String, val rows: List<QuestRowLine>)
 
+/** One pass choice. [modeId] is never read aloud; [name] is. */
+data class PassChoiceLine(
+    val modeId: String,
+    val name: String,
+    val chosen: Boolean
+)
+
 /** Everything the Passes tab draws. */
 data class PassesUiState(
     val loaded: Boolean = false,
     val busy: Boolean = false,
+    /** The three passes, in the order they are said. */
+    val passChoices: List<PassChoiceLine> = emptyList(),
+    /** The pass on screen, for example `LEGO Pass`. */
+    val passName: String = "",
     val seasonName: String = "",
+    /** `Level 22 of 29`. */
     val levelText: String = "",
-    val starsText: String = "",
+    /** `3 pass currency`, or `21 Battle Stars`. */
+    val currencyText: String = "",
+    /** `LEGO Pass: owned.` Blank until the profile answers ownership. */
+    val passLine: String = "",
+    /** Why this pass has no claim button. Blank when it has one. */
+    val claimLine: String = "",
+    /** Said instead of rewards when this pass has no catalogue. */
+    val rewardsNotice: String = "",
     /** The rewards, grouped by the catalogue's own categories. */
     val rewardGroups: List<RewardGroupLine> = emptyList(),
-    /** `150 rewards.` Said once above the groups. */
+    /** `15 rewards.` Said once above the groups. */
     val rewardsLine: String = "",
     /** One line about the XP pool. Blank when it cannot be proved. */
     val poolLine: String = "",
-    /** Other passes he owns, such as `LEGO Pass, Winter Wishes, level 22 of 29`. */
-    val ownedPasses: List<String> = emptyList(),
     /** The quests inside the Battle Pass, grouped. Empty groups are not sent. */
     val questGroups: List<QuestGroupLine> = emptyList(),
     /** `12 quests in 5 groups.` Said once, above the groups. */
@@ -97,6 +116,8 @@ data class PassesUiState(
     val pendingClaim: String? = null,
     /** The name of the reward waiting for a yes. */
     val pendingName: String = "",
+    /** The mode id of the pass the pending claim belongs to. */
+    val pendingPass: String = "",
     /** True while a claim is in flight. */
     val claimBusy: Boolean = false,
     val notice: String = "",
@@ -111,6 +132,8 @@ data class PassesUiState(
 data class PassesActions(
     val load: () -> Unit = {},
     val refresh: () -> Unit = {},
+    /** Open one pass by its mode id. Nothing is claimed. */
+    val choose: (String) -> Unit = {},
     /** Say the name, the type and the description of one reward. */
     val openReward: (String) -> Unit = {},
     /** Ask before a claim. Nothing is sent until [confirmClaim]. */

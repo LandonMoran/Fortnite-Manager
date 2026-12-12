@@ -30,23 +30,26 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fortnitecloudsync.data.PassChoiceLine
 import com.fortnitecloudsync.data.PassesActions
 import com.fortnitecloudsync.data.PassesUiState
 import com.fortnitecloudsync.data.RewardGroupLine
 import com.fortnitecloudsync.data.RewardRowLine
 
 /**
- * The Battle Pass tab: the season, his quests, then the rewards.
+ * The Passes tab: the three passes, then the rewards of the open one.
  *
- * The rewards keep the catalogue's own categories and their order. An unclaimed
- * row is a button whose spoken name says what the tap does, and it always asks
- * once before anything is sent. A claimed row is plain text.
+ * The three choices are the first thing in the list, each one TalkBack node that
+ * says its pass by name. Under them are that pass's season, its level against
+ * its cap, its currency and its ownership line, then its rewards.
  *
- * His quests are a section of this same list, under their own heading and
- * grouped by the categories the quests carry. There is no other quest screen.
+ * His quests are a section of this same list, under their own heading, and they
+ * show on the Battle Pass only, because they are Battle Royale quests. There is
+ * no other quest screen.
  */
 @Composable
 fun PassesTab(state: PassesUiState, actions: PassesActions) {
@@ -79,9 +82,9 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (state.busy) {
-                        "Your Battle Pass. Reading."
+                        "Your Passes. Reading."
                     } else {
-                        "Your Battle Pass. Rewards from your Epic account."
+                        "Your Passes. Rewards from your Epic account."
                     },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
@@ -95,18 +98,22 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
                     enabled = !state.busy && !state.claimBusy,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .semantics { contentDescription = "Refresh your Battle Pass" }
+                        .semantics { contentDescription = "Refresh your passes" }
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text("Refresh Battle Pass", modifier = Modifier.clearAndSetSemantics {})
+                    Text("Refresh", modifier = Modifier.clearAndSetSemantics { })
                 }
             }
         }
 
         item { Notice(state.notice) }
 
-        // Said once, in the header, and only when the profile proves it.
+        if (state.passChoices.isNotEmpty()) {
+            item { PassChoices(state.passChoices, actions) }
+        }
+
+        // Said once, and only when the profile proves it.
         if (state.poolLine.isNotBlank()) {
             item {
                 Text(
@@ -118,51 +125,41 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
             }
         }
 
-        if (state.ownedPasses.isNotEmpty()) {
+        if (state.passName.isNotBlank()) {
             item {
-                val ownedLine = ownedPassesHeading(state.ownedPasses.size)
-                Text(
-                    ownedLine,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.semantics {
-                        heading()
-                        contentDescription = ownedLine
-                    }
-                )
-            }
-            items(state.ownedPasses, key = { "owned-" + it }) { line ->
-                Text(
-                    line,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = line }
-                )
-            }
-        }
-
-        if (state.seasonName.isNotBlank()) {
-            item {
+                val title = passTitle(state.passName, state.seasonName)
                 Divider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
-                    state.seasonName,
+                    title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.semantics {
                         heading()
-                        contentDescription = state.seasonName
+                        contentDescription = title
                     }
                 )
             }
         }
         item { StatLine(state.levelText) }
-        item { StatLine(state.starsText) }
+        item { StatLine(state.currencyText) }
+        item { StatLine(state.passLine) }
 
-        // His quests, inside the Battle Pass, one row each.
-        questsSection(state)
+        // One sentence when this pass has no proved claim. Nothing to tap.
+        if (state.claimLine.isNotBlank()) {
+            item {
+                Text(
+                    state.claimLine,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { contentDescription = state.claimLine }
+                )
+            }
+        }
 
-        // The rewards, after the quests, grouped by the catalogue's categories.
+        // His Battle Royale quests, inside the Battle Pass only.
+        if (battlePassOpen(state)) questsSection(state)
+
+        // The rewards, grouped by the catalogue's own categories.
         if (state.rewardGroups.isNotEmpty()) {
             item {
                 Divider(modifier = Modifier.padding(vertical = 4.dp))
@@ -186,8 +183,64 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
             items(state.rewardGroups, key = { "group-" + it.name }) { group ->
                 RewardGroup(group, actions)
             }
+        } else if (state.rewardsNotice.isNotBlank()) {
+            item {
+                Divider(modifier = Modifier.padding(vertical = 4.dp))
+                Text(
+                    "Rewards",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics {
+                        heading()
+                        contentDescription = "Rewards"
+                    }
+                )
+                Notice(state.rewardsNotice)
+            }
         }
     }
+}
+
+/**
+ * True when the open pass is the Battle Pass, whose quests these are. Before the
+ * choices are read there is no chosen pass, and the quests still show.
+ */
+private fun battlePassOpen(state: PassesUiState): Boolean =
+    state.passChoices.none { it.chosen } || state.passChoices.any { it.chosen && it.modeId == "br" }
+
+/**
+ * The three passes, one TalkBack node each. The button says its pass by name and
+ * its chosen state, and nothing else: no mode id is ever read aloud.
+ */
+@Composable
+private fun PassChoices(choices: List<PassChoiceLine>, actions: PassesActions) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        for (choice in choices) {
+            // The chosen pass is said as chosen, so a tap is never a surprise.
+            val spoken = if (choice.chosen) choice.name + ", chosen" else choice.name
+            OutlinedButton(
+                onClick = { actions.choose(choice.modeId) },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .semantics {
+                        contentDescription = spoken
+                        selected = choice.chosen
+                    }
+            ) {
+                Text(choice.name, modifier = Modifier.clearAndSetSemantics { })
+            }
+        }
+    }
+}
+
+/** `LEGO Pass, Winter Wishes`, or just the pass name when no season is read. */
+internal fun passTitle(passName: String, seasonName: String): String {
+    val season = seasonName.trim()
+    return if (season.isEmpty()) passName else "$passName, $season"
 }
 
 /** One stat line. The text is the node, so it is not said a second time. */
@@ -197,16 +250,12 @@ private fun StatLine(text: String) {
     Text(text = text, style = MaterialTheme.typography.bodyLarge)
 }
 
-/** `Rewards, 150 rewards` once the count is read, and `Rewards` before that. */
+/** `Rewards, 15 rewards` once the count is read, and `Rewards` before that. */
 internal fun rewardsHeading(groups: List<RewardGroupLine>, countLine: String): String {
     if (groups.isEmpty()) return "Rewards"
     val count = countLine.trim().trimEnd('.')
     return if (count.isBlank()) "Rewards" else "Rewards, $count"
 }
-
-/** `Other passes you own, 2 passes`: a heading says how many rows it holds. */
-internal fun ownedPassesHeading(count: Int): String =
-    "Other passes you own, " + if (count == 1) "1 pass" else "$count passes"
 
 /** `Outfits, 12 rewards`: a group says how big it is before its rows. */
 internal fun rewardGroupHeading(name: String, count: Int): String =
@@ -239,7 +288,8 @@ private fun RewardGroup(group: RewardGroupLine, actions: PassesActions) {
 
 /**
  * One reward. Before a claim it is a button that says exactly what a tap does;
- * after a claim it is plain text, so it cannot be pressed again.
+ * after a claim, or on a pass whose claim is not proved, it is plain text, so it
+ * cannot be pressed.
  */
 @Composable
 private fun RewardRow(reward: RewardRowLine, actions: PassesActions) {
@@ -263,30 +313,30 @@ private fun RewardRow(reward: RewardRowLine, actions: PassesActions) {
                 Text(
                     reward.name,
                     style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.clearAndSetSemantics {}
+                    modifier = Modifier.clearAndSetSemantics { }
                 )
                 Text(
                     reward.rowLine,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clearAndSetSemantics {}
+                    modifier = Modifier.clearAndSetSemantics { }
                 )
                 if (reward.description.isNotBlank()) {
                     Text(
                         reward.description,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.clearAndSetSemantics {}
+                        modifier = Modifier.clearAndSetSemantics { }
                     )
                 }
                 if (reward.claimed) {
                     Text(
                         "Claimed",
                         style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.clearAndSetSemantics {}
+                        modifier = Modifier.clearAndSetSemantics { }
                     )
                 }
             }
-            if (!reward.claimed) {
+            if (!reward.claimed && reward.canClaim) {
                 // The button says its action and its target, for example
                 // "Claim Sprite Falls, free reward."
                 Button(
@@ -296,7 +346,7 @@ private fun RewardRow(reward: RewardRowLine, actions: PassesActions) {
                         .heightIn(min = 48.dp)
                         .semantics { contentDescription = reward.claimLabel }
                 ) {
-                    Text(reward.claimLabel, modifier = Modifier.clearAndSetSemantics {})
+                    Text(reward.claimLabel, modifier = Modifier.clearAndSetSemantics { })
                 }
             }
         }
