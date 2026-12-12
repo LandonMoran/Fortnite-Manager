@@ -1,0 +1,175 @@
+package com.fortnitecloudsync.progress
+
+import com.fortnitecloudsync.eosparties.Json
+import com.fortnitecloudsync.eosparties.PartyRequest
+import com.fortnitecloudsync.eosparties.PartyTransport
+
+/**
+ * One Sprite of the current season, as the Sprite service describes it.
+ *
+ * [perkName] and [lastLevel] come from `perks[].name` and the highest `level` in
+ * `perks[].scaling[].levels[]`. [variantName] and [variantLevel] come from the one
+ * entry of `variants[]` that carries a `minInfiniteLevel`, so they name the
+ * Infinite variant and the level it needs. The Sprite itself has no
+ * `minInfiniteLevel` or `infiniteLevels` in the reply: those two fields are null
+ * on every entry and the numbers live on the variant.
+ *
+ * The numbers inside `perks[].scaling[].levels[]` are kept out of the sentence:
+ * the reply gives a value for each level but never says what unit it is in, so a
+ * value is not read aloud as if it were known.
+ */
+data class SpriteCard(
+    val name: String,
+    /** Where the Sprite sits in the service's dex, 0 when it gives none. */
+    val dexNumber: Int,
+    val rarity: String,
+    val description: String,
+    val perkName: String?,
+    /** The highest level the perk's numbers reach, or 0 when the perk lists none. */
+    val lastLevel: Int,
+    val variantName: String?,
+    val variantLevel: Int?,
+    val summonCost: Int,
+    val isStarter: Boolean
+)
+
+/** The current season's Sprites, and how many Sprites the whole reply carried. */
+data class SpriteSeason(
+    val cards: List<SpriteCard>,
+    val replyTotal: Int
+)
+
+/**
+ * Reads the Sprite service's list, and makes the one call that fetches it.
+ *
+ *   GET https://prod.fn-api.cc/v1/sprites
+ *
+ * The call needs no key, no token and no header. The answer is
+ * `{status, count, data[]}`; [CURRENT_SEASON] is the season filter, so the screen
+ * shows this season's Sprites and no other chapter's.
+ *
+ * The answer is data. Nothing in it is ever run or followed.
+ */
+object SpriteCatalog {
+
+    /** Infinite Season 1, in the service's own season code. */
+    const val CURRENT_SEASON = "Ch8S1"
+
+    const val DEFAULT_BASE_URL = "https://prod.fn-api.cc"
+
+    const val PATH = "/v1/sprites"
+
+    /**
+     * The season's Sprites, or null when the answer is not the shape this reader
+     * knows. An answer with no Sprite of [season] reads as a season with no
+     * cards, which the screen says plainly.
+     */
+    fun read(body: String, season: String = CURRENT_SEASON): SpriteSeason? {
+        val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
+        val entries = Json.listOrNull(root["data"]) ?: return null
+        if (entries.isEmpty()) return null
+        val cards = ArrayList<SpriteCard>()
+        for (raw in entries) {
+            val entry = Json.mapOrNull(raw) ?: continue
+            if (Json.text(entry["season"]) != season) continue
+            cards.add(card(entry) ?: continue)
+        }
+        val total = Numbers.int(root["count"]) ?: entries.size
+        // The dex order is the service's own, and it does not depend on the
+        // order the reply happens to use. A Sprite with no dex number goes last,
+        // by name.
+        cards.sortWith(compareBy({ it.dexNumber == 0 }, { it.dexNumber }, { it.name }))
+        return SpriteSeason(cards = cards, replyTotal = total)
+    }
+
+    private fun card(entry: Map<String, Any?>): SpriteCard? {
+        val name = Json.text(entry["name"])?.trim().orEmpty()
+        if (name.isEmpty()) return null
+        val rarity = Json.text(Json.mapOrNull(entry["rarity"])?.get("displayValue"))?.trim().orEmpty()
+        val description = Json.text(entry["description"])?.trim().orEmpty()
+        val perk = Json.listOrNull(entry["perks"])?.firstOrNull()?.let { Json.mapOrNull(it) }
+        val perkName = Json.text(perk?.get("name"))?.trim()?.takeIf { it.isNotEmpty() }
+        val lastLevel = perk?.let { lastLevel(it) } ?: 0
+        val variant = Json.listOrNull(entry["variants"])
+            ?.mapNotNull { Json.mapOrNull(it) }
+            ?.firstOrNull { Numbers.int(it["minInfiniteLevel"]) != null }
+        val variantName = Json.text(variant?.get("name"))?.trim()?.takeIf { it.isNotEmpty() }
+        val variantLevel = Numbers.int(variant?.get("minInfiniteLevel"))
+        val cost = Numbers.int(entry["summonCost"]) ?: return null
+        return SpriteCard(
+            name = name,
+            dexNumber = Numbers.int(entry["dexNumber"]) ?: 0,
+            rarity = rarity.ifEmpty { "Unknown rarity" },
+            description = description,
+            perkName = perkName,
+            lastLevel = lastLevel,
+            variantName = variantName,
+            variantLevel = variantLevel,
+            summonCost = cost,
+            isStarter = entry["isStarter"] == true
+        )
+    }
+
+    /** The highest level any stat of the perk reaches, or 0 when it lists none. */
+    private fun lastLevel(perk: Map<String, Any?>): Int {
+        var last = 0
+        for (scaling in Json.listOrNull(perk["scaling"]).orEmpty()) {
+            val levels = Json.listOrNull(Json.mapOrNull(scaling)?.get("levels")).orEmpty()
+            for (level in levels) {
+                val number = Numbers.int(Json.mapOrNull(level)?.get("level")) ?: continue
+                if (number > last) last = number
+            }
+        }
+        return last
+    }
+}
+
+/**
+ * The one call that reads the Sprite list, kept for the session.
+ *
+ * A failed call answers null and is not tried again in this session, so the
+ * screen says one sentence instead of calling over and over.
+ */
+class SpriteCatalogApi(
+    private val transport: PartyTransport,
+    private val baseUrl: String = SpriteCatalog.DEFAULT_BASE_URL,
+    private val season: String = SpriteCatalog.CURRENT_SEASON
+) {
+
+    private var cached: SpriteSeason? = null
+    private var failed = false
+
+    fun url(): String = baseUrl.trimEnd('/') + SpriteCatalog.PATH
+
+    /** The list already read, without a call. */
+    fun cached(): SpriteSeason? = cached
+
+    /** The season's Sprites, or null when the call or the answer failed. */
+    fun fetch(): SpriteSeason? {
+        cached?.let { return it }
+        if (failed) return null
+        val response = try {
+            transport.send(
+                PartyRequest(
+                    method = "GET",
+                    url = url(),
+                    headers = emptyMap(),
+                    body = null
+                )
+            )
+        } catch (e: Exception) {
+            failed = true
+            return null
+        }
+        if (!response.isSuccess) {
+            failed = true
+            return null
+        }
+        val season = SpriteCatalog.read(response.body, season) ?: run {
+            failed = true
+            return null
+        }
+        cached = season
+        return season
+    }
+}
