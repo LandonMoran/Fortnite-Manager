@@ -431,6 +431,10 @@ The words are what he hears, so they need their own version.
   short sentence says the live list could not be loaded. A raw code and a raw
   status are never read out.
 
+Uses `kotlin-core/discovery` unchanged: the same discovery token call, the same
+`CreativeDiscoverySurface_Frontend` surface call and the same
+`/links/api/fn/mnemonic/{code}` call, with the same method, URL, headers and body.
+
 ## [1.0.12] - 2026-12-12
 
 ### Fixed — the party token no longer fails after a sign-in
