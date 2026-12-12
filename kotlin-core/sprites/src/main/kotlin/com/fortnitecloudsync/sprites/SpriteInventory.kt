@@ -1,0 +1,109 @@
+package com.fortnitecloudsync.sprites
+
+import com.fortnitecloudsync.eosparties.Json
+
+/** One Sprite he owns, as the Sprite module of the inventory gives it. */
+data class OwnedSprite(
+    /** The inventory key, such as `Water_Variant_Base`. Never said aloud. */
+    val key: String,
+    /** The Sprite XP in `entitlementMetadata`, or null when the entry had none. */
+    val xp: Int?,
+    /** The `ml` flag: true when this Sprite is mastered. */
+    val mastered: Boolean?
+)
+
+/** The Sprite module of his inventory, and nothing else. */
+data class SpriteInventory(
+    val sprites: List<OwnedSprite>,
+    /** `Currency_ExtractionPoints`, which is Sprite Dust. */
+    val dust: Int?,
+    /** The key of his starter Sprite, when the module metadata names one. */
+    val starterKey: String?
+)
+
+/**
+ * Reads the answer of the one inventory call.
+ *
+ * The Sprite module entry holds three things this screen speaks:
+ * `counts` (one number per Sprite, plus the Dust), `entitlementMetadata` (the
+ * `xp` and the `ml` flag of each Sprite) and `metadata` (`StarterRelic` and
+ * `EquippedVariant`). Every one of them is read by name.
+ *
+ * A body that is not this answer answers null, so a Cloudflare refusal such as
+ * `error code: 1010` can never arrive as an empty collection. A real `200` with
+ * no Sprite module entry is a real empty collection, and that is the only way
+ * this reader returns one.
+ */
+object SpriteInventoryParser {
+
+    fun parse(body: String): SpriteInventory? {
+        val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
+        val entries = Json.listOrNull(root["inventory"]) ?: return null
+        val modules = entries.mapNotNull { Json.mapOrNull(it) }
+        val module = modules.firstOrNull { moduleId(it) == SpriteCall.SPRITE_MODULE_ID }
+            ?: return SpriteInventory(emptyList(), null, null)
+
+        val counts = Json.mapOrNull(module["counts"]).orEmpty()
+        var dust: Int? = null
+        val keys = ArrayList<String>()
+        for ((key, raw) in counts) {
+            if (key == SpriteCall.DUST_KEY) {
+                dust = number(raw)
+                continue
+            }
+            // Every other Currency_ count is not a Sprite.
+            if (key.startsWith("Currency_")) continue
+            val count = number(raw) ?: 0
+            if (count > 0) keys.add(key)
+        }
+
+        val metadata = Json.mapOrNull(module["entitlementMetadata"]).orEmpty()
+        val sprites = keys.map { key ->
+            val record = Json.text(metadata[key])?.let { text ->
+                runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull()
+            }
+            OwnedSprite(
+                key = key,
+                xp = record?.let { number(it["xp"]) },
+                mastered = record?.let { it["ml"] as? Boolean }
+            )
+        }
+
+        val inner = Json.text(module["metadata"])?.let { text ->
+            runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull()
+        }
+        val starter = Json.text(inner?.get("StarterRelic"))
+            ?.takeIf { it.isNotBlank() && !it.equals("None", ignoreCase = true) }
+
+        return SpriteInventory(sprites = sprites, dust = dust, starterKey = starter)
+    }
+
+    private fun moduleId(module: Map<String, Any?>): String? =
+        Json.text(module["moduleId"])?.trim()
+
+    /** A count arrives as a number. Anything else is no count at all. */
+    private fun number(value: Any?): Int? = when (value) {
+        is Long -> value.toInt()
+        is Int -> value
+        is Double -> value.toInt()
+        is String -> value.toIntOrNull()
+        else -> null
+    }
+}
+
+/**
+ * A plain name for an inventory key, used only when the free catalogue does not
+ * name it. `Water_Variant_Base` becomes `Water`, so a raw key is never said
+ * aloud: no underscore and no variant suffix reaches a sentence.
+ */
+object SpriteKey {
+
+    fun plain(key: String): String {
+        val base = key.substringBefore("_Variant_").substringBefore("_Variation_")
+        val words = base.split('_', '-').filter { it.isNotBlank() }
+        if (words.isEmpty()) return "A Sprite"
+        return words.joinToString(" ") { word ->
+            word.lowercase().replaceFirstChar { it.uppercase() }
+        }
+    }
+}
