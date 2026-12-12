@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.22] - 2026-12-12
+
+### Added — a Sprites tab, and the truth about what it cannot read
+- **A new Sprites tab**, after Battle Pass. One card per Sprite of Infinite
+  Season 1, read as one TalkBack node and one sentence: `Nox, Legendary. All
+  cooldown and recharge times are reduced. You get Nox when you first log in.
+  Summon cost 100 Sprite Dust.`
+- **It says what Epic does not publish.** The first line after the heading reads
+  `Epic does not publish your Sprite collection, your Sprite Dust or your Gizmos
+  in the account profile this app reads, so this list is the season's Sprites,
+  not yours.` No count of his Sprites, Dust or Gizmos is shown, because none is
+  proved.
+- **The season's facts come from the Fortnite Wiki.** Ten Sprites with their
+  rarity, ability and summon cost; the XP per level (level 5 at 2,100 XP, 4,250
+  XP for levels 1 to 5); what Sprite Dust is; and what a Gizmo is. The wiki gives
+  no number for an ability at each level, so the screen says that and invents
+  none.
+- **No call, no live region.** The tab reads nothing from the network, so it
+  never marks itself busy and never speaks until he moves focus.
+- **Nothing else changed.** The mode list, the party, the quests, the rewards
+  and the sign-in are untouched.
+
 ## [1.0.21] - 2026-12-12
 
 ### Added — accept or decline a friend request in the app
@@ -26,26 +48,6 @@ All notable changes to this project are documented here.
   invite: that player is offline."
 - **The party invite and the Whisper requests did not change.** Their method,
   path, headers and body are the ones the module already sent.
-
-### Added — a Sprites tab, and the truth about what it cannot read
-- **A new Sprites tab**, after Battle Pass. One card per Sprite of Infinite
-  Season 1, read as one TalkBack node and one sentence: `Nox, Legendary. All
-  cooldown and recharge times are reduced. You get Nox when you first log in.
-  Summon cost 100 Sprite Dust.`
-- **It says what Epic does not publish.** The first line after the heading reads
-  `Epic does not publish your Sprite collection, your Sprite Dust or your Gizmos
-  in the account profile this app reads, so this list is the season's Sprites,
-  not yours.` No count of his Sprites, Dust or Gizmos is shown, because none is
-  proved.
-- **The season's facts come from the Fortnite Wiki.** Ten Sprites with their
-  rarity, ability and summon cost; the XP per level (level 5 at 2,100 XP, 4,250
-  XP for levels 1 to 5); what Sprite Dust is; and what a Gizmo is. The wiki gives
-  no number for an ability at each level, so the screen says that and invents
-  none.
-- **No call, no live region.** The tab reads nothing from the network, so it
-  never marks itself busy and never speaks until he moves focus.
-- **Nothing else changed.** The mode list, the party, the quests, the rewards
-  and the sign-in are untouched.
 
 ## [1.0.20] - 2026-12-12
 
