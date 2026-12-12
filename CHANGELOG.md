@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.21] - 2026-12-12
+
+### Added — accept or decline a friend request in the app
+- **Two buttons for each request.** The Friend requests window now has
+  `Accept friend request from <name>` and `Decline friend request from <name>`.
+  Each is one TalkBack node.
+- **One short sentence for each result.** "Friend request accepted." or
+  "Friend request declined." A refusal says why in one short sentence.
+- **The calls are the friends service's own.** `POST` accepts a request and
+  `DELETE` declines it, on `/friends/api/v1/{me}/friends/{friend}` with no body.
+  The app already read the friend list from that service.
+- **The sign-in token is the one that service takes.** The friend list, the
+  friend search and the two answers now send the Epic sign-in token (`eg1`),
+  not the party (EAS) token.
+- **A 404 on Decline is not a failure.** The request is already gone, which is
+  the same end state.
+
+### Changed — the party actions say what Epic said
+- **An invite that already waited is not called a new invite.** A 409 from the
+  party service now says an invite was already waiting.
+- **The invite refusals are one short sentence.** For example, "Epic refused the
+  invite: that player is offline."
+- **The party invite and the Whisper requests did not change.** Their method,
+  path, headers and body are the ones the module already sent.
+
 ## [1.0.20] - 2026-12-12
 
 ### Added — the rewards, and a claim that is proved
