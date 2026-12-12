@@ -4,29 +4,38 @@ All notable changes to this project are documented here.
 
 ## [1.0.29] - 2026-12-12
 
-### Added — the XP left in this Battle Pass level
-- **One new line in Progress, after the level and the XP.** For his account it
-  reads `39,398 XP to level 23.` The number is the flat level cost minus
-  `book_xp`, and the next level is `book_level` plus one.
-- **The rule is said once, in the same row.** `A level costs 80,000 XP this
-  season.` Two short sentences in one TalkBack node, and the row is not a live
-  region, so a refresh does not read it out again.
-- **The cost is a per-season constant, not a typed number.** `LevelXpCost` holds
-  one entry for season 44 (`80_000`). A new season adds one entry and no other
-  code changes.
-- **Checked against his own history.** At level 20 with 78,025 XP the line said
-  1,975 to level 21, and the level then rose. At level 22 with 40,602 XP it says
-  39,398 to level 23. Both reads are tests.
-- **No line when the profile cannot prove it.** A missing `book_level` or
-  `book_xp`, or a season with no known cost, shows no row at all. An XP value at
-  or above the cost means the level should have risen, so the row says `XP to the
-  next level is not known right now.` instead of a wrong number.
-- **Each read is logged.** The status log gets one line with `book_level`,
-  `book_xp`, the season and the words the screen says, so the curve can be
-  checked from the history.
-- **The profile read did not change.** The Progress tab already reads QueryProfile
-  on athena; the same answer carries `book_level` and `book_xp`, so there is no
-  new endpoint, call, header or body.
+### Added — your party says who joins, leaves, leads and is ready
+- **One short line per change, said once.** `Sam joined your party.`
+  `Sam left your party.` `Sam is now the party leader.` `Sam is ready.`
+  `Sam is not ready.` The app keeps the last party read and compares the next one
+  with it, so a read that changes nothing says nothing. Selecting the tab no
+  longer reads out the list he already had.
+- **The watch is the party read the tab already sends.** The app holds no socket
+  that carries party member events: the presence socket route is gone, and
+  `kotlin-core/presence/.../PresenceReader.kt` records that
+  `wss://connect.epicgames.dev` never delivered presence. So the watch repeats
+  `GET /users/{me}`, byte for byte the read the Party tab makes, every 15 seconds
+  while the Party tab is open and the app is in front. No second socket is
+  opened, and nothing is written to the party.
+- **Ready comes from the member's own meta.** `Default:MatchmakingInfo_j`
+  (`readyStatus`) first, then `Default:LobbyState_j` (`gameReadiness`, then
+  `inGameReadyCheckStatus`), then `Default:FortMatchmakingMemberData_j`. A member
+  whose record says none of them is never said to be ready or not ready.
+- **Names are words, never ids.** A line uses the member's display name. A member
+  with no name is `A player joined your party.` An account id is never spoken.
+- **Quiet rules.** His own join is not said. Nothing is said while the app is in
+  a match with the Party tab closed. One member is said at most once a minute, so
+  a party that flaps cannot chatter. A failed read says nothing at all.
+- **His own action is not said twice.** After a kick, a promote or an accepted
+  invite the app already said what happened, so the read that follows is silent.
+  The same holds after he leaves the party.
+- **The setting covers all four changes.** Settings says `Tell me when someone
+  joins, leaves or gets ready in my party`, and its switch answers `Party join,
+  leave, leader and ready speech is on.`
+- **Tests from recorded party reads.** One member then two says one join; one
+  again says a leave; a leader change, a ready change both ways, the same read
+  twice, a member with no display name, his own join, and the one-minute quiet
+  window.
 
 This is 1.0.29 (31), one patch above 1.0.28 (30), so it installs in place.
 
