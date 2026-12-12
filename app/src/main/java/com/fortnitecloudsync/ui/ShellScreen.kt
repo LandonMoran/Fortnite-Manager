@@ -108,11 +108,11 @@ data class ShellActions(
 )
 
 /**
- * The whole app after sign-in: seven tabs, in the order Settings, Locker, Shop,
- * Progress, Battle Pass, Party, Presence. The quests are one section inside the
- * Battle Pass, not a tab of their own.
+ * The whole app after sign-in: eight tabs, in the order Settings, Locker, Shop,
+ * Progress, Battle Pass, Sprites, Party, Presence. The quests are one section
+ * inside the Battle Pass, not a tab of their own.
  *
- * The tabs are a scrollable row, so all seven fit on a phone and each one is a
+ * The tabs are a scrollable row, so all eight fit on a phone and each one is a
  * named tab for TalkBack. Opening a tab says the state that tab holds. The
  * status line stays at the top as a heading.
  *
@@ -258,6 +258,8 @@ fun ShellScreen(
                 ShellTab.PROGRESS -> ProgressTab(progress, progressActions)
 
                 ShellTab.BATTLE_PASS -> PassesTab(passes, passesActions)
+
+                ShellTab.SPRITES -> SpritesTab()
 
                 ShellTab.PARTY -> PartyTab(state, actions)
 
