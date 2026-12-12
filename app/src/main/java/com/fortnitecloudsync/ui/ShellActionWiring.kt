@@ -1,0 +1,59 @@
+package com.fortnitecloudsync.ui
+
+import android.app.Activity
+
+/**
+ * Every action the shell can take, wired to the view model in one place.
+ *
+ * It lives here, not in `MainActivity`, so neither file grows past a size that is
+ * hard to read and hard to push.
+ */
+internal fun shellActions(
+    viewModel: MainViewModel,
+    activity: Activity,
+    onAddShortcut: () -> Unit
+): ShellActions = ShellActions(
+    selectTab = { tab -> viewModel.selectTab(tab) },
+    refreshParty = { viewModel.refreshParty() },
+    chooseMode = { mode -> viewModel.chooseMode(mode) },
+    cancelModeChoice = { viewModel.cancelModeChoice() },
+    chooseTeam = { team -> viewModel.chooseTeam(team) },
+    confirmSwitch = { viewModel.confirmSwitch() },
+    cancelSwitch = { viewModel.cancelSwitch() },
+    search = { query -> viewModel.searchModes(query) },
+    searchLive = { viewModel.searchLive() },
+    switchResult = { result -> viewModel.switchToResult(result) },
+    loadDiscover = { viewModel.loadDiscover() },
+    refreshDiscover = { viewModel.refreshDiscover() },
+    switchDiscover = { row -> viewModel.switchToDiscover(row) },
+    acceptInvite = { invite -> viewModel.acceptInvite(invite) },
+    declineInvite = { invite -> viewModel.declineInvite(invite) },
+    acceptRequest = { request -> viewModel.acceptJoinRequest(request) },
+    declineRequest = { request -> viewModel.declineJoinRequest(request) },
+    joinability = { open -> viewModel.setJoinability(open) },
+    leaveParty = { viewModel.leaveParty() },
+    promoteMember = { id, name -> viewModel.promoteMember(id, name) },
+    kickMember = { id, name -> viewModel.kickMember(id, name) },
+    friendQuery = { query -> viewModel.searchFriends(query) },
+    inviteFriend = { friend -> viewModel.inviteFriend(friend) },
+    openPartyChat = { viewModel.openPartyChat() },
+    openWhisper = { friend -> viewModel.openWhisper(friend) },
+    closeChat = { viewModel.closeChat() },
+    chatDraft = { text -> viewModel.chatDraft(text) },
+    sendChat = { viewModel.sendChat() },
+    openSettings = { pane -> viewModel.openSettingsPane(pane) },
+    editSettings = { viewModel.openSettingsEditor() },
+    backFromSettings = { viewModel.closeSettingsEditor() },
+    applySetting = { id, value -> viewModel.applySetting(id, value) },
+    discardSettings = { viewModel.discardSettings() },
+    saveSettings = { viewModel.saveSettings(activity) },
+    announceOnOpen = { on -> viewModel.setAnnounceStatusOnOpen(on) },
+    resultDetail = { detail -> viewModel.setResultDetail(detail) },
+    resultsPerPage = { size -> viewModel.setResultsPerPage(size) },
+    askBeforeSwitch = { on -> viewModel.setAskBeforeSwitch(on) },
+    announceJoinLeave = { on -> viewModel.setAnnounceJoinLeave(on) },
+    vibrateOnSwitch = { on -> viewModel.setVibrateOnSwitch(on) },
+    wording = { wording -> viewModel.setWording(wording) },
+    signOut = { viewModel.logout() },
+    addShortcut = onAddShortcut
+)
