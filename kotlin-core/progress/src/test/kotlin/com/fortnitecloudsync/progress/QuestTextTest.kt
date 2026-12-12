@@ -85,7 +85,7 @@ class QuestTextTest {
     }
 
     @Test
-    fun the_step_count_comes_from_the_objectives_the_quest_names() {
+    fun the_line_uses_the_count_from_the_text_and_the_value_from_the_profile() {
         val text = QuestTextApi.parse(TEXT)!!
         val quest = QuestProgress(
             templateId = "Quest:quest_s44_br_sproutkeep_redeem_p02_q05",
@@ -97,7 +97,7 @@ class QuestTextTest {
             expiry = null
         )
 
-        assertEquals(1, quest.objectiveCount(text))
-        assertEquals("1 of 1", ProgressText.progress(quest.completed, quest.objectiveCount(text)))
+        assertEquals("1 of 1", quest.progressLine(text))
+        assertNull("the target is not in the profile", quest.progressLine(null))
     }
 }
