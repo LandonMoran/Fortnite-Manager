@@ -13,12 +13,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write   # needed to publish the rolling release below
-    # The rolling release and the tagged release both write the same asset, so
-    # they take one lock. The newer build can then never land first and be
-    # overwritten by an older one that finished later.
-    concurrency:
-      group: rolling-release
-      cancel-in-progress: false
 
     steps:
       - name: Checkout
@@ -54,7 +48,8 @@ jobs:
         run: ls -l app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
 
       # The rolling link must never hold a build older than the newest tag. This
-      # build is published only when its version is the newest one.
+      # build is published only when its version is the newest one, so an older
+      # run that finishes later cannot replace a newer build.
       - name: Check this build is the newest
         id: publish
         run: |

@@ -19,11 +19,6 @@ jobs:
   release:
     name: Build & publish release
     runs-on: ubuntu-latest
-    # One lock with Android CI, so the rolling asset is never written by an older
-    # build after a newer one.
-    concurrency:
-      group: rolling-release
-      cancel-in-progress: false
 
     steps:
       - name: Checkout
