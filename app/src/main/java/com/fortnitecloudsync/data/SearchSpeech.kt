@@ -12,11 +12,9 @@ object SearchSpeech {
 
     fun text(result: ModeResult, detail: ResultDetail): String = when (detail) {
         ResultDetail.NAME_ONLY -> result.title
-        ResultDetail.FULL -> {
-            // The links record names its link type, for example BR:Playlist.
-            if (result.linkType.isBlank()) result.speakable
-            else "${result.speakable}. Link type ${result.linkType}"
-        }
+        // The full form adds the team size and how many play now. The link type
+        // is not said: it is a code such as `BR:Playlist`, not words a person reads.
+        ResultDetail.FULL -> result.speakable
     }
 
     /** What the list shows: at most the chosen page size. */
