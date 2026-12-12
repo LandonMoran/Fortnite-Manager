@@ -6,13 +6,22 @@ import androidx.lifecycle.viewModelScope
 import com.fortnitecloudsync.data.PassPageLine
 import com.fortnitecloudsync.data.PassRewardLine
 import com.fortnitecloudsync.data.PassesUiState
+import com.fortnitecloudsync.data.QuestGroupLine
+import com.fortnitecloudsync.data.QuestRowLine
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
+import com.fortnitecloudsync.progress.AthenaProgress
 import com.fortnitecloudsync.progress.PassesText
+import com.fortnitecloudsync.progress.QuestGroups
+import com.fortnitecloudsync.progress.QuestList
+import com.fortnitecloudsync.progress.QuestSection
+import com.fortnitecloudsync.progress.QuestText
+import com.fortnitecloudsync.progress.QuestTextApi
 import com.fortnitecloudsync.progress.SeasonPass
 import com.fortnitecloudsync.progress.SeasonPassPayload
 import com.fortnitecloudsync.progress.SeasonPasses
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,12 +29,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The Passes tab: read only.
+ * The Battle Pass tab: read only.
  *
  * The payload gives the season name, the level, the pages and the rewards. The
  * claimed flag comes from the athena profile's purchased_offers. There is no
  * claim call here: a claim spends a Battle Star for good, and the route is not
  * proven on season 44.
+ *
+ * The quests come from the same athena read. Each quest needs one text call for
+ * its words and its target, so the rows are drawn first and the text is read in
+ * small batches; every batch replaces the rows with the ones whose words arrived.
  */
 class PassesViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -34,8 +47,18 @@ class PassesViewModel(application: Application) : AndroidViewModel(application) 
 
     private val transport = UrlConnectionTransport()
     private val payload = SeasonPassPayload(transport)
+    private val text = QuestTextApi(transport)
     private var pass: SeasonPass? = null
     private var noticeSeq = 0L
+
+    /** The quests, once the profile is read. */
+    private var questSections: List<QuestSection> = emptyList()
+
+    /** The text read for a quest. A null value means the service answered nothing. */
+    private val questTexts = HashMap<String, QuestText?>()
+
+    /** The text read for the rows on screen. */
+    private var questJob: Job? = null
 
     private fun speak(sentence: String) {
         noticeSeq += 1
@@ -113,7 +136,67 @@ class PassesViewModel(application: Application) : AndroidViewModel(application) 
                 },
                 ownedPasses = owned
             )
+
+            startQuests(athena)
         }
+    }
+
+    /**
+     * Draw the quest rows now, then read their text a few at a time. A failed
+     * call leaves that row saying "progress not available": the list is never
+     * held back by the text service.
+     */
+    private fun startQuests(athena: AthenaProgress?) {
+        questJob?.cancel()
+        questJob = null
+        questTexts.clear()
+        questSections = if (athena == null) {
+            emptyList()
+        } else {
+            QuestGroups.sections(athena.orderedQuests(), athena.bundles)
+        }
+        val reading = LinkedHashSet<String>()
+        for (quest in questSections.flatMap { it.quests }) {
+            val words = text.cached(quest.templateId)
+            if (words != null) questTexts[quest.templateId] = words else reading.add(quest.templateId)
+        }
+        _state.value = _state.value.copy(questNotice = "")
+        publishQuests(reading)
+        if (reading.isEmpty()) return
+
+        questJob = viewModelScope.launch {
+            val remaining = LinkedHashSet(reading)
+            var answered = 0
+            for (batch in reading.toList().chunked(TEXT_BATCH)) {
+                val answers = withContext(Dispatchers.IO) {
+                    batch.map { id -> id to text.fetch(id) }
+                }
+                for ((id, words) in answers) {
+                    questTexts[id] = words
+                    if (words != null) answered += 1
+                    remaining.remove(id)
+                }
+                if (answered == 0 && remaining.size == reading.size - batch.size) {
+                    _state.value = _state.value.copy(questNotice = TEXT_FAILED)
+                }
+                publishQuests(remaining)
+            }
+        }
+    }
+
+    /** Replace the quest rows with the words that are known now. */
+    private fun publishQuests(reading: Set<String>) {
+        val groups = QuestList.build(questSections, questTexts, reading)
+        _state.value = _state.value.copy(
+            questGroups = groups.map { group ->
+                QuestGroupLine(
+                    name = group.name,
+                    rows = group.rows.map { row -> QuestRowLine(row.templateId, row.sentence) }
+                )
+            },
+            questLine = QuestList.countLine(groups),
+            questsBusy = reading.isNotEmpty()
+        )
     }
 
     /** Say one reward: its name, its description and whether it is claimed. */
@@ -138,5 +221,13 @@ class PassesViewModel(application: Application) : AndroidViewModel(application) 
         if (price.isNotBlank()) parts.add(price)
         parts.add(if (claimed) "Claimed" else "Not claimed")
         speak(parts.joinToString(". ") + ".")
+    }
+
+    companion object {
+        /** How many quest texts are read before the rows are drawn again. */
+        const val TEXT_BATCH = 4
+
+        /** Said once when the text service answers nothing. */
+        const val TEXT_FAILED = "Quest text did not load, so some progress is not available."
     }
 }
