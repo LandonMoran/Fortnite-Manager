@@ -129,6 +129,11 @@ data class AppState(
     val statusLine: String = "",
     val appVersion: String = "",
     val accountLabel: String = "",
+    /**
+     * The sign-in state in plain words, for the Settings screen: `Signed in.`,
+     * `Not signed in.` or `Sign-in expired.` It is spoken, never only drawn.
+     */
+    val signInLine: String = "Not signed in.",
     val cloudStatus: String = "Cloud sync: not checked yet",
 
     // The Party tab.
