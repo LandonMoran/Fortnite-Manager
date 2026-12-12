@@ -25,12 +25,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.GameMode
 import com.fortnitecloudsync.data.SearchSpeech
 
@@ -109,7 +111,7 @@ internal fun ModeTab(state: AppState, actions: ShellActions) {
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
                             .clickable { actions.switchResult(result) }
-                            .semantics {
+                            .semantics(mergeDescendants = true) {
                                 contentDescription = "$line. Choose this mode to switch to it."
                             },
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -118,7 +120,9 @@ internal fun ModeTab(state: AppState, actions: ShellActions) {
                         Text(
                             text = line,
                             style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(16.dp)
+                            modifier = Modifier
+                                .padding(16.dp)
+                                .clearAndSetSemantics {}
                         )
                     }
                 }
@@ -179,6 +183,121 @@ internal fun TeamSizeDialog(
     )
 }
 
+/** The fill question: fill on, or no fill. One tap each, and no option names. */
+@Composable
+internal fun FillDialog(
+    mode: String,
+    onPick: (Fill) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val question = "Fill your squad with other players?"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                mode,
+                modifier = Modifier.semantics {
+                    contentDescription = "$mode. $question"
+                    liveRegion = LiveRegionMode.Assertive
+                }
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(question, style = MaterialTheme.typography.bodyLarge)
+                Button(
+                    onClick = { onPick(Fill.ON) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .semantics {
+                            contentDescription = "Fill on. Other players can join your squad."
+                        }
+                ) { Text("Fill on", fontSize = 18.sp) }
+                OutlinedButton(
+                    onClick = { onPick(Fill.OFF) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .semantics {
+                            contentDescription = "No fill. Only your party plays."
+                        }
+                ) { Text("No fill", fontSize = 18.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.semantics {
+                    contentDescription = "Keep my current fill. Nothing changes."
+                }
+            ) { Text("Keep my current fill") }
+        }
+    )
+}
+
+/** The privacy question: open, or invite only, or leave it as it is. */
+@Composable
+internal fun PrivacyDialog(
+    mode: String,
+    onPick: (Boolean) -> Unit,
+    onKeep: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val question = "Who can join your party?"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                mode,
+                modifier = Modifier.semantics {
+                    contentDescription = "$mode. $question"
+                    liveRegion = LiveRegionMode.Assertive
+                }
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(question, style = MaterialTheme.typography.bodyLarge)
+                Button(
+                    onClick = { onPick(true) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .semantics {
+                            contentDescription = "Open. Anyone can join your party."
+                        }
+                ) { Text("Open to anyone", fontSize = 18.sp) }
+                OutlinedButton(
+                    onClick = { onPick(false) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .semantics {
+                            contentDescription = "Invite only. Only people you invite can join."
+                        }
+                ) { Text("Invite only", fontSize = 18.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onKeep,
+                modifier = Modifier.semantics {
+                    contentDescription = "Leave the party privacy as it is. Nothing changes there."
+                }
+            ) { Text("Leave it as it is") }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.semantics {
+                    contentDescription = "Stop this change. Nothing is sent."
+                }
+            ) { Text("Stop") }
+        }
+    )
+}
+
 @Composable
 internal fun ChoiceButton(
     text: String,
@@ -189,9 +308,14 @@ internal fun ChoiceButton(
     val modifier = Modifier
         .heightIn(min = 56.dp)
         .semantics { contentDescription = spoken }
+    // The control speaks one sentence; its own label adds nothing a second time.
     if (selected) {
-        Button(onClick = onClick, modifier = modifier) { Text(text) }
+        Button(onClick = onClick, modifier = modifier) {
+            Text(text, modifier = Modifier.clearAndSetSemantics {})
+        }
     } else {
-        OutlinedButton(onClick = onClick, modifier = modifier) { Text(text) }
+        OutlinedButton(onClick = onClick, modifier = modifier) {
+            Text(text, modifier = Modifier.clearAndSetSemantics {})
+        }
     }
 }
