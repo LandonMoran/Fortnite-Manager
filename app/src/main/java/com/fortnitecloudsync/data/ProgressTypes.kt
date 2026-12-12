@@ -50,6 +50,12 @@ data class PassPageLine(
     val rewards: List<PassRewardLine>
 )
 
+/** One quest row inside the Battle Pass list, already said as one sentence. */
+data class QuestRowLine(val templateId: String, val sentence: String)
+
+/** One group of quest rows, under its own heading. */
+data class QuestGroupLine(val name: String, val rows: List<QuestRowLine>)
+
 /** Everything the Passes tab draws. */
 data class PassesUiState(
     val loaded: Boolean = false,
@@ -60,6 +66,14 @@ data class PassesUiState(
     val pages: List<PassPageLine> = emptyList(),
     /** Other passes he owns, such as `LEGO Pass, level 20 of 29`. */
     val ownedPasses: List<String> = emptyList(),
+    /** The quests inside the Battle Pass, grouped. Empty groups are not sent. */
+    val questGroups: List<QuestGroupLine> = emptyList(),
+    /** `12 quests in 5 groups.` Said once, above the groups. */
+    val questLine: String = "",
+    /** One short sentence when the quest text did not load. Otherwise blank. */
+    val questNotice: String = "",
+    /** True while the quest text is still being read. */
+    val questsBusy: Boolean = false,
     val notice: String = "",
     val noticeId: Long = 0L
 )
