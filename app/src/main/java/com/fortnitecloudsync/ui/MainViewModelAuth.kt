@@ -146,10 +146,12 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                     log(message)
                     // The token is saved. Say which state the store is really in, so
                     // the Settings line never claims more than the store holds.
-                    val signInLine = if (Session.isReady()) {
-                        SignInWords.SIGNED_IN
-                    } else {
-                        SignInWords.NOT_READY
+                    val signInLine = when {
+                        !Session.isReady() -> SignInWords.NOT_READY
+                        // The key is made inside the save, so a stored key here means
+                        // this sign-in is the last one he will ever do on this phone.
+                        Session.hasDeviceKey() -> SignInWords.SIGNED_IN_NO_ASK
+                        else -> SignInWords.SIGNED_IN
                     }
                     log("Sign-in state: $signInLine")
                     _state.value = _state.value.copy(
@@ -253,4 +255,5 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
             .onFailure { e -> log("The sign-in cleanup did not finish: ${e.message}") }
         log("Signed out. Not signed in yet.")
     }
+
 }
