@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.13] - 2026-12-12
+
+### Added — the Mode screen opens on Fortnite's own list
+- **The Mode screen lists Fortnite's Discover page, not four fixed modes.** It
+  asks Discover once, when the screen opens, and lists the panels in the order
+  Discover uses, under Discover's own headings. Each row says the mode's real
+  name and how many people play it now, for example "Blitz Royale, 12 thousand
+  players playing now".
+- **A tap on a row switches to that mode.** The row's own link code goes through
+  the proven launch link, so the result and error sentences are the same ones as
+  before.
+- **A Refresh button.** It is a full size button with its own name for TalkBack,
+  and it does one read when pressed. Nothing polls in the background.
+- **The search box now searches all of Discover.** The search on this screen uses
+  the same live search as before, so it finds modes that are not in the list.
+- **The app's own modes are still there when the live list cannot be read.** If
+  the read fails or comes back empty, the four fixed modes are shown and one
+  short sentence says the live list could not be loaded. A raw code and a raw
+  status are never read out.
+
+Uses `kotlin-core/discovery` unchanged: the same discovery token call, the same
+`CreativeDiscoverySurface_Frontend` surface call and the same
+`/links/api/fn/mnemonic/{code}` call, with the same method, URL, headers and body.
+
 ## [1.0.12] - 2026-12-12
 
 ### Fixed — the party token no longer fails after a sign-in
