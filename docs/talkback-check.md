@@ -59,11 +59,13 @@ below. The last line of each section is the one thing that would be wrong.
 ## 6. Progress
 
 - "Your progress. Level and wins from your Epic account. Heading."
-- Then: "Level 42", "19,175 XP", "Account level 6,026", "Season 44", "Wins this
-  season: 7".
+- Then: "Level 42", "19,175 XP", "39,398 XP to level 23. A level costs 80,000
+  XP this season.", "Account level 6,026", "Season 44", "Wins this season: 7".
 - "Refresh your progress, button."
 
 **Wrong if:** any line is read twice, once as text and once as its description.
+**Wrong if:** the XP-left line is announced by itself on a refresh, because it
+must not be a live region.
 
 ## 7. Battle Pass, rewards
 
