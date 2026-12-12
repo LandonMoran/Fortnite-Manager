@@ -23,6 +23,11 @@ object AppBackend {
      * which are not files, so copy them out once and point the catalogue at the copy.
      */
     fun prepare(context: android.content.Context) {
+        // The sign-in store is built first, on its own. The settings copy below
+        // can fail on a phone with no space or an old install; when it does, the
+        // token store must still exist, or every signed-in screen would say
+        // "Not signed in" while the sign-in itself looked finished.
+        Session.configure(context)
         val folder = File(context.filesDir, "settings-data")
         if (!folder.isDirectory) folder.mkdirs()
         for (name in listOf("client_settings_schema_4230.json", "client_settings_defaults.json")) {
@@ -38,7 +43,6 @@ object AppBackend {
         LockerBackup.writer = { json ->
             runCatching { File(context.filesDir, "locker-backup.json").writeText(json) }
         }
-        Session.configure(context)
         // The last branch that worked, so the next start skips Epic's build list.
         DiscoverBranch.attach(PrefsBranchStore(context))
     }
