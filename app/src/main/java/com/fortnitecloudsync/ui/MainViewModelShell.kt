@@ -13,6 +13,9 @@ import com.fortnitecloudsync.data.AppSettings
 import com.fortnitecloudsync.data.AppSettingsStore
 import com.fortnitecloudsync.data.AuthRepository
 import com.fortnitecloudsync.data.CloudStorageRepository
+import com.fortnitecloudsync.data.DiscoverFeed
+import com.fortnitecloudsync.data.DiscoverList
+import com.fortnitecloudsync.data.DiscoverRow
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
@@ -232,5 +235,57 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 _state.value = _state.value.copy(searchResults = live, searchBusy = false)
             }
         }
+    }
+
+    // The Mode screen's live list -----------------------------------------------
+
+    /**
+     * The Mode screen opened. One read of Fortnite's Discover page, unless it was
+     * already read; a list that came back empty is tried again on the next open.
+     */
+    fun loadDiscover() {
+        val current = _state.value
+        if (current.discoverLoading) return
+        if (current.discoverLoaded && current.discoverPanels.isNotEmpty()) return
+        refreshDiscover()
+    }
+
+    /** He pressed Refresh. Always asks Epic, once. */
+    fun refreshDiscover() {
+        if (_state.value.discoverLoading) return
+        _state.value = _state.value.copy(discoverLoading = true)
+        viewModelScope.launch {
+            val panels = withContext(Dispatchers.IO) {
+                runCatching {
+                    DiscoverFeed(
+                        tokenProvider = { Session.epicToken() },
+                        accountId = { Session.accountId() }
+                    ).load()
+                }.getOrNull()
+            }.orEmpty()
+            if (panels.isEmpty()) {
+                // One short sentence, and the app's own modes under it.
+                log(DiscoverList.FALLBACK_SENTENCE)
+                _state.value = _state.value.copy(
+                    discoverPanels = emptyList(),
+                    discoverLoading = false,
+                    discoverLoaded = true,
+                    discoverNote = DiscoverList.FALLBACK_SENTENCE
+                )
+            } else {
+                _state.value = _state.value.copy(
+                    discoverPanels = panels,
+                    discoverLoading = false,
+                    discoverLoaded = true,
+                    discoverNote = ""
+                )
+                log("Fortnite's live mode list is loaded.")
+            }
+        }
+    }
+
+    /** One tap on a Discover row: switch by that row's own link code. */
+    fun switchToDiscover(row: DiscoverRow) {
+        switchIsland(row.code, row.teamKey)
     }
 }
