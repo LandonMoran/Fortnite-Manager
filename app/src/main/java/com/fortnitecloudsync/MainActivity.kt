@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity() {
                             passesActions = PassesActions(
                                 load = { passesViewModel.load() },
                                 refresh = { passesViewModel.refresh() },
+                                choose = { modeId -> passesViewModel.choose(modeId) },
                                 openReward = { id -> passesViewModel.openReward(id) },
                                 askClaim = { id -> passesViewModel.askClaim(id) },
                                 confirmClaim = { passesViewModel.confirmClaim() },

@@ -150,7 +150,9 @@ class TalkBackRulesTest {
             rewardsHeading(listOf(RewardGroupLine("Outfits", listOf(reward()))), "150 rewards.")
         )
         assertEquals("Rewards", rewardsHeading(emptyList(), ""))
-        assertEquals("Other passes you own, 2 passes", ownedPassesHeading(2))
+        // A pass title says the pass by name, and the mark is not a word.
+        assertEquals("LEGO Pass, Winter Wishes", passTitle("LEGO Pass", "Winter Wishes"))
+        assertEquals("Music Pass", passTitle("Music Pass", "  "))
     }
 
     @Test
