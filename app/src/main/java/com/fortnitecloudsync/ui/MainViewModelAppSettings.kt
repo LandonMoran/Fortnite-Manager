@@ -107,7 +107,7 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
 
     fun setAnnounceJoinLeave(on: Boolean) = updateSettings(
         { it.copy(announceJoinLeave = on) },
-        "Tell me when someone joins or leaves my party is ${said(on)}."
+        "Party join, leave, leader and ready speech is ${said(on)}."
     )
 
     fun setVibrateOnSwitch(on: Boolean) = updateSettings(
@@ -149,8 +149,7 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
             }
             try {
                 withContext(Dispatchers.IO) { KickPartyMember(api).leave(partyId) }
-                lastMembers = emptyMap()
-                partyReadOnce = false
+                partyChanges.reset()
                 speak("You left the party.")
                 refreshPartyInternal()
             } catch (e: PartyException) {
