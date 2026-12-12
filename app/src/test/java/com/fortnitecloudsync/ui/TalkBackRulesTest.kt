@@ -182,7 +182,11 @@ class TalkBackRulesTest {
         assertTrue(rewardSentence(reward()).endsWith("not claimed."))
         // The claim button names the act and the reward, never a bare "Claim".
         assertEquals("Claim Sprite Falls, free reward.", reward(claimed = false).claimLabel)
-        // A style says on or off in words.
+    }
+
+    // A style says on or off in words.
+    @Test
+    fun a_style_is_said_in_words() {
         assertEquals("Style: Off, off", styleSentence("Style", "Off", false))
         assertEquals("Style: Off, on", styleSentence("Style", "Off", true))
     }
@@ -191,8 +195,10 @@ class TalkBackRulesTest {
     @Test
     fun an_error_says_the_next_step() {
         val line = SessionKeeper.SIGN_IN_DEVICE_DEAD
-        assertEquals("Sign in to Epic again. Your saved key no longer works.", line)
-        assertTrue(line, line.startsWith("Sign in to Epic again. "))
+        // The Settings screen says it after `Sign-in.`, so the whole line is
+        // `Sign-in. The key was refused. Sign in again.`
+        assertEquals("The key was refused. Sign in again.", line)
+        assertTrue(line, line.contains("Sign in again"))
     }
 
     // Rule 8: numbers read naturally, and no id or template name is read as words.

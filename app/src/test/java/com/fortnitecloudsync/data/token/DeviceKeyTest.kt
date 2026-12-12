@@ -217,7 +217,10 @@ class DeviceKeyTest {
             "the PC client is not used here: ${request.headers}",
             request.headers.any { it.second.contains("ec684b8c687f479fadea3cb2ad83f5c6") }
         )
-        assertEquals("rt-device", tokens.read()!!.epicRefreshToken)
+        // The Android refresh token is bound to the Android client, so it is kept
+        // apart from the Epic one and never sent with the PC client.
+        assertEquals("rt-device", tokens.read()!!.androidRefreshToken)
+        assertEquals("rt-1", tokens.read()!!.epicRefreshToken)
         assertTrue(tokens.read()!!.epicExpiresAtMs > clock)
     }
 
@@ -274,7 +277,8 @@ class DeviceKeyTest {
     fun when_the_key_and_the_refresh_token_both_fail_he_signs_in_again() {
         keys.write(DeviceKey(DEVICE, ACCOUNT, DEVICE_SECRET))
         savedSignIn()
-        val epic = RecordingEpic(400 to REFUSED, 401 to DEAD_REFRESH)
+        // A 401 on the key means he changed his password or revoked the key.
+        val epic = RecordingEpic(401 to REFUSED, 401 to DEAD_REFRESH)
         val keeper = keeper(epic = epic)
 
         assertNull(keeper.epicToken())
