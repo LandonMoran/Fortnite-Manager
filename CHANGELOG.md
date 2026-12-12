@@ -4,6 +4,45 @@ All notable changes to this project are documented here.
 
 ## [1.0.30] - 2026-12-12
 
+### Fixed — the app opens again, and a start failure says so
+- **The cause.** `PassesViewModel` took its transport as a second constructor
+  parameter with a default value. Kotlin compiles that to a two-argument
+  constructor and a synthetic one. It does not compile the one-argument
+  `(Application)` constructor that the Android framework asks for by reflection.
+  `MainActivity` makes that view model on every start, before any screen, so
+  `SavedStateViewModelFactory` threw `RuntimeException: Cannot create an instance
+  of class com.fortnitecloudsync.ui.PassesViewModel` and the app closed. That is
+  the silent close he heard on 1.0.27 (29).
+- **The proof.** `StartupTest` opens the real `MainActivity` with no saved
+  session. Before this fix it failed with that exact exception, at the
+  `viewModel()` call in `MainActivity`; after it, the test passes.
+- **The fix.** `PassesViewModel` now has an explicit `(Application)` constructor,
+  so the framework can make it. The two-argument form stays for the tests.
+- **A failure while building the first screen no longer closes the app.** A
+  start crash is recorded once in the app's own preferences, and the next launch
+  draws the tab list with one spoken line:
+  `Something failed at start. Open Progress.` Every tab is still a named
+  TalkBack tab, and Progress opens. Nothing is uploaded and nothing is analysed.
+- **The settings copy at start cannot close the app.** A failed asset copy is
+  held, so the screens that need the catalogue say their own line instead.
+- **The Passes tab holds its own failures.** A catalogue read, an XP read, a
+  claim and the quest text now catch a failure and say one line:
+  `The passes did not load. Refresh your passes.` The app stays open.
+- **Two reward categories with the same title cannot close the tab.** The list
+  key now carries the row's place, so equal titles never make equal keys.
+- **A reward with no name is said as `Unnamed reward`.**
+
+### Tests
+- `StartupTest` opens the real `MainActivity` with no saved session.
+- `StartGuardTest` reads the safe-mode tab list and the one line back, and checks
+  that the flag is read once and cleared.
+- `PassesScreenHardeningTest` draws the empty state, one item, a blank name and
+  two categories with the same title.
+- `PassesParseTest` reads empty, null and one-item replies, and a profile with no
+  purchase flag.
+
+This is 1.0.30 (32), one patch above 1.0.29 (31), so it installs in place.
+
 ### Added — your party says who joins, leaves, leads and is ready
 - **One short line per change, said once.** `Sam joined your party.`
   `Sam left your party.` `Sam is now the party leader.` `Sam is ready.`
