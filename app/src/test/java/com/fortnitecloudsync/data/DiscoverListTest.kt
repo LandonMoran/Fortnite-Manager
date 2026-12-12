@@ -58,6 +58,44 @@ class DiscoverListTest {
     }
 
     @Test
+    fun a_category_link_is_not_a_row() {
+        val entries = listOf(
+            entry("Featured", "Featured", "reference_surface_category_br", -1),
+            entry("1v1", "1v1", "reference_panel_1v1", -1),
+            entry("Featured", "Featured", "7865-8305-9184", 11_116)
+        )
+
+        val rows = DiscoverList.panels(entries).single().rows
+
+        assertEquals(listOf("7865-8305-9184"), rows.map { it.code })
+    }
+
+    @Test
+    fun a_negative_count_is_not_a_row() {
+        val entries = listOf(
+            entry("Featured", "Featured", "playlist_hidden", -1),
+            entry("Featured", "Featured", "playlist_shown", 0)
+        )
+
+        val rows = DiscoverList.panels(entries).single().rows
+
+        assertEquals(listOf("playlist_shown"), rows.map { it.code })
+    }
+
+    @Test
+    fun a_blank_code_is_not_a_row() {
+        val entries = listOf(
+            entry("Featured", "Featured", "   ", 10),
+            entry("Featured", "Featured", "playlist_shown", 10)
+        )
+
+        assertEquals(
+            listOf("playlist_shown"),
+            DiscoverList.panels(entries).single().rows.map { it.code }
+        )
+    }
+
+    @Test
     fun a_title_comes_from_the_record_then_the_known_mode_then_the_code() {
         val entries = listOf(
             entry("Playlist", "Playlists", "playlist_named", 10),
@@ -74,6 +112,79 @@ class DiscoverListTest {
         for (row in rows) {
             assertFalse("a row must not read a raw code: ${row.spoken}", row.spoken.contains("playlist_"))
         }
+    }
+
+    @Test
+    fun an_island_name_comes_from_the_record() {
+        val entries = listOf(entry("Featured", "Featured", "7865-8305-9184", 11_116))
+        val records = mapOf("7865-8305-9184" to record("7865-8305-9184", "Star Wars Droid Tycoon"))
+
+        val row = DiscoverList.panels(entries, records).single().rows.single()
+
+        assertEquals("Star Wars Droid Tycoon", row.title)
+        assertEquals(
+            "Star Wars Droid Tycoon, 11.1 thousand players playing now",
+            row.spoken
+        )
+    }
+
+    @Test
+    fun an_island_without_a_title_is_not_read_as_a_code() {
+        val row = DiscoverList.panels(
+            listOf(entry("Featured", "Featured", "7865-8305-9184", 500))
+        ).single().rows.single()
+
+        assertEquals("Creative island", row.title)
+        assertFalse("no raw code: ${row.spoken}", row.spoken.contains("7865"))
+    }
+
+    @Test
+    fun an_island_row_says_the_app_cannot_start_it() {
+        val row = DiscoverList.panels(
+            listOf(entry("Featured", "Featured", "7865-8305-9184", 11_116))
+        ).single().rows.single()
+
+        assertTrue(row.isIsland)
+        assertEquals(
+            "Creative island, 11.1 thousand players playing now. " +
+                "This app cannot start Creative islands yet. Nothing was sent.",
+            DiscoverList.rowSpoken(row)
+        )
+    }
+
+    @Test
+    fun a_playlist_row_offers_the_switch() {
+        val row = DiscoverList.panels(
+            listOf(entry("Playlist", "Playlists", "playlist_blitz", 12_000))
+        ).single().rows.single()
+
+        assertFalse(row.isIsland)
+        assertEquals(
+            "Blitz, 12 thousand players playing now. Choose this mode to switch to it.",
+            DiscoverList.rowSpoken(row)
+        )
+    }
+
+    @Test
+    fun a_tap_on_a_playlist_launches_its_code_and_team() {
+        val entries = listOf(entry("Playlist", "Playlists", "playlist_blitz", 12_000))
+        val records = mapOf("playlist_blitz" to record("playlist_blitz", "Blitz Royale", team = 4))
+        val row = DiscoverList.panels(entries, records).single().rows.single()
+
+        val tap = DiscoverList.tap(row)
+
+        assertTrue(tap is DiscoverTap.Launch)
+        assertEquals("playlist_blitz", (tap as DiscoverTap.Launch).code)
+        assertEquals("squad", tap.teamKey)
+    }
+
+    @Test
+    fun a_tap_on_an_island_sends_nothing() {
+        val row = DiscoverList.panels(
+            listOf(entry("Featured", "Featured", "7865-8305-9184", 11_116))
+        ).single().rows.single()
+
+        assertEquals(DiscoverTap.IslandNotSupported, DiscoverList.tap(row))
     }
 
     @Test
@@ -106,6 +217,15 @@ class DiscoverListTest {
         assertFalse("no status code: $line", line.contains("HTTP"))
         assertFalse("no raw code: $line", line.contains("playlist_"))
         assertEquals("one sentence", 2, line.count { it == '.' })
+    }
+
+    @Test
+    fun the_island_sentence_promises_nothing() {
+        val line = DiscoverList.ISLAND_SENTENCE
+
+        assertTrue("says it cannot start islands", line.contains("cannot start Creative islands"))
+        assertTrue("says nothing was sent", line.contains("Nothing was sent"))
+        assertFalse("no status code: $line", line.contains("HTTP"))
     }
 
     @Test
