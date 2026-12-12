@@ -96,12 +96,38 @@ internal const val HIS_INVENTORY = """
 "moduleId":"70329e8f-f377-4a73-90cf-76b7ace87a07"}]}
 """
 
+/**
+ * Twelve entries cut from the real `GET https://prod.fn-api.cc/v1/sprites` reply,
+ * with every value kept as the service sent it: the two his own two Sprites come
+ * from, which are Chapter 7 Season 3, and the ten of Chapter 8 Season 1, which the
+ * reply marks with `fromPreviousSeason: false`.
+ */
 internal const val TWO_NAMES = """
-{"status":200,"count":2,"data":[
-{"id":"Water","name":"Water Sprite","variants":[
+{"status":200,"count":12,"data":[
+{"id":"Water","name":"Water Sprite","dexNumber":1,"season":"CH7S3","released":"Chapter 7 Season 3","fromPreviousSeason":true,"variants":[
  {"id":"Water_Variant_Base","name":"Water Sprite"}]},
-{"id":"Spitfire","name":"Fire Sprite","variants":[
- {"id":"Spitfire_Variation_A","name":"Fire Sprite"}]}]}
+{"id":"Spitfire","name":"Fire Sprite","dexNumber":3,"season":"CH7S3","released":"Chapter 7 Season 3","fromPreviousSeason":true,"variants":[
+ {"id":"Spitfire_Variation_A","name":"Fire Sprite"}]},
+{"id":"Nox","name":"Nox","dexNumber":70,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,"variants":[
+ {"id":"Nox_Variant_Base","name":"Nox"}]},
+{"id":"Bookwyrm","name":"Specks","dexNumber":71,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,"variants":[
+ {"id":"Bookwyrm_Variant_Base","name":"Specks"}]},
+{"id":"Triage","name":"Stitchup","dexNumber":72,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,"variants":[
+ {"id":"Triage_Variant_Base","name":"Stitchup"}]},
+{"id":"Motorhead","name":"Fixem","dexNumber":73,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,"variants":[
+ {"id":"Motorhead_Variant_Base","name":"Fixem"}]},
+{"id":"Burdee","name":"Burdie","dexNumber":74,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,"variants":[
+ {"id":"Burdee_Variant_Base","name":"Burdie"}]},
+{"id":"Knight","name":"Maddival","dexNumber":75,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,"variants":[
+ {"id":"Knight_Variant_Base","name":"Maddival"}]},
+{"id":"Forageable","name":"Durrry","dexNumber":76,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,"variants":[
+ {"id":"Forageable_Variant_Base","name":"Durrry"}]},
+{"id":"Commando","name":"Cammo","dexNumber":77,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,"variants":[
+ {"id":"Commando_Variant_Base","name":"Cammo"}]},
+{"id":"Assassin","name":"Dirk","dexNumber":78,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,"variants":[
+ {"id":"Assassin_Variant_Base","name":"Dirk"}]},
+{"id":"Infinity","name":"Fin","dexNumber":79,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,"variants":[
+ {"id":"Infinity_Variant_Base","name":"Fin"}]}]}
 """
 
 internal const val TOKEN_ANSWER =

@@ -51,6 +51,22 @@ class SpritesServiceTest {
     }
 
     @Test
+    fun each_sprite_carries_the_season_it_came_from() {
+        val reading = service(fullRead()).read("eg1~abc", ACCOUNT)
+        assertEquals("Ch8S1", reading.currentSeasonCode)
+        assertEquals("Infinite Season 1", reading.currentSeasonName)
+        assertEquals(10, reading.seasonTotal)
+        assertEquals(
+            listOf("CH7S3", "CH7S3"),
+            reading.sprites.map { it.seasonCode }
+        )
+        assertEquals(
+            listOf("Chapter 7 Season 3", "Chapter 7 Season 3"),
+            reading.sprites.map { it.seasonLabel }
+        )
+    }
+
+    @Test
     fun no_sentence_carries_a_raw_key() {
         val reading = service(fullRead()).read("eg1~abc", ACCOUNT)
         val lines = reading.sprites.map { it.sentence } +

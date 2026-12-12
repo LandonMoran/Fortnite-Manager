@@ -30,6 +30,22 @@ class SpriteCatalogTest {
     }
 
     @Test
+    fun this_seasons_code_its_words_and_its_count_are_read_from_the_catalogue() {
+        val catalog = SpriteCatalog.parse(TWO_NAMES)!!
+        // The ten entries the reply marks with `fromPreviousSeason: false`.
+        assertEquals("Ch8S1", catalog.currentSeasonCode)
+        assertEquals(10, catalog.countInSeason("Ch8S1"))
+        assertEquals(10, catalog.countInSeason("ch8s1"))
+        assertEquals(2, catalog.countInSeason("CH7S3"))
+        assertEquals(0, catalog.countInSeason(null))
+        assertEquals("Chapter 7 Season 3", catalog.seasonLabel("ch7s3"))
+        // One Sprite is one entry, and its variant carries the same season.
+        assertEquals("Chapter 7 Season 3", catalog.sprite("Water_Variant_Base")?.seasonLabel)
+        assertEquals(1, catalog.sprite("Water_Variant_Base")?.dexNumber)
+        assertNull(catalog.sprite("Unknown_Variant_Base"))
+    }
+
+    @Test
     fun a_variant_with_no_name_keeps_the_sprites_name() {
         val catalog = SpriteCatalog.parse(
             """{"data":[{"id":"Nox","name":"Nox","variants":[{"id":"Nox_Variant_Base"}]}]}"""
