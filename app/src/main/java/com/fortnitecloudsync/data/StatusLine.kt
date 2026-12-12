@@ -37,13 +37,9 @@ object PartyStatusLine {
         "Playlist_s"
     )
 
-    private val fillKeys = listOf(
-        "Default:TeamFillOption_s",
-        "TeamFillOption_s",
-        "urn:epic:cfg:fill_s",
-        "Default:FillOption_s",
-        "FillOption_s"
-    )
+    // The one key his party carries, proved live on 2026-12-12: Fill / NoFill.
+    // No other fill key is read, so the line never repeats a key the game ignores.
+    private val fillKeys = listOf("Default:PreferredPrivacy_s")
 
     /** The line for a party state, or for no party. */
     fun text(
