@@ -92,11 +92,18 @@ object QuestSentence {
 
     fun reading(): String = "Quest. $READING."
 
-    fun of(description: String?, progress: String, claimed: Boolean): String {
-        val parts = ArrayList<String>(4)
+    fun of(
+        description: String?,
+        progress: String,
+        claimed: Boolean,
+        seasonXp: Int? = null
+    ): String {
+        val parts = ArrayList<String>(5)
         parts.add("Quest")
         parts.add(description?.takeIf { it.isNotBlank() } ?: NO_TEXT)
         parts.add(sentenceCase(progress))
+        // A quest that pays no XP says nothing about XP, and no amount is guessed.
+        if (seasonXp != null && seasonXp > 0) parts.add(SeasonXpText.amount(seasonXp))
         parts.add(if (claimed) "Claimed" else "Not claimed")
         return parts.joinToString(". ") + "."
     }
@@ -129,7 +136,9 @@ object QuestList {
     fun build(
         sections: List<QuestSection>,
         texts: Map<String, QuestText?>,
-        reading: Set<String> = emptySet()
+        reading: Set<String> = emptySet(),
+        /** Quest id in any case -> season XP, or null when the list did not load. */
+        seasonXp: Map<String, Int>? = null
     ): List<QuestGroupRows> = sections.map { section ->
         QuestGroupRows(
             name = section.group.label,
@@ -142,7 +151,8 @@ object QuestList {
                             description = words?.description?.takeIf { it.isNotBlank() }
                                 ?: QuestSentence.words(words?.name),
                             progress = quest.progressLine(words) ?: ProgressText.NOT_AVAILABLE,
-                            claimed = quest.claimed
+                            claimed = quest.claimed,
+                            seasonXp = SeasonXpApi.of(seasonXp, quest.templateId)
                         )
                     }
                 }
