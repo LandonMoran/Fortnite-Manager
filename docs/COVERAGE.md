@@ -21,6 +21,38 @@ module with no caller is not wired.
 | 10 | Settings tables: read and write with the Python byte offsets | Implemented | `kotlin-core/settings-core/.../ClientSettings.parseFile` / `SettingsFile.toBytes` (offset walk checked against the Python fixtures); app bridge `data/bridge/SettingsBridge`; UI `SettingsPanels` / `SettingsScreen` |
 | 11 | Sprites, Sprite Dust, Gizmos | Not readable | No profile holds them. Ownership and XP are in the Magpie inventory (`GET /api/magpie/v2/deployment/:deploymentId/domain/:domain/account/:accountId/workspace/:workspace/linkMode/:linkMode/inventory`, EOS Connect token with the `MagpieService` feature), and the item definitions are in the Extractable Relics catalog (`GET /fortnite/api/game/v2/extractablerelics/:moduleId/:version/getBackendCatalog/`, user access token). The app reads neither, so the Sprites tab is a reference list from the Fortnite Wiki and says so | `kotlin-core/progress/.../SpriteReference`, `SpritesText`; UI `SpritesTab` |
 
+## The Sprite calls: every attempt and its answer
+
+All of these were run on 2026-12-12 with real tokens for account
+`eb996fd7339542dbb00ffc511a8ba7fd`, deployment `62a9473a2dca46b29ccf17577fcf42d7`.
+
+| Call | Token | Answer |
+| --- | --- | --- |
+| `POST https://api.epicgames.dev/auth/v1/oauth/token`, `grant_type=external_auth&external_auth_type=epicgames_access_token&deployment_id=62a9…&nonce=…`, Basic PC client `ec684b8c687f479fadea3cb2ad83f5c6` | the Epic sign-in token (`eg1`) | `200`. The reply carries `product_id: prod-fn`, `sandbox_id: fn`, `deployment_id: 62a9473a2dca46b29ccf17577fcf42d7` |
+| `GET …/api/magpie/v2/deployment/62a9…/domain/FN1/account/eb99…/workspace/default/linkMode/live/inventory?moduleFilters=05b7e211-c684-4622-a9e2-10e6ede94d60%3A*&includeMetadata=true` on `gc.svc.live.fngw.ol.epicgames.com` | the EOS Connect token, `Bearer` | `403`, body exactly `error code: 1010`, no JSON, no tracking id |
+| The same Magpie route with no `Authorization` header | none | `401` `errors.com.epicgames.common.oauth.invalid_token`, `Jwt is missing`, `1014`, `originatingService: fn-gateway` |
+| `GET …/fortnite/api/game/v2/extractablerelics/05b7e211-c684-4622-a9e2-10e6ede94d60/0/getBackendCatalog/` on `fngw-mcp-gc-livefn.ol.epicgames.com` | `eg1` | `500` `errors.com.epicgames.common.processing_exception`, "a processing exception occurred while we were waiting for you to send us request data" |
+| The same for the Gizmo module `8b991104-a282-4fa3-a5ba-3242cec8e739` | `eg1` | `500`, the same sentence |
+| `POST` the same catalogue path with body `{}` | `eg1` | `405` `method_not_allowed` |
+
+What these answers say:
+
+- **`1010` is not one of Epic's JSON errors.** Epic's catalogue sends `errorCode`,
+  `errorMessage`, `numericErrorCode`, `originatingService` and a tracking id; this
+  answer is five plain words with none of them. The same `1010` comes back on
+  every path under that host, including paths that do not exist, so the gateway
+  refuses the token before the Magpie service reads the route. The token itself
+  is good (the first row), so the refusal is about the caller, not the token's
+  shape, the query or the account's inventory.
+- **The relics route exists and is a `GET`.** A `POST` is refused as the wrong
+  method, and a `GET` with no token part of the way answers `1032`. The `500`
+  says the service never got the request data it reads, so the next attempt is a
+  `GET` that carries a body (`-X GET -d '{}'`), then `?profileId=athena`, then
+  the version segments `1` and `2`.
+- **No Sprite number was invented.** The Sprites tab is still the season's ten
+  Sprites from the Fortnite Wiki, with one line that says it is not his
+  collection.
+
 ## What this audit changed
 
 - **Item 4**: `ModeSearch.search` now sends a typed link code to the links call
@@ -57,11 +89,9 @@ module with no caller is not wired.
    documents.
 3. **A live check on the phone.** The request list was read live on the
    account. The buttons are unit tested, not tried on the device.
-4. **The Sprite reads (item 11).** The inventory call needs an EOS Connect
-   token with the `MagpieService` feature, the fields `deploymentId`, `domain`,
-   `accountId`, `workspace` and `linkMode`, and two query parameters the page
-   marks as needed or useful: `moduleFilters` in the form
-   `{moduleId}:{itemFilter}` and `includeMetadata=true`. Without that filter the
-   call has nothing to return. A request with no token answers 401
-   `invalid_token` (`Jwt is missing`, 1014) on every path, so the gateway checks
-   the token before the route. No call has been made with a real token yet.
+4. **The Sprite reads (item 11).** The table above holds every attempt and its
+   answer. The EOS grant works and the inventory route still refuses with
+   `1010`, so the next test is the three headers the game client sends
+   (`X-EOS-Version`, `X-Epic-Correlation-ID`, its own `User-Agent`) and one call
+   with a token that is not an EOS token, to see whether the gateway refuses
+   every caller or only a caller that is not the game.
