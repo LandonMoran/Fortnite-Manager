@@ -26,6 +26,7 @@ import com.fortnitecloudsync.data.ResultDetail
 import com.fortnitecloudsync.data.SharedPreferencesAppSettingsStore
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.ShellState
+import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.StatusCache
 import com.fortnitecloudsync.data.TeamSize
@@ -143,20 +144,30 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
             result
                 .onSuccess { message ->
                     log(message)
+                    // The token is saved. Say which state the store is really in, so
+                    // the Settings line never claims more than the store holds.
+                    val signInLine = if (Session.isReady()) {
+                        SignInWords.SIGNED_IN
+                    } else {
+                        SignInWords.NOT_READY
+                    }
+                    log("Sign-in state: $signInLine")
                     _state.value = _state.value.copy(
                         isAuthenticated = true,
-                        accountLabel = accountLabel()
+                        accountLabel = accountLabel(),
+                        signInLine = signInLine
                     )
                     refreshFilesInternal()
                     refreshPartyInternal()
                 }
                 .onFailure { e ->
-                    log("Epic refused the sign-in code: ${e.message}")
-                    log("A sign-in code works once and expires in about 5 minutes.")
-                    _state.value = _state.value.copy(
-                        signInError = "Epic refused the sign-in code. It works once and expires " +
-                            "in about 5 minutes. Start the sign-in again to get a new code."
-                    )
+                    // Epic's own message decides the words: a refusal is not a
+                    // connection problem, and only a refusal needs a new code.
+                    val message = e.message.orEmpty()
+                    val sentence = SignInWords.exchangeFailed(message)
+                    log("The sign-in exchange failed: $message")
+                    log(sentence)
+                    _state.value = _state.value.copy(signInError = sentence)
                 }
         }
     }
@@ -230,7 +241,8 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
             appVersion = version,
             usualMode = usual,
             statusLine = PartyStatusLine.noParty(usual, settings.wording),
-            appSettings = settings
+            appSettings = settings,
+            signInLine = SignInWords.NOT_SIGNED_IN
         )
         // Guard the backend session-clear. Every other call into the backend is wrapped
         // in error handling; logout was the lone exception, so any throwable from
