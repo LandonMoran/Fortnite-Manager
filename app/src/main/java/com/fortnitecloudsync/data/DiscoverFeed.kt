@@ -6,6 +6,26 @@ import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.ModeSearch
 import com.fortnitecloud.discovery.PlayerContext
 import com.fortnitecloud.discovery.UrlConnectionTransport
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+
+/**
+ * The branch that answered last, kept for the rest of the session.
+ *
+ * Epic refuses the discovery token for a branch it no longer serves, so the app
+ * asks the branch it knows first and then the newer ones. The one that answered
+ * is tried first next time, which saves three refused calls on every read.
+ */
+object DiscoverBranch {
+
+    @Volatile
+    var branch: String? = null
+
+    /** Forget the remembered branch. Tests call this; the app never needs to. */
+    fun reset() {
+        branch = null
+    }
+}
 
 /**
  * Reads Fortnite's own Discover page for the Mode screen.
@@ -14,9 +34,12 @@ import com.fortnitecloud.discovery.UrlConnectionTransport
  * keeps the same method, URL, header names and order, and body:
  *
  * 1. `GET /fortnite/api/discovery/accessToken/{branch}` for the discovery token;
- * 2. `POST /api/v2/discovery/surface/CreativeDiscoverySurface_Frontend` for the
+ * 2. `POST /api/v2/discovery/surface/CreativeDiscoverySurface_Browse` for the
  *    panels, in Discover's order, with `linkCode` and `globalCCU` per row;
  * 3. `GET /links/api/fn/mnemonic/{code}` once per code, for the real name.
+ *
+ * The Browse surface is the one that carries the modes: the Frontend surface
+ * answers with one panel and no rows on a live account.
  *
  * Nothing here polls. The screen asks once when it opens, and again only when he
  * presses Refresh.
@@ -24,13 +47,19 @@ import com.fortnitecloud.discovery.UrlConnectionTransport
 class DiscoverFeed(
     private val tokenProvider: () -> String?,
     private val accountId: () -> String?,
-    private val branch: String = ModeSearch.EXAMPLE_BRANCH,
-    private val transport: DiscoveryTransport = UrlConnectionTransport()
+    private val transport: DiscoveryTransport = UrlConnectionTransport(),
+    private val branches: List<String> = BRANCHES,
+    private val nameThreads: Int = 8
 ) {
 
+    /** The branch that answered this read, or null when none did. For the log line. */
+    var branchUsed: String? = null
+        private set
+
     /**
-     * The panels to draw. Empty means Epic sent no rows, so the screen shows the
-     * app's own list. A failure throws, and the screen falls back the same way.
+     * The panels to draw. Empty means Epic sent no rows on any branch, so the
+     * screen shows the app's own list. A failure throws, and the screen falls
+     * back the same way.
      */
     fun load(): List<DiscoverPanel> {
         val token = tokenProvider().orEmpty()
@@ -39,22 +68,81 @@ class DiscoverFeed(
             throw IllegalStateException("No Epic sign-in, so the live list was not asked for")
         }
 
+        var last: Exception? = null
+        for (branch in branchOrder(DiscoverBranch.branch, branches)) {
+            try {
+                val panels = read(token, account, branch)
+                if (panels.isEmpty()) {
+                    last = IllegalStateException("No rows on $branch")
+                    continue
+                }
+                branchUsed = branch
+                DiscoverBranch.branch = branch
+                return panels
+            } catch (e: Exception) {
+                // A refused branch, a refused surface or a dead connection: the
+                // next branch is tried, and the last reason is kept.
+                last = e
+            }
+        }
+        throw last ?: IllegalStateException("No branch answered")
+    }
+
+    private fun read(token: String, account: String, branch: String): List<DiscoverPanel> {
         val cold = ModeSearch(transport, token, "", account)
         val discoveryToken = cold.fetchDiscoveryAccessToken(branch)
         val search = ModeSearch(transport, token, discoveryToken, account)
         val entries = search.surface(
-            DiscoverySurface.FRONTEND,
+            DiscoverySurface.BROWSE,
             PlayerContext(playerId = account, branch = branch)
         )
-        if (entries.isEmpty()) return emptyList()
+        val modes = entries.filter(DiscoverList::isMode)
+        if (modes.isEmpty()) return emptyList()
 
         // One links call per code, so a code that sits on two panels is read once.
         // The player count already came from the surface reply, so only the name is
         // asked for, and the link-entries call is not made again.
-        val records = LinkedHashMap<String, ModeResult?>()
-        for (code in entries.map { it.code }.distinct()) {
-            records[code] = runCatching { search.named(code) }.getOrNull()
+        val records = names(search, modes.map { it.code }.distinct())
+        return DiscoverList.panels(modes, records)
+    }
+
+    /**
+     * The links record of each code, in the order the codes came in.
+     *
+     * The Browse surface carries hundreds of rows, so the lookups run on a small
+     * pool. Each request is the same one a single call would send.
+     */
+    private fun names(search: ModeSearch, codes: List<String>): Map<String, ModeResult?> {
+        if (codes.isEmpty()) return emptyMap()
+        val pool = Executors.newFixedThreadPool(nameThreads.coerceAtLeast(1))
+        try {
+            val tasks = codes.map { code ->
+                Callable { code to runCatching { search.named(code) }.getOrNull() }
+            }
+            val records = LinkedHashMap<String, ModeResult?>()
+            for (future in pool.invokeAll(tasks)) {
+                val (code, record) = future.get()
+                records[code] = record
+            }
+            return records
+        } finally {
+            pool.shutdown()
         }
-        return DiscoverList.panels(entries, records)
+    }
+
+    companion object {
+
+        /** The branch the app knows. Epic refuses it now, so it is only tried first. */
+        const val BRANCH_37 = "++Fortnite+Release-37.00"
+        const val BRANCH_44 = "++Fortnite+Release-44.00"
+        const val BRANCH_43 = "++Fortnite+Release-43.00"
+        const val BRANCH_42 = "++Fortnite+Release-42.00"
+
+        /** The branches to try, in order, after the one the app knows. */
+        val BRANCHES = listOf(BRANCH_37, BRANCH_44, BRANCH_43, BRANCH_42)
+
+        /** The remembered branch first, then the list, with no branch twice. */
+        fun branchOrder(remembered: String?, branches: List<String> = BRANCHES): List<String> =
+            (listOfNotNull(remembered) + branches).distinct()
     }
 }
