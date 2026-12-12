@@ -178,20 +178,54 @@ class EasTokenTest {
             token(transport).exchange(EG1)
             fail("expected a PartyException")
         } catch (e: PartyException) {
-            assertEquals("Epic did not return a party token. Please sign in again.", e.speakable)
+            assertEquals("Epic did not return a party token. Try the Party tab again.", e.speakable)
         }
     }
 
     @Test
-    fun aRefusedExchangeAsksToSignInAgain() {
-        val transport = ScriptedTransport(PartyResponse(401, "{}"))
+    fun aRefusedExchangeBlamesThePartyTokenAndKeepsTheErrorCode() {
+        val transport = ScriptedTransport(
+            PartyResponse(
+                401,
+                """{"errorCode":"errors.com.epicgames.account.oauth.exchange_code_not_found"}"""
+            )
+        )
         try {
             token(transport).exchange(EG1)
             fail("expected a PartyException")
         } catch (e: PartyException) {
             assertEquals(401, e.status)
-            assertEquals("Epic refused reading the exchange code. Please sign in again.", e.speakable)
+            // The Epic sign-in is fine, so the sentence must not send him back to it.
+            assertEquals(
+                "The party service would not take your Epic sign-in for reading the exchange code. " +
+                    "Try the Party tab again.",
+                e.speakable
+            )
+            // The log line carries Epic's own code.
+            assertEquals("errors.com.epicgames.account.oauth.exchange_code_not_found", e.errorCode)
+            assertTrue(e.logLine.contains("HTTP 401"))
+            assertTrue(e.logLine.contains("exchange_code_not_found"))
         }
+    }
+
+    @Test
+    fun forgetDropsTheTokensAndTheUnspentCode() {
+        val transport = ScriptedTransport(
+            PartyResponse(200, EXCHANGE_BODY),
+            PartyResponse(200, EAS_BODY),
+            PartyResponse(200, EXCHANGE_BODY),
+            PartyResponse(200, EAS_BODY.replace("eas-1", "eas-2"))
+        )
+        val eas = token(transport)
+        eas.validToken(EG1)
+
+        eas.forget()
+        assertNull(eas.accessToken)
+        assertNull(eas.refreshToken)
+        // A forgotten code means the next call asks for a new one.
+        assertEquals("eas-2", eas.exchange(EG1).accessToken)
+        assertEquals("code, token, fresh code, token", 4, transport.requests.size)
+        assertTrue(transport.requests[2].url.endsWith("/account/api/oauth/exchange"))
     }
 
     @Test
