@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
@@ -42,14 +43,19 @@ import com.fortnitecloudsync.progress.SpritesText
 
 /**
  * The Sprites tab, in two parts. His own Sprites come first, from the Sprite
- * module of the Magpie inventory: one sentence per Sprite with its plain name,
- * its level and whether it is mastered, then one line of Sprite Dust and one
- * line naming his starter. Under them, this season's list, read once from the
- * Sprite service, which needs no key and no token.
+ * module of the Magpie inventory, and under them this season's free list, read
+ * once from the Sprite service, which needs no key and no token.
+ *
+ * His own Sprites open on this season only: the heading names the season and the
+ * next line says `0 of the season's 10.` One control switches to every season,
+ * where each season is a heading in words (`Chapter 7 Season 3, 2 Sprites`) and a
+ * Sprite key the catalogue no longer lists keeps its place in the last group
+ * (`Sprites Epic no longer lists, 1 Sprite`). Both views read the same inventory
+ * answer, so the control sends nothing.
  *
  * The name of his Sprite is the catalogue's own name for the inventory key, so a
  * raw key such as `Water_Variant_Base` is never drawn and never said. The season's
- * list stays on screen on every answer, including a refused one.
+ * free list stays on screen on every answer, including a refused one.
  *
  * Every card is one TalkBack node with one sentence. No template id is drawn or
  * said. There is no live region, so the screen is quiet until he moves focus.
@@ -62,7 +68,8 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
     val season by SpriteCatalogController.state.collectAsState()
 
     // Read his Sprites once, and the season's list once, the first time the tab
-    // opens. Neither is on a timer.
+    // opens. Neither is on a timer, and the switch between the two views of his
+    // Sprites reads nothing.
     LaunchedEffect(Unit) {
         actions.load()
         SpriteCatalogController.load()
@@ -80,17 +87,23 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
+            // The heading is one node, and it says the season in words.
+            val title = when {
+                state.heading.isNotBlank() -> state.heading
+                state.busy -> "Your Sprites. Reading them now."
+                else -> "Your Sprites. Read from your Epic account."
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    when {
-                        state.busy && !state.loaded -> "Your Sprites. Reading them now."
-                        else -> "Your Sprites. Read from your Epic account."
-                    },
+                    title,
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier
                         .weight(1f)
                         .tabTop(top)
-                        .semantics { heading() }
+                        .semantics {
+                            heading()
+                            contentDescription = title
+                        }
                 )
                 OutlinedButton(
                     onClick = actions.refresh,
@@ -101,33 +114,56 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text("Refresh Sprites", modifier = Modifier.clearAndSetSemantics {})
+                    Text("Refresh Sprites", modifier = Modifier.clearAndSetSemantics { })
                 }
+            }
+        }
+
+        // `0 of the season's 10.`, or `2 Sprites in 1 group.` in the all view.
+        if (state.countLine.isNotBlank()) {
+            item { CountLine(state.countLine) }
+        }
+
+        // The one control, named for what it does next. It is one node, and it
+        // reads nothing: both views come from the one answer.
+        item {
+            OutlinedButton(
+                onClick = actions.toggleAll,
+                enabled = state.loaded,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .semantics { contentDescription = state.toggleLabel }
+            ) {
+                Text(state.toggleLabel, modifier = Modifier.clearAndSetSemantics { })
             }
         }
 
         // One sentence, said once: the failure, or a real empty collection.
         item { Notice(state.notice) }
 
-        if (state.heading.isNotBlank()) {
-            item {
-                Text(
-                    state.heading,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics {
-                            heading()
-                            contentDescription = state.heading
-                        }
-                )
+        if (state.showAll) {
+            // One group per season, newest first, and Epic's dropped Sprites last.
+            // The rows of a group sit in one column, because a lazy list cannot
+            // hold another lazy list.
+            itemsIndexed(
+                state.groups,
+                key = { index, group -> "group-$index-${group.heading}" }
+            ) { _, group ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SpriteSectionHeading(group.heading)
+                    group.lines.forEach { line -> OwnedSpriteCard(line) }
+                }
             }
-        }
+        } else {
+            // One node per Sprite. Its inner text is cleared, so the sentence is
+            // said once and no name, level or state is read on its own.
+            items(state.lines, key = { it.key }) { line -> OwnedSpriteCard(line) }
 
-        // One node per Sprite. Its inner text is cleared, so the sentence is said
-        // once and no name, level or state is read on its own.
-        items(state.lines, key = { it.key }) { line -> OwnedSpriteCard(line) }
+            // `0 of the season's 10.` never stands alone when he owns Sprites of
+            // other seasons: this line says how many, and the control shows them.
+            if (state.otherLine.isNotBlank()) item { ReferenceLine(state.otherLine) }
+        }
 
         if (state.dustLine.isNotBlank()) item { ReferenceLine(state.dustLine) }
         if (state.starterLine.isNotBlank()) item { ReferenceLine(state.starterLine) }
@@ -170,18 +206,18 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
                             "${sprite.name}, ${sprite.rarity}",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clearAndSetSemantics {}
+                            modifier = Modifier.clearAndSetSemantics { }
                         )
                         Text(
                             sprite.description,
                             style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.clearAndSetSemantics {}
+                            modifier = Modifier.clearAndSetSemantics { }
                         )
                         Text(
                             "Summon cost ${SpritesText.cost(sprite.summonCost)}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.clearAndSetSemantics {}
+                            modifier = Modifier.clearAndSetSemantics { }
                         )
                     }
                 }
@@ -199,6 +235,19 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
     }
 }
 
+/** `0 of the season's 10.` One node, one sentence. */
+@Composable
+private fun CountLine(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyLarge,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = text }
+    )
+}
+
 /** One Sprite he owns: one card, one node, one sentence. */
 @Composable
 private fun OwnedSpriteCard(line: OwnedSpriteLine) {
@@ -214,7 +263,7 @@ private fun OwnedSpriteCard(line: OwnedSpriteLine) {
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier
                 .padding(16.dp)
-                .clearAndSetSemantics {}
+                .clearAndSetSemantics { }
         )
     }
 }
