@@ -2,6 +2,49 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.28] - 2026-12-12
+
+### Added - the Sprites tab reads his own Sprites
+- **His two Sprites, in one sentence each.** The tab reads the Sprite module of
+  the Magpie inventory and says `Fire Sprite, level 1 of 5, not mastered.` and
+  `Water Sprite, level 1 of 5, not mastered.` A Sprite is named by the free
+  catalogue's own name for its inventory key, so a raw key such as
+  `Water_Variant_Base` is neither drawn nor said.
+- **Dust and starter, one line each.** `210 Sprite Dust.` from
+  `Currency_ExtractionPoints`, and `Your starter Sprite is the Fire Sprite.` from
+  the module's `StarterRelic`.
+- **The season's list stays.** The Sprite service's list of the season is under
+  his Sprites, under its own heading, on every answer, including a refused one.
+- **Nothing is written.** No claim, no extract, no equip and no buy: one token
+  call and two GETs.
+
+### Fixed - the `User-Agent` Cloudflare refused
+- **The agent is explicit.** The gateway in front of the inventory answers a
+  library default such as `Python-urllib/3.13` with `403` and the five plain
+  words `error code: 1010`, before Epic sees the token. The app sends its own
+  agent, and if Cloudflare refuses that one, one second read uses the game's own
+  agent (`EOS-SDK/1.16 Fortnite/...`).
+- **A refusal is a failure, not an empty list.** `error code: 1010` is never read
+  as "no Sprites": it says `Epic did not answer for your Sprites. Try again
+  later.` The season's list stays under it.
+- **The request is the proved one.** The URL keeps its `%3A*` module filter and
+  `includeMetadata=true`, the token body keeps its URL-encoded `eg1`, the PC
+  game client and a `nonce` of unix seconds. A test compares the URL, the headers
+  and the body byte for byte.
+
+### Added - the level curve, and where it comes from
+- **The catalogue has no XP.** All 79 entries of `https://prod.fn-api.cc/v1/sprites`
+  have `infiniteLevels` null and no `xp` field, and `perks[].scaling` holds the
+  ability value at each level, not the XP to reach it. So the curve is the
+  Fortnite Wiki's Chapter 7 table: 450, 600, 1,100 and 2,100 Sprite XP for the
+  four steps, 4,250 in total. The four steps add up to the total the same table
+  gives, so they are the XP for each step, and the thresholds are their running
+  sum. At 0 XP a Sprite is level 1, which the table says in words.
+- **The read is kept for the session.** The tab reads once, the catalogue and the
+  token are reused, and Refresh reads only the inventory again.
+
+This is 1.0.28 (30), one patch above 1.0.27 (29), so it installs in place over it.
+
 ## [1.0.27] - 2026-12-12
 
 ### Added — three passes, each with its own rewards, and a purchase check that spends nothing
