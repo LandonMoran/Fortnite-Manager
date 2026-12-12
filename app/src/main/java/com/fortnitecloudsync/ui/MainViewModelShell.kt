@@ -12,18 +12,27 @@ import com.fortnitecloudsync.data.AppBackend
 import com.fortnitecloudsync.data.AppSettings
 import com.fortnitecloudsync.data.AppSettingsStore
 import com.fortnitecloudsync.data.AuthRepository
+import com.fortnitecloudsync.data.ChangeGate
+import com.fortnitecloudsync.data.ChangeRequest
+import com.fortnitecloudsync.data.ChangeVoice
 import com.fortnitecloudsync.data.CloudStorageRepository
 import com.fortnitecloudsync.data.DiscoverFeed
 import com.fortnitecloudsync.data.DiscoverList
 import com.fortnitecloudsync.data.DiscoverRow
 import com.fortnitecloudsync.data.DiscoverTap
 import com.fortnitecloudsync.data.DownloadSaver
+import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.ModeCatalog
 import com.fortnitecloudsync.data.GameMode
+import com.fortnitecloudsync.data.ModeChange
 import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.PartyChanges
+import com.fortnitecloudsync.data.PartyFill
+import com.fortnitecloudsync.data.PartyNow
+import com.fortnitecloudsync.data.PartyNowReader
+import com.fortnitecloudsync.data.PendingChange
 import com.fortnitecloudsync.data.PartyPrivacy
 import com.fortnitecloudsync.data.PartyStatusLine
 import com.fortnitecloudsync.data.ResultDetail
@@ -66,6 +75,7 @@ import com.fortnitecloudsync.partysocial.ChatMessage
 import com.fortnitecloudsync.partysocial.EpicChat
 import com.fortnitecloudsync.partysocial.Whisper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -99,11 +109,41 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         _state.value = _state.value.copy(shell = _state.value.shell.stopChoosing())
     }
 
-    /** A team size was said: pick it and switch with one call. */
+    /**
+     * A team size was said. The app asks fill next, then privacy, one tap each,
+     * and sends nothing until the last answer.
+     */
     fun chooseTeam(teamKey: String) {
         val mode = _state.value.shell.choosingMode ?: return
-        _state.value = _state.value.copy(shell = _state.value.shell.stopChoosing())
-        switchMode(mode.key, teamKey)
+        if (TeamSize.byKey(teamKey) == null) return
+        _state.value = _state.value.copy(shell = _state.value.shell.startChange(mode.key, teamKey))
+    }
+
+    /** Fill was answered: ask privacy next. */
+    fun chooseFill(fill: Fill) {
+        if (_state.value.shell.pendingChange == null) return
+        _state.value = _state.value.copy(shell = _state.value.shell.withFill(fill))
+    }
+
+    /** Privacy was answered: send the change now, in his order. */
+    fun choosePrivacy(open: Boolean) {
+        val pending = _state.value.shell.pendingChange ?: return
+        _state.value = _state.value.copy(shell = _state.value.shell.stopChange())
+        runChange(pending, if (open) Joinability.OPEN else Joinability.INVITE_ONLY)
+    }
+
+    /** Privacy was left alone: send the change without touching privacy. */
+    fun keepPrivacy() {
+        val pending = _state.value.shell.pendingChange ?: return
+        _state.value = _state.value.copy(shell = _state.value.shell.stopChange())
+        runChange(pending, null)
+    }
+
+    /** He stopped the change. Nothing is sent. */
+    fun cancelChange() {
+        if (_state.value.shell.pendingChange == null) return
+        _state.value = _state.value.copy(shell = _state.value.shell.stopChange())
+        speak("No change made.")
     }
 
     fun switchMode(modeKey: String, teamKey: String?) {
@@ -138,21 +178,118 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         speak("No switch made.")
     }
 
+    /** A shortcut, a search result or a yes: switch with no questions. */
     internal fun launchSwitch(mode: GameMode, teamKey: String?) {
-        launchWithLoading {
-            val report = withContext(Dispatchers.IO) {
-                ModeSwitch(
-                    tokenProvider = { Session.launchToken() },
-                    failure = { Session.launchFailureSentence() }
-                ).launch(mode.key, teamKey)
-            }
-            speak(report.spoken)
-            if (!report.ok) return@launchWithLoading
-            val team = TeamSize.byKey(teamKey ?: usual.teamKey) ?: TeamSize.SOLO
-            usual = UsualMode(modeKey = mode.key, teamKey = team.key, fill = usual.fill)
-            afterModeSwitch()
-            if (settings.vibrateOnSwitch) vibrate()
+        val team = TeamSize.byKey(teamKey ?: usual.teamKey) ?: TeamSize.SOLO
+        runChange(PendingChange(mode.key, team.key), privacy = null)
+    }
+
+    /**
+     * One change, in his order: mode, team size, fill, privacy, then the read-back.
+     *
+     * The state sentence is spoken before anything is sent. A second tap while
+     * this runs hears [ChangeGate.LOADING] and sends nothing.
+     */
+    internal fun runChange(pending: PendingChange, privacy: Joinability?) {
+        if (!changeGate.begin()) {
+            speak(ChangeGate.LOADING)
+            return
         }
+        launchWithLoading {
+            try {
+                val mode = ModeCatalog.byKey(pending.modeKey)
+                val team = TeamSize.byKey(pending.teamKey)
+                if (mode == null || team == null) {
+                    speak("That mode or team size is not in the app's list. Nothing was sent.")
+                    return@launchWithLoading
+                }
+                val account = Session.accountId()
+                val now = PartyNowReader.of(
+                    partyState, usual, account.orEmpty(), _state.value.joinability
+                )
+                speak(ChangeVoice.now(now))
+                // Let the sentence be read before the first request starts.
+                delay(1_200)
+
+                val runner = ModeChange(
+                    launch = { key, chosenTeam ->
+                        ModeSwitch(
+                            tokenProvider = { Session.launchToken() },
+                            failure = { Session.launchFailureSentence() }
+                        ).launch(key, chosenTeam)
+                    },
+                    setFill = { fill ->
+                        PartyFill({ Session.epicToken() }, { account }).set(fill)
+                    },
+                    setPrivacy = { joinability ->
+                        PartyPrivacy({ Session.epicToken() }, { account })
+                            .set(joinability, invitePermission ?: InvitePermission.ANY_MEMBER)
+                    },
+                    readBack = {
+                        readBackNow(mode.name, team.key, pending.fill, privacy)
+                    }
+                )
+                val outcome = withContext(Dispatchers.IO) {
+                    runner.run(
+                        ChangeRequest(
+                            modeKey = mode.key,
+                            modeName = mode.name,
+                            teamKey = team.key,
+                            fill = pending.fill,
+                            privacy = privacy
+                        ),
+                        now
+                    )
+                }
+                // The "Now" sentence was spoken before the change; the rest is new.
+                speak(outcome.sentences.drop(1).joinToString(" "))
+                if (!outcome.ok) {
+                    log(outcome.detail)
+                    return@launchWithLoading
+                }
+                usual = UsualMode(
+                    modeKey = mode.key,
+                    teamKey = team.key,
+                    fill = pending.fill?.on ?: usual.fill
+                )
+                _state.value = _state.value.copy(usualMode = usual)
+                if (settings.vibrateOnSwitch) vibrate()
+                afterModeSwitch()
+            } finally {
+                changeGate.end()
+            }
+        }
+    }
+
+    /**
+     * Read the party back after a change. Up to four reads, because the client
+     * writes its new record a moment after the launch link reaches it.
+     */
+    private fun readBackNow(
+        modeName: String,
+        teamKey: String,
+        fill: Fill?,
+        privacy: Joinability?
+    ): PartyNow? {
+        val account = Session.accountId() ?: return null
+        val api = partyApi() ?: return null
+        var last: PartyNow? = null
+        repeat(4) { attempt ->
+            val state = runCatching { FetchPartyState(api).state() }.getOrNull() ?: return@repeat
+            partyState = state
+            val privacyState = runCatching {
+                PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()
+            }.getOrNull()
+            val now = PartyNowReader.of(state, usual, account, privacyState?.joinability)
+            last = now
+            val matches = now.modeName.equals(modeName, ignoreCase = true) &&
+                now.teamWord.equals(teamKey, ignoreCase = true) &&
+                (fill == null || now.fill == fill) &&
+                (privacy == null || now.joinability == privacy)
+            if (matches) return now
+            if (attempt < 3) Thread.sleep(900)
+        }
+        return last
     }
 
     /** A short buzz, so he feels that the switch worked. */
@@ -175,25 +312,43 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         switchIsland(result.code, team)
     }
 
+    /**
+     * One tap on an island or a live code. An island has no fill, so fill is
+     * never modelled here: the launch link carries the island, and nothing else.
+     */
     internal fun switchIsland(code: String, teamKey: String?) {
+        if (!changeGate.begin()) {
+            speak(ChangeGate.LOADING)
+            return
+        }
         launchWithLoading {
-            val report = withContext(Dispatchers.IO) {
-                ModeSwitch(
-                    tokenProvider = { Session.launchToken() },
-                    failure = { Session.launchFailureSentence() }
-                ).launchIsland(code, teamKey)
+            try {
+                val now = PartyNowReader.of(
+                    partyState, usual, Session.accountId().orEmpty(), _state.value.joinability
+                )
+                speak(ChangeVoice.now(now))
+                delay(1_200)
+                val report = withContext(Dispatchers.IO) {
+                    ModeSwitch(
+                        tokenProvider = { Session.launchToken() },
+                        failure = { Session.launchFailureSentence() }
+                    ).launchIsland(code, teamKey)
+                }
+                speak(report.spoken)
+                if (!report.ok) return@launchWithLoading
+                val named = PartyStatusLine.describe(code)
+                val key = named?.first?.let { name ->
+                    ModeCatalog.modes.firstOrNull { it.name == name }?.key
+                }
+                if (key != null) {
+                    val team = named?.second ?: teamKey ?: usual.teamKey
+                    usual = UsualMode(modeKey = key, teamKey = team, fill = usual.fill)
+                    _state.value = _state.value.copy(usualMode = usual)
+                }
+                afterModeSwitch()
+            } finally {
+                changeGate.end()
             }
-            speak(report.spoken)
-            if (!report.ok) return@launchWithLoading
-            val named = PartyStatusLine.describe(code)
-            val key = named?.first?.let { name ->
-                ModeCatalog.modes.firstOrNull { it.name == name }?.key
-            }
-            if (key != null) {
-                val team = named?.second ?: teamKey ?: usual.teamKey
-                usual = UsualMode(modeKey = key, teamKey = team, fill = usual.fill)
-            }
-            afterModeSwitch()
         }
     }
 

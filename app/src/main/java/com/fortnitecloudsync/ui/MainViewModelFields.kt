@@ -12,6 +12,7 @@ import com.fortnitecloudsync.data.AppBackend
 import com.fortnitecloudsync.data.AppSettings
 import com.fortnitecloudsync.data.AppSettingsStore
 import com.fortnitecloudsync.data.AuthRepository
+import com.fortnitecloudsync.data.ChangeGate
 import com.fortnitecloudsync.data.CloudStorageRepository
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.InvitePermission
@@ -107,6 +108,9 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
     internal var chatKeys: ChatKey? = null
     internal var chat: EpicChat? = null
     internal var partyReadOnce = false
+
+    // One change at a time. A second tap hears ChangeGate.LOADING and sends nothing.
+    internal val changeGate = ChangeGate()
     internal fun appVersion(app: Application): String = runCatching {
         app.packageManager.getPackageInfo(app.packageName, 0).versionName
     }.getOrNull().orEmpty().ifBlank { "unknown" }

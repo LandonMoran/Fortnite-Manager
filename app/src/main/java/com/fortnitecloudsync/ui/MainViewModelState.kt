@@ -15,6 +15,7 @@ import com.fortnitecloudsync.data.AuthRepository
 import com.fortnitecloudsync.data.CloudStorageRepository
 import com.fortnitecloudsync.data.DiscoverPanel
 import com.fortnitecloudsync.data.DownloadSaver
+import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.ModeCatalog
@@ -135,6 +136,8 @@ data class AppState(
     val invites: List<PartyInvite> = emptyList(),
     val joinRequests: List<PartyJoinRequest> = emptyList(),
     val joinability: Joinability? = null,
+    /** Fill, read from the party. Null when the party record omits it. */
+    val partyFill: Fill? = null,
     val partyLoaded: Boolean = false,
     val partyBusy: Boolean = false,
     val selfAccountId: String = "",
