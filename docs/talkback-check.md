@@ -87,15 +87,22 @@ below. The last line of each section is the one thing that would be wrong.
 
 ## 9. Sprites
 
-- "Sprites. Infinite Season 1. Heading.", then "Epic does not publish your Sprite
-  collection, your Sprite Dust or your Gizmos in the account profile this app
-  reads, so this list is the season's Sprites, not yours."
-- "10 Sprites in Infinite Season 1.", then a card: "Nox, Legendary. All cooldown
-  and recharge times are reduced. You get Nox when you first log in. Summon cost
-  100 Sprite Dust."
+- "Your Sprites. Read from your Epic account. Heading.", then "2 Sprites." (said
+  once, after the tab).
+- "Sprites you own, 2 Sprites. Heading.", then one card per Sprite:
+  "Fire Sprite, level 1 of 5, not mastered.", "Water Sprite, level 1 of 5, not
+  mastered."
+- "210 Sprite Dust.", then "Your starter Sprite is the Fire Sprite."
+- Under them, this season's list: "This season's Sprites. Heading.", then "10
+  Sprites in Infinite Season 1.", then a card: "Nox, Legendary. All cooldown and
+  recharge times are reduced. You get Nox when you first log in. Summon cost 100
+  Sprite Dust."
+- When Epic does not answer: "Epic did not answer for your Sprites. Try again
+  later.", and the season's list stays under it.
 
-**Wrong if:** a Sprite card is read twice, once as that one sentence and then
-again as its name, its ability and its cost.
+**Wrong if:** a Sprite is called by an inventory key such as
+`Water_Variant_Base`, or a Sprite card is read twice, once as its one sentence
+and then again as its name, its level and its mastery.
 
 ## 10. Party
 
@@ -144,6 +151,6 @@ tab".
 | Shop | Item shop. 42 offers from your Epic account. |
 | Progress | Your progress. Level and wins from your Epic account. |
 | Battle Pass | Your Battle Pass. Rewards from your Epic account. |
-| Sprites | Sprites. Infinite Season 1. |
+| Sprites | Your Sprites. Read from your Epic account. |
 | Party | Party. Your Fortnite party, from your Epic account. |
 | Presence | Presence. Players left in your match, from your Epic account. |

@@ -19,7 +19,7 @@ module with no caller is not wired.
 | 8 | Item shop: catalog, V-Bucks balance, buy guard | Implemented | `kotlin-core/shop/.../ShopService.catalog` / `history` (`Currency:MtxPurchased` in common_core) / `purchase`; `BuyGuard` and `ConfirmedBuy`; UI `ShopTab` → `ShopViewModel.buy` / `confirmBuy` |
 | 9 | Progress: level, XP, season wins, quests, Battle Pass with claimed offers | Implemented | `kotlin-core/progress/.../AthenaProgress`, `QuestTextApi`, `SeasonPasses`; UI `ProgressViewModel`, `PassesViewModel` |
 | 10 | Settings tables: read and write with the Python byte offsets | Implemented | `kotlin-core/settings-core/.../ClientSettings.parseFile` / `SettingsFile.toBytes` (offset walk checked against the Python fixtures); app bridge `data/bridge/SettingsBridge`; UI `SettingsPanels` / `SettingsScreen` |
-| 11 | Sprites, Sprite Dust, Gizmos | Not readable | No profile holds them. Ownership and XP are in the Magpie inventory (`GET /api/magpie/v2/deployment/:deploymentId/domain/:domain/account/:accountId/workspace/:workspace/linkMode/:linkMode/inventory`, EOS Connect token with the `MagpieService` feature), and the item definitions are in the Extractable Relics catalog (`GET /fortnite/api/game/v2/extractablerelics/:moduleId/:version/getBackendCatalog/`, user access token). The app reads neither, so the Sprites tab is a reference list from the Fortnite Wiki and says so | `kotlin-core/progress/.../SpriteReference`, `SpritesText`; UI `SpritesTab` |
+| 11 | Sprites, Sprite Dust, Gizmos | Implemented | The Sprite module of the Magpie inventory (`GET /api/magpie/v2/deployment/62a9…/domain/FN1/account/:accountId/workspace/default/linkMode/live/inventory?moduleFilters=70329e8f-f377-4a73-90cf-76b7ace87a07%3A*&includeMetadata=true`, EOS token from the PC game client, and an explicit `User-Agent`). `counts` gives one count per Sprite and `Currency_ExtractionPoints` gives the Dust, `entitlementMetadata` gives each `xp` and `ml`, and `metadata` gives `StarterRelic`. Names come from the keyless `GET https://prod.fn-api.cc/v1/sprites`, matched on the inventory key. Read only. Gizmos are not read | `kotlin-core/sprites/.../SpriteCall`, `SpriteToken`, `SpriteInventory`, `SpriteCatalog`, `SpriteLevels`, `SpritesService`; UI `SpritesViewModel`, `SpritesTab` |
 
 ## The Sprite calls: every attempt and its answer
 
@@ -49,9 +49,15 @@ What these answers say:
   says the service never got the request data it reads, so the next attempt is a
   `GET` that carries a body (`-X GET -d '{}'`), then `?profileId=athena`, then
   the version segments `1` and `2`.
-- **No Sprite number was invented.** The Sprites tab is still the season's ten
-  Sprites from the Fortnite Wiki, with one line that says it is not his
-  collection.
+- **The diagnosis was wrong, and is now fixed.** `1010` was not about the
+  token. Cloudflare, in front of the gateway, answers a library default
+  `User-Agent` such as `Python-urllib/3.13` with `403` and those five plain
+  words before Epic ever sees the request. With any normal agent the same call
+  answers `200`. The app now sends its own agent, and the game's own agent
+  (`EOS-SDK/1.16 Fortnite/...`) as the one fallback. The Sprites tab reads his
+  own Sprites: two of them at 13:33 on 2026-12-12, `Water_Variant_Base` and
+  `Spitfire_Variation_A`, both at level 1 and not mastered, with 210 Sprite
+  Dust.
 
 ## What this audit changed
 
@@ -89,9 +95,8 @@ What these answers say:
    documents.
 3. **A live check on the phone.** The request list was read live on the
    account. The buttons are unit tested, not tried on the device.
-4. **The Sprite reads (item 11).** The table above holds every attempt and its
-   answer. The EOS grant works and the inventory route still refuses with
-   `1010`, so the next test is the three headers the game client sends
-   (`X-EOS-Version`, `X-Epic-Correlation-ID`, its own `User-Agent`) and one call
-   with a token that is not an EOS token, to see whether the gateway refuses
-   every caller or only a caller that is not the game.
+4. **The Sprite reads (item 11) are settled.** The refusal was the `User-Agent`,
+   as the section above says. Landon proved the read live on 2026-12-12 at 13:33,
+   and the app now makes the same three calls. Two things are still unread:
+   Gizmos (module `8b991104-a282-4fa3-a5ba-3242cec8e739` was not proved) and an
+   equipped Sprite (his `EquippedVariant` is `None`).
