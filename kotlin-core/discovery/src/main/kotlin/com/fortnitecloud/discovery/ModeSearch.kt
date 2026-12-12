@@ -112,6 +112,13 @@ class ModeSearch(
     /** One code to one result, with the live player count. `null` when Epic has no record. */
     fun lookup(code: String): ModeResult? = record(code, linkEntries(listOf(code))[code])
 
+    /**
+     * One code's links record, and nothing else: the name, the team size and the
+     * link type. Used when the player count already came from another reply, so
+     * the link-entries call is not made again.
+     */
+    fun named(code: String): ModeResult? = record(code, null)
+
     /** The player count of each code, from the discovery link-entries call. */
     fun linkEntries(codes: List<String>): Map<String, Int?> {
         val request = DiscoveryRequest(
