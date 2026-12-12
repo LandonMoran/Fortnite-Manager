@@ -11,7 +11,7 @@ import com.fortnitecloudsync.progress.AthenaProgress
 import com.fortnitecloudsync.progress.ProgressText
 import com.fortnitecloudsync.progress.QuestProgress
 import com.fortnitecloudsync.progress.QuestTextApi
-import com.fortnitecloudsync.progress.objectiveCount
+import com.fortnitecloudsync.progress.progressLine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -92,7 +92,7 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
         QuestLine(
             templateId = quest.templateId,
             label = words?.name?.takeIf { it.isNotBlank() } ?: quest.templateId,
-            progressText = ProgressText.progress(quest.completed, quest.objectiveCount(words)),
+            progressText = quest.progressLine(words) ?: ProgressText.NOT_AVAILABLE,
             claimed = quest.claimed,
             description = words?.description.orEmpty(),
             expiry = quest.expiry.orEmpty()
