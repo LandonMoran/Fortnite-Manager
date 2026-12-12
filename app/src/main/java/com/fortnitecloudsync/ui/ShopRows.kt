@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -32,7 +33,7 @@ import com.fortnitecloudsync.data.ShopPurchaseLine
 import com.fortnitecloudsync.data.ShopUiState
 import com.fortnitecloudsync.data.ShopWording
 
-/** The tab's first line: the shop, then its state. */
+/** The tab's first line: the shop, then its count. */
 internal fun shopHeading(state: ShopUiState): String = when {
     state.busy -> "Item shop. Reading the offers from your Epic account."
     !state.loaded -> "Item shop. Not read yet."
@@ -42,25 +43,45 @@ internal fun shopHeading(state: ShopUiState): String = when {
     }
 }
 
+/** The buy button says what it buys and for how much, then that it asks first. */
+internal fun buySentence(name: String, price: String): String =
+    "Buy $name for $price. Asks you to confirm first."
+
+/** One shop row, said as one sentence: the name, the price, then the action. */
+internal fun shopLineSentence(line: ShopLine): String {
+    val price = line.priceText.ifBlank { "No price shown" }
+    val parts = ArrayList<String>(3)
+    parts.add("${line.name}. $price.")
+    if (line.owned) parts.add("You own it.")
+    parts.add("Open ${line.name}.")
+    return parts.joinToString(" ")
+}
+
 @Composable
 internal fun ShopLineRow(line: ShopLine, actions: ShopActions) {
-    val price = line.priceText.ifBlank { "No price shown" }
-    val owned = if (line.owned) " You own it." else ""
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .clickable { actions.open(line.offerId) }
-            .semantics { contentDescription = "${line.name}. $price.$owned Open ${line.name}." },
+            .semantics(mergeDescendants = true) {
+                contentDescription = shopLineSentence(line)
+            },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(line.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                price + if (line.owned) ". Owned." else "",
+                line.name,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
+            Text(
+                line.priceText.ifBlank { "No price shown" } + if (line.owned) ". Owned." else "",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clearAndSetSemantics {}
             )
         }
     }
@@ -99,22 +120,25 @@ internal fun LazyListScope.purchasesSection(state: ShopUiState, actions: ShopAct
     }
 }
 
+/** One purchase, said as one sentence: the name, the day, the total. */
+internal fun purchaseSentence(purchase: ShopPurchaseLine): String =
+    "${purchase.name}. ${purchase.day}. ${purchase.totalText}."
+
 @Composable
 internal fun PurchaseRow(purchase: ShopPurchaseLine, actions: ShopActions) {
-    val spoken = "${purchase.name}. ${purchase.day}. ${purchase.totalText}."
+    val spoken = purchaseSentence(purchase)
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = spoken },
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(purchase.name, style = MaterialTheme.typography.bodyLarge)
             Text(
-                "${purchase.day}, ${purchase.totalText}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                spoken,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = spoken
+                }
             )
             Spacer(Modifier.size(8.dp))
             OutlinedButton(

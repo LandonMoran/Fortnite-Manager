@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -80,6 +81,7 @@ fun ShopTab(state: ShopUiState, actions: ShopActions) {
 
 @Composable
 private fun ShopRoot(state: ShopUiState, actions: ShopActions) {
+    val top = rememberTabTop()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -92,6 +94,7 @@ private fun ShopRoot(state: ShopUiState, actions: ShopActions) {
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier
                         .weight(1f)
+                        .tabTop(top)
                         .semantics { heading() }
                 )
                 OutlinedButton(
@@ -103,14 +106,15 @@ private fun ShopRoot(state: ShopUiState, actions: ShopActions) {
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text("Refresh the shop")
+                    Text("Refresh the shop", modifier = Modifier.clearAndSetSemantics {})
                 }
             }
         }
 
         item { Notice(state.notice) }
 
-        // The balance is the profile's own sum, so the line is never a guess.
+        // The balance is the profile's own sum, so the line is never a guess. It is
+        // a plain line, not a live region: a refresh must not talk over the list.
         if (state.balanceText.isNotBlank()) {
             item {
                 Text(
@@ -119,7 +123,6 @@ private fun ShopRoot(state: ShopUiState, actions: ShopActions) {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.semantics {
                         contentDescription = state.balanceText
-                        liveRegion = LiveRegionMode.Polite
                     }
                 )
             }
@@ -205,7 +208,7 @@ private fun EntryScreen(state: ShopUiState, actions: ShopActions) {
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics {
                     heading()
-                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = state.openName
                 }
             )
         }
@@ -233,13 +236,13 @@ private fun EntryScreen(state: ShopUiState, actions: ShopActions) {
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .semantics {
-                        contentDescription = "Buy ${state.openName} for ${state.openPriceText}. " +
-                            "Asks you to confirm first."
+                        contentDescription = buySentence(state.openName, state.openPriceText)
                     }
             ) {
                 Text(
                     "Buy ${state.openName} for ${state.openPriceText}",
-                    fontSize = 18.sp
+                    fontSize = 18.sp,
+                    modifier = Modifier.clearAndSetSemantics {}
                 )
             }
         }
