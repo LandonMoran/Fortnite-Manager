@@ -4,48 +4,72 @@ All notable changes to this project are documented here.
 
 ## [1.0.23] - 2026-12-12
 
-### Fixed — one launch at a time, against the crash of 2026-12-12
-- **A second tap during a launch sends nothing.** A playlist switch and a
-  Creative island start share one guard, because a second send during a join is
-  what killed the game. The second tap says "One moment. The last game is still
-  loading." and no request goes out.
-- **Nothing is retried.** A `200` with `"status":"notified"` is sent once. A
-  timeout, a network error and a refusal send one request and never a second.
-- **The guard clears by itself.** It stays closed for 20 seconds after the send
-  answers, because the game takes about ten seconds to load; a tap after that
-  time goes through, so the app cannot stay blocked. It also clears on sign-out
-  and on Forget this device.
-- **An island is spoken by its name.** The confirmation is "Sent Star Wars
-  Droid Tycoon to Fortnite.", and a queued island says "Fortnite is closed.
-  Epic saved Star Wars Droid Tycoon for the next start." The link code is never
-  read aloud; it stays in the log.
+### Changed — every screen is written to be heard
+- **A tab is announced once.** The tab control says its plain name, its role and
+  whether it is selected. The name no longer ends in `tab`, so TalkBack used to
+  say `Settings tab, tab`. The sentence said when a tab opens no longer repeats
+  the name: it says only the state, such as `3 players. You are the leader.` A
+  tab with no state to add says nothing.
+- **One row is one node, one sentence.** Reward rows, shop rows, purchase rows,
+  slot rows, chat lines, setting rows, search rows and Sprite cards merge into a
+  single node and their inner text is cleared, so a row is no longer read as five
+  fragments and then again as one sentence.
+- **A claim button says what it claims.** The row reads `Sprite Falls. Outfit,
+  free reward, not claimed.` and the button under it reads `Claim Sprite Falls,
+  free reward.` The question's two answers name the reward too: `Yes, claim
+  Sprite Falls` and `No, keep Sprite Falls`.
+- **Headings carry their count.** `Daily, 12 quests`, `Quests, 12 quests in 5
+  groups`, `Rewards, 150 rewards`, `Outfits, 12 rewards`, `Saved presets, 2
+  presets`, `Players in your party, 3 players`, `Invitations to you, 2
+  invitations`, `Other passes you own, 2 passes`, `Battle Royale, 8 modes`, and
+  every settings section heading is a heading now.
+- **No live region talks over a list.** The status line, the shop balance, the
+  shop entry title and the style title are plain headings now, not live regions.
+  The players-left number was announced twice; it is announced once.
+- **Nothing is read as an id.** A reward with no name says `Unnamed reward`, not
+  its offer id. A mode search result no longer says a link type such as
+  `BR:Playlist`.
+- **Opening a tab starts at the top.** Each tab asks for focus on its first
+  heading. This is a request, not a promise: TalkBack may still keep focus on the
+  tab bar.
+- **The requests did not change.** No call, body, header or layout structure
+  moved. Only the words a screen says, the node it says them in, and one focus
+  request at the top of a tab.
 
-The change is 1.0.23 (25). 1.0.22 shipped the island launch.
+### Added — a listening script for Landon
+- **`docs/talkback-check.md`** lists, for each of the eight tabs and the four
+  windows inside Settings, two or three lines to listen for and the one thing
+  that would be wrong. It takes about a minute per screen.
+- **Tests for the reading rules** assert the real sentences: a tab name with no
+  `tab` in it, one utterance per tab, one sentence per row, headings with counts,
+  a state said in words, an error with its next step, and no id or template name
+  in any spoken line. Four of them draw the real screens and read their
+  accessibility nodes.
+
+This is 1.0.23 (25), one patch above 1.0.22 (24), so it installs in place over it.
+The words are what he hears, so they need their own version.
 
 ## [1.0.22] - 2026-12-12
 
-### Added — a Creative island starts from the Mode tab
-- **A Creative island row is no longer refused.** A tap on an island sends its
-  link code with one POST and says "Sent 5003-9856-3648 to Fortnite." when Epic
-  answers `200 {"status":"notified"}`. Proved live on 2026-12-12: the island
-  5003-9856-3648 switched on the Xbox. Playlist rows keep their calls and words.
-- **The launch path works from the saved key.** A sign-in kept by the device key
-  gives an opaque token, and the launch service refuses that with 503 "There was
-  an issue verifying token". The app now trades it: `GET /account/api/oauth/
-  exchange` for a one-time code, then `grant_type=exchange_code` with
-  `token_type=eg1` and the PC game client for the `eg1` token the launch service
-  takes. A browser sign-in already returns that token, so it is used as it is.
-- **Nothing is called sent unless Epic said so.** Only `200` with
-  `"status":"notified"` reads as sent. A 503, a 404 and every other answer say
-  "The island did not start." and why. An opaque token is never sent to the
-  launch service, so the 503 cannot happen from the app itself.
-- **The island row now offers the start.** It reads "Choose this island to
-  start it." instead of "This app cannot start Creative islands yet."
-- **The log keeps one line per island:** the code, the status and Epic's reply.
-- **Every mode switch uses the launch token**, so a playlist switch also works
-  from the saved key. The words and the calls did not change.
-
-The change is 1.0.22 (24). 1.0.21 shipped the friend-request answers.
+### Added — a Sprites tab, and the truth about what it cannot read
+- **A new Sprites tab**, after Battle Pass. One card per Sprite of Infinite
+  Season 1, read as one TalkBack node and one sentence: `Nox, Legendary. All
+  cooldown and recharge times are reduced. You get Nox when you first log in.
+  Summon cost 100 Sprite Dust.`
+- **It says what Epic does not publish.** The first line after the heading reads
+  `Epic does not publish your Sprite collection, your Sprite Dust or your Gizmos
+  in the account profile this app reads, so this list is the season's Sprites,
+  not yours.` No count of his Sprites, Dust or Gizmos is shown, because none is
+  proved.
+- **The season's facts come from the Fortnite Wiki.** Ten Sprites with their
+  rarity, ability and summon cost; the XP per level (level 5 at 2,100 XP, 4,250
+  XP for levels 1 to 5); what Sprite Dust is; and what a Gizmo is. The wiki gives
+  no number for an ability at each level, so the screen says that and invents
+  none.
+- **No call, no live region.** The tab reads nothing from the network, so it
+  never marks itself busy and never speaks until he moves focus.
+- **Nothing else changed.** The mode list, the party, the quests, the rewards
+  and the sign-in are untouched.
 
 ## [1.0.21] - 2026-12-12
 
