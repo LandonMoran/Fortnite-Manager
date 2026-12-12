@@ -46,7 +46,9 @@ data class PartyPrivacyState(
     val memberCount: Int,
     val isCaptain: Boolean,
     val joinability: Joinability?,
-    val invitePermission: InvitePermission?
+    val invitePermission: InvitePermission?,
+    /** Fill, read from the same party record. Null when the record omits it. */
+    val fill: Fill? = null
 ) {
     /** What TalkBack reads for the current state. */
     val spoken: String
@@ -280,7 +282,8 @@ class PartyPrivacy(
             memberCount = members,
             isCaptain = isCaptain(json, accountId),
             joinability = Joinability.byWire(field(json, "joinability")),
-            invitePermission = InvitePermission.byWire(field(json, INVITE_KEY))
+            invitePermission = InvitePermission.byWire(field(json, INVITE_KEY)),
+            fill = PartyFill.fillIn(json)
         )
     }
 
