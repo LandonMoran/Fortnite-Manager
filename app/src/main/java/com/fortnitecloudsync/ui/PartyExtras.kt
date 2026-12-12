@@ -57,9 +57,10 @@ data class PartyExtrasState(
 
 /**
  * The two party calls that had no screen: ask to join a friend's party, and read
- * the friend requests the friends summary already carries.
+ * the friend requests the friends service lists for you.
  *
- * The friends summary is one read for both lists. Requesting to join goes to the
+ * The friends summary holds the friend list. The requests come from their own
+ * route, `GET /friends/api/v1/{me}/incoming`. Requesting to join goes to the
  * player, not to a party id, exactly as `RequestToJoinParty.send` sends it.
  * A friend request is answered with the friends service's own POST or DELETE,
  * the two calls `Friends.accept` and `Friends.decline` send. The button says the
@@ -138,7 +139,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    /** Read the friend requests. The same summary read as the friend list. */
+    /** Read the friend requests from the route that lists them. */
     fun loadRequests() {
         if (_state.value.busy) return
         _state.value = _state.value.copy(busy = true, notice = "")
@@ -382,10 +383,14 @@ private fun FriendRequestsDialog(
                         style = MaterialTheme.typography.bodyMedium
                     )
                 } else if (state.requests.isEmpty()) {
-                    Text(
-                        "Friend requests. None.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    // An empty answer is said once, by the notice below. Only a
+                    // window that was never read says this line itself.
+                    if (state.notice.isBlank()) {
+                        Text(
+                            "Friend requests. None.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                 } else {
                     state.requests.forEach { request ->
                         val name = request.displayName.ifBlank { "a player" }

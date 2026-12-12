@@ -6,16 +6,22 @@ import java.util.UUID
 // needs, and the name to say.
 data class Friend(val accountId: String, val displayName: String)
 
-// One person who asked to be a friend. The friends summary carries these under
-// "incomingRequests"; accept and decline are the two writes below.
+// One person who asked to be a friend. The friends service lists these on its
+// own route, "incoming"; accept and decline are the two writes below.
 data class FriendRequest(val accountId: String, val displayName: String = "")
 
-// The friend list, and the two answers to a friend request, from Epic's friends
-// service:
+// The friend list, the friend requests, and the two answers to a request, from
+// Epic's friends service:
 //
 //   GET    {base}/friends/api/v1/{accountId}/summary
+//   GET    {base}/friends/api/v1/{accountId}/incoming
 //   POST   {base}/friends/api/v1/{me}/friends/{friendId}
 //   DELETE {base}/friends/api/v1/{me}/friends/{friendId}
+//
+// The summary holds the friends under "friends". The requests are a list of
+// their own: today the service answers `200 []`, and each entry carries the
+// account id, "created" and "favorite". The path `/incomingRequests` answers
+// `404`; it is not a route. That was proved live on 2026-12-12.
 //
 // POST adds a friend, and accepts the incoming request when one is waiting
 // (fortnitepy `friends_add_or_accept`, Epic FriendsService `Friend/Add.md`).
@@ -26,10 +32,6 @@ data class FriendRequest(val accountId: String, val displayName: String = "")
 // The token is the app's plain Epic sign-in token (`eg1`), the one every working
 // friends client sends. The party (EAS) token is refused by this service; see
 // docs/EOS_PARTIES.md.
-//
-// The answer holds every friend under "friends". A friend is skipped when it has
-// no account id, and when it sits in the BLOCKED group, because an invite to that
-// account is refused by the service anyway.
 //
 // The friends service is not the party service, so this class sends its own
 // request. It copies EosPartyApi's headers exactly: one Bearer token, one Accept,
@@ -61,16 +63,49 @@ class Friends(
     }
 
     /**
-     * The people who asked to be this account's friend, from the same summary read.
-     * One call answers both lists, so [requests] sends the same request as [all].
+     * The people who asked to be this account's friend, from the route that lists
+     * them. An empty answer is a normal answer: `200 []` means no request waits.
      */
     fun requests(): List<FriendRequest> {
-        val root = readSummary() ?: return emptyList()
+        val token = tokenOrThrow(READING_REQUESTS)
 
-        return Json.listOrNull(root["incomingRequests"]).orEmpty().mapNotNull { item ->
+        val response = try {
+            transport.send(
+                PartyRequest(
+                    method = "GET",
+                    url = incomingUrl(),
+                    headers = headers(token),
+                    body = null
+                )
+            )
+        } catch (e: Exception) {
+            throw PartyException.fromMessage(
+                operation = READING_REQUESTS,
+                status = null,
+                message = "The connection failed during $READING_REQUESTS. Check your connection."
+            )
+        }
+
+        if (!response.isSuccess) {
+            throw PartyException.fromResponse(
+                READING_REQUESTS,
+                response,
+                readSentence(response.status, "friend requests")
+            )
+        }
+
+        // The answer is the list itself, not an object with a field inside.
+        val list = try {
+            Json.listOrNull(Json.parse(response.body))
+        } catch (e: Exception) {
+            null
+        }
+
+        return list.orEmpty().mapNotNull { item ->
             val record = Json.mapOrNull(item) ?: return@mapNotNull null
             val id = Json.text(record["accountId"]).orEmpty()
             if (id.isBlank()) return@mapNotNull null
+            // The live entry carries no name; an alias is used when one is there.
             val name = Json.text(record["displayName"])
                 ?: Json.text(record["alias"])
                 ?: ""
@@ -181,18 +216,22 @@ class Friends(
         friendsBaseUrl.trimEnd('/') + "/friends/api/v1/" +
             PartyJson.encode(accountId) + "/summary"
 
+    private fun incomingUrl(): String =
+        friendsBaseUrl.trimEnd('/') + "/friends/api/v1/" +
+            PartyJson.encode(accountId) + "/incoming"
+
     private fun friendUrl(friendAccountId: String): String =
         friendsBaseUrl.trimEnd('/') + "/friends/api/v1/" +
             PartyJson.encode(accountId) + "/friends/" +
             PartyJson.encode(friendAccountId)
 
-    /** A failed read says the list could not be read, not that a request failed. */
-    private fun readSentence(status: Int): String = when (status) {
-        401, 403 -> "Epic refused the friend list. Sign in again."
-        404 -> "Epic could not find your friend list."
+    /** A failed read says which list could not be read, not that a write failed. */
+    private fun readSentence(status: Int, what: String = "friend list"): String = when (status) {
+        401, 403 -> "Epic refused the $what. Sign in again."
+        404 -> "Epic could not find your $what."
         429 -> "Epic is busy. Try again in a moment."
-        in 500..599 -> "Epic had a problem with the friend list. Try again in a moment."
-        else -> "The friend list could not be read. Epic sent code $status."
+        in 500..599 -> "Epic had a problem with the $what. Try again in a moment."
+        else -> "The $what could not be read. Epic sent code $status."
     }
 
     /**
@@ -234,6 +273,7 @@ class Friends(
         const val MAX_RESULTS = 10
 
         private const val READING = "reading your friends"
+        private const val READING_REQUESTS = "reading your friend requests"
         private const val ACCEPTING = "accepting the friend request"
         private const val DECLINING = "declining the friend request"
     }

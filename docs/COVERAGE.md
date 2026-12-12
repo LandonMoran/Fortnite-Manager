@@ -14,7 +14,7 @@ module with no caller is not wired.
 | 3 | Mode switch by launch link | Implemented | `app/.../data/ModeSwitch.launch` / `launchIsland`, UI `ModeTab` → `MainViewModel.switchMode` / `switchToResult` |
 | 4 | Discover pane: search over live link codes, resolve a code and its link type | Implemented | `kotlin-core/discovery/.../ModeSearch.search`, `lookup`, `record` (`GET /links/api/fn/mnemonic/{code}`, `linkType`); UI `ModeTab` → `MainViewModel.searchLive` |
 | 5 | Party: read, invite, join, ask to join, leave, party chat send | Implemented | Read `FetchPartyState.state`; invite `InvitePartyMember.invite`; join `AcceptPartyInvite.accept` → `JoinPartyById.join`; ask to join `RequestToJoinParty.send` through `PartyExtrasBar` (new **Ask to join** button, Party tab); leave `KickPartyMember.leave`; chat `EpicChat.send` from `MainViewModel.sendChat` |
-| 6 | Friends list and friend requests | Implemented | `kotlin-core/eosparties/.../Friends.all`, `Friends.requests` (`GET /friends/api/v1/{accountId}/summary`), `Friends.accept` (`POST /friends/api/v1/{me}/friends/{friendId}`) and `Friends.decline` (`DELETE` on the same path); UI `PartyTab` friend list, and `PartyExtrasBar` → **Friend requests** dialog with an Accept and a Decline button per request |
+| 6 | Friends list and friend requests | Implemented | `kotlin-core/eosparties/.../Friends.all` (`GET /friends/api/v1/{accountId}/summary`), `Friends.requests` (`GET /friends/api/v1/{accountId}/incoming`), `Friends.accept` (`POST /friends/api/v1/{me}/friends/{friendId}`) and `Friends.decline` (`DELETE` on the same path); UI `PartyTab` friend list, and `PartyExtrasBar` → **Friend requests** dialog with an Accept and a Decline button per request |
 | 7 | Locker: read and write the active loadout group, backup before write | Implemented | Read `LockerService.group`, `AthenaProfile.items`; write `LockerService.equipWithStyles` / `applyPreset` (`PUT /active-loadout-group`, whole schema sent back); backup `LockerBackup.save` → `locker-backup.json` in the app's files, set in `AppBackend.prepare` |
 | 8 | Item shop: catalog, V-Bucks balance, buy guard | Implemented | `kotlin-core/shop/.../ShopService.catalog` / `history` (`Currency:MtxPurchased` in common_core) / `purchase`; `BuyGuard` and `ConfirmedBuy`; UI `ShopTab` → `ShopViewModel.buy` / `confirmBuy` |
 | 9 | Progress: level, XP, season wins, quests, Battle Pass with claimed offers | Implemented | `kotlin-core/progress/.../AthenaProgress`, `QuestTextApi`, `SeasonPasses`; UI `ProgressViewModel`, `PassesViewModel` |
@@ -32,9 +32,10 @@ module with no caller is not wired.
   (`PartyExtrasBar`), drawn from `ShellScreen`. **Ask to join** opens a friend
   search and sends the existing `RequestToJoinParty.send` call. Before, that
   call existed in the module and no screen reached it.
-- **Item 6**: `Friends.requests` reads `incomingRequests` from the same one
-  summary call, and the **Friend requests** dialog lists them. No new call was
-  added for this.
+- **Item 6**: `Friends.requests` reads the service's own request list
+  (`GET /friends/api/v1/{accountId}/incoming`) and the **Friend requests**
+  dialog lists them. The live read answered `200 []`; the path
+  `/incomingRequests` answered `404`.
 - **Item 7**: every locker slot write now saves the group it read to
   `locker-backup.json` in the app's own files first (`LockerBackup.save`, set up
   in `AppBackend.prepare`). A preset write reads the group once more, for the
@@ -48,14 +49,14 @@ module with no caller is not wired.
    field is `stash.globalcash`. No screen has a place for it and no meaning for
    that number is proven, so the app does not read it. Showing it as V-Bucks
    would be a wrong number. Tell me what the number is, and where it should go.
-2. **A live call for the three writes (item 5 and 6).** The accept and decline
-   calls follow the friends service's own documented routes and fortnitepy, and
-   the party invite and the Whisper follow FA11y and the module's earlier live
-   proof. The routes answered `401` to an unauthenticated probe, so they exist.
-   No call has been made with a real token yet.
-3. **A live check on the phone.** No call in this audit was made against the
-   account. The new buttons and the typed-code search are unit tested, not tried
-   on the device.
+2. **A live call for accept and decline (item 6).** The live run proved the
+   request list: `GET /friends/api/v1/{accountId}/incoming` answered `200 []`,
+   and `/incomingRequests` answered `404`. No request was waiting, so accept
+   and decline have not been run. They keep `POST` and `DELETE` on
+   `/friends/api/v1/{me}/friends/{friendId}`, the route the friends service
+   documents.
+3. **A live check on the phone.** The request list was read live on the
+   account. The buttons are unit tested, not tried on the device.
 4. **The Sprite reads (item 11).** The inventory call needs an EOS Connect
    token with the `MagpieService` feature, the fields `deploymentId`, `domain`,
    `accountId`, `workspace` and `linkMode`, and two query parameters the page
