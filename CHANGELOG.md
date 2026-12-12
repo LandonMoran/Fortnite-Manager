@@ -2,6 +2,36 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.20] - 2026-12-12
+
+### Added — the rewards, and a claim that is proved
+- **A rewards section in the Battle Pass.** It sits after the quests, under a
+  `Rewards` heading, and keeps the catalogue's own categories. One row per
+  reward: the item name, the kind (Outfit, Glider, Loading Screen and so on),
+  free or paid, the star cost and whether it is claimed.
+- **A claim that asks first.** An unclaimed row is a button named for what it
+  does, for example `Claim Sprite Falls, free reward.` or `Claim Heartbeat Wings,
+  1 Battle Star, 21 available.` It asks `Claim Sprite Falls? Say yes.` and sends
+  the one proven request only on yes. A reward he cannot afford is refused before
+  anything is sent.
+- **A claim is only reported as done when the profile proves it.** After Epic
+  answers, the app reads the profile and the season item again. The offer id must
+  be in `purchased_offers`; only then does it say `Claimed Sprite Falls. 21 Battle
+  Stars left.` A refusal says what Epic said, in plain words.
+- **Quest XP on every quest row.** The season XP is joined from the quests list by
+  the quest id, without case, so a row reads `Quest. Damage opponents beyond 50
+  meters. 1351 of 2000. 10000 season XP. Not claimed.` A quest that pays no XP
+  says nothing about XP.
+- **The pass list names the season and the cap.** Each pass he owns reads
+  `LEGO Pass, Winter Wishes, level 22 of 29`, with the level from his profile and
+  the cap from the catalogue.
+- **One line about the XP pool**, said in the header only when his profile shows
+  more than one pass.
+- **The two catalogue replies are read once for the session.** A failed catalogue
+  call says one sentence and the quests still show.
+- **No other tab changed.** The mode list, the party code and the sign-in code
+  are untouched.
+
 ## [1.0.19] - 2026-12-12
 
 ### Added — a device key keeps him signed in
@@ -207,7 +237,7 @@ Uses `kotlin-core/discovery` unchanged: the same discovery token call, the same
   the real Python module run against the Kotlin port: same request head and order,
   same body bytes, same answer text. The recording covers the list, download,
   upload and delete calls, the type names Python reports, and the shapes that stop
-  a call with its own error.
+  a call with Python's own error.
 - **A blank sign-in sends no request.** With no token, or a token that is empty,
   the file calls say "Authentication required" instead of sending a blank bearer
   header, as Python does.
@@ -244,51 +274,5 @@ replaced and the copy on your phone stays. A failed Fortnite settings read says
 Epic sent no answer and to check the connection. A failed setting change says
 Epic did not keep it and to choose the value again.
 
-## [1.0.9] - 2026-12-12
-
-### Changed — the words
-Every sentence a person hears through TalkBack now says one thing, in the active
-voice, in the order a listener needs it: what this is, whose data it is, what
-happened, and what to do next. No sentence says "see", "look", "tap" or a colour.
-The app is Fortnite Manager in every sentence.
-
-- **Party.** The joinability line says the state once: "Who can join: anyone",
-  "Who can join: only people you invite", or "Who can join: nobody". The
-  buttons say what a press does, for example "Let anyone join your party" and
-  "Let only people you invite join your party". Joining, leaving, kicking,
-  promoting and the invite and join-request answers all say what changed.
-- **Shop.** Each offer line says the name, the price and the state, and the buy
-  buttons say "Buy <name> for <price> V-Bucks". A refusal says why nothing was
-  bought.
-- **Locker.** The slot lines say what is equipped or "nothing equipped". The
-  equip, archive and style buttons say what a press changes, and a change says
-  which item now holds which slot or style.
-- **Files.** The upload, download and delete lines say which file and what
-  changed. The delete-file question says it deletes the file from Epic's cloud
-  and that the copy on the phone stays. The copy button on the status log is
-  named "Copy the status log".
-- **Fortnite settings.** Each setting says its game tab, its name, its current
-  value and its default. "Save to Fortnite" says it uploads the draft, and the
-  saved copy at `Downloads/FortniteCloudSync/ClientSettings.Sav.bak` is named in
-  the sentence that follows a save.
-- **Account.** The sign-in screen opens with one sentence that says whether a
-  sign-in is saved, whose account it is, and what the next step is.
-- **Mode switch.** The switch says the mode and the team size before it sends,
-  then says what Epic did: "Epic told the game to switch. The lobby should change
-  now." A refused switch says why and adds "Nothing was sent."
-- **Tab announcements.** Opening a tab says the tab name and its state in one
-  sentence, for example "Quests tab. 7 quests." or "Party tab. No party." The
-  countdown is still spoken once per threshold on any tab, and the status line
-  stays the heading at the top.
-
-### Fixed — sign-in
-- **The token request tries IPv4 first.** A dead IPv6 path no longer holds the
-  request until it times out.
-- **A stopped token request says which step stopped.** The app shows the last
-  step (address lookup, connection, sending the code, Epic's status) in the bar.
-- **Sign-in no longer waits with no message and no longer stops after the code.**
-  The request has a hard 30 second limit, the page stays open while the code is
-  traded, and a failure shows its reason with a **Try again** button.
-
-Older releases, and the notes that were written before 1.0.9, are in
+The notes for 1.0.9, and the notes that were written before it, are in
 [docs/CHANGELOG-OLDER.md](docs/CHANGELOG-OLDER.md).
