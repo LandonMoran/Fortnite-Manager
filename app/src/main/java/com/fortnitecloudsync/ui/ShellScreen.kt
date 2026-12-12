@@ -65,6 +65,10 @@ import com.fortnitecloudsync.eosparties.PartyJoinRequest
 /** Every action the shell can take. The screen only draws and calls these. */
 data class ShellActions(
     val selectTab: (ShellTab) -> Unit = {},
+    /** The app is in front again, so a watch may run. */
+    val resumed: () -> Unit = {},
+    /** The app went behind another app, so no watch runs. */
+    val paused: () -> Unit = {},
     val refreshParty: () -> Unit = {},
     val chooseMode: (String) -> Unit = {},
     val cancelModeChoice: () -> Unit = {},
@@ -130,7 +134,7 @@ data class ShellActions(
  *
  * The presence poll runs while this screen is resumed and the phone screen is on,
  * and it stops on pause. Its countdown sentence is spoken here, so a countdown is
- * heard on any tab.
+ * heard on any tab. The party watch follows the same rule: it stops on pause.
  *
  * This file builds no words of its own. The tab sentence comes from
  * `data/TabSpeech.kt`, the status line from `data/StatusLine.kt`, and the
@@ -164,10 +168,12 @@ fun ShellScreen(
                 Lifecycle.Event.ON_RESUME -> {
                     PresenceController.setScreenOn(true)
                     PresenceController.startPolling()
+                    actions.resumed()
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     PresenceController.setScreenOn(false)
                     PresenceController.stopPolling()
+                    actions.paused()
                 }
                 else -> Unit
             }
@@ -177,6 +183,7 @@ fun ShellScreen(
             lifecycleOwner.lifecycle.removeObserver(observer)
             PresenceController.setScreenOn(false)
             PresenceController.stopPolling()
+            actions.paused()
         }
     }
 
