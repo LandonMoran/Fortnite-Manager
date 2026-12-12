@@ -25,13 +25,17 @@ class PartyException(
         // {"errorCode":"...","errorMessage":"...","numericErrorCode":1002,...}.
         private val errorCodePattern = Regex("\"errorCode\"\\s*:\\s*\"([^\"]+)\"")
 
-        fun fromResponse(operation: String, response: PartyResponse): PartyException {
+        fun fromResponse(
+            operation: String,
+            response: PartyResponse,
+            speakable: String? = null
+        ): PartyException {
             val serviceCode = errorCodePattern.find(response.body)?.groupValues?.get(1)
             return PartyException(
                 operation = operation,
                 status = response.status,
                 errorCode = serviceCode,
-                speakable = sentenceFor(operation, response.status)
+                speakable = speakable ?: sentenceFor(operation, response.status)
             )
         }
 
