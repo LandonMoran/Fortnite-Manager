@@ -1,0 +1,133 @@
+package com.fortnitecloudsync.progress
+
+import com.fortnitecloudsync.eosparties.EpicUserAgent
+import com.fortnitecloudsync.eosparties.PartyRequest
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * The one claim route, proved live on 2026-12-12.
+ *
+ *   POST .../fortnite/api/game/v2/profile/{accountId}/client/
+ *        ExchangeGameCurrencyForSeasonPassOffer?profileId=athena&rvn=-1
+ *   Authorization: bearer <token>
+ *   Content-Type: application/json
+ *   {"offerItemIdList":["<offerId>"]}
+ *
+ * The field name is `offerItemIdList`. An `offerId` field alone answers 400
+ * `validation_failed`, so it is not used.
+ *
+ * A claim is only a success when the profile read back afterwards holds the
+ * offer id in the season item's `purchased_offers`. The 200 answer is not proof
+ * by itself.
+ */
+object SeasonOffers {
+
+    const val BASE_URL = "https://fortnite-public-service-prod11.ol.epicgames.com"
+
+    private const val PATH = "/fortnite/api/game/v2/profile/"
+    private const val CALL = "/client/ExchangeGameCurrencyForSeasonPassOffer?profileId=athena&rvn=-1"
+
+    fun url(accountId: String): String = BASE_URL + PATH + accountId + CALL
+
+    /** The body carries the offer id list, and nothing else. */
+    fun body(offerId: String): String = "{\"offerItemIdList\":[\"" + offerId + "\"]}"
+
+    fun request(
+        accountId: String,
+        bearer: String,
+        offerId: String,
+        correlationId: String = UUID.randomUUID().toString(),
+        userAgent: String = EpicUserAgent.VALUE
+    ): PartyRequest = PartyRequest(
+        method = "POST",
+        url = url(accountId),
+        headers = mapOf(
+            "Authorization" to "bearer $bearer",
+            "Accept" to "application/json",
+            "Content-Type" to "application/json",
+            "X-Epic-Correlation-ID" to correlationId,
+            "User-Agent" to userAgent
+        ),
+        body = body(offerId)
+    )
+
+    /**
+     * True only when the season item holds this offer id in `purchased_offers`.
+     * The compare ignores case, because the profile does not promise the case the
+     * catalogue used.
+     */
+    fun claimed(progress: AthenaProgress?, offerId: String): Boolean {
+        val offers = progress?.battlePassItem()?.purchasedOffers ?: return false
+        return offers.any { it.equals(offerId, ignoreCase = true) }
+    }
+
+    /** The Battle Stars the profile holds now, or null when the profile is unknown. */
+    fun stars(progress: AthenaProgress?): Int? = progress?.battlePassItem()?.seasonTotal
+
+    /**
+     * A reward he can afford: a free one always, a paid one only when the stars
+     * the profile holds cover its cost. An unknown star count is never a yes.
+     */
+    fun affordable(reward: PassReward, stars: Int?): Boolean {
+        if (reward.freeForPlayer) return true
+        val held = stars ?: return false
+        return held >= reward.cost
+    }
+}
+
+/** Every sentence the rewards section and a claim say. */
+object ClaimText {
+
+    /** `1 Battle Star` or `21 Battle Stars`. */
+    fun stars(count: Int): String =
+        if (count == 1) "1 Battle Star" else "$count Battle Stars"
+
+    fun freeReward(): String = "free reward"
+
+    /** The spoken name of an unclaimed row. It says exactly what the tap does. */
+    fun label(name: String, reward: PassReward, stars: Int?): String =
+        if (reward.freeForPlayer) {
+            "Claim $name, ${freeReward()}."
+        } else {
+            val cost = stars?.let { ", $it available" }.orEmpty()
+            "Claim $name, ${stars(reward.cost)}$cost."
+        }
+
+    /** The one question asked before a claim. */
+    fun question(name: String): String = "Claim $name? Say yes."
+
+    /** Said after the read-back shows the offer id in purchased_offers. */
+    fun done(name: String, stars: Int?): String =
+        if (stars == null) "Claimed $name." else "Claimed $name. ${stars(stars)} left."
+
+    /** Said when Epic answered but the read-back does not hold the offer id. */
+    fun unconfirmed(name: String): String =
+        "Epic did not show $name as claimed. Nothing is changed."
+
+    /** Said when a reward cannot be bought with the stars he holds. */
+    fun tooDear(name: String, cost: Int, stars: Int): String =
+        "You do not have enough Battle Stars for $name. It costs ${stars(cost)} and you have $stars."
+
+    /**
+     * Epic's refusal, in plain words. Its own `errorMessage` is used when it is
+     * short and readable; the star case gets its own sentence.
+     */
+    fun refused(body: String): String {
+        val text = body.lowercase(Locale.US)
+        if (text.contains("not enough") || text.contains("not_enough") ||
+            text.contains("insufficient") || text.contains("currency")
+        ) {
+            return "Epic would not claim it: not enough Battle Stars."
+        }
+        val message = runCatching {
+            com.fortnitecloudsync.eosparties.Json.mapOrNull(
+                com.fortnitecloudsync.eosparties.Json.parse(body)
+            )?.let { com.fortnitecloudsync.eosparties.Json.text(it["errorMessage"]) }
+        }.getOrNull().orEmpty().trim()
+        if (message.isEmpty() || message.length > 90) {
+            return "Epic would not claim it. Nothing was claimed."
+        }
+        return "Epic would not claim it: " + message.trimEnd('.') + "."
+    }
+}

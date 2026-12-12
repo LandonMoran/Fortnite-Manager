@@ -1,0 +1,130 @@
+package com.fortnitecloudsync.progress
+
+import com.fortnitecloudsync.eosparties.Json
+import java.util.Locale
+
+// One reward in a season pass, as the catalogue sends it: an offer with its
+// price, and the item it gives.
+data class PassReward(
+    val offerId: String,
+    val currency: String,
+    val cost: Int,
+    val isFree: Boolean,
+    val itemName: String,
+    val itemDescription: String,
+    /** The item kind as the catalogue names it, for example `Outfit` or `Wrap`. */
+    val itemType: String,
+    val setName: String,
+    val templateId: String,
+    /** True when the profile's purchased_offers holds this offer id. */
+    val claimed: Boolean
+) {
+    /** A free reward, or one priced at nothing, costs no Battle Star. */
+    val freeForPlayer: Boolean get() = isFree || cost <= 0
+}
+
+// One group of rewards. The catalogue groups its rewards by set, and each
+// category holds its own pages; the pages are flattened here, in their order.
+data class PassCategory(
+    val id: String,
+    val title: String,
+    val rewards: List<PassReward>
+)
+
+data class SeasonPass(
+    val seasonName: String,
+    val seasonNumber: Int?,
+    val maxLevel: Int?,
+    val categories: List<PassCategory>
+) {
+    val rewardCount: Int get() = categories.sumOf { it.rewards.size }
+
+    /** Every reward, in catalogue order. */
+    fun allRewards(): List<PassReward> = categories.flatMap { it.rewards }
+
+    /**
+     * The same pass with the profile's claimed offers marked. The compare ignores
+     * case, because a profile and the catalogue do not promise the same case.
+     */
+    fun withClaimed(offerIds: Set<String>): SeasonPass {
+        val wanted = offerIds.map { it.lowercase(Locale.US) }.toSet()
+        return copy(
+            categories = categories.map { category ->
+                category.copy(rewards = category.rewards.map { reward ->
+                    reward.copy(claimed = wanted.contains(reward.offerId.lowercase(Locale.US)))
+                })
+            }
+        )
+    }
+}
+
+/**
+ * The Battle Pass catalogue.
+ *
+ *   GET https://fnapi.osirion.gg/v1/season-passes/battle-pass?lang=en
+ *
+ * The answer is `seasonPass.categories[].pages[].entries[]`. An entry that is a
+ * reward holds `offer` and `rewards[].item`. `offer.id` is the key the athena
+ * profile uses in `attributes.purchased_offers`, so a claim is read back by that
+ * id and by nothing else.
+ *
+ * The claimed flag never comes from this payload.
+ */
+object SeasonPassCatalogue {
+
+    fun parse(body: String): SeasonPass? {
+        val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
+        val pass = Json.mapOrNull(root["seasonPass"]) ?: root
+        val categories = Json.listOrNull(pass["categories"]).orEmpty().mapIndexedNotNull { index, raw ->
+            val category = Json.mapOrNull(raw) ?: return@mapIndexedNotNull null
+            val rewards = ArrayList<PassReward>()
+            for (page in Json.listOrNull(category["pages"]).orEmpty()) {
+                val pageMap = Json.mapOrNull(page) ?: continue
+                for (entry in Json.listOrNull(pageMap["entries"]).orEmpty()) {
+                    reward(entry)?.let { rewards.add(it) }
+                }
+            }
+            if (rewards.isEmpty()) return@mapIndexedNotNull null
+            PassCategory(
+                id = Json.text(category["id"]).orEmpty(),
+                title = Json.text(category["title"]).orEmpty()
+                    .ifBlank { "Category ${index + 1}" },
+                rewards = rewards
+            )
+        }
+        if (categories.isEmpty()) return null
+        return SeasonPass(
+            seasonName = Json.text(pass["seasonName"]).orEmpty(),
+            seasonNumber = Numbers.int(pass["seasonNumber"]),
+            maxLevel = Numbers.int(pass["maxLevel"]),
+            categories = categories
+        )
+    }
+
+    private fun reward(raw: Any?): PassReward? {
+        val entry = Json.mapOrNull(raw) ?: return null
+        val type = Json.text(entry["type"]).orEmpty()
+        if (type.isNotBlank() && !type.equals("Reward", ignoreCase = true)) return null
+        val offer = Json.mapOrNull(entry["offer"]).orEmpty()
+        val offerId = Json.text(offer["id"]).orEmpty()
+        if (offerId.isBlank()) return null
+        val items = Json.listOrNull(entry["rewards"]).orEmpty().mapNotNull { Json.mapOrNull(it) }
+        val item = items.mapNotNull { Json.mapOrNull(it["item"]) }.firstOrNull()
+            ?: Json.mapOrNull(entry["item"])
+            ?: emptyMap()
+        val itemType = Json.mapOrNull(item["type"]).orEmpty()
+        val set = Json.mapOrNull(item["set"]).orEmpty()
+        return PassReward(
+            offerId = offerId,
+            currency = Json.text(offer["currency"]).orEmpty(),
+            cost = Numbers.int(offer["cost"]) ?: 0,
+            isFree = offer["isFreeReward"] == true,
+            itemName = Json.text(item["name"]).orEmpty(),
+            itemDescription = Json.text(item["description"]).orEmpty(),
+            itemType = Json.text(itemType["name"]).orEmpty(),
+            setName = Json.text(set["name"]).orEmpty(),
+            templateId = Json.text(itemType["template"]).orEmpty(),
+            claimed = false
+        )
+    }
+}
