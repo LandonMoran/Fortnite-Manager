@@ -14,6 +14,8 @@ internal fun shellActions(
     onAddShortcut: () -> Unit
 ): ShellActions = ShellActions(
     selectTab = { tab -> viewModel.selectTab(tab) },
+    resumed = { viewModel.shellResumed() },
+    paused = { viewModel.shellPaused() },
     refreshParty = { viewModel.refreshParty() },
     chooseMode = { mode -> viewModel.chooseMode(mode) },
     cancelModeChoice = { viewModel.cancelModeChoice() },
