@@ -24,6 +24,7 @@ import com.fortnitecloudsync.data.LockerActions
 import com.fortnitecloudsync.data.PassesActions
 import com.fortnitecloudsync.data.ProgressActions
 import com.fortnitecloudsync.data.ShopActions
+import com.fortnitecloudsync.data.OwnedSpritesActions
 import com.fortnitecloudsync.data.token.SignInProof
 import com.fortnitecloudsync.ui.LockerViewModel
 import com.fortnitecloudsync.ui.LoginScreen
@@ -34,6 +35,7 @@ import com.fortnitecloudsync.ui.SessionCheckScreen
 import com.fortnitecloudsync.ui.ShellScreen
 import com.fortnitecloudsync.ui.shellActions
 import com.fortnitecloudsync.ui.ShopViewModel
+import com.fortnitecloudsync.ui.SpritesViewModel
 import com.fortnitecloudsync.ui.WebLoginScreen
 import com.fortnitecloudsync.ui.rememberSessionCheck
 import com.fortnitecloudsync.ui.theme.FortniteCloudTheme
@@ -65,6 +67,8 @@ class MainActivity : ComponentActivity() {
                     val progressState by progressViewModel.state.collectAsStateWithLifecycle()
                     val passesViewModel: PassesViewModel = viewModel()
                     val passesState by passesViewModel.state.collectAsStateWithLifecycle()
+                    val spritesViewModel: SpritesViewModel = viewModel()
+                    val spritesState by spritesViewModel.state.collectAsStateWithLifecycle()
                     var showWebLogin by remember { mutableStateOf(false) }
                     var quickSwitchDone by remember { mutableStateOf(false) }
 
@@ -174,6 +178,11 @@ class MainActivity : ComponentActivity() {
                                 askClaim = { id -> passesViewModel.askClaim(id) },
                                 confirmClaim = { passesViewModel.confirmClaim() },
                                 cancelClaim = { passesViewModel.cancelClaim() }
+                            ),
+                            sprites = spritesState,
+                            spritesActions = OwnedSpritesActions(
+                                load = { spritesViewModel.load() },
+                                refresh = { spritesViewModel.refresh() }
                             )
                         )
                     }
