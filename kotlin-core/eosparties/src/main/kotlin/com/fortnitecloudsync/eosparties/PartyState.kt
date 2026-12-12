@@ -14,7 +14,9 @@ data class PartyMember(
     val displayName: String,
     val connections: List<PartyConnection>,
     val role: String = "",
-    val meta: Map<String, Any?> = emptyMap()
+    val meta: Map<String, Any?> = emptyMap(),
+    /** Ready, from the member's own meta. Null when the record does not say. */
+    val ready: Boolean? = null
 )
 
 data class PartyInfo(
@@ -101,8 +103,61 @@ object PartyStateParser {
             displayName = name,
             connections = Json.listOrNull(member["connections"]).orEmpty().mapNotNull { parseConnection(it) },
             role = Json.text(member["role"]).orEmpty(),
-            meta = meta.orEmpty()
+            meta = meta.orEmpty(),
+            ready = readyOf(meta.orEmpty())
         )
+    }
+
+    /**
+     * Ready, from the member's own meta. The game writes it in three places, in
+     * this order: `Default:MatchmakingInfo_j` (`readyStatus`),
+     * `Default:LobbyState_j` (`gameReadiness`, then `inGameReadyCheckStatus`),
+     * and `Default:FortMatchmakingMemberData_j`
+     * (`request.members[0].readiness`). A member whose meta says none of them
+     * answers null, so the app never guesses a ready state.
+     */
+    fun readyOf(meta: Map<String, Any?>): Boolean? {
+        nested(meta, "Default:MatchmakingInfo_j", "MatchmakingInfo", "readyStatus")?.let { return it }
+        nested(meta, "Default:LobbyState_j", "LobbyState", "gameReadiness")?.let { return it }
+        nested(meta, "Default:LobbyState_j", "LobbyState", "inGameReadyCheckStatus")?.let { return it }
+        val data = objectIn(meta["Default:FortMatchmakingMemberData_j"])
+            ?.get("FortMatchmakingMemberData")
+        val request = objectIn(data)?.get("request")
+        val first = Json.listOrNull(objectIn(request)?.get("members"))?.firstOrNull()
+        return readyWord(objectIn(first)?.get("readiness"))
+    }
+
+    private fun nested(meta: Map<String, Any?>, key: String, inner: String, field: String): Boolean? {
+        val outer = objectIn(meta[key]) ?: return null
+        return readyWord(objectIn(outer[inner])?.get(field))
+    }
+
+    /** A meta value is a JSON object, or a string that holds one. */
+    private fun objectIn(value: Any?): Map<String, Any?>? = when (value) {
+        is Map<*, *> -> Json.mapOrNull(value)
+        is String -> runCatching { Json.mapOrNull(Json.parse(value)) }.getOrNull()
+        else -> null
+    }
+
+    /** The game's three ways of writing one ready flag, as one answer. */
+    private fun readyWord(value: Any?): Boolean? = when (value) {
+        is Boolean -> value
+        is Long -> when (value) {
+            1L -> true
+            0L -> false
+            else -> null
+        }
+        is Double -> when (value) {
+            1.0 -> true
+            0.0 -> false
+            else -> null
+        }
+        is String -> when (value.trim().lowercase()) {
+            "ready", "true", "1" -> true
+            "notready", "not ready", "unready", "false", "0" -> false
+            else -> null
+        }
+        else -> null
     }
 
     private fun parseConnection(value: Any?): PartyConnection? {

@@ -86,18 +86,30 @@ class AppSettingsTest {
 
     @Test
     fun a_join_and_a_leave_are_one_sentence_each() {
-        val before = mapOf("a" to "Sam", "b" to "Lee")
-        val after = mapOf("a" to "Sam", "c" to "Kit")
+        val watch = PartyChanges()
+        watch.observe(
+            PartySnapshot(
+                "me", "p", "a",
+                listOf(PartyPerson("a", "Sam", null), PartyPerson("b", "Lee", null))
+            )
+        )
         assertEquals(
             listOf("Kit joined your party.", "Lee left your party."),
-            PartyChanges.sentences(before, after)
+            watch.observe(
+                PartySnapshot(
+                    "me", "p", "a",
+                    listOf(PartyPerson("a", "Sam", null), PartyPerson("c", "Kit", null))
+                )
+            )
         )
     }
 
     @Test
     fun no_change_says_nothing() {
-        val same = mapOf("a" to "Sam")
-        assertTrue(PartyChanges.sentences(same, same).isEmpty())
+        val watch = PartyChanges()
+        val same = PartySnapshot("me", "p", "a", listOf(PartyPerson("a", "Sam", null)))
+        watch.observe(same)
+        assertTrue(watch.observe(same).isEmpty())
     }
 
     @Test
