@@ -84,6 +84,13 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        // The reading-rule tests draw real composables, so the resource table and
+        // the Android framework must be on the unit-test classpath.
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.11"
     }
@@ -91,10 +98,6 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
-    }
-    testOptions {
-        // Robolectric reads the app's own resources for the Compose screen tests.
-        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -134,13 +137,13 @@ dependencies {
     implementation(project(":presence"))
 
     testImplementation("junit:junit:4.13.2")
-    // The real composables are read in JVM tests, so the Compose test rule and
-    // Robolectric are on the test classpath.
+    // Compose semantics tests on the JVM: Robolectric runs the composables, and
+    // the ui-test rule reads their nodes the way TalkBack does.
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("androidx.test.ext:junit:1.1.5")
-    testImplementation("org.robolectric:robolectric:4.11.1")
+    testImplementation("org.robolectric:robolectric:4.12.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
     androidTestImplementation(composeBom)
