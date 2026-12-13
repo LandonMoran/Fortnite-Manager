@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.38] - 2026-12-13
+
+### Fixed — a party failure is not permanent
+- **One party failure no longer closes the Party tab.** The failure is forgotten
+  when the Party tab opens, when the app comes back to the front, and after ten
+  seconds, so a later call mints a party token again. One call makes one try;
+  nothing loops.
+- **A refused party token is replaced once.** On a 401 or 403 the saved party
+  access and refresh tokens are thrown away, one fresh token is minted through
+  the same two proven steps, and the call is retried one time. Only then is a
+  failure reported.
+- **The sentence tells the truth.**
+  `The party service did not accept the party link. It will try again.`
+  The Epic sign-in is still good, and no party failure says to sign in again.
+- **The log names the failing step:** the exchange code, the party token
+  exchange, the party token refresh, or the party call itself, with the HTTP
+  status and Epic's own error code. The log screen shows that line.
+- **The other tabs are unaffected.** Quests, the profile, the locker and the
+  shop read with the Epic token, so a refused party link cannot block them.
+
 ## [1.0.37] - 2026-12-13
 
 ### Changed — a quest row reads like a progress bar

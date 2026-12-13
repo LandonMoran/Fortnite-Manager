@@ -33,6 +33,7 @@ import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.StatusCache
+import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.data.TeamSize
 import com.fortnitecloudsync.data.UsualMode
 import com.fortnitecloudsync.data.Wording
@@ -108,13 +109,30 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         val token = Session.partyToken()
         if (token == null) {
             speak(
-                Session.lastFailureSentence()
+                Session.partyFailureSentence()
+                    ?: Session.lastFailureSentence()
                     ?: "Not signed in to Epic. Sign in to Epic, then open the Party tab."
             )
             return null
         }
-        return EosPartyApi(UrlConnectionTransport(), { token }, account)
+        return partyClient(UrlConnectionTransport(), token, account)
     }
+
+    /**
+     * One party client. A 401 or 403 makes it throw the saved party tokens away,
+     * mint one fresh token and retry the call once; the line goes to the log.
+     */
+    internal fun partyClient(
+        transport: UrlConnectionTransport,
+        token: String,
+        account: String
+    ): EosPartyApi = EosPartyApi(
+        transport = transport,
+        accessToken = { token },
+        selfAccountId = account,
+        renewToken = { Session.renewPartyToken() },
+        log = StatusLog::add
+    )
 
     internal suspend fun refreshPartyInternal() {
         val account = Session.accountId() ?: return
@@ -195,9 +213,16 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         partyWatchJob = null
     }
 
-    /** The app is in front again: the watch runs only while the Party tab is open. */
+    /**
+     * The app is in front again: the watch runs only while the Party tab is open,
+     * and a party failure from before is forgotten so the next try can mint again.
+     */
     fun shellResumed() {
-        if (_state.value.shell.tab == ShellTab.PARTY) startPartyWatch()
+        Session.retryParty()
+        if (_state.value.shell.tab == ShellTab.PARTY) {
+            startPartyWatch()
+            if (!_state.value.partyLoaded) refreshParty()
+        }
     }
 
     /** The app went behind another app: no party read runs while he cannot see it. */
@@ -231,7 +256,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     private fun watchApi(): EosPartyApi? {
         val account = Session.accountId() ?: return null
         val token = Session.partyToken() ?: return null
-        return EosPartyApi(UrlConnectionTransport(), { token }, account)
+        return partyClient(UrlConnectionTransport(), token, account)
     }
 
     /**

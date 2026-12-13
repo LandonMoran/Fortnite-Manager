@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.eosparties
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -452,7 +453,7 @@ class EosPartiesErrorTest {
     }
 
     @Test
-    fun unauthorizedAsksThePlayerToSignInAgain() {
+    fun unauthorizedSaysThePartyLinkWasRefusedAndNeverAsksForASignIn() {
         val transport = FakeTransport(
             PartyResponse(401, """{"errorCode":"errors.com.epicgames.unauthorized","numericErrorCode":1002}""")
         )
@@ -461,9 +462,10 @@ class EosPartiesErrorTest {
             KickPartyMember(api(transport)).kick(PARTY, FRIEND)
             fail("expected a PartyException")
         } catch (e: PartyException) {
-            assertEquals(
-                "The party service refused removing the party member. Please sign in again.",
-                e.speakable
+            assertEquals(PartyException.PARTY_LINK_REFUSED, e.speakable)
+            assertFalse(
+                "a refused party link never asks for a sign-in: " + e.speakable,
+                e.speakable.contains("sign in again", ignoreCase = true)
             )
         }
     }
@@ -499,5 +501,70 @@ class EosPartiesErrorTest {
                 e.speakable
             )
         }
+    }
+}
+
+/** A refused party call: one fresh party token, one retry, never a loop. */
+class PartyCallRefusalTest {
+
+    @Test
+    fun aRefusedPartyCallIsRetriedOnceWithAFreshPartyToken() {
+        val transport = FakeTransport(
+            PartyResponse(401, """{"errorCode":"errors.com.epicgames.unauthorized"}"""),
+            PartyResponse(200, """{"current":null}""")
+        )
+        val logs = mutableListOf<String>()
+        var renewals = 0
+        val api = EosPartyApi(
+            transport = transport,
+            accessToken = { "old-token" },
+            selfAccountId = ME,
+            newCorrelationId = { "correlation-id-for-test" },
+            renewToken = { renewals += 1; "fresh-token" },
+            log = { logs.add(it) }
+        )
+
+        FetchPartyState(api).state()
+
+        assertEquals(2, transport.requests.size)
+        assertEquals("Bearer old-token", transport.sent(0).headers["Authorization"])
+        assertEquals("Bearer fresh-token", transport.sent(1).headers["Authorization"])
+        assertEquals("one fresh token, not two", 1, renewals)
+        val line = logs.single()
+        assertTrue("the step: $line", line.contains("reading your party"))
+        assertTrue("the status: $line", line.contains("HTTP 401"))
+        assertTrue("Epic's code: $line", line.contains("errors.com.epicgames.unauthorized"))
+    }
+
+    @Test
+    fun aSecondRefusalStandsAfterOneRetry() {
+        val transport = FakeTransport(
+            PartyResponse(403, """{"errorCode":"errors.com.epicgames.party.forbidden"}"""),
+            PartyResponse(403, """{"errorCode":"errors.com.epicgames.party.forbidden"}""")
+        )
+        val logs = mutableListOf<String>()
+        var renewals = 0
+        val api = EosPartyApi(
+            transport = transport,
+            accessToken = { "old-token" },
+            selfAccountId = ME,
+            newCorrelationId = { "correlation-id-for-test" },
+            renewToken = { renewals += 1; "fresh-token" },
+            log = { logs.add(it) }
+        )
+
+        try {
+            FetchPartyState(api).state()
+            fail("expected a PartyException")
+        } catch (e: PartyException) {
+            assertEquals(403, e.status)
+            assertEquals(PartyException.PARTY_LINK_REFUSED, e.speakable)
+        }
+        assertEquals("two calls, never a spin", 2, transport.requests.size)
+        assertEquals(1, renewals)
+        assertTrue(
+            "the final failure is logged: " + logs,
+            logs.last().contains("failed (HTTP 403)")
+        )
     }
 }

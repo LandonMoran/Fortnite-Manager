@@ -98,7 +98,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
 
     fun selectTab(tab: ShellTab) {
         _state.value = _state.value.copy(shell = _state.value.shell.open(tab))
-        if (tab == ShellTab.PARTY) refreshParty()
+        if (tab == ShellTab.PARTY) {
+            // The Party tab opened: a party failure from before is forgotten.
+            Session.retryParty()
+            refreshParty()
+        }
     }
 
     /**

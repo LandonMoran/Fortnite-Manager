@@ -10,6 +10,9 @@ class PartyException(
     val speakable: String
 ) : Exception(speakable) {
 
+    /** True when the service refused the token itself, not the request. */
+    val refused: Boolean get() = status == 401 || status == 403
+
     // Example: "Party invite failed (404 errors.com.epicgames.party.not_found)".
     val logLine: String
         get() = buildString {
@@ -21,9 +24,20 @@ class PartyException(
 
     companion object {
 
+        /**
+         * The party link was refused. The Epic sign-in is still good, so the line
+         * never asks for a new sign-in, and it says the app will try again.
+         */
+        const val PARTY_LINK_REFUSED =
+            "The party service did not accept the party link. It will try again."
+
         // The party service answers with
         // {"errorCode":"...","errorMessage":"...","numericErrorCode":1002,...}.
         private val errorCodePattern = Regex("\"errorCode\"\\s*:\\s*\"([^\"]+)\"")
+
+        /** Epic's own error code from a body, or null when the body has none. */
+        fun epicErrorCode(body: String): String? =
+            errorCodePattern.find(body)?.groupValues?.get(1)
 
         fun fromResponse(
             operation: String,
@@ -51,7 +65,8 @@ class PartyException(
         // the player can do next, because the app speaks them.
         fun sentenceFor(operation: String, status: Int?): String = when (status) {
             400 -> "The party service did not accept the request for $operation. Check the party and try again."
-            401, 403 -> "The party service refused $operation. Please sign in again."
+            // The party token was refused. A new sign-in would not mend it.
+            401, 403 -> PARTY_LINK_REFUSED
             404 -> "The party service could not find that party or player for $operation. It may have closed."
             409 -> "That cannot happen now for $operation. The party changed. Try again."
             429 -> "The party service is busy for $operation. Wait a moment and try again."

@@ -121,6 +121,17 @@ object Session {
     /** One spoken sentence after a failed renewal, or null when nothing failed. */
     fun lastFailureSentence(): String? = keeper?.lastFailure
 
+    /** The party failure, kept apart so it never reads as a sign-in failure. */
+    fun partyFailureSentence(): String? = keeper?.partyFailure
+
+    /** The Party tab opened, or the app came back: allow one fresh party try. */
+    fun retryParty() {
+        keeper?.retryParty()
+    }
+
+    /** The party service refused the token: discard the saved pair and mint one fresh. */
+    fun renewPartyToken(): String? = keeper?.renewPartyToken()
+
     /** Why Epic ended the saved sign-in, kept after the store was cleared. */
     fun endedSentence(): String? = keeper?.endedSentence
 

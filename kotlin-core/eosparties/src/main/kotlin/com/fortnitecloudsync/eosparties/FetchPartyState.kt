@@ -13,7 +13,13 @@ class FetchPartyState(private val api: EosPartyApi) {
         val response = api.raw("GET", "/users/" + api.selfId(), operation = "reading your party")
         if (response.status == 404) return PartyState.NONE
         if (!response.isSuccess) {
-            throw PartyException.fromMessage("reading your party", response.status, "I could not load your party.")
+            // A refusal is the party link, not the Epic sign-in.
+            val sentence = if (response.status == 401 || response.status == 403) {
+                PartyException.PARTY_LINK_REFUSED
+            } else {
+                "I could not load your party."
+            }
+            throw PartyException.fromMessage("reading your party", response.status, sentence)
         }
         return PartyStateParser.parseState(response.body)
     }
@@ -22,7 +28,12 @@ class FetchPartyState(private val api: EosPartyApi) {
         val response = api.raw("GET", "/parties/" + partyId, operation = "reading the party")
         if (response.status == 404) return null
         if (!response.isSuccess) {
-            throw PartyException.fromMessage("reading the party", response.status, "I could not load that party.")
+            val sentence = if (response.status == 401 || response.status == 403) {
+                PartyException.PARTY_LINK_REFUSED
+            } else {
+                "I could not load that party."
+            }
+            throw PartyException.fromMessage("reading the party", response.status, sentence)
         }
         val root = Json.mapOrNull(Json.parse(response.body)) ?: return null
         return PartyStateParser.parsePartyRecord(root["current"] ?: root)

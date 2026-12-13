@@ -222,8 +222,7 @@ class EasToken(
     private fun failure(operation: String, response: PartyResponse): PartyException {
         val speakable = when (response.status) {
             // The party service said no to the party token, not to the Epic sign-in.
-            401, 403 -> "The party service would not take your Epic sign-in for $operation. " +
-                "Try the Party tab again."
+            401, 403 -> PartyException.PARTY_LINK_REFUSED
             404 -> "Epic could not find the account for $operation."
             429 -> "Epic is busy with $operation. Wait a moment and try again."
             in 500..599 -> "Epic had a problem with $operation. Try again in a moment."

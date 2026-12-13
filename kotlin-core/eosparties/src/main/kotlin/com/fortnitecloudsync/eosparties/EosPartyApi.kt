@@ -14,12 +14,25 @@ class EosPartyApi(
     private val selfAccountId: String,
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val newCorrelationId: () -> String = { UUID.randomUUID().toString() },
-    private val userAgent: String = DEFAULT_USER_AGENT
+    private val userAgent: String = DEFAULT_USER_AGENT,
+    /**
+     * Asked once when the service refuses the party token with 401 or 403. It
+     * mints a fresh party token, and the call is sent one more time. Null means
+     * the caller cannot mint one, so the refusal is reported as it is.
+     */
+    private val renewToken: (() -> String?)? = null,
+    /** The status log. One line per refusal, with the step, the status and Epic's code. */
+    private val log: (String) -> Unit = {}
 ) {
 
     // Sends the call and returns whatever the service answered, without judging
     // the status. The reads need this: a 404 from a party call is an answer
     // ("no party"), not a failure.
+    //
+    // A 401 or 403 is the party service refusing the token. The saved party
+    // tokens are thrown away once and one fresh token is minted; the same call is
+    // then sent one more time. Only after that does the refusal stand. There is no
+    // loop: one fresh token and one retry per call.
     fun raw(
         method: String,
         path: String,
@@ -35,6 +48,33 @@ class EosPartyApi(
             )
         }
 
+        var response = send(token, method, path, body, operation)
+        if (response.refused) {
+            val renewed = runCatching { renewToken?.invoke() }.getOrNull()
+            if (!renewed.isNullOrBlank() && renewed != token) {
+                log(
+                    "Party call: $operation was refused (HTTP ${response.status})" +
+                        epicCode(response) + ". Trying once more with a fresh party token."
+                )
+                response = send(renewed, method, path, body, operation)
+            }
+        }
+        if (response.refused) {
+            log(
+                "Party call: $operation failed (HTTP ${response.status})" +
+                    epicCode(response) + "."
+            )
+        }
+        return response
+    }
+
+    private fun send(
+        token: String,
+        method: String,
+        path: String,
+        body: String?,
+        operation: String
+    ): PartyResponse {
         val request = PartyRequest(
             method = method,
             url = baseUrl + path,
@@ -61,6 +101,11 @@ class EosPartyApi(
         }
     }
 
+    private fun epicCode(response: PartyResponse): String {
+        val code = PartyException.epicErrorCode(response.body)
+        return if (code.isNullOrBlank()) "" else " [$code]"
+    }
+
     // Sends the call and treats any status outside 2xx as a failure, except the
     // ones the caller lists in `accept` (409 for an invite that already exists,
     // 404 for a membership that is already gone). `notFound` replaces the 404
@@ -84,6 +129,9 @@ class EosPartyApi(
     }
 
     fun selfId(): String = selfAccountId
+
+    private val PartyResponse.refused: Boolean
+        get() = status == 401 || status == 403
 
     companion object {
         const val DEFAULT_BASE_URL = "https://api.epicgames.dev/epic/party/internal/v2"
