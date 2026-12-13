@@ -35,6 +35,8 @@ data class ProgressUiState(
 data class ProgressActions(
     val load: () -> Unit = {},
     val refresh: () -> Unit = {},
+    /** Say the numbers' age again, so an old number never reads as a fresh one. */
+    val refreshAge: () -> Unit = {},
     /** Read the words for one quest, when its row is shown. */
     val questText: (String) -> Unit = {},
     /** Say the description and the expiry of one quest. */

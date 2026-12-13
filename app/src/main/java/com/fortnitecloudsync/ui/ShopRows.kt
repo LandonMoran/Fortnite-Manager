@@ -33,13 +33,20 @@ import com.fortnitecloudsync.data.ShopPurchaseLine
 import com.fortnitecloudsync.data.ShopUiState
 import com.fortnitecloudsync.data.ShopWording
 
-/** The tab's first line: the shop, then its count. */
+/**
+ * The tab's first line: the shop, the part that is open, then the count of the
+ * rows under it. The count is the list on screen, so it never promises more
+ * offers than he can reach.
+ */
 internal fun shopHeading(state: ShopUiState): String = when {
     state.busy -> "Item shop. Reading the offers from your Epic account."
     !state.loaded -> "Item shop. Not read yet."
+    state.part == ShopPart.PURCHASES -> "Item shop. Purchases."
     else -> {
-        val offers = state.daily.size + state.featured.size
-        if (offers == 1) "Item shop. 1 offer from your Epic account." else "Item shop. $offers offers from your Epic account."
+        val offers = state.lines.size
+        val part = state.part.label
+        if (offers == 1) "Item shop. $part, 1 offer from your Epic account."
+        else "Item shop. $part, $offers offers from your Epic account."
     }
 }
 
