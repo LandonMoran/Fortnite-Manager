@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fortnitecloudsync.data.PassChoiceLine
 import com.fortnitecloudsync.data.PassesUiState
+import com.fortnitecloudsync.data.QuestFilterStore
 import com.fortnitecloudsync.data.QuestGroupLine
 import com.fortnitecloudsync.data.QuestRowLine
 import com.fortnitecloudsync.data.RewardGroupLine
@@ -15,11 +16,13 @@ import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.progress.AthenaProgress
 import com.fortnitecloudsync.progress.ClaimText
 import com.fortnitecloudsync.progress.PassesText
-import com.fortnitecloudsync.progress.QuestGroups
-import com.fortnitecloudsync.progress.QuestList
-import com.fortnitecloudsync.progress.QuestSection
-import com.fortnitecloudsync.progress.QuestText
+import com.fortnitecloudsync.progress.QuestCatalogue
+import com.fortnitecloudsync.progress.QuestEntry
+import com.fortnitecloudsync.progress.QuestFilter
+import com.fortnitecloudsync.progress.QuestFilters
+import com.fortnitecloudsync.progress.QuestSentence
 import com.fortnitecloudsync.progress.QuestTextApi
+import com.fortnitecloudsync.progress.QuestWatchGate
 import com.fortnitecloudsync.progress.SeasonOffers
 import com.fortnitecloudsync.progress.SeasonPass
 import com.fortnitecloudsync.progress.SeasonPassKind
@@ -30,9 +33,11 @@ import com.fortnitecloudsync.progress.SeasonXpText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -51,8 +56,10 @@ import kotlinx.coroutines.withContext
  * sentence says why. Nothing here buys a pass, a tier or a level.
  *
  * The quests are Battle Royale quests: they show on the Battle Pass and are
- * unchanged by this screen's pass choice. Each quest needs one text call for its
- * words, so the rows are drawn first and the text arrives in small batches.
+ * unchanged by this screen's pass choice. Every quest in the profile stays in
+ * the list; a filter only shortens or reorders the rows. While the section is
+ * open the profile is read again once a minute, and the seven filters are held
+ * by one control whose choice is kept between visits.
  */
 class PassesViewModel(
     application: Application,
@@ -73,6 +80,7 @@ class PassesViewModel(
     private val payload = SeasonPassPayload(transport)
     private val text = QuestTextApi(transport)
     private val xpService = SeasonXpApi(transport)
+    private val filterStore = QuestFilterStore(application)
 
     private var noticeSeq = 0L
 
@@ -87,16 +95,37 @@ class PassesViewModel(
     private var xpAsked = false
 
     private var progress: AthenaProgress? = null
-    private var questSections: List<QuestSection> = emptyList()
-    private val questTexts = HashMap<String, QuestText?>()
-    private var questJob: Job? = null
     private var claimJob: Job? = null
     private var loadJob: Job? = null
+
+    /** The filter he chose last time. The default when nothing is stored. */
+    private var filter: QuestFilter = filterStore.read()
+
+    /** Every quest of the profile with its text and its XP. Nothing is dropped. */
+    private var entries: List<QuestEntry> = emptyList()
+
+    private var textLoaded = false
+    private var textFailed = false
+
+    /** When the quest numbers were last read. 0 before the first read. */
+    private var lastQuestReadAt = 0L
+
+    /** The quests that were complete on the last read. */
+    private var lastComplete: Set<String> = emptySet()
+    private var completeBaseline = false
+
+    /** The section is on screen, and the app is in front. */
+    private var watchOpen = false
+    private val watchGate = QuestWatchGate()
+    private var watchJob: Job? = null
+    private var ageJob: Job? = null
 
     private fun speak(sentence: String) {
         noticeSeq += 1
         _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
     }
+
+    private fun now(): Long = System.currentTimeMillis()
 
     private fun token(): String? {
         val epic = Session.epicToken()
@@ -114,7 +143,7 @@ class PassesViewModel(
 
     fun refresh() {
         if (loadJob?.isActive == true) return
-        _state.value = _state.value.copy(busy = true)
+        _state.value = _state.value.copy(busy = true, questsBusy = true)
         loadJob = viewModelScope.launch {
             try {
                 val kind = chosen
@@ -122,6 +151,9 @@ class PassesViewModel(
                 readXp()
                 val account = Session.accountId()
                 val bearer = withContext(Dispatchers.IO) { token() }
+                // This read is the section's opening read, so the watch waits a
+                // minute before it reads again.
+                if (account != null && bearer != null) watchGate.markRead(now())
                 val athena = if (account != null && bearer != null) {
                     withContext(Dispatchers.IO) { AthenaQuery.read(transport, bearer, account) }
                 } else {
@@ -133,12 +165,12 @@ class PassesViewModel(
                 if (season == null && athena != null) {
                     speak(CATALOGUE_FAILED)
                 }
-                startQuests(athena)
+                readQuests(athena, initial = !completeBaseline)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // A caught failure speaks one line, as the other screens do. It never closes.
-                _state.value = _state.value.copy(loaded = true, busy = false)
+                _state.value = _state.value.copy(loaded = true, busy = false, questsBusy = false)
                 speak(PASSES_FAILED)
             }
         }
@@ -242,59 +274,44 @@ class PassesViewModel(
     private fun rewardsCount(count: Int): String =
         if (count == 1) "1 reward." else "$count rewards."
 
-    /**
-     * Draw the quest rows now, then read their text a few at a time. A failed
-     * call leaves that row saying "progress not available": the list is never
-     * held back by the text service.
-     */
-    private fun startQuests(athena: AthenaProgress?) {
-        questJob?.cancel()
-        questJob = null
-        questTexts.clear()
-        questSections = if (athena == null) {
-            emptyList()
-        } else {
-            QuestGroups.sections(athena.orderedQuests(), athena.bundles)
-        }
-        val reading = LinkedHashSet<String>()
-        for (quest in questSections.flatMap { it.quests }) {
-            val words = text.cached(quest.templateId)
-            if (words != null) questTexts[quest.templateId] = words else reading.add(quest.templateId)
-        }
-        _state.value = _state.value.copy(questNotice = "")
-        publishQuests(reading)
-        if (reading.isEmpty()) return
+    // --- The quests -------------------------------------------------------
 
-        questJob = viewModelScope.launch {
-            try {
-                val remaining = LinkedHashSet(reading)
-                var answered = 0
-                for (batch in reading.toList().chunked(TEXT_BATCH)) {
-                    val answers = withContext(Dispatchers.IO) {
-                        batch.map { id -> id to text.fetch(id) }
-                    }
-                    for ((id, words) in answers) {
-                        questTexts[id] = words
-                        if (words != null) answered += 1
-                        remaining.remove(id)
-                    }
-                    if (answered == 0 && remaining.size == reading.size - batch.size) {
-                        _state.value = _state.value.copy(questNotice = TEXT_FAILED)
-                    }
-                    publishQuests(remaining)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // The rows are already drawn; the words stay unavailable and one line says so.
-                _state.value = _state.value.copy(questsBusy = false, questNotice = TEXT_FAILED)
-            }
+    /**
+     * Build the rows from a profile that was just read. The whole text list is
+     * read once for the session; a failure leaves the rows saying what is not
+     * known, and never holds back a row.
+     */
+    private suspend fun readQuests(athena: AthenaProgress?, initial: Boolean) {
+        if (athena == null) {
+            _state.value = _state.value.copy(questsBusy = false)
+            return
         }
+        ensureQuestTexts()
+        entries = QuestCatalogue.entries(athena, { id -> text.cached(id) }, xp)
+        lastQuestReadAt = now()
+        if (initial || !completeBaseline) {
+            lastComplete = completeIds()
+            completeBaseline = true
+        }
+        publishQuests()
+        if (textFailed) {
+            _state.value = _state.value.copy(questNotice = TEXT_FAILED)
+        }
+        // This read was the section's opening read. The watch now waits its minute.
+        if (watchOpen) startQuestWatch()
     }
 
-    /** Replace the quest rows with the words that are known now. */
-    private fun publishQuests(reading: Set<String>) {
-        val groups = QuestList.build(questSections, questTexts, reading, xp)
+    private suspend fun ensureQuestTexts() {
+        if (textLoaded || textFailed) return
+        val ok = withContext(Dispatchers.IO) { text.fetchAll() }
+        textLoaded = ok
+        textFailed = !ok
+    }
+
+    private fun publishQuests() {
+        val now = now()
+        val groups = QuestFilters.sections(entries, filter, now)
+        val shown = groups.sumOf { it.rows.size }
         _state.value = _state.value.copy(
             questGroups = groups.map { group ->
                 QuestGroupLine(
@@ -302,9 +319,136 @@ class PassesViewModel(
                     rows = group.rows.map { row -> QuestRowLine(row.templateId, row.sentence) }
                 )
             },
-            questLine = QuestList.countLine(groups),
-            questsBusy = reading.isNotEmpty()
+            questLine = QuestFilters.totalLine(entries.size),
+            questFilter = filter.spoken,
+            questFilterLine = QuestFilters.resultLine(filter, shown),
+            questAgeText = QuestFilters.ageText(now, lastQuestReadAt),
+            questsBusy = false
         )
+    }
+
+    /** Choose a filter. Nothing is sent: only the rows already held are drawn again. */
+    fun setQuestFilter(name: String) {
+        val next = QuestFilter.of(name)
+        if (next == filter) return
+        filter = next
+        filterStore.write(next)
+        publishQuests()
+        if (entries.isNotEmpty()) speak(_state.value.questFilterLine)
+    }
+
+    /** The section is on screen: read now, then once a minute, and keep the age. */
+    fun questSectionOpened() {
+        watchOpen = true
+        watchGate.onOpen()
+        startQuestWatch()
+    }
+
+    /** The section left the screen: nothing is read. */
+    fun questSectionClosed() {
+        watchOpen = false
+        watchGate.onClose()
+        watchJob?.cancel()
+        watchJob = null
+        ageJob?.cancel()
+        ageJob = null
+    }
+
+    /** The app is in front again: read at once when a read is due. */
+    fun questForeground() {
+        if (!watchOpen) return
+        watchGate.onResume()
+        startQuestWatch()
+    }
+
+    /** The app went behind another app: nothing is read. */
+    fun questBackground() {
+        watchGate.onPause()
+        watchJob?.cancel()
+        watchJob = null
+        ageJob?.cancel()
+        ageJob = null
+    }
+
+    private fun startQuestWatch() {
+        if (!watchOpen || !watchGate.isForeground) return
+
+        // The age line is drawn from the timestamp, so it needs no network.
+        if (ageJob?.isActive != true) {
+            ageJob = viewModelScope.launch {
+                while (isActive) {
+                    publishAge()
+                    delay(AGE_TICK_MS)
+                }
+            }
+        }
+
+        // The screen's own load is still reading the profile. It starts the watch
+        // when its answer arrives, so opening the tab sends one profile read, not two.
+        if (!_state.value.loaded) return
+
+        if (watchJob?.isActive != true) {
+            watchJob = viewModelScope.launch {
+                while (isActive) {
+                    val wait = watchGate.delayUntilRead(now()) ?: break
+                    if (wait > 0L) delay(wait)
+                    if (!watchGate.beginRead(now())) continue
+                    try {
+                        readProfileForQuests()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // A dropped read leaves the age line to say how old the list is.
+                    } finally {
+                        watchGate.endRead(now())
+                        publishAge()
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * One live read. It says nothing unless a quest reaches its target: then it
+     * says one line per quest. A changed number alone is not spoken.
+     */
+    private suspend fun readProfileForQuests() {
+        val account = Session.accountId() ?: return
+        val bearer = Session.epicToken()
+        if (bearer.isNullOrBlank()) return
+        val athena = withContext(Dispatchers.IO) {
+            AthenaQuery.read(transport, bearer, account)
+        } ?: return
+
+        progress = athena
+        ensureQuestTexts()
+        entries = QuestCatalogue.entries(athena, { id -> text.cached(id) }, xp)
+        val finished = completeIds() - lastComplete
+        lastQuestReadAt = now()
+        publishQuests()
+
+        if (completeBaseline && finished.isNotEmpty()) {
+            val said = entries
+                .filter { it.templateId in finished }
+                .mapNotNull { entry ->
+                    entry.description
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { QuestSentence.completion(it) }
+                }
+            if (said.isNotEmpty()) speak(said.joinToString(" "))
+        }
+        lastComplete = completeIds()
+        completeBaseline = true
+    }
+
+    private fun completeIds(): Set<String> =
+        entries.filter { it.complete }.map { it.templateId }.toSet()
+
+    private fun publishAge() {
+        val line = QuestFilters.ageText(now(), lastQuestReadAt)
+        if (line != _state.value.questAgeText) {
+            _state.value = _state.value.copy(questAgeText = line)
+        }
     }
 
     /** Say one reward: its name, its description, its price and its state. */
@@ -420,9 +564,6 @@ class PassesViewModel(
     }
 
     companion object {
-        /** How many quest texts are read before the rows are drawn again. */
-        const val TEXT_BATCH = 4
-
         /** Said once when the text service answers nothing. */
         const val TEXT_FAILED = "Quest text did not load, so some progress is not available."
 
@@ -432,5 +573,8 @@ class PassesViewModel(
 
         /** Said once when the passes screen fails. The app stays open. */
         const val PASSES_FAILED = "The passes did not load. Refresh your passes."
+
+        /** How often the age line is said again while the section is open. */
+        const val AGE_TICK_MS = 15_000L
     }
 }
