@@ -77,7 +77,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /** The Fortnite settings file: open the editor, change one setting, save it. */
-abstract class MainViewModelFortniteSettings(application: Application) : MainViewModelFiles(application) {
+abstract class MainViewModelFortniteSettings(application: Application) : MainViewModelShell(application) {
 
     // Fortnite's own settings, edited outside the game -----------------------------------------
 
