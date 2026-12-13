@@ -7,31 +7,36 @@ package com.fortnitecloudsync.data
  * happened and never claims a save that was not read back. All of them are full
  * sentences: he hears them with TalkBack and never sees a code or a symbol.
  *
- * There is one file, and only one: `ClientSettings.sav`, the name the Python
- * original reads and writes. Nothing here offers a second path or a fallback
- * name, because a second name is how a save lands in the wrong file.
+ * The game writes one settings file for each platform it has run on, and the
+ * account keeps the older ones. `ClientSettings.sav` is the shared name, but a
+ * console keeps its own file as well, such as `ClientSettingsXSX.Sav`, and on
+ * some accounts the shared file is a stale PC file this reader cannot read. So
+ * every settings file is tried, newest first, the first one that reads is the
+ * one opened, and only that same file is written back.
  */
 object SettingsEditorWords {
 
-    /** The one file the editor reads and writes. */
-    const val FILE_NAME = "ClientSettings.sav"
+    /** Said before the files are listed: one file for each platform is expected. */
+    const val LOOKING_FOR_ANY =
+        "Looking in your Epic cloud storage for your Fortnite settings files. Fortnite writes " +
+            "one file for each platform it has run on, and the editor opens the newest one it " +
+            "can read."
 
-    /** Said before the file list opens: which file it is looking for. */
-    const val LOOKING_FOR =
-        "Looking for ClientSettings.sav in your Epic cloud storage. That is the one file " +
-            "the settings editor reads and writes."
+    /** No settings file is there at all. */
+    const val NOT_FOUND_ANY =
+        "No Fortnite settings file is in your Epic cloud storage, so the editor did not open " +
+            "and nothing was changed. Open Fortnite once, then open the editor again."
 
-    /** The file is not there: say so, and say where the editor expects it. */
-    const val NOT_FOUND =
-        "ClientSettings.sav is not in your Epic cloud storage. The editor expects it at the " +
-            "top level of your account, under the name ClientSettings.sav, because Fortnite " +
-            "writes it there. Files that Epic marks as restricted are hidden from this list. " +
-            "Nothing was opened."
+    /** Every settings file was there, and none could be read. */
+    const val NONE_READ =
+        "None of your settings files could be read, so the editor did not open and nothing " +
+            "was changed. Open Fortnite once so it writes a fresh file, then open the editor " +
+            "again."
 
-    /** A name other than the one file was asked for. */
+    /** A name that is not a settings file was asked for: refuse it before anything is read. */
     const val ONLY_THIS_FILE =
-        "Only ClientSettings.sav can be edited here. Nothing was opened, and no other file " +
-            "is read or written."
+        "Only a Fortnite settings file can be edited here. Nothing was opened, and no other " +
+            "file is read or written."
 
     /** The file is there but cannot be read as a settings file. Nothing is written. */
     const val WRONG_FILE =
@@ -39,10 +44,13 @@ object SettingsEditorWords {
             "Open Fortnite once so it writes a fresh file, then open the editor again."
 
     /** The editor opened, and the file it holds. A count is said only when it was read. */
-    fun opened(settings: Int, tabs: Int): String = when {
-        settings <= 0 -> "Opened ClientSettings.sav. The editor holds the file, but it read no settings."
-        tabs == 1 -> "Opened ClientSettings.sav. It holds $settings settings in 1 tab."
-        else -> "Opened ClientSettings.sav. It holds $settings settings in $tabs tabs."
+    fun opened(settings: Int, tabs: Int): String = openedFrom("ClientSettings.sav", settings, tabs)
+
+    /** The editor opened on [fileName], the file the save will write back. */
+    fun openedFrom(fileName: String, settings: Int, tabs: Int): String = when {
+        settings <= 0 -> "Opened $fileName. The editor holds the file, but it read no settings."
+        tabs == 1 -> "Opened $fileName. It holds $settings settings in 1 tab."
+        else -> "Opened $fileName. It holds $settings settings in $tabs tabs."
     }
 
     /** The editor did not open, and why, in one sentence each. */
@@ -144,7 +152,4 @@ object SettingsEditorWords {
         else -> "$bytes bytes"
     }
 
-    /** True only for the one file name, in any case the service uses. */
-    fun isTheFile(name: String): Boolean =
-        name.trim().equals(FILE_NAME, ignoreCase = true)
 }

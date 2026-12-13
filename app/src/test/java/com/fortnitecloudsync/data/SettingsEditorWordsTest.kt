@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloudsync.ui.isSettingsFileName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,7 +9,7 @@ import java.io.File
 
 /**
  * The settings editor changes data outside the app, so its words are checked
- * here: one file, full sentences, and the two warnings said before every save.
+ * here: the file order, full sentences, and the two warnings said before every save.
  */
 class SettingsEditorWordsTest {
 
@@ -19,22 +20,31 @@ class SettingsEditorWordsTest {
             !text.contains("  ")
 
     @Test
-    fun there_is_one_file_and_its_name_is_the_python_one() {
-        assertEquals("ClientSettings.sav", SettingsEditorWords.FILE_NAME)
-        assertTrue(SettingsEditorWords.isTheFile("ClientSettings.sav"))
-        assertTrue("the service may use another case", SettingsEditorWords.isTheFile("CLIENTSETTINGS.SAV"))
-        assertFalse("a console file is a second path", SettingsEditorWords.isTheFile("ClientSettingsXSX.Sav"))
-        assertFalse(SettingsEditorWords.isTheFile("ClientSettingsSwitch.Sav"))
-        assertFalse(SettingsEditorWords.isTheFile(""))
+    fun every_settings_file_name_is_known_and_the_switch_file_is_not() {
+        assertTrue(isSettingsFileName("ClientSettings.Sav"))
+        assertTrue("the service may use another case", isSettingsFileName("CLIENTSETTINGS.SAV"))
+        assertTrue(
+            "the console file the game writes is a settings file",
+            isSettingsFileName("ClientSettingsXSX.Sav")
+        )
+        assertTrue(isSettingsFileName("ClientSettingsAndroid.Sav"))
+        assertFalse(
+            "the Switch file has another format and is never written",
+            isSettingsFileName("ClientSettingsSwitch.Sav")
+        )
+        assertFalse(isSettingsFileName(""))
+        assertFalse(isSettingsFileName("profile"))
     }
 
     @Test
     fun every_editor_sentence_is_a_full_sentence() {
         listOf(
-            SettingsEditorWords.LOOKING_FOR,
-            SettingsEditorWords.NOT_FOUND,
+            SettingsEditorWords.LOOKING_FOR_ANY,
+            SettingsEditorWords.NOT_FOUND_ANY,
+            SettingsEditorWords.NONE_READ,
             SettingsEditorWords.ONLY_THIS_FILE,
             SettingsEditorWords.WRONG_FILE,
+            SettingsEditorWords.openedFrom("ClientSettingsXSX.Sav", 676, 8),
             SettingsEditorWords.CLOSE_FORTNITE,
             SettingsEditorWords.REPLACES,
             SettingsEditorWords.SAVE_FAILED,
@@ -48,23 +58,24 @@ class SettingsEditorWordsTest {
     }
 
     @Test
-    fun the_picker_says_which_file_it_wants() {
-        assertTrue(SettingsEditorWords.LOOKING_FOR.contains("ClientSettings.sav"))
-        assertTrue(SettingsEditorWords.LOOKING_FOR.contains("Epic cloud storage"))
+    fun the_open_says_which_file_it_looks_for_and_that_there_can_be_several() {
+        assertTrue(SettingsEditorWords.LOOKING_FOR_ANY.contains("Epic cloud storage"))
+        assertTrue(SettingsEditorWords.LOOKING_FOR_ANY.contains("settings files"))
+        assertTrue(SettingsEditorWords.LOOKING_FOR_ANY.contains("newest one it can read"))
     }
 
     @Test
-    fun a_missing_file_says_so_and_says_where_it_is_expected() {
-        val line = SettingsEditorWords.NOT_FOUND
-        assertTrue(line.contains("ClientSettings.sav"))
-        assertTrue("must say where the Python expects it", line.contains("top level of your account"))
-        assertTrue("must say nothing opened", line.contains("Nothing was opened"))
+    fun no_settings_file_at_all_says_so_and_says_nothing_opened() {
+        val line = SettingsEditorWords.NOT_FOUND_ANY
+        assertTrue(line.contains("No Fortnite settings file"))
+        assertTrue("must say nothing opened", line.contains("did not open"))
+        assertTrue("must say how to get one", line.contains("Open Fortnite once"))
     }
 
     @Test
-    fun a_wrong_file_never_offers_a_second_path() {
+    fun a_name_that_is_not_a_settings_file_never_offers_a_second_path() {
         val line = SettingsEditorWords.ONLY_THIS_FILE
-        assertTrue(line.contains("Only ClientSettings.sav"))
+        assertTrue(line.contains("Only a Fortnite settings file"))
         assertTrue(line.contains("no other file"))
     }
 
@@ -107,7 +118,7 @@ class SettingsEditorWordsTest {
     }
 
     @Test
-    fun the_editor_reads_and_writes_one_file_and_no_fallback_name() {
+    fun the_editor_tries_every_settings_file_and_writes_back_the_one_it_read() {
         val source = File(
             "src/main/java/com/fortnitecloudsync/ui/MainViewModelFortniteSettings.kt"
         ).readText()
@@ -118,13 +129,29 @@ class SettingsEditorWordsTest {
                 t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
             }
             .joinToString("\n")
-        assertTrue("the one-file rule is not applied", code.contains("SettingsEditorWords.isTheFile"))
-        assertFalse(
-            "a fallback to another settings file is back",
-            code.contains("settingsFiles.firstOrNull()")
+        assertTrue("the files are not tried in order", code.contains("for (file in settingsFileOrder("))
+        assertTrue("a name that is not a settings file is not refused", code.contains("isSettingsFileName(fileName)"))
+        assertTrue(
+            "a file that cannot be read is refused without a word",
+            code.contains("SettingsEditorWords.WRONG_FILE")
         )
-        assertFalse("a console file is offered again", code.contains("ClientSettingsXSX"))
-        assertTrue("a missing file is not said", code.contains("SettingsEditorWords.NOT_FOUND"))
+        assertTrue(
+            "the last refusal is only logged",
+            code.contains("SettingsEditorWords.NONE_READ")
+        )
+        assertFalse(
+            "the single fixed file is picked again",
+            code.contains("settingsFiles.firstOrNull {")
+        )
+        assertFalse("a console file is hard-coded again", code.contains("ClientSettingsXSX"))
+        assertTrue(
+            "the opened file is not remembered for the save",
+            code.contains("settingsFileName = file.uniqueFilename")
+        )
+        assertTrue(
+            "the save does not write the file that was read",
+            code.contains("_state.value.settingsFileName.ifBlank")
+        )
         assertTrue("the save warns first", code.contains("SettingsEditorWords.beforeSave()"))
         assertTrue("the read-back is not checked", code.contains("SettingsEditorWords.notProven()"))
         assertTrue("the save is not proved before it is said", code.contains("contentEquals(bytes)"))
