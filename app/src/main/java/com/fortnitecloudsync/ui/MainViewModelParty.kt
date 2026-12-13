@@ -17,6 +17,7 @@ import com.fortnitecloudsync.data.ChangeGate
 import com.fortnitecloudsync.data.ChangeVoice
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
+import com.fortnitecloudsync.data.FriendFilter
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.ModeCatalog

@@ -66,8 +66,7 @@ class Friends(
      */
     fun all(): List<Friend> {
         lastReadFailed = false
-        readFriendList()?.let { return it }
-        val root = readSummary() ?: return emptyList()
+        val root = readSummary() ?: return readFriendList().orEmpty()
         return friendsIn(root["friends"])
     }
 

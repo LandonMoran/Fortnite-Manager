@@ -197,7 +197,7 @@ class FriendsTest {
             fail("expected a PartyException")
         } catch (e: PartyException) {
             assertEquals(403, e.status)
-            assertEquals("Epic refused the friend list. Sign in again.", e.speakable)
+            assertEquals(Friends.READ_FAILED, e.speakable)
         }
     }
 

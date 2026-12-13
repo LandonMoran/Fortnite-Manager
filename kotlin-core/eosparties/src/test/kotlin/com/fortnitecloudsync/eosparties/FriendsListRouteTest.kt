@@ -16,7 +16,7 @@ private class ListTransport(vararg script: PartyResponse) : PartyTransport {
 
     override fun send(request: PartyRequest): PartyResponse {
         requests.add(request)
-        return if (scripted.isEmpty()) PartyResponse(200, "[]") else scripted.removeFirst()
+        return if (scripted.isEmpty()) PartyResponse(200, "{}") else scripted.removeFirst()
     }
 }
 
@@ -28,18 +28,19 @@ private fun reader(transport: PartyTransport, token: String? = TOKEN) = Friends(
 )
 
 /**
- * The friends list route, proved live on 2026-12-13: the same summary URL answers
- * 401 with the EOS party token, and 200 with the `eg1` Epic token.
+ * The friends list, on the Epic `eg1` token. The same summary URL answered 401
+ * with the EOS party token on 2026-12-13, so the token here matters.
  */
 class FriendsListRouteTest {
 
     @Test
-    fun theListRouteIsCalledWithTheEpicToken() {
+    fun theSummaryIsReadWithTheEpicTokenAndCarriesPresence() {
         val transport = ListTransport(
             PartyResponse(
                 200,
-                """[{"accountId":"$FRIEND","displayName":"Sam","status":"online"},
-                    {"accountId":"$OTHER","alias":"Alexa","status":"offline"}]"""
+                """{"friends":[
+                    {"accountId":"$FRIEND","displayName":"Sam","status":"online"},
+                    {"accountId":"$OTHER","alias":"Alexa","status":"offline"}]}"""
             )
         )
 
@@ -47,7 +48,7 @@ class FriendsListRouteTest {
 
         val request = transport.requests.single()
         assertEquals("GET", request.method)
-        assertTrue(request.url.endsWith("/friends/api/v1/$ME/friends"))
+        assertTrue(request.url.endsWith("/friends/api/v1/$ME/summary"))
         assertEquals("Bearer $TOKEN", request.headers["Authorization"])
         assertEquals(2, all.size)
         assertEquals("Sam", all[0].displayName)
@@ -57,18 +58,17 @@ class FriendsListRouteTest {
     }
 
     @Test
-    fun aRefusedListFallsBackToTheSummary() {
+    fun aRefusedSummaryFallsBackToTheListRoute() {
         val transport = ListTransport(
-            PartyResponse(401, """{"errorCode":"errors.com.epicgames.unauthorized"}"""),
-            PartyResponse(200, """{"friends":[{"accountId":"$FRIEND","displayName":"Sam"}]}""")
+            PartyResponse(403, """{"errorCode":"errors.com.epicgames.forbidden"}"""),
+            PartyResponse(200, """[{"accountId":"$FRIEND","displayName":"Sam"}]""")
         )
 
         val all = reader(transport).all()
 
         assertEquals(2, transport.requests.size)
-        assertTrue(transport.requests[1].url.endsWith("/summary"))
+        assertTrue(transport.requests[1].url.endsWith("/friends"))
         assertEquals("Sam", all.single().displayName)
-        assertEquals("", all.single().presence)
     }
 
     @Test
