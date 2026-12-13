@@ -124,6 +124,22 @@ class LockerTruthTest {
     }
 
     @Test
+    fun a_profile_item_with_no_item_id_of_its_own_keeps_its_guid_key() {
+        val transport = TruthScripted(
+            PartyResponse(
+                200,
+                """
+                {"profileChanges":[{"profile":{"items":{
+                 "guid-nine":{"templateId":"AthenaCharacter:character_skye","attributes":{}}}}}]}
+                """
+            )
+        )
+        val profile = AthenaProfile(transport, { TOKEN }, ACCOUNT).items()
+        // The guid is the id the batch unarchive needs, so it is never left blank.
+        assertEquals("guid-nine", profile.getValue("guid-nine").itemId)
+    }
+
+    @Test
     fun an_archived_flag_reads_true_for_one_and_for_the_word_true() {
         assertTrue(AthenaProfile.archived(1L))
         assertTrue(AthenaProfile.archived(1))
