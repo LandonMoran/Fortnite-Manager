@@ -13,12 +13,23 @@ import java.util.UUID
 // The same JSON in the same key order, with Python's separators and its
 // ensure_ascii escaping, is what the game and FA11y sign, so this file builds it
 // in that order and no other.
+
+/**
+ * One conversation, with only the fields the answer carried.
+ *
+ * A field the answer left out stays null. It used to become a value (`dm`, `0`,
+ * `true`), so a missing type was spoken as a direct message and a missing count
+ * as nothing unread, which are facts the service never gave.
+ */
 data class Conversation(
     val id: String,
-    val type: String,
+    /** The conversation's type, or null when the answer did not name one. */
+    val type: String? = null,
     val members: List<String>,
-    val unread: Int = 0,
-    val reportable: Boolean = true
+    /** Unread messages, or null when the answer did not say. */
+    val unread: Int? = null,
+    /** Reportable, or null when the answer did not say. */
+    val reportable: Boolean? = null
 ) {
     fun otherMember(me: String): String = members.firstOrNull { it != me }.orEmpty()
 }
