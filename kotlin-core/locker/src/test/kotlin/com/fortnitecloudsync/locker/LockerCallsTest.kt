@@ -184,9 +184,9 @@ class LockerCallsTest {
 
     @Test
     fun a_name_is_the_cosmetics_real_name_and_never_its_file_name() {
-        assertEquals("Break Boy", LockerName.tidy("AthenaDance:eid_breakboy"))
-        assertEquals("Lethal Poison", LockerName.tidy("AthenaCharacter:character_lethalpoison"))
-        assertEquals("Golf Club", LockerName.tidy("AthenaPickaxe:pickaxe_id_190_golfclub"))
+        assertEquals("Switchstep", LockerName.tidy("AthenaDance:eid_breakboy"))
+        assertEquals("Charlotte-Sensei", LockerName.tidy("AthenaCharacter:Character_LethalPoison"))
+        assertEquals("Driver", LockerName.tidy("AthenaPickaxe:Pickaxe_ID_190_GolfClub"))
         assertEquals("Emote one", LockerName.slotLabel("LoadoutSlot_Emote_0"))
         assertEquals("Emote six", LockerName.slotLabel("LoadoutSlot_Emote_5"))
     }

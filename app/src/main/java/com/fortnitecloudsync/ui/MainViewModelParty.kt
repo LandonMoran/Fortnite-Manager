@@ -176,6 +176,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 joinability = privacy?.joinability,
                 partyFill = privacy?.fill,
                 accountLabel = accountLabel(),
+                partyFailure = null,
                 selfAccountId = account,
                 partyId = state.party?.id.orEmpty(),
                 isLeader = isLeaderOf(state, account),
@@ -195,10 +196,13 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             // A failed read is not the old party. Epic's own sentence is spoken,
             // so 429 and 500 stay different from "not answering".
             clearPartyAfterFailedRead()
+            _state.value = _state.value.copy(partyFailure = e.speakable)
             speak(e.speakable)
         } catch (e: Exception) {
+            val reason = "Your party could not be read. Check your connection, then refresh the party."
             clearPartyAfterFailedRead()
-            speak("Your party could not be read. Check your connection, then refresh the party.")
+            _state.value = _state.value.copy(partyFailure = reason)
+            speak(reason)
         }
     }
 
@@ -217,7 +221,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             partyFill = null,
             isLeader = false,
             leaderKnown = true,
-            partyId = ""
+            partyId = "",
+            partyFailure = null
         )
     }
 

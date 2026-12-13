@@ -94,4 +94,41 @@ class PresenceRestTest {
         val record = rest(ReplayTransport(PartyResponse(200, "[]"))).selfRecord("[]", ACCOUNT)
         assertNull(record)
     }
+    /** His own record is found by id, even when a friend's record comes first. */
+    @Test
+    fun aFriendsRecordFirstIsNeverReadAsHis() {
+        val friend = "11112222333344445555666677778888"
+        val body = """[{"circle":"self","presences":[""" +
+            """{"accountId":"$friend","perNs":[""" +
+            """{"ns":"$DEPLOYMENT","props":{"Event_PlayersAlive":"i12"}}]},""" +
+            """{"accountId":"$ACCOUNT","perNs":[""" +
+            """{"ns":"$DEPLOYMENT","props":{"Event_PlayersAlive":"i49"}}]}]}]"""
+        val record = rest(ReplayTransport(PartyResponse(200, body))).selfRecord(body, ACCOUNT)
+
+        assertEquals("a friend's count was read as his", 49, record?.playersLeft)
+        assertEquals(ACCOUNT, record?.accountId)
+    }
+
+    /** A circle that names only a friend gives no number at all. */
+    @Test
+    fun aCircleThatNamesOnlyAFriendGivesNoNumber() {
+        val friend = "11112222333344445555666677778888"
+        val body = """[{"circle":"self","presences":[""" +
+            """{"accountId":"$friend","perNs":[""" +
+            """{"ns":"$DEPLOYMENT","props":{"Event_PlayersAlive":"i12"}}]}]}]"""
+        val record = rest(ReplayTransport(PartyResponse(200, body))).selfRecord(body, ACCOUNT)
+
+        assertNull("a friend's record was taken as his", record)
+    }
+
+    /** Two records with no id cannot be told apart, so neither is his. */
+    @Test
+    fun twoRecordsWithNoIdGiveNoNumber() {
+        val body = """[{"circle":"self","presences":[""" +
+            """{"perNs":[{"ns":"$DEPLOYMENT","props":{"Event_PlayersAlive":"i12"}}]},""" +
+            """{"perNs":[{"ns":"$DEPLOYMENT","props":{"Event_PlayersAlive":"i49"}}]}]}]"""
+        val record = rest(ReplayTransport(PartyResponse(200, body))).selfRecord(body, ACCOUNT)
+
+        assertNull("a record was picked by position", record)
+    }
 }

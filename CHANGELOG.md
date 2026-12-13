@@ -2,6 +2,40 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.45] - 2026-12-13
+
+### Fixed - leftovers and log
+- **A friend's count can no longer become his.** The one place member records are
+  read now wants a record that names his account id exactly. An unnamed record is
+  used only when it is the only one. A test reads a friend's record first and
+  proves his own number is the one said.
+- **Item names are real names.** Names come from a map of 12,761 items generated
+  from the public catalogue, and from the name the profile already sends. No name
+  is a file name, and an unknown name says it is not known.
+- **The reason a party read failed is drawn.** The Party tab shows the same
+  sentence it speaks, and a 429, a 500 and no answer each keep their own words.
+- **A partly readable settings file keeps its settings.** Every setting before the
+  bad part is kept with its key and offset, the stopping setting is named, and a
+  save is refused so nothing drops.
+- **A preset is named by the game's own number** when the reply gives one, and by
+  its place in the list only when the game gives none.
+
+### Changed - build and log
+- `Android Release` now runs the tests first and fails without them.
+- The rolling latest-build link is written by one job, so two runs cannot race.
+- Pull-request runs can no longer write to the repository.
+- A CI job and a unit test both fail if the version in the build file and the
+  CHANGELOG drift apart.
+- The endpoint Kotlin tests now run in CI.
+- `StartupTest` now asserts: the activity is resumed, not finishing, and the first
+  screen draws a control he can press.
+- Dependencies moved forward where the build stays green.
+- A LICENSE is added, following the FA11y licence this app is a port of.
+- Epic's public game-client id and secret are kept where the code needs them, and
+  each place now says they are public, not his key.
+- The Log screen is one row under Settings, keeps every line, copies the whole log
+  with one button, and has no Python-era text.
+
 ## [1.0.44] - 2026-12-13
 
 ### Fixed - speech and truth

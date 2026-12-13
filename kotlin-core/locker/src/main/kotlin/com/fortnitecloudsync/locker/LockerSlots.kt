@@ -65,15 +65,15 @@ object LockerSlots {
     fun byKey(key: String): LockerSlotKind? = all.firstOrNull { it.key == key }
 }
 
-// The profile holds no display name for a cosmetic, so the app looks the id up
-// in its own small table and otherwise splits it into plain words. A raw file
-// name such as `character lethalpoison` is never said: see [CosmeticNames].
+// A cosmetic's name comes from the name map committed to the repo, or from a
+// name the caller already read. A raw file name such as
+// `character lethalpoison` is never said: see [CosmeticNames].
 object LockerName {
 
-    /** `AthenaCharacter:character_lethalpoison` -> `Lethal Poison`. */
-    fun tidy(templateId: String): String {
+    /** `AthenaCharacter:Character_LethalPoison` -> `Charlotte-Sensei`. */
+    fun tidy(templateId: String, catalogueName: String? = null): String {
         if (templateId.isBlank()) return "nothing"
-        return CosmeticNames.spoken(templateId)
+        return CosmeticNames.spoken(templateId, catalogueName)
     }
 
     /** `LoadoutSlot_Emote_0` -> `Emote one`, for the six emote rows. */

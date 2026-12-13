@@ -193,7 +193,7 @@ class ShopPriceAndOutcomeTest {
         val purchase = ShopPurchase(
             purchaseId = "purchase-new",
             purchaseDate = "2026-12-10T18:00:00.000Z",
-            itemType = "AthenaCharacter:character_new",
+            itemType = "AthenaCharacter:character_lethalpoison",
             totalMtxPaid = 1500,
             freeRefundEligible = false,
             offerId = "v2:/new"
@@ -204,7 +204,7 @@ class ShopPriceAndOutcomeTest {
         assertTrue(unknown.refund)
         assertTrue(
             "a real name, not the file name",
-            unknown.speakable.startsWith("I do not know if the refund of Character New went through.")
+            unknown.speakable.startsWith("I do not know if the refund of Charlotte-Sensei went through.")
         )
         assertFalse(unknown.speakable.contains("Nothing was refunded"))
     }

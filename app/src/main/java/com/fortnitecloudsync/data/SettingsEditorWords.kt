@@ -82,6 +82,15 @@ object SettingsEditorWords {
         "The edited file could not be built, so nothing was saved and nothing in your Epic " +
             "account was changed."
 
+    /**
+     * A file that stopped partway lists the settings before the stop and nothing after it.
+     * Writing it back would delete every setting that was not read, so a save is refused.
+     */
+    const val PARTIAL_SAVE_REFUSED =
+        "This file cannot be saved here, because part of it could not be read and a save " +
+            "would drop the settings after that part. Nothing was saved, and your Epic " +
+            "account is unchanged."
+
     /** Said before every save, every time. */
     const val CLOSE_FORTNITE =
         "Close Fortnite before you save, or Fortnite writes its own copy over your change."

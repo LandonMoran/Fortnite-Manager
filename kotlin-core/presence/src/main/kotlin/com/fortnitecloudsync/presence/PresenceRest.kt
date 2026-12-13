@@ -65,12 +65,15 @@ class PresenceRest(
     }
 
     /**
-     * His own record out of an answer.
+     * His own record out of an answer, and never anyone else's.
      *
-     * The `self` circle is the answer. When the array holds no `self` entry, the
-     * first entry with presence is used, because a one-circle answer may leave the
-     * circle field out. The first `presences[]` entry is the account's own
-     * presence; the rest of the circle is not read.
+     * The `self` circle is the answer, and inside it the record must name his
+     * account id exactly. The first entry used to be taken when no id matched,
+     * which could hand a friend's record (and a friend's players-left count) to
+     * the app as his. A record with no id is taken only when the `self` circle
+     * holds exactly one record and no other entry names an account, so position
+     * alone cannot pick a friend. Anything else answers null: the count is then
+     * said as not known, never as a friend's.
      */
     fun selfRecord(body: String, accountId: String): PresenceRecord? {
         val root = try {
@@ -87,11 +90,16 @@ class PresenceRest(
         val self = entries.firstOrNull { Json.text(it["circle"]) == "self" }
             ?: entries.firstOrNull { Json.listOrNull(it["presences"])?.isNotEmpty() == true }
             ?: return null
-        val presence = Json.listOrNull(self["presences"])
-            ?.firstOrNull()
-            ?.let { Json.mapOrNull(it) }
-            ?: return null
-        val record = PresenceUpdate.parsePresence(presence, deploymentId)
-        return if (record.accountId.isBlank()) record.copy(accountId = accountId) else record
+        val presences = Json.listOrNull(self["presences"])
+            .orEmpty()
+            .mapNotNull { Json.mapOrNull(it) }
+            .map { PresenceUpdate.parsePresence(it, deploymentId) }
+        val named = presences.filter { it.accountId.isNotBlank() }
+        // His own record, matched by account id exactly. No other id will do.
+        named.firstOrNull { it.accountId == accountId }?.let { return it }
+        // A record with no id can only be his when it is the only record there.
+        val unnamed = presences.filter { it.accountId.isBlank() }
+        if (named.isEmpty() && unnamed.size == 1) return unnamed.first().copy(accountId = accountId)
+        return null
     }
 }

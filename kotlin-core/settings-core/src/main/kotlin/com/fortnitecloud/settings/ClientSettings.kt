@@ -212,28 +212,39 @@ internal fun readHeader(r: Reader): ByteArray {
 internal fun readProps(r: Reader): MutableList<Prop> {
     val props = mutableListOf<Prop>()
     while (true) {
-        val name = r.fstring()
-        if (name.text == "None") return props
-        val type = readTypeName(r)
-        val size = r.i32()
-        val flags = r.u8()
-        val prop = Prop(name, type, flags, null)
-        if (flags and HAS_ARRAY_INDEX != 0) prop.arrayIndex = r.i32()
-        if (flags and HAS_GUID != 0) prop.guid = r.take(16)
-        if (flags and HAS_EXTENSIONS != 0) {
-            val ext = r.u8()
-            prop.ext = byteArrayOf(ext.toByte()) + if (ext and 0x02 != 0) r.take(2) else ByteArray(0)
-        }
-        val body = r.take(size)
-        prop.value = try {
-            val inner = Reader(body)
-            val value = readValue(inner, type, flags, size, top = true)
-            if (inner.pos != size) Raw(body) else value
-        } catch (e: SettingsFileError) {
-            Raw(body)
-        }
+        val prop = readOneProp(r) ?: return props
         props.add(prop)
     }
+}
+
+/**
+ * Read one property, or null at the `None` that ends the list.
+ *
+ * Kept separate from [readProps] so a read that stops partway can keep every property it
+ * already read (see [parseSaveRecovering]).
+ */
+internal fun readOneProp(r: Reader): Prop? {
+    val name = r.fstring()
+    if (name.text == "None") return null
+    val type = readTypeName(r)
+    val size = r.i32()
+    val flags = r.u8()
+    val prop = Prop(name, type, flags, null)
+    if (flags and HAS_ARRAY_INDEX != 0) prop.arrayIndex = r.i32()
+    if (flags and HAS_GUID != 0) prop.guid = r.take(16)
+    if (flags and HAS_EXTENSIONS != 0) {
+        val ext = r.u8()
+        prop.ext = byteArrayOf(ext.toByte()) + if (ext and 0x02 != 0) r.take(2) else ByteArray(0)
+    }
+    val body = r.take(size)
+    prop.value = try {
+        val inner = Reader(body)
+        val value = readValue(inner, type, flags, size, top = true)
+        if (inner.pos != size) Raw(body) else value
+    } catch (e: SettingsFileError) {
+        Raw(body)
+    }
+    return prop
 }
 
 internal fun readValue(r: Reader, t: TypeName, flags: Int = 0, size: Int = 0, top: Boolean = false): Any? {
@@ -312,6 +323,50 @@ fun parseSave(data: ByteArray): Save {
     val header = readHeader(r)
     val props = readProps(r)
     return Save(header, props, data.copyOfRange(r.pos, data.size))
+}
+
+/**
+ * A save that may have stopped before its end.
+ *
+ * [stoppedAtByte] is the offset of the property that could not be read, or null when the
+ * whole list was read. [kept] counts the properties that came before it, and those are all in
+ * [save]. A file that stops early is never written back, because the rest of the list is gone.
+ */
+class RecoveredSave(
+    val save: Save,
+    val stoppedAtByte: Int?,
+    val kept: Int
+) {
+    val complete: Boolean get() = stoppedAtByte == null
+}
+
+/**
+ * Read a save and keep every property before the one that cannot be read.
+ *
+ * This is [parseSave] with one difference: a property list that stops early gives back the
+ * properties already read, plus the offset where it stopped, instead of nothing at all. A
+ * header that is not a save still throws, because then no property can be trusted.
+ */
+fun parseSaveRecovering(data: ByteArray): RecoveredSave {
+    val r = Reader(data)
+    val header = readHeader(r)
+    val props = mutableListOf<Prop>()
+    while (true) {
+        val before = r.pos
+        val prop = try {
+            readOneProp(r)
+        } catch (e: Exception) {
+            return RecoveredSave(Save(header, props, ByteArray(0)), before, props.size)
+        }
+        if (prop == null) {
+            return RecoveredSave(
+                Save(header, props, data.copyOfRange(r.pos, data.size)),
+                null,
+                props.size
+            )
+        }
+        props.add(prop)
+    }
 }
 
 // Writing -----------------------------------------------------------------------------------------
@@ -531,6 +586,40 @@ class SettingsFile(val save: Save, val wrapper: Pair<Long, Long>?) {
         return out.toByteArray()
     }
 }
+
+/**
+ * Read a cloud file and keep every setting before the one that cannot be read.
+ *
+ * The wrapper is read exactly as [parseFile] does, so a file whose wrapper is unknown or cut
+ * short still fails as a whole. Only the property list may stop early.
+ */
+fun parseFileRecovering(data: ByteArray): RecoveredFile {
+    if (data.size >= 4 && data.copyOfRange(0, 4).contentEquals(CLOUD_MAGIC)) {
+        if (data.size < 16) throw SettingsFileError("the settings file is cut short")
+        val header = Reader(data.copyOfRange(0, 16))
+        header.take(4)
+        val tag = header.u32()
+        val version = header.u32()
+        val size = header.u32()
+        val raw = try {
+            inflate(data.copyOfRange(16, data.size))
+        } catch (e: DataFormatException) {
+            throw SettingsFileError("the settings file could not be decompressed")
+        } catch (e: IllegalArgumentException) {
+            throw SettingsFileError("the settings file could not be decompressed")
+        }
+        if (raw.size.toLong() != size) {
+            throw SettingsFileError("the settings file size does not match its header")
+        }
+        val recovered = parseSaveRecovering(raw)
+        return RecoveredFile(SettingsFile(recovered.save, tag to version), recovered)
+    }
+    val recovered = parseSaveRecovering(data)
+    return RecoveredFile(SettingsFile(recovered.save, null), recovered)
+}
+
+/** A [SettingsFile] plus the offset where its property list stopped, if it did. */
+class RecoveredFile(val file: SettingsFile, val recovered: RecoveredSave)
 
 fun parseFile(data: ByteArray): SettingsFile {
     if (data.size >= 4 && data.copyOfRange(0, 4).contentEquals(CLOUD_MAGIC)) {

@@ -79,18 +79,22 @@ class LockerTruthTest {
     }
 
     @Test
-    fun an_unnamed_preset_says_its_place_in_the_list_and_not_preset_one() {
-        val first = LockerPreset("CosmeticLoadout:LoadoutSchema_Character", 0, "", emptyList())
-        val third = LockerPreset("CosmeticLoadout:LoadoutSchema_Emotes", 0, "", emptyList())
-        assertEquals("Preset 1", first.shownNameAt(0))
-        assertEquals("Preset 3", third.shownNameAt(2))
+    fun an_unnamed_preset_says_the_number_the_game_gave_but_its_place_when_the_game_gave_none() {
+        // The game's number two, at a row that happens to be third in the list.
+        val numbered = LockerPreset("CosmeticLoadout:LoadoutSchema_Character", 2, "", emptyList())
+        assertEquals("Preset 3", numbered.shownNameAt(0))
+        // The same number said at another place stays the game's number.
+        assertEquals("Preset 3", numbered.shownNameAt(5))
+        // No number in the reply: the place in the list is the honest name.
+        val unnumbered = LockerPreset("CosmeticLoadout:LoadoutSchema_Emotes", null, "", emptyList())
+        assertEquals("Preset 2", unnumbered.shownNameAt(1))
         assertNotEquals(
-            "two unnamed presets say the same name",
-            first.shownNameAt(0),
-            third.shownNameAt(2)
+            "a preset with no number said its number instead of its place",
+            "Preset 3",
+            unnumbered.shownNameAt(1)
         )
-        // A named preset says its own name, whatever its place.
-        val named = first.copy(displayName = "Ranked loadout")
+        // A named preset says its own name, whatever its number.
+        val named = numbered.copy(displayName = "Ranked loadout")
         assertEquals("Ranked loadout", named.shownNameAt(2))
     }
 

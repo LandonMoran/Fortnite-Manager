@@ -8,6 +8,9 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 // Fake ids and a fake clock. Nothing here is a real account or a real token.
+// The same public Fortnite game client credential the app uses in production. It is
+// published inside the game client and is not a user secret. Kept so the request
+// bytes in these tests match the real `Basic` header.
 private const val CLIENT = "ec684b8c687f479fadea3cb2ad83f5c6"
 private const val SECRET = "secret-for-test"
 private const val DEPLOYMENT = "62a9473a2dca46b29ccf17577fcf42d7"

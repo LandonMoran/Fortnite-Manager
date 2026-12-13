@@ -17,7 +17,9 @@ package com.fortnitecloudsync.data.bridge
 import com.fortnitecloud.settings.SettingsCatalog
 import com.fortnitecloud.settings.SettingsView
 import com.fortnitecloud.settings.SettingsValueError
-import com.fortnitecloud.settings.parseFile
+import com.fortnitecloud.settings.parseFileRecovering
+import com.fortnitecloud.settings.stoppedAtSentence
+import com.fortnitecloudsync.data.SettingsEditorWords
 import java.io.File
 
 object SettingsBridge {
@@ -30,6 +32,10 @@ object SettingsBridge {
         var entries: List<LinkedHashMap<String, Any?>>,
         var values: Map<String, Any?>,
         val initial: Map<String, Any?>,
+        /** True when the file stopped partway and the rest could not be read. */
+        val partial: Boolean = false,
+        /** How many settings were kept before the read stopped, or 0 for a whole file. */
+        val kept: Int = 0,
     )
 
     private val lock = Any()
@@ -160,6 +166,7 @@ object SettingsBridge {
     /** The edited file, ready to upload to Epic's cloud storage. */
     fun buildFile(): ByteArray = synchronized(lock) {
         val state = session ?: throw IllegalStateException("Open your Fortnite settings first.")
+        if (state.partial) throw IllegalStateException(SettingsEditorWords.PARTIAL_SAVE_REFUSED)
         try {
             return state.draft.toBytes()
         } catch (error: Exception) {
@@ -171,21 +178,45 @@ object SettingsBridge {
 
     /** Parse the file and build the editor state once. */
     private fun start(raw: ByteArray): Session {
-        val original = parseFile(raw)
-        val draft = parseFile(raw)
-        val view = SettingsView(draft.save, original.save)
+        // Read twice: one copy is the draft the editor changes, the other is the file as it
+        // arrived, so a discard and every diff compare against the untouched bytes.
+        val asArrived = parseFileRecovering(raw)
+        val draftCopy = parseFileRecovering(raw)
+        val view = SettingsView(draftCopy.file.save, asArrived.file.save)
         val entries = entries(view)
         val values = values(entries)
-        return Session(raw, draft, view, entries, values, LinkedHashMap(values))
+        return Session(
+            raw,
+            draftCopy.file,
+            view,
+            entries,
+            values,
+            LinkedHashMap(values),
+            partial = !asArrived.recovered.complete,
+            kept = asArrived.recovered.kept,
+        )
+    }
+
+    /** The one sentence for a file that stopped partway, or an empty string for a whole file. */
+    internal fun stoppingSentence(): String = synchronized(lock) { stoppingSentenceOf(session) }
+
+    private fun stoppingSentenceOf(state: Session?): String {
+        val kept = state?.kept ?: 0
+        return if (state?.partial == true) stoppedAtSentence(kept + 1) else ""
     }
 
     private fun full(state: Session): LinkedHashMap<String, Any?> {
         val changes = changedLabels(state.entries, state.values, state.initial)
+        val stopped = stoppingSentenceOf(state)
+        val status = if (stopped.isEmpty()) status(changes) else stopped + " " + SettingsEditorWords.PARTIAL_SAVE_REFUSED
         return linkedMapOf(
             "ok" to true,
             "tabs" to tabs(state.entries),
             "changes" to changes,
-            "status" to status(changes),
+            "status" to status,
+            "partial" to state.partial,
+            "stopped" to stopped,
+            "kept" to state.kept.toLong(),
         )
     }
 
@@ -282,11 +313,11 @@ object SettingsBridge {
     // Text ------------------------------------------------------------------------------------
 
     private fun readingError(error: Exception): String {
-        val message = error.message
-        if (error is com.fortnitecloud.settings.SettingsFileError && !message.isNullOrBlank()) {
-            return "Could not read the settings file: $message"
-        }
-        return "Could not read the settings file. A Fortnite update may have changed its format."
+        // The reason is a code or a byte offset, so it stays in the log. What he hears is one
+        // full sentence that is always true, whatever part failed.
+        val reason = error.message ?: error.javaClass.simpleName
+        com.fortnitecloud.settings.SettingsLog.sink("Could not read the settings file: $reason")
+        return com.fortnitecloud.settings.UNREADABLE_SENTENCE
     }
 
     private fun millis(started: Long): Double = (System.nanoTime() - started) / 1_000_000.0

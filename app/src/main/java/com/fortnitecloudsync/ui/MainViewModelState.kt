@@ -167,6 +167,11 @@ data class AppState(
     val partyFill: Fill? = null,
     val partyLoaded: Boolean = false,
     val partyBusy: Boolean = false,
+    /**
+     * Why the last party read failed, in one full sentence, so the tab draws the
+     * reason as well as speaking it. Null after a read that worked.
+     */
+    val partyFailure: String? = null,
     val selfAccountId: String = "",
     val partyId: String = "",
     val isLeader: Boolean = false,

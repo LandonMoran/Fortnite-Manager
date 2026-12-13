@@ -5,57 +5,65 @@ import java.util.Locale
 /**
  * The words for a cosmetic, from its template id.
  *
- * The ids are file names: `AthenaCharacter:character_lethalpoison`,
- * `AthenaPickaxe:pickaxe_id_190_golfclub`, `AthenaDance:eid_floss`. Reading one
- * as it stands said `character lethalpoison` or `190 golfclub`, which is not a
- * name anyone knows.
+ * The ids are file names: `AthenaCharacter:Character_LethalPoison`,
+ * `AthenaPickaxe:Pickaxe_ID_190_GolfClub`. Reading one as it stands said
+ * `character lethalpoison`, which is not a name anyone knows.
  *
- * The lookup order is: the small table of real names the app carries, then the
- * id split into readable words with the type, the underscore and any leading
- * number dropped. When neither gives words, the answer says the app has no name
- * for it, rather than reading a file name out.
+ * Where a name comes from, in order:
  *
- * A full table of every cosmetic is not in the app. What is here is honest: a
- * real name when the app holds one, plain words otherwise, and never a colon.
+ *  1. the name the caller holds (the profile or the item catalogue the app read);
+ *  2. `locker/cosmetic-names.txt`, a real name map generated from the public
+ *     catalogue at https://fortnite-api.com/v2/cosmetics/br and committed to the
+ *     repo, one line per item: lower-case template id, one tab, the display name;
+ *  3. a sentence that says the name is not known.
+ *
+ * A file name is never spoken. There is no splitting of the id into words, because
+ * a split id is still the file name.
  */
 object CosmeticNames {
 
-    /** Said only when the id yields no words at all. */
-    const val NO_NAME = "An item with no name in this app"
+    /** Said when no source knows the item's name. Never followed by the id. */
+    const val NO_NAME = "The name of this item is not known."
+
+    private const val RESOURCE = "/locker/cosmetic-names.txt"
+
+    /** Read once, on the first name asked for. */
+    private val names: Map<String, String> by lazy { load() }
+
+    private fun load(): Map<String, String> {
+        val out = HashMap<String, String>(20_000)
+        val stream = CosmeticNames::class.java.getResourceAsStream(RESOURCE) ?: return out
+        stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            for (line in lines) {
+                if (line.isBlank() || line.startsWith("#")) continue
+                val tab = line.indexOf('\t')
+                if (tab <= 0) continue
+                val id = line.substring(0, tab).trim().lowercase(Locale.US)
+                val name = line.substring(tab + 1).trim()
+                if (id.isEmpty() || name.isEmpty()) continue
+                out[id] = name
+            }
+        }
+        return out
+    }
 
     /**
-     * Real names for the cosmetics the app has met. Every key is the part after
-     * the type prefix, in lower case, as the lockers send it.
+     * The spoken name of one template id.
+     *
+     * [catalogueName] is a name the caller already read for this item, which wins
+     * because it is the newest thing Epic said about it.
      */
-    private val KNOWN: Map<String, String> = mapOf(
-        "character_lethalpoison" to "Lethal Poison",
-        "pickaxe_id_190_golfclub" to "Golf Club",
-        "eid_floss" to "Floss",
-        "eid_breakboy" to "Break Boy",
-        "backpack_banana" to "Banana Backpack"
-    )
-
-    /** The spoken name of one template id. Never a code, never a file name. */
-    fun spoken(templateId: String): String {
-        val trimmed = templateId.trim()
-        if (trimmed.isEmpty()) return NO_NAME
-        val bare = trimmed.substringAfter(':', trimmed).lowercase(Locale.US)
-        KNOWN[bare]?.let { return it }
-
-        val words = bare
-            .replace('_', ' ')
-            .replace('-', ' ')
-            .split(' ')
-            .filter { it.isNotBlank() }
-            // `190 golfclub` starts with the game's own number, which is not a
-            // word he can use, so it is dropped.
-            .dropWhile { token -> token.all { it.isDigit() } }
-        if (words.isEmpty()) return NO_NAME
-        val spoken = words.joinToString(" ") { word ->
-            word.replaceFirstChar { it.uppercase(Locale.US) }
-        }
-        // A single blob such as `lethalpoison` is still a file name, not a name.
-        if (words.size == 1 && spoken.length > 12) return NO_NAME
-        return spoken
+    fun spoken(templateId: String, catalogueName: String? = null): String {
+        val known = catalogueName?.trim().orEmpty()
+        if (known.isNotEmpty()) return known
+        val key = key(templateId)
+        if (key.isEmpty()) return NO_NAME
+        return names[key] ?: NO_NAME
     }
+
+    /** The map key of a template id: lower case, with the type prefix kept. */
+    fun key(templateId: String): String = templateId.trim().lowercase(Locale.US)
+
+    /** How many names the committed map holds, for the log and the tests. */
+    val knownNames: Int get() = names.size
 }
