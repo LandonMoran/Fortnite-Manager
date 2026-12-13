@@ -86,9 +86,19 @@ class LockerGroup(
         const val DEFAULT_SHUFFLE = "DISABLED"
 
         /** Read GET /active-loadout-group. A body with no loadouts is an empty group. */
-        fun parse(text: String): LockerGroup {
-            val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull() ?: return EMPTY
-            val loadouts = Json.mapOrNull(root["loadouts"]) ?: return EMPTY
+        fun parse(text: String): LockerGroup = parseAnswer(text) ?: EMPTY
+
+        /**
+         * The group a read gave, or null when the body is not a group at all.
+         *
+         * `{"loadouts":{}}` is a real answer: an empty loadout. A body that is not
+         * JSON, or that carries no `loadouts` object, is a failed read. The two
+         * are kept apart so an empty page is never drawn, or written, as an empty
+         * locker.
+         */
+        fun parseAnswer(text: String): LockerGroup? {
+            val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull() ?: return null
+            val loadouts = Json.mapOrNull(root["loadouts"]) ?: return null
             val schemas = LinkedHashMap<String, List<LockerSlot>>()
             val shuffles = LinkedHashMap<String, String>()
             for ((schema, raw) in loadouts) {

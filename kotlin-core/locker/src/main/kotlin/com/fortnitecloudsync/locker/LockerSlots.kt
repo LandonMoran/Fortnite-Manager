@@ -63,6 +63,14 @@ object LockerSlots {
     )
 
     fun byKey(key: String): LockerSlotKind? = all.firstOrNull { it.key == key }
+
+    /**
+     * One kind of a schema, so a whole schema can be read and written.
+     *
+     * The Character schema holds seven kinds and they share one slot list, so any
+     * one of them answers the whole list through `LockerGroup.slotsFor`.
+     */
+    fun bySchema(schema: String): LockerSlotKind? = all.firstOrNull { it.schema == schema }
 }
 
 // A cosmetic's name comes from the name map committed to the repo, or from a
