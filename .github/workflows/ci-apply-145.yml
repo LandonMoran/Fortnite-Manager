@@ -1,0 +1,36 @@
+name: Apply 1.0.45
+
+# One-shot: fetch the 1.0.45 change, apply it on this branch, commit, and remove
+# this workflow.
+on:
+  push:
+    branches:
+      - "release/1.0.45"
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch and apply the patch
+        run: |
+          curl -fsSL -o /tmp/p.patch "https://tmpfiles.org/dl/1797158049.7d1928b6ef0110d3/wqArSGnGSMhO/p45.patch"
+          echo "bytes: $(wc -c < /tmp/p.patch)"
+          test "$(sha256sum /tmp/p.patch | cut -d' ' -f1)" = "e19d1e6c15f1404c98c2e8418637bb011c6c4a21a2e4b230d73f10688fd6c2ae"
+          git apply --index --binary /tmp/p.patch
+          grep -n 'versionCode\|versionName' app/build.gradle.kts
+          head -8 CHANGELOG.md | tail -3
+          ls LICENSE
+
+      - name: Commit
+        run: |
+          git config user.name "payload-bot"
+          git config user.email "payload-bot@users.noreply.github.com"
+          git rm -q .github/workflows/ci-apply-145.yml
+          git add -A
+          git commit -m "feat: 1.0.45 leftovers and log [skip ci]"
+          git push
