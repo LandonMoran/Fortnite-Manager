@@ -118,7 +118,7 @@ class EpicChat(
             val request = Json.write(
                 linkedMapOf<String, Any?>(
                     "allowedRecipients" to recipients.filter { it != selfAccountId },
-                    "message" to linkedMapOf<String, Any?>("body" to body),
+                    "message" to linkedMapOf("body" to body),
                     "isReportable" to reportable,
                     "metadata" to metadata
                 )
