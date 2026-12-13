@@ -57,7 +57,9 @@ class SettingsEditorWordsTest {
             SettingsEditorWords.beforeSave(),
             SettingsEditorWords.notProven(),
             SettingsEditorWords.saved(4096),
-            SettingsEditorWords.change("Anti-Aliasing", "low", "high")
+            SettingsEditorWords.change("Anti-Aliasing", "low", "high"),
+            SettingsEditorWords.NO_BACKUP,
+            SettingsEditorWords.backupAt("ClientSettings-20261213-185703-112b12cb.Sav")
         ).forEach { text ->
             assertTrue("not a full sentence: $text", sentence(text))
         }
@@ -154,8 +156,14 @@ class SettingsEditorWordsTest {
             code.contains("_state.value.settingsFileName.ifBlank")
         )
         assertTrue("the save warns first", code.contains("SettingsEditorWords.beforeSave()"))
-        assertTrue("the read-back is not checked", code.contains("SettingsEditorWords.notProven()"))
-        assertTrue("the save is not proved before it is said", code.contains("contentEquals(bytes)"))
+        assertTrue(
+            "the read-back is not checked",
+            code.contains("SettingsSaveGuard.NOT_PROVEN")
+        )
+        assertTrue(
+            "the stored hash is not compared with the bytes sent",
+            code.contains("SettingsSaveGuard.sha1(bytes)")
+        )
         assertFalse("a console file is hard-coded again", code.contains("ClientSettingsXSX"))
     }
 

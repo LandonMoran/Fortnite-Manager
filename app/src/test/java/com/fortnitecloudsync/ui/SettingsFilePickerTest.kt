@@ -102,7 +102,10 @@ class SettingsFilePickerTest {
         )
         assertTrue("the save does not name the file", save.contains("SettingsEditorWords.savedFrom("))
         assertTrue("the save does not warn first", save.contains("SettingsEditorWords.beforeSave()"))
-        assertTrue("the read-back is not checked", save.contains("contentEquals(bytes)"))
+        assertTrue(
+            "the stored hash is not checked",
+            save.contains("SettingsSaveGuard.sha1(bytes)")
+        )
     }
 
     @Test

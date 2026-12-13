@@ -144,6 +144,16 @@ object SettingsEditorWords {
         "Epic accepted the file, but reading it back did not prove the change, so it is not " +
             "confirmed. Open the editor again to check the value."
 
+    /** He asked where his backup is, and there is none yet. */
+    const val NO_BACKUP =
+        "There is no settings backup yet. A backup of the file you replace is kept before " +
+            "every save."
+
+    /** Where his newest backup is. The name holds the time and the hash, never his account. */
+    fun backupAt(name: String): String =
+        "Your newest settings backup is $name, in this app's own storage. The last " +
+            "${SettingsBackupStore.KEPT} are kept."
+
     /** The read-back proved the save, and the file is the size it was built at. */
     fun saved(bytes: Int): String =
         "Saved. Epic now holds your edited file, ${spokenSize(bytes)}."
