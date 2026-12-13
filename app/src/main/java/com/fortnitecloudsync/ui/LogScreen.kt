@@ -40,9 +40,7 @@ import com.fortnitecloudsync.data.SessionLog
  */
 @Composable
 internal fun LogScreen(onBack: () -> Unit) {
-    val clipboard = LocalClipboardManager.current
-    var copied by remember { mutableIntStateOf(0) }
-    val lines = remember(copied) { SessionLog.all() }
+    val lines = remember { SessionLog.all() }
 
     Column(
         modifier = Modifier
@@ -69,20 +67,12 @@ internal fun LogScreen(onBack: () -> Unit) {
             },
             style = MaterialTheme.typography.bodyMedium
         )
-        Button(
-            onClick = {
-                clipboard.setText(AnnotatedString(SessionLog.text()))
-                copied += 1
-            },
-            enabled = lines.isNotEmpty(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .semantics {
-                    contentDescription =
-                        "Copy the whole log. It copies every line so you can paste it."
-                }
-        ) { Text(if (copied == 0) "Copy the whole log" else "Copied. Copy the whole log again") }
+        // One copy button for the whole app: the same button the login screen shows.
+        CopyLogButton(
+            messages = lines,
+            modifier = Modifier.fillMaxWidth(),
+            visibleWhenEmpty = true
+        )
 
         LazyColumn(
             modifier = Modifier

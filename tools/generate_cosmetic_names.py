@@ -5,12 +5,20 @@ The source is the public catalogue at https://fortnite-api.com/v2/cosmetics/br,
 which needs no account and no token. Only the slots the Locker tab shows are kept,
 and only items whose display name is known.
 
-Run from the repo root:
+The app never downloads this at run time: it reads the committed resource that
+this script writes. Run this script in CI (Android Release does) or by hand:
 
     python3 tools/generate_cosmetic_names.py
+
+If the catalogue cannot be reached, the committed map is kept untouched and the
+script exits 0, so a release is never blocked by a catalogue outage. It says in
+one line which of the two happened.
 """
 
 import json
+import os
+import sys
+import tempfile
 import urllib.request
 
 URL = "https://fortnite-api.com/v2/cosmetics/br"
@@ -29,13 +37,13 @@ TYPES = {
 }
 
 HEADER = """# Named cosmetics for the Locker tab, from the public catalogue at
-# https://fortnite-api.com/v2/cosmetics/br (read 2026-12-13). Regenerate with
+# https://fortnite-api.com/v2/cosmetics/br. Regenerate with
 # tools/generate_cosmetic_names.py. One line per item: lower-case template id,
 # one tab, the display name the game uses.
 """
 
 
-def main() -> None:
+def rows_from_catalogue() -> dict:
     with urllib.request.urlopen(URL, timeout=120) as response:
         data = json.load(response)["data"]
     rows = {}
@@ -47,12 +55,42 @@ def main() -> None:
         if not name or name.lower() in ("null", "none", "tbd"):
             continue
         rows[f"{backend}:{item['id']}".lower()] = name
-    with open(OUT, "w", encoding="utf-8") as handle:
-        handle.write(HEADER)
-        for key in sorted(rows):
-            handle.write(f"{key}\t{rows[key]}\n")
+    return rows
+
+
+def write_atomically(rows: dict) -> None:
+    """Write beside the target, then replace it, so a cut run cannot empty the map."""
+    directory = os.path.dirname(OUT) or "."
+    os.makedirs(directory, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(dir=directory, prefix=".cosmetic-names.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(HEADER)
+            for key in sorted(rows):
+                handle.write(f"{key}\t{rows[key]}\n")
+        os.replace(temporary, OUT)
+    except BaseException:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+        raise
+
+
+def main() -> int:
+    try:
+        rows = rows_from_catalogue()
+    except Exception as error:  # noqa: BLE001 - any failure keeps the committed map
+        print(
+            "The cosmetic catalogue could not be read, so the committed name map "
+            f"is kept and nothing failed: {type(error).__name__}."
+        )
+        return 0
+    if not rows:
+        print("The cosmetic catalogue sent no names, so the committed name map is kept.")
+        return 0
+    write_atomically(rows)
     print(f"{len(rows)} names written to {OUT}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

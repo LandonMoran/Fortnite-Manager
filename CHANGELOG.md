@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.46] - 2026-12-13
+
+### Changed - names fresh, one copy button
+- **Every release regenerates the cosmetic name map** from the public catalogue
+  before the tests run, so the release carries a current snapshot. A weekly job
+  also opens a pull request when the map changes. Nothing is downloaded when the
+  app runs: it reads the committed file inside the APK.
+- **The log has one copy button.** The login screen and the Log screen now use the
+  same button and the same two sentences, so there is one place that copies the
+  whole log.
+
+### Preset number - not confirmed live
+- A preset uses the game's own number when the reply carries one, and its place
+  in the list only when it does not. **The number is still not confirmed against
+  his account.** The live read could not finish: a short-lived token was minted
+  for his account and exchanged for an Epic Online Services token, but the locker
+  gateway answered 401 with `Jwks doesn't have key to match kid or alg from Jwt`
+  on every path tried, so no preset list was read and no index was recorded.
+  This stays open for the next version.
+
 ## [1.0.45] - 2026-12-13
 
 ### Fixed - leftovers and log

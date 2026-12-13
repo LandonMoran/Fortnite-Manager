@@ -57,16 +57,48 @@ class LogScreenTest {
         assertTrue("the screen does not say the newest is last", line.contains("Newest last."))
     }
 
+    private fun copyButton(): String =
+        File(repoRoot(), "app/src/main/java/com/fortnitecloudsync/ui/CopyLogButton.kt").readText()
+
+    private fun login(): String =
+        File(repoRoot(), "app/src/main/java/com/fortnitecloudsync/ui/LoginScreen.kt").readText()
+
     @Test
     fun the_copy_says_it_gives_every_line() {
-        assertTrue(screen().contains("Copy the whole log"))
+        val button = copyButton()
+        assertTrue("the copy button lost its short words", button.contains("Copy the whole log"))
         assertTrue(
             "the copy button does not say it copies every line",
-            screen().contains("It copies every line so you can paste it.")
+            button.contains("It copies every line so you can paste it.")
+        )
+        assertTrue(
+            "the copy button does not say the whole log is on the clipboard",
+            button.contains("The whole log is on the clipboard.")
         )
         SessionLog.add("One")
         SessionLog.add("Two")
         assertEquals("One line per copied row", 2, SessionLog.text().lines().size)
+    }
+
+    @Test
+    fun there_is_one_copy_button_and_both_screens_use_it() {
+        // The Log screen draws the one button; it must not draw a second copy of its own.
+        assertTrue("the log screen does not use the one copy button", screen().contains("CopyLogButton("))
+        assertFalse(
+            "the log screen has its own copy button again",
+            screen().contains("setText(AnnotatedString")
+        )
+        assertTrue("the login screen does not use the one copy button", login().contains("CopyLogButton("))
+        assertFalse(
+            "the login screen has its own clipboard code again",
+            login().contains("setPrimaryClip")
+        )
+        // One sentence, in one place, so the two screens cannot drift apart.
+        val folder = File(repoRoot(), "app/src/main/java/com/fortnitecloudsync/ui")
+        val sentences = folder.listFiles().orEmpty()
+            .filter { it.name.endsWith(".kt") }
+            .count { it.readText().contains("It copies every line so you can paste it.") }
+        assertEquals("the copy sentence is written in more than one file", 1, sentences)
     }
 
     @Test
