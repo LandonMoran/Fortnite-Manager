@@ -1,5 +1,5 @@
 # Named cosmetics for the Locker tab, from the public catalogue at
-# https://fortnite-api.com/v2/cosmetics/br (read 2026-12-13). Regenerate with
+# https://fortnite-api.com/v2/cosmetics/br. Regenerate with
 # tools/generate_cosmetic_names.py. One line per item: lower-case template id,
 # one tab, the display name the game uses.
 athenabackpack:backpack__extractionframe_alpacalean	John Wick's Extraction Frame

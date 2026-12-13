@@ -26,16 +26,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Copies the full status log to the clipboard. Shown on every screen that has a
- * status log so debug output (especially authentication errors on the login
- * screen) can always be copied and shared.
+ * The one copy button for the log.
+ *
+ * Every screen that offers the log uses this one button, so there is one sentence
+ * to learn and one result to hear. It copies every line, one line per row, and
+ * says the whole log is on the clipboard.
+ *
+ * A screen that has nothing to copy either hides it ([visibleWhenEmpty] is false,
+ * the login screen) or shows it as a disabled button (the Log screen, which says
+ * why the log is empty above it).
  */
 @Composable
 fun CopyLogButton(
     messages: List<String>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    visibleWhenEmpty: Boolean = false
 ) {
-    if (messages.isEmpty()) return
+    if (messages.isEmpty() && !visibleWhenEmpty) return
     val context = LocalContext.current
     val clipboardManager = remember {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -44,14 +51,15 @@ fun CopyLogButton(
         onClick = {
             val fullLog = messages.joinToString("\n")
             clipboardManager?.setPrimaryClip(
-                ClipData.newPlainText("Fortnite Manager status log", fullLog)
+                ClipData.newPlainText(CopyLogWords.CLIP_LABEL, fullLog)
             )
-            Toast.makeText(context, "The status log is on the clipboard.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, CopyLogWords.COPIED, Toast.LENGTH_SHORT).show()
         },
+        enabled = messages.isNotEmpty(),
         modifier = modifier
             .heightIn(min = 48.dp)
             .semantics {
-                contentDescription = "Copy the whole status log to the clipboard"
+                contentDescription = CopyLogWords.LABEL
                 role = Role.Button
             },
         contentPadding = PaddingValues(horizontal = 12.dp)
@@ -62,6 +70,22 @@ fun CopyLogButton(
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(8.dp))
-        Text("Copy the status log", fontSize = 13.sp)
+        Text(CopyLogWords.SHORT, fontSize = 13.sp)
     }
+}
+
+/** The words of the one copy button, in one place so both screens say the same. */
+object CopyLogWords {
+
+    /** What the button is called when he reaches it. */
+    const val LABEL = "Copy the whole log. It copies every line so you can paste it."
+
+    /** What he hears after he presses it. */
+    const val COPIED = "The whole log is on the clipboard."
+
+    /** The short words drawn on the button. */
+    const val SHORT = "Copy the whole log"
+
+    /** The name of the clipboard item, for the paste menu. */
+    const val CLIP_LABEL = "Fortnite Manager status log"
 }

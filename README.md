@@ -88,5 +88,18 @@ FA11y's ClientSettings reader/writer, its catalog of the game's settings, and th
 and defaults read from the game files. The sign-in page handling is FA11y's too
 (`fa11y_epic/` and `epic_signin_backend.py`). That folder is reference only: the app does not
 build it or run it, and the fixture generators use it to prove the Kotlin port matches Python.
-FA11y is licensed under the GNU AGPL-3.0, so this app must follow that licence too (see `LICENSE`
-in FA11y).
+FA11y is licensed under the GNU AGPL-3.0, so this app must follow that licence too (see `LICENSE`).
+
+## Cosmetic names
+
+Every item name in the Locker tab comes from one committed file,
+`kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt`. The app reads that
+file and never downloads a catalogue at run time.
+
+The file is rebuilt by `tools/generate_cosmetic_names.py`, which reads the public
+catalogue at `https://fortnite-api.com/v2/cosmetics/br` — no account and no token.
+`Android Release` runs it before the tests, so a release always carries a fresh
+snapshot, and the `Cosmetic names` workflow runs it every Monday and opens a pull
+request only when names changed. If the catalogue cannot be reached, the committed
+file is kept and nothing fails. An item that is not in the file says its name is
+not known, and never shows its file name.
