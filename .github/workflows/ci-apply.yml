@@ -1,0 +1,42 @@
+name: apply-140
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the 1.0.40 change
+        run: |
+          set -euo pipefail
+          git config user.name LandonMoran
+          git config user.email 160341702+LandonMoran@users.noreply.github.com
+          python3 - <<'PY'
+          import base64, hashlib, lzma, pathlib, sys
+          base = pathlib.Path('ci')
+          def build(prefix, count, want):
+              blob = b''
+              for i in range(count):
+                  p = base / (prefix + str(i).zfill(2) + '.txt')
+                  part = p.read_bytes()
+                  part = part.replace(b'\n', b'').replace(b'\r', b'').replace(b' ', b'')
+                  print(prefix, i, len(part), hashlib.sha256(part).hexdigest()[:16])
+                  blob += part
+              raw = lzma.decompress(base64.b64decode(blob))
+              got = hashlib.sha256(raw).hexdigest()
+              if got != want:
+                  print('HASH MISMATCH', prefix, got, len(raw))
+                  sys.exit(1)
+              pathlib.Path(prefix + '.diff').write_bytes(raw)
+              print('ok', prefix, len(raw))
+          build('u', 18, 'b47ac8d020728d033395af9b5584fc5fc5eb5c74928e139459f5629bca1e9dd3')
+          build('c', 1, 'c66303ddc3b5b766bfd8ae0c55ecff0ca363ec1cb0919f43956b10040baf5010')
+          PY
+          git apply -p1 u.diff
+          git apply -p1 c.diff
+          rm -rf ci u.diff c.diff
+          git add -A
+          git commit -m '1.0.40: one session, a real foreground service, gzip quest text, sprites token, Locker crash, Log screen'
+          git push
