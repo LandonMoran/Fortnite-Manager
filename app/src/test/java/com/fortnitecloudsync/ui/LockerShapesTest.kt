@@ -9,6 +9,7 @@ import com.fortnitecloudsync.locker.ProfileItem
 import com.fortnitecloudsync.locker.ProfileVariant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,6 +49,19 @@ class LockerShapesTest {
         assertFalse(row.hasStyles)
         assertFalse(row.archived)
         assertEquals("Equip Charlotte-Sensei now", equipSentence(row.name))
+    }
+
+    @Test
+    fun theUnarchiveFindsTheItemByItsTemplateId() {
+        val items = mapOf("guid-one" to plainRecord)
+
+        // The profile is keyed by guid, so a lookup by guid alone would miss it.
+        assertEquals(
+            "guid-one",
+            lockerProfileItem(items, "AthenaCharacter:Character_LethalPoison")?.itemId
+        )
+        assertNull(lockerProfileItem(items, "AthenaBackpack:backpack_one"))
+        assertNull(lockerProfileItem(null, "AthenaCharacter:Character_LethalPoison"))
     }
 
     @Test
