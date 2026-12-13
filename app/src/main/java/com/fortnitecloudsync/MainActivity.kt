@@ -220,6 +220,7 @@ class MainActivity : ComponentActivity() {
                                 progressActions = ProgressActions(
                                     load = { progressViewModel.load() },
                                     refresh = { progressViewModel.refresh() },
+                                    refreshAge = { progressViewModel.refreshAge() },
                                     questText = { id -> progressViewModel.questText(id) },
                                     openQuest = { id -> progressViewModel.openQuest(id) }
                                 ),
