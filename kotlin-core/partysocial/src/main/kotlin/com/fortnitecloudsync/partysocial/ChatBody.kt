@@ -13,7 +13,6 @@ import java.util.UUID
 // The same JSON in the same key order, with Python's separators and its
 // ensure_ascii escaping, is what the game and FA11y sign, so this file builds it
 // in that order and no other.
-
 /**
  * One conversation, with only the fields the answer carried.
  *
