@@ -38,7 +38,7 @@ class ComposeSemanticsTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private val quest = "Quest. Damage opponents beyond 50 meters. 1351 of 2000."
+    private val quest = "Damage opponents beyond 50 meters. 1,351 of 2,000. 10,000 XP."
 
     @Test
     fun a_quest_row_is_one_node_with_one_sentence() {
