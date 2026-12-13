@@ -141,7 +141,9 @@ class QuestTextApi(
                     method = "GET",
                     url = listUrl(),
                     headers = listHeaders(),
-                    body = null
+                    body = null,
+                    // The list is 9.4 MB plain, so gzip is asked for by name.
+                    gzip = true
                 )
             )
         } catch (e: Exception) {
