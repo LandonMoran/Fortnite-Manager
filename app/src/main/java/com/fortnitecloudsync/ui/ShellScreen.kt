@@ -113,6 +113,10 @@ data class ShellActions(
     val applySetting: (String, String) -> Unit = { _, _ -> },
     val discardSettings: () -> Unit = {},
     val saveSettings: () -> Unit = {},
+    /** Pick one settings file from the list, then open it. */
+    val pickSettingsFile: (String) -> Unit = {},
+    /** Read the settings file list again after it could not be read. */
+    val retrySettingsFiles: () -> Unit = {},
     val announceOnOpen: (Boolean) -> Unit = {},
     val resultDetail: (ResultDetail) -> Unit = {},
     val resultsPerPage: (Int) -> Unit = {},
