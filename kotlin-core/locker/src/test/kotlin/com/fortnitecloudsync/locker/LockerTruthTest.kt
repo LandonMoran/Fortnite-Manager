@@ -65,6 +65,21 @@ class LockerTruthTest {
     }
 
     @Test
+    fun equipping_another_slot_keeps_the_styles_of_the_items_he_wears() {
+        val transport = TruthScripted(PartyResponse(200, GROUP), PartyResponse(200, "{}"))
+        service(transport).equip(
+            LockerSlots.byKey("emotes")!!,
+            1,
+            "AthenaDance:eid_breakboy",
+            accountHasItems = true
+        )
+        val body = transport.writes().single().body.orEmpty()
+        // The emote in the first row is still worn, and its style is still on it.
+        assertTrue(body.contains("AthenaDance:eid_floss"))
+        assertTrue("the style of another slot was cleared", body.contains("\"variantTag\":\"floss\""))
+    }
+
+    @Test
     fun every_equip_keeps_the_shuffle_the_schema_had() {
         val transport = TruthScripted(PartyResponse(200, GROUP), PartyResponse(200, "{}"))
         service(transport).equip(
