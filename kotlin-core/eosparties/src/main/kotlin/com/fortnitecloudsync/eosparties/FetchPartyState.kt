@@ -35,7 +35,17 @@ class FetchPartyState(private val api: EosPartyApi) {
             }
             throw PartyException.fromMessage("reading the party", response.status, sentence)
         }
-        val root = Json.mapOrNull(Json.parse(response.body)) ?: return null
+        // A 200 whose body is not JSON is a failed read, not a party that is gone.
+        // Returning null here said `the party has closed` for an unreadable page.
+        val root = try {
+            Json.mapOrNull(Json.parse(response.body))
+        } catch (e: Exception) {
+            null
+        } ?: throw PartyException.fromMessage(
+            operation = "reading the party",
+            status = response.status,
+            message = PartyException.PARTY_READ_FAILED
+        )
         return PartyStateParser.parsePartyRecord(root["current"] ?: root)
     }
 }

@@ -33,7 +33,22 @@ data class PresenceReading(
 
     val mode: MatchMode get() = MatchModes.fromPlaylist(playlist)
 
+    /**
+     * Epic's own answer code when the REST read was refused, or null.
+     *
+     * [note] is for the log: it names a record or a prop, which means nothing to
+     * his ear, so it is never spoken. Only a status code is short enough to say.
+     */
+    val refusedStatus: String?
+        get() = if (note.startsWith(REFUSED)) {
+            note.removePrefix(REFUSED).trim().ifBlank { null }
+        } else {
+            null
+        }
+
     companion object {
+        private const val REFUSED = "REST refused with "
+
         fun unavailable(accountId: String, note: String) =
             PresenceReading(accountId, null, PresenceSource.NONE, note)
     }
