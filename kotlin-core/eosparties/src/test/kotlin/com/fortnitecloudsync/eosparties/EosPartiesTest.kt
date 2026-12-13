@@ -504,6 +504,53 @@ class EosPartiesErrorTest {
     }
 }
 
+/**
+ * A failed party read says why. A busy service and a broken one used to read the
+ * same: "The party service is not answering."
+ */
+class FetchPartyStateSpeechTest {
+
+    private fun readFailure(status: Int, body: String = ""): PartyException {
+        val transport = FakeTransport(PartyResponse(status, body))
+        var caught: PartyException? = null
+        try {
+            FetchPartyState(api(transport)).state()
+        } catch (e: PartyException) {
+            caught = e
+        }
+        val failure = caught ?: throw AssertionError("expected a PartyException")
+        assertEquals(status, failure.status)
+        return failure
+    }
+
+    @Test
+    fun aBusyServiceSaysItIsBusyAndNotThatItDidNotAnswer() {
+        val e = readFailure(429)
+
+        assertTrue(e.speakable, e.speakable.contains("busy"))
+        assertFalse(
+            "a 429 was said as a service that did not answer: " + e.speakable,
+            e.speakable == PartyException.PARTY_UNAVAILABLE
+        )
+    }
+
+    @Test
+    fun aBrokenServiceSaysItHadAProblem() {
+        val e = readFailure(500)
+
+        assertTrue(e.speakable, e.speakable.contains("had a problem"))
+        assertFalse(
+            "a 500 was said as a service that did not answer: " + e.speakable,
+            e.speakable == PartyException.PARTY_UNAVAILABLE
+        )
+    }
+
+    @Test
+    fun aBusyServiceAndABrokenOneDoNotSoundTheSame() {
+        assertTrue(readFailure(429).speakable != readFailure(500).speakable)
+    }
+}
+
 /** A refused party call: one fresh party token, one retry, never a loop. */
 class PartyCallRefusalTest {
 
