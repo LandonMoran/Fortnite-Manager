@@ -102,7 +102,6 @@ class PassesViewModel(
 
     /** The season XP of each quest, kept for the session. Null means it failed. */
     private var xp: Map<String, Int>? = null
-    private var xpAsked = false
 
     private var progress: AthenaProgress? = null
     private var claimJob: Job? = null
@@ -219,12 +218,19 @@ class PassesViewModel(
         return loaded
     }
 
-    /** One XP list for the session; a failed read is not asked again. */
+    /**
+     * One XP list for the session. Only a good read is kept: a failed read is
+     * asked again on the next refresh, because the first failure may have been one
+     * lost request and the quest lines stay without XP until it works.
+     */
     private suspend fun readXp() {
-        if (xp != null || xpAsked) return
-        xpAsked = true
-        xp = withContext(Dispatchers.IO) { xpService.seasonXp() }
-        if (xp == null) speak(SeasonXpText.FAILED)
+        if (xp != null) return
+        val fresh = withContext(Dispatchers.IO) { xpService.seasonXp() }
+        if (fresh == null) {
+            speak(SeasonXpText.FAILED)
+            return
+        }
+        xp = fresh
     }
 
     /** The pass header, its currency, its ownership line and its rewards. */
@@ -513,6 +519,12 @@ class PassesViewModel(
      * nothing is sent for any of them.
      */
     fun askClaim(offerId: String) {
+        // A second claim while one is in flight would send two claims for one
+        // press, or claim a reward twice. One claim at a time, and it says so.
+        if (_state.value.claimBusy || claimJob?.isActive == true) {
+            speak(ClaimText.claimBusy())
+            return
+        }
         val row = _state.value.rewardGroups.flatMap { it.rows }.firstOrNull { it.offerId == offerId }
         if (row == null) {
             speak("That reward is not in the " + chosen.spokenName + ". Refresh your passes.")
@@ -572,6 +584,7 @@ class PassesViewModel(
         }
         if (claimJob?.isActive == true) {
             _state.value = _state.value.copy(claimBusy = false)
+            speak(ClaimText.claimBusy())
             return
         }
         claimJob = viewModelScope.launch {
@@ -585,9 +598,17 @@ class PassesViewModel(
                 val response = withContext(Dispatchers.IO) {
                     runCatching { transport.send(SeasonOffers.request(account, bearer, offerId)) }.getOrNull()
                 }
-                if (response == null || !response.isSuccess) {
+                if (response == null) {
+                    // No answer at all. The claim may still have arrived, so
+                    // nothing here says that it failed.
                     _state.value = _state.value.copy(claimBusy = false)
-                    speak(ClaimText.refused(response?.body.orEmpty(), kind))
+                    speak(ClaimText.noAnswer())
+                    return@launch
+                }
+                if (!response.isSuccess) {
+                    // Epic answered, and its answer is a refusal: nothing was claimed.
+                    _state.value = _state.value.copy(claimBusy = false)
+                    speak(ClaimText.refused(response.body, kind))
                     return@launch
                 }
                 // A 200 is not proof: read the profile and that pass's item again.
@@ -595,16 +616,21 @@ class PassesViewModel(
                 progress = after ?: progress
                 publish(kind, catalogues[kind], progress)
                 _state.value = _state.value.copy(claimBusy = false)
-                if (SeasonOffers.claimed(after, kind, offerId)) {
-                    speak(ClaimText.done(name, SeasonOffers.currency(after, kind), kind))
-                } else {
-                    speak(ClaimText.unconfirmed(name))
-                }
+                // A null answer means the pass was not read again, so the claim
+                // may have spent his currency. Nothing here says that it did not.
+                speak(
+                    ClaimText.result(
+                        SeasonOffers.claimed(after, kind, offerId),
+                        name,
+                        SeasonOffers.currency(after, kind),
+                        kind
+                    )
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(claimBusy = false)
-                speak(ClaimText.unconfirmed(name))
+                speak(ClaimText.sentUnread())
             }
         }
     }
