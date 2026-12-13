@@ -73,17 +73,18 @@ class ClaimTest {
         val before = AthenaProgress.parse(profile(NO_OFFERS))
         val after = AthenaProgress.parse(profile(ONE_OFFER))
 
-        assertFalse("a 200 alone is not proof", SeasonOffers.claimed(before, SPRITE_FALLS))
-        assertTrue(SeasonOffers.claimed(after, SPRITE_FALLS))
-        // A profile that was never read is not a success either.
-        assertFalse(SeasonOffers.claimed(null, SPRITE_FALLS))
+        assertEquals("a 200 alone is not proof", false, SeasonOffers.claimed(before, SPRITE_FALLS))
+        assertEquals(true, SeasonOffers.claimed(after, SPRITE_FALLS))
+        // A profile that was never read is not a success and not a failure: it is
+        // an unknown, so no sentence may say that nothing changed.
+        assertNull(SeasonOffers.claimed(null, SPRITE_FALLS))
     }
 
     @Test
     fun another_offer_in_the_profile_is_not_this_claim() {
         val other = AthenaProgress.parse(profile("""{"offerId":"BBB6326649743C62BDBCD4868BA5C89B"}"""))
 
-        assertFalse(SeasonOffers.claimed(other, SPRITE_FALLS))
+        assertEquals(false, SeasonOffers.claimed(other, SPRITE_FALLS))
         assertEquals(21, SeasonOffers.stars(other))
     }
 
@@ -113,10 +114,63 @@ class ClaimTest {
     fun a_claim_that_is_not_confirmed_is_not_reported_as_done() {
         val after = AthenaProgress.parse(profile(NO_OFFERS))
 
-        assertFalse(SeasonOffers.claimed(after, SPRITE_FALLS))
+        assertEquals(false, SeasonOffers.claimed(after, SPRITE_FALLS))
         assertEquals(
             "Epic did not show Sprite Falls as claimed. Nothing is changed.",
             ClaimText.unconfirmed("Sprite Falls")
+        )
+    }
+
+    @Test
+    fun a_claim_that_was_not_read_back_never_says_that_nothing_changed() {
+        // The read-back after a 200 gave no profile, so the claim may have spent
+        // his currency. This is the one sentence for it.
+        assertEquals(
+            "The claim was sent. I could not read your pass again, so I do not know if it went through.",
+            ClaimText.result(null, "Sprite Falls", null, SeasonPassKind.BATTLE)
+        )
+        assertEquals(
+            "The claim was sent. I could not read your pass again, so I do not know if it went through.",
+            ClaimText.sentUnread()
+        )
+        assertFalse(ClaimText.sentUnread().contains("Nothing"))
+        assertFalse(ClaimText.sentUnread().contains("not change"))
+    }
+
+    @Test
+    fun a_claim_with_no_answer_is_not_called_a_refusal() {
+        val noAnswer = ClaimText.noAnswer()
+
+        assertTrue(noAnswer.contains("no answer"))
+        assertTrue(noAnswer.contains("do not know if it went through"))
+        assertFalse("a request that may have arrived was called a refusal", noAnswer.contains("would not"))
+        assertFalse(noAnswer.contains("Nothing was claimed"))
+    }
+
+    @Test
+    fun the_result_sentence_follows_the_read_back_only() {
+        val after = AthenaProgress.parse(profile(ONE_OFFER))
+        val before = AthenaProgress.parse(profile(NO_OFFERS))
+
+        assertEquals(
+            "Claimed Sprite Falls. 21 Battle Stars left.",
+            ClaimText.result(SeasonOffers.claimed(after, SPRITE_FALLS), "Sprite Falls", 21, SeasonPassKind.BATTLE)
+        )
+        assertEquals(
+            "Epic did not show Sprite Falls as claimed. Nothing is changed.",
+            ClaimText.result(SeasonOffers.claimed(before, SPRITE_FALLS), "Sprite Falls", 21, SeasonPassKind.BATTLE)
+        )
+        assertEquals(
+            ClaimText.sentUnread(),
+            ClaimText.result(SeasonOffers.claimed(null, SPRITE_FALLS), "Sprite Falls", null, SeasonPassKind.BATTLE)
+        )
+    }
+
+    @Test
+    fun a_second_claim_while_one_runs_sends_nothing_and_says_so() {
+        assertEquals(
+            "A claim is already running. Wait for it to finish before you claim again.",
+            ClaimText.claimBusy()
         )
     }
 
