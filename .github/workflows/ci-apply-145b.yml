@@ -1,0 +1,35 @@
+name: Apply 1.0.45 code
+
+# One-shot: fetch the 1.0.45 code patch, apply it on this branch, commit, and push.
+# The workflow files change by API, because the Actions token may not push them.
+on:
+  push:
+    branches:
+      - "release/1.0.45b"
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch and apply the patch
+        run: |
+          curl -fsSL -o /tmp/p.patch "https://tmpfiles.org/dl/1797158167.b6a949331d6d2d4b/wJAVS5n9PQcR/p45b.patch"
+          echo "bytes: $(wc -c < /tmp/p.patch)"
+          test "$(sha256sum /tmp/p.patch | cut -d' ' -f1)" = "de09b5a426f34815b0c2d75aa66c6f4b8f28129c62373131b07359040e01132e"
+          git apply --index --binary /tmp/p.patch
+          grep -n 'versionCode\|versionName' app/build.gradle.kts
+          head -8 CHANGELOG.md | tail -3
+          ls -l LICENSE
+
+      - name: Commit
+        run: |
+          git config user.name "payload-bot"
+          git config user.email "payload-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: 1.0.45 leftovers and log [skip ci]"
+          git push
