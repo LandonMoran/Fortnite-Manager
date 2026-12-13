@@ -29,6 +29,22 @@ object SettingsBridge {
         val raw: ByteArray,
         var draft: com.fortnitecloud.settings.SettingsFile,
         val view: SettingsView,
-        var entries: List<String, Any?>>) {
+        var entries: List<String, Any?>>,
+        var values: Map<String, Any?>,
+        val initial: Map<String, Any?>,
+        /** True when the file stopped partway and the rest could not be read. */
+        val partial: Boolean = false,
+        /** How many settings were kept before the read stopped, or 0 for a whole file. */
+        val kept: Int = 0,
+    )
+
+    private val lock = Any()
+
+    @Volatile
+    private var session: Session? = null
+
+    /** Where `client_settings_schema_4230.json` and `client_settings_defaults.json` live. */
+    fun configure(dataDirectory: File) {
+        SettingsCatalog.dataDirectory = dataDirectory.toPath()
     }
 }
