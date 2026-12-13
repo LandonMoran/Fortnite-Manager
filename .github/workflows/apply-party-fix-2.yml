@@ -1,6 +1,7 @@
 name: Apply party fix 2
 
-# One-shot: applies the small compile fix, then deletes the patch and itself.
+# One-shot: applies the small compile fix with exact, checked replacements,
+# then deletes itself.
 on:
   push:
     branches: [ "fix/party-token-retry" ]
@@ -18,10 +19,24 @@ jobs:
       - name: Apply the compile fix
         run: |
           set -euo pipefail
-          base64 -d ci/party-fix2.b64 > /tmp/fix2.patch
-          git apply --check /tmp/fix2.patch
-          git apply /tmp/fix2.patch
-          rm -f ci/party-fix2.b64 .github/workflows/apply-party-fix-2.yml
+          python3 - <<'PY'
+          from pathlib import Path
+
+          keeper = Path("app/src/main/java/com/fortnitecloudsync/data/token/SessionKeeper.kt")
+          text = keeper.read_text()
+          old = "        val epic = epicToken() ?: return null\n        try {"
+          new = "        val epic = epicToken() ?: return null\n        return try {"
+          assert text.count(old) == 1, text.count(old)
+          keeper.write_text(text.replace(old, new))
+
+          test = Path("kotlin-core/eosparties/src/test/kotlin/com/fortnitecloudsync/eosparties/EasTokenTest.kt")
+          text = test.read_text()
+          old = '            assertEquals(\n                "The party service would not take your Epic sign-in for reading the exchange code. " +\n                    "Try the Party tab again.",\n                e.speakable\n            )'
+          new = '            assertEquals(PartyException.PARTY_LINK_REFUSED, e.speakable)'
+          assert text.count(old) == 1, text.count(old)
+          test.write_text(text.replace(old, new))
+          PY
+          rm -f .github/workflows/apply-party-fix-2.yml
           git config user.name "Fortnite Cloud Sync"
           git config user.email "actions@users.noreply.github.com"
           git add -A
