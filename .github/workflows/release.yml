@@ -124,11 +124,69 @@ jobs:
           python3 tools/generate_cosmetic_names.py
           wc -l kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt
 
+      # No key, no release. A release is never signed with a key from the tree,
+      # and never with a debug key, so the job stops here when a secret is absent.
+      - name: Check the release signing secrets
+        if: steps.ver.outputs.exists == 'false'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$KEYSTORE_BASE64" ] || missing="$missing RELEASE_KEYSTORE_BASE64"
+          [ -n "$STORE_PASSWORD" ] || missing="$missing RELEASE_KEYSTORE_PASSWORD"
+          [ -n "$KEY_ALIAS" ] || missing="$missing RELEASE_KEY_ALIAS"
+          [ -n "$KEY_PASSWORD" ] || missing="$missing RELEASE_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Release signing secrets are missing:$missing"
+            echo "A release is never signed with a key in the repository. See docs/RELEASE_SIGNING.md."
+            exit 1
+          fi
+          echo "All four release signing secrets are set."
+
+      # The key exists on the runner for the signing step only, and the next
+      # steps remove it. It is never printed and never a file in the checkout.
+      - name: Write the signing key for this run
+        id: key
+        if: steps.ver.outputs.exists == 'false'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/release-keystore-${GITHUB_RUN_ID}.jks"
+          (umask 077 && printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH")
+          chmod 600 "$KEYSTORE_PATH"
+          echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+
       - name: Build APKs
         if: steps.ver.outputs.exists == 'false'
+        env:
+          REQUIRE_RELEASE_SIGNING: "1"
+          KEYSTORE_FILE: ${{ steps.key.outputs.keystore_path }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           gradle assembleRelease
           gradle assembleDebug
+
+      # Lists the signer and fails on the old repository certificate or any
+      # debug key, before anything is published.
+      - name: Check the release APK signer
+        if: steps.ver.outputs.exists == 'false'
+        run: |
+          APK="$(find app/build/outputs/apk/release -name '*.apk' | head -1)"
+          bash tools/check-release-signer.sh "$APK"
+
+      - name: Delete the signing key
+        if: always()
+        run: |
+          KEYSTORE_PATH="${{ steps.key.outputs.keystore_path }}"
+          if [ -n "$KEYSTORE_PATH" ]; then
+            rm -f "$KEYSTORE_PATH"
+            echo "Signing key removed from the runner."
+          fi
 
       - name: Stage APKs
         if: steps.ver.outputs.exists == 'false'
