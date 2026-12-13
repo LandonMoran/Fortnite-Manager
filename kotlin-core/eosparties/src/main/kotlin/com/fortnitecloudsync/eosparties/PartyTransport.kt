@@ -7,7 +7,10 @@ data class PartyRequest(
     val method: String,
     val url: String,
     val headers: Map<String, String>,
-    val body: String?
+    val body: String?,
+    // A big read asks for gzip by name. It is off unless the caller asks, so a
+    // small call and a ported call send the header their reference sends.
+    val gzip: Boolean = false
 )
 
 data class PartyResponse(
