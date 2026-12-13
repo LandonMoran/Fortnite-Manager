@@ -97,44 +97,47 @@ class TabStateTest {
     fun the_sprites_tab_says_its_count_only_after_they_are_read() {
         assertEquals("Sprites. Not read yet.", TabSpeech.opening(ShellTab.SPRITES))
 
-        // The season view on open: the count line the screen says under its heading.
+        // The one view: every Sprite he owns, in its Chapter and Season group.
         val read = OwnedSpritesUiState(
             loaded = true,
-            heading = "Your Sprites, Infinite Season 1.",
-            countLine = "0 of the season's 10.",
-            lines = emptyList(),
-            otherLine = "You own 2 Sprites from other seasons.",
+            heading = "Your Sprites, grouped by Chapter and Season.",
+            countLine = "2 Sprites in 1 group.",
+            groups = listOf(
+                OwnedSpriteGroupLine(
+                    "Chapter 7 Season 3, 2 Sprites",
+                    listOf(
+                        OwnedSpriteLine("Spitfire_Variation_A", "Fire Sprite, level 1 of 5, not mastered."),
+                        OwnedSpriteLine("Water_Variant_Base", "Water Sprite, level 1 of 5, not mastered.")
+                    )
+                )
+            ),
             totalCount = 2,
             groupCount = 1
         )
-        assertEquals("Sprites. 0 of the season's 10.", TabSpeech.opening(ShellTab.SPRITES, sprites = read))
+        assertEquals("Sprites. 2 Sprites in 1 group.", TabSpeech.opening(ShellTab.SPRITES, sprites = read))
         assertEquals(
             "Sprites. No Sprites yet.",
             TabSpeech.opening(ShellTab.SPRITES, sprites = OwnedSpritesUiState(loaded = true))
         )
         assertEquals(
-            "Sprites. 1 Sprite.",
+            "Sprites. 1 Sprite in 1 group.",
             TabSpeech.opening(
                 ShellTab.SPRITES,
-                sprites = OwnedSpritesUiState(
-                    loaded = true,
-                    lines = listOf(OwnedSpriteLine("Nox", "Nox, level 1 of 5, not mastered."))
-                )
+                sprites = OwnedSpritesUiState(loaded = true, totalCount = 1, groupCount = 1)
             )
         )
     }
 
     @Test
-    fun the_sprites_tab_says_the_group_count_in_the_all_view() {
+    fun the_sprites_tab_counts_every_sprite_and_every_group() {
         val all = OwnedSpritesUiState(
             loaded = true,
-            showAll = true,
-            countLine = "2 Sprites in 1 group.",
-            heading = "Your Sprites, all seasons.",
-            totalCount = 2,
-            groupCount = 1
+            countLine = "3 Sprites in 2 groups.",
+            heading = "Your Sprites, grouped by Chapter and Season.",
+            totalCount = 3,
+            groupCount = 2
         )
-        assertEquals("Sprites. 2 Sprites in 1 group.", TabSpeech.opening(ShellTab.SPRITES, sprites = all))
+        assertEquals("Sprites. 3 Sprites in 2 groups.", TabSpeech.opening(ShellTab.SPRITES, sprites = all))
         assertEquals(
             "Sprites. No Sprites yet.",
             TabSpeech.opening(ShellTab.SPRITES, sprites = all.copy(totalCount = 0, groupCount = 0))
