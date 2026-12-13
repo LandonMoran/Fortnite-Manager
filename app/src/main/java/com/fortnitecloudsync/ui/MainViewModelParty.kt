@@ -256,8 +256,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     /**
      * Read the whole friends list once, on the Epic `eg1` token.
      *
-     * The list is read from `/friends/api/v1/{me}/friends`, the route the game
-     * reads, and the summary is the fallback. A failed read gets one more try
+     * The list is read from `/friends/api/v1/{me}/summary`, on the Epic `eg1`
+     * token, and the `/friends` list route is the fallback. A failed read gets one more try
      * with a freshly minted `eg1` token; only then does the screen say it failed.
      */
     fun loadFriends() {

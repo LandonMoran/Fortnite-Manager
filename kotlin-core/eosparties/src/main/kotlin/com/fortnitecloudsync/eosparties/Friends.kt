@@ -59,17 +59,18 @@ class Friends(
         private set
 
     /**
-     * Every friend of this account, from the list route the game reads.
+     * Every friend of this account, from the summary the game's client reads.
      *
-     * The summary is the fallback. Its entries carry no presence, so a friend
-     * from the summary is said by name only.
+     * The list route is the fallback. The summary also has to answer on the
+     * Epic `eg1` token: the same URL answered 401 with the EOS party token.
      */
     fun all(): List<Friend> {
         lastReadFailed = false
         val root = try {
             readSummary()
         } catch (e: PartyException) {
-            log(e.speakable)
+            val statusPart = if (e.status == null) "no answer" else "HTTP ${e.status}"
+            log("Friends: reading your friends failed ($statusPart).")
             null
         }
         if (root != null) return friendsIn(root["friends"])
