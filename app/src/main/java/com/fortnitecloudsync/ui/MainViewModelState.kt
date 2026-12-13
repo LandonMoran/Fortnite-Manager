@@ -145,6 +145,12 @@ data class AppState(
     val settingsChanges: List<String> = emptyList(),
     val settingsStatus: String = "",
     val settingsFileName: String = "",
+    /** True while the settings file picker is open, before any file is read. */
+    val settingsPickerOpen: Boolean = false,
+    /** The settings files the picker lists, in the order he hears them. */
+    val settingsFileChoices: List<CloudFile> = emptyList(),
+    /** The sentence the picker draws when it has no rows to show. */
+    val settingsPickerNote: String = "",
 
     // The shell: four tabs, and the spoken line each one starts with.
     val shell: ShellState = ShellState(),
