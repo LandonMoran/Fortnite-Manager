@@ -24,9 +24,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +37,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.fortnitecloudsync.data.PassChoiceLine
 import com.fortnitecloudsync.data.PassesActions
 import com.fortnitecloudsync.data.PassesUiState
@@ -56,10 +60,32 @@ import com.fortnitecloudsync.data.RewardRowLine
 fun PassesTab(state: PassesUiState, actions: PassesActions) {
     val view = LocalView.current
     val top = rememberTabTop()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // The quests are live only while their section is on screen and this app is
+    // in front. Choosing another pass, leaving the tab, or going to another app
+    // ends the watch, so nothing is read in the background.
+    val questsOpen = battlePassOpen(state)
 
     LaunchedEffect(Unit) { actions.load() }
     LaunchedEffect(state.noticeId) {
         if (state.notice.isNotBlank()) view.announceForAccessibility(state.notice)
+    }
+
+    DisposableEffect(lifecycleOwner, questsOpen) {
+        if (!questsOpen) return@DisposableEffect onDispose { }
+        actions.questSectionOpened()
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> actions.questForeground()
+                Lifecycle.Event.ON_PAUSE -> actions.questBackground()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            actions.questSectionClosed()
+        }
     }
 
     if (state.pendingClaim != null) {
@@ -158,7 +184,7 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
         }
 
         // His Battle Royale quests, inside the Battle Pass only.
-        if (battlePassOpen(state)) questsSection(state)
+        if (battlePassOpen(state)) questsSection(state, actions)
 
         // The rewards, grouped by the catalogue's own categories.
         if (state.rewardGroups.isNotEmpty()) {
