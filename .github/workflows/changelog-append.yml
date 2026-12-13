@@ -1,0 +1,30 @@
+name: changelog-append
+
+# One-off job: put the new notes above the old notes without touching a line of
+# the old text. It is removed after it has run once.
+on:
+  push:
+    branches: [feat/quest-filters-live]
+    paths: [CHANGELOG.next.md]
+
+permissions:
+  contents: write
+
+concurrency: changelog-append
+
+jobs:
+  append:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/quest-filters-live
+      - name: Prepend the new section and keep every old line
+        run: |
+          { head -n 4 CHANGELOG.md; cat CHANGELOG.next.md; tail -n +5 CHANGELOG.md; } > /tmp/CHANGELOG.md
+          mv /tmp/CHANGELOG.md CHANGELOG.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "docs: the 1.0.35 notes, added above the 1.0.34 notes"
+          git push origin HEAD:feat/quest-filters-live
