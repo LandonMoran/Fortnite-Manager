@@ -14,8 +14,24 @@ import android.view.accessibility.AccessibilityManager
  */
 object CountdownAnnouncer {
 
+    /**
+     * The last sentence this process said.
+     *
+     * A rotation builds the screen again, and the countdown effect runs again with
+     * the same sentence, so the last count was said twice. One sentence said twice
+     * in a row is that repeat: the countdown only ever says a new number.
+     */
+    private var last: String? = null
+
+    /** True when this sentence is new, and it is then remembered. False for a repeat. */
+    fun shouldSay(sentence: String): Boolean {
+        if (sentence.isBlank() || sentence == last) return false
+        last = sentence
+        return true
+    }
+
     fun announce(context: Context, sentence: String) {
-        if (sentence.isBlank()) return
+        if (!shouldSay(sentence)) return
         val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
             ?: return
         if (!manager.isEnabled) return
@@ -24,5 +40,10 @@ object CountdownAnnouncer {
         event.className = CountdownAnnouncer::class.java.name
         event.text.add(sentence)
         manager.sendAccessibilityEvent(event)
+    }
+
+    /** Forget what was said, for a test or a fresh session. */
+    internal fun reset() {
+        last = null
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fortnitecloudsync.eosparties.Friend
+import com.fortnitecloudsync.eosparties.Friends
 
 // The friend list and the chat of the Party tab, kept as LazyListScope
 // extensions so PartyTab stays short.
@@ -48,6 +49,16 @@ internal fun LazyListScope.partyFriendSection(state: AppState, actions: ShellAct
             Text(
                 "Reading your friends.",
                 style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    } else if (state.friendsFailed && !state.friendsLoaded) {
+        // A refusal is not an empty list. The sentence says the read failed.
+        item {
+            Text(
+                Friends.READ_FAILED,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { contentDescription = Friends.READ_FAILED }
             )
         }
     } else if (!state.friendsLoaded) {

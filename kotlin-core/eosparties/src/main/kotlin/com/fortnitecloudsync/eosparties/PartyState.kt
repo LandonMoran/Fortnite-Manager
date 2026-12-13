@@ -82,7 +82,9 @@ object PartyStateParser {
         return PartyInfo(
             id = Json.text(record["id"]).orEmpty(),
             leaderId = leader,
-            memberIds = members.map { it.accountId }.filter { it.isNotEmpty() },
+            // The same account twice is one player: a repeated record made the
+            // party size too big and said one player twice.
+            memberIds = members.map { it.accountId }.filter { it.isNotEmpty() }.distinct(),
             chatConversationId = Json.text(record["chat_conversation_id"]).orEmpty(),
             members = members,
             meta = Json.mapOrNull(record["meta"]).orEmpty()

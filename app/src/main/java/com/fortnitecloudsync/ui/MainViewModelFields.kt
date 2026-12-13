@@ -30,6 +30,7 @@ import com.fortnitecloudsync.data.SessionLog
 import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.StatusCache
+import com.fortnitecloudsync.data.StatusLines
 import com.fortnitecloudsync.data.TeamSize
 import com.fortnitecloudsync.data.UsualMode
 import com.fortnitecloudsync.data.Wording
@@ -178,10 +179,14 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
         SessionLog.add(message)
         val ts = timestampFormat.format(Date())
         val entry = "[$ts] $message"
-        val current = _state.value.statusMessages.toMutableList()
-        current.add(entry)
-        if (current.size > 200) current.removeAt(0)
-        _state.value = _state.value.copy(statusMessages = current)
+        // One lock around the read and the write: two writers used to read the
+        // same list and the slower one put its copy over the faster one, so a
+        // line was lost.
+        StatusLines.appendTo(
+            read = { _state.value.statusMessages },
+            write = { lines -> _state.value = _state.value.copy(statusMessages = lines) },
+            entry = entry
+        )
     }
 
     internal fun getFilenameFromUri(context: Context, uri: Uri): String? {

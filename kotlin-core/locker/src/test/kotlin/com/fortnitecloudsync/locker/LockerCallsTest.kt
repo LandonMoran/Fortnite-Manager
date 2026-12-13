@@ -108,7 +108,7 @@ class LockerCallsTest {
     }
 
     @Test
-    fun the_profile_marks_archived_items_and_lists_owned_styles() {
+    fun the_profile_is_found_by_template_id_and_lists_owned_styles() {
         val payload = Json.write(
             linkedMapOf<String, Any?>(
                 "profileChanges" to listOf(
@@ -136,7 +136,8 @@ class LockerCallsTest {
         val transport = CallScripted(PartyResponse(200, payload))
         val items = AthenaProfile(transport, { "eg1-token" }, ME).items()
 
-        val item = items["AthenaCharacter:character_lethalpoison"]!!
+        // The map is keyed by the item guid now, so a duplicate template id keeps both ids.
+        val item = items.itemFor("AthenaCharacter:character_lethalpoison")!!
         assertEquals("guid-one", item.itemId)
         assertTrue(item.archived)
         assertEquals(listOf("Lethal Poisons", "Frozen"), item.variants.single().owned)
@@ -182,10 +183,10 @@ class LockerCallsTest {
     }
 
     @Test
-    fun a_name_is_the_game_file_name_in_plain_words() {
-        assertEquals("breakboy", LockerName.tidy("AthenaDance:eid_breakboy"))
-        assertEquals("character lethalpoison", LockerName.tidy("AthenaCharacter:character_lethalpoison"))
-        assertEquals("190 golfclub", LockerName.tidy("AthenaPickaxe:pickaxe_id_190_golfclub"))
+    fun a_name_is_the_cosmetics_real_name_and_never_its_file_name() {
+        assertEquals("Break Boy", LockerName.tidy("AthenaDance:eid_breakboy"))
+        assertEquals("Lethal Poison", LockerName.tidy("AthenaCharacter:character_lethalpoison"))
+        assertEquals("Golf Club", LockerName.tidy("AthenaPickaxe:pickaxe_id_190_golfclub"))
         assertEquals("Emote one", LockerName.slotLabel("LoadoutSlot_Emote_0"))
         assertEquals("Emote six", LockerName.slotLabel("LoadoutSlot_Emote_5"))
     }

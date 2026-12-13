@@ -16,3 +16,43 @@ object StatusLog {
         sink?.invoke(line)
     }
 }
+
+/**
+ * The status list, appended under one lock.
+ *
+ * Two writers can run at the same time: a sign-in line and a party line, or a
+ * screen and a worker. Each used to read the list, add its line and write the
+ * list back, so the slower writer put its copy over the faster one and one line
+ * was lost. [appendTo] reads, adds and writes inside one lock, so no line is
+ * dropped and the newest line is never out of order.
+ */
+object StatusLines {
+
+    /** The most lines the Log screen keeps. */
+    const val CAP = 200
+
+    private val lock = Any()
+
+    /** One list with [entry] added, and the oldest lines dropped over [cap]. */
+    fun append(current: List<String>, entry: String, cap: Int = CAP): List<String> {
+        val next = current.toMutableList()
+        next.add(entry)
+        while (next.size > cap) next.removeAt(0)
+        return next
+    }
+
+    /**
+     * Append one line to a list held outside this object.
+     *
+     * [read] and [write] both run inside the one lock, so a second writer waits
+     * for the first to finish and then adds to the list the first one wrote.
+     */
+    fun appendTo(
+        read: () -> List<String>,
+        write: (List<String>) -> Unit,
+        entry: String,
+        cap: Int = CAP
+    ) = synchronized(lock) {
+        write(append(read(), entry, cap))
+    }
+}

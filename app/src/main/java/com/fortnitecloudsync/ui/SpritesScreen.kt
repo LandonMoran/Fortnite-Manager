@@ -80,6 +80,10 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
     }
 
     val top = rememberTabTop()
+    // True only when his own Sprites are on the screen, so the note above the
+    // season's list never talks about Sprites that are not there.
+    val ownShown = state.loaded &&
+        (if (state.showAll) state.groups.isNotEmpty() else state.lines.isNotEmpty())
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -172,7 +176,7 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
 
         item { SpriteSectionHeading(SpritesText.SEASON_HEADING) }
 
-        item { ReferenceLine(SpritesText.UNREADABLE) }
+        item { ReferenceLine(SpritesText.referenceLine(ownShown)) }
 
         if (season.failed) {
             item { ReferenceLine(SpritesText.FAILED) }

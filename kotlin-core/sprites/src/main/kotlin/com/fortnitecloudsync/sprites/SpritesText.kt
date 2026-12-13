@@ -60,8 +60,14 @@ object SpritesText {
     /** The same control when every season is already on screen. */
     const val SHOW_SEASON = "Show only this season's Sprites"
 
-    /** The last group: a Sprite key the catalogue does not list. */
+    /** The last group: a Sprite key the catalogue answered about and does not list. */
     const val UNLISTED_GROUP = "Sprites Epic no longer lists"
+
+    /**
+     * The same group when the catalogue never answered: the app knows nothing
+     * about the Sprite's season, so it must not claim Epic dropped it.
+     */
+    const val CATALOGUE_UNKNOWN_GROUP = "Sprites the catalogue did not name"
 
     /** `Your Sprites, Infinite Season 1.` */
     fun heading(seasonName: String): String = "Your Sprites, ${seasonName.trim().trimEnd('.')}."
@@ -112,10 +118,13 @@ object SpritesText {
         } else {
             parts.add("level not read")
         }
-        when (mastered) {
-            true -> parts.add("mastered")
-            false -> parts.add("not mastered")
-            null -> parts.add("mastery not read")
+        // A Sprite at the top level is mastered. Saying `level 5 of 5` and `not
+        // mastered` in one breath was the line contradicting itself.
+        val atTop = level != null && level >= SpriteLevels.MAX_LEVEL
+        when {
+            atTop || mastered == true -> parts.add("mastered")
+            mastered == false -> parts.add("not mastered")
+            else -> parts.add("mastery not read")
         }
         return parts.joinToString(", ") + "."
     }

@@ -1,0 +1,131 @@
+package com.fortnitecloudsync.locker
+
+import com.fortnitecloudsync.eosparties.PartyRequest
+import com.fortnitecloudsync.eosparties.PartyResponse
+import com.fortnitecloudsync.eosparties.PartyTransport
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private const val ACCOUNT = "0123456789abcdef0123456789abcdef"
+private const val TOKEN = "connect-token"
+
+/** The group as the live service sends it, with shuffle off and one item worn. */
+private const val GROUP = """
+{"loadouts":{
+ "CosmeticLoadout:LoadoutSchema_Character":{"loadoutSlots":[
+  {"slotTemplate":"LoadoutSlot_Character","equippedItemId":"AthenaCharacter:character_lethalpoison",
+   "itemCustomizations":[]}],"shuffleType":"DISABLED"},
+ "CosmeticLoadout:LoadoutSchema_Emotes":{"loadoutSlots":[
+  {"slotTemplate":"LoadoutSlot_Emote_0","equippedItemId":"AthenaDance:eid_floss",
+   "itemCustomizations":[{"channelTag":"Emote","variantTag":"floss"}]}],"shuffleType":"RANDOM"}}}
+"""
+
+private class TruthScripted(vararg answers: PartyResponse) : PartyTransport {
+    private val queue = answers.toMutableList()
+    val requests = mutableListOf<PartyRequest>()
+
+    override fun send(request: PartyRequest): PartyResponse {
+        requests.add(request)
+        return if (queue.isEmpty()) PartyResponse(200, "{}") else queue.removeAt(0)
+    }
+
+    fun writes(): List<PartyRequest> = requests.filter { it.method == "PUT" }
+}
+
+private fun service(transport: PartyTransport) = LockerService(
+    LockerApi(
+        transport = transport,
+        accessToken = { TOKEN },
+        accountId = ACCOUNT,
+        newCorrelationId = { "correlation-id-for-test" }
+    )
+)
+
+/**
+ * Speech and truth: a write must not undo a style or a shuffle, a preset must say
+ * its real name, and the profile must keep every item id.
+ */
+class LockerTruthTest {
+
+    @Test
+    fun a_second_tap_on_the_item_he_wears_keeps_the_styles_he_chose() {
+        val transport = TruthScripted(PartyResponse(200, GROUP), PartyResponse(200, "{}"))
+        service(transport).equip(
+            LockerSlots.byKey("emotes")!!,
+            0,
+            "AthenaDance:eid_floss",
+            accountHasItems = true
+        )
+        val body = transport.writes().single().body.orEmpty()
+        // The style he picked on the emote is still in the write.
+        assertTrue("the style was cleared", body.contains("\"variantTag\":\"floss\""))
+    }
+
+    @Test
+    fun every_equip_keeps_the_shuffle_the_schema_had() {
+        val transport = TruthScripted(PartyResponse(200, GROUP), PartyResponse(200, "{}"))
+        service(transport).equip(
+            LockerSlots.byKey("emotes")!!,
+            1,
+            "AthenaDance:eid_breakboy",
+            accountHasItems = true
+        )
+        val body = transport.writes().single().body.orEmpty()
+        assertTrue("the shuffle was turned off", body.contains("\"shuffleType\":\"RANDOM\""))
+        assertFalse("the write still says DISABLED", body.contains("\"shuffleType\":\"DISABLED\""))
+    }
+
+    @Test
+    fun an_unnamed_preset_says_its_place_in_the_list_and_not_preset_one() {
+        val first = LockerPreset("CosmeticLoadout:LoadoutSchema_Character", 0, "", emptyList())
+        val third = LockerPreset("CosmeticLoadout:LoadoutSchema_Emotes", 0, "", emptyList())
+        assertEquals("Preset 1", first.shownNameAt(0))
+        assertEquals("Preset 3", third.shownNameAt(2))
+        assertNotEquals(
+            "two unnamed presets say the same name",
+            first.shownNameAt(0),
+            third.shownNameAt(2)
+        )
+        // A named preset says its own name, whatever its place.
+        val named = first.copy(displayName = "Ranked loadout")
+        assertEquals("Ranked loadout", named.shownNameAt(2))
+    }
+
+    @Test
+    fun the_profile_is_keyed_by_guid_so_a_duplicate_template_keeps_both_ids() {
+        val transport = TruthScripted(
+            PartyResponse(
+                200,
+                """
+                {"profileChanges":[{"profile":{"items":{
+                 "guid-one":{"templateId":"AthenaCharacter:character_lethalpoison","itemId":"guid-one",
+                   "attributes":{"archived":1}},
+                 "guid-two":{"templateId":"AthenaCharacter:character_lethalpoison","itemId":"guid-two",
+                   "attributes":{"archived":true}}}}}]}
+                """
+            )
+        )
+        val profile = AthenaProfile(transport, { TOKEN }, ACCOUNT).items()
+        assertEquals(2, profile.size)
+        assertTrue(profile.containsKey("guid-one"))
+        assertTrue(profile.containsKey("guid-two"))
+        // An archived value of 1 is archived, not false.
+        assertTrue(profile.getValue("guid-one").archived)
+        assertTrue(profile.getValue("guid-two").archived)
+        // The slot still finds its item by template id.
+        assertEquals("guid-one", profile.itemFor("AthenaCharacter:character_lethalpoison")?.itemId)
+    }
+
+    @Test
+    fun an_archived_flag_reads_true_for_one_and_for_the_word_true() {
+        assertTrue(AthenaProfile.archived(1L))
+        assertTrue(AthenaProfile.archived(1))
+        assertTrue(AthenaProfile.archived("1"))
+        assertTrue(AthenaProfile.archived("true"))
+        assertFalse(AthenaProfile.archived(0))
+        assertFalse(AthenaProfile.archived(null))
+    }
+}

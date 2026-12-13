@@ -135,6 +135,9 @@ object TabSpeech {
     /** The Presence tab's own state: the count first, then the mode and the match. */
     fun presence(state: PresenceUiState?): String {
         if (state == null || !state.checked) return "No reading yet."
+        // A failed read is said as a failure, never as `Not in a match`: the
+        // match was not read, so the app does not know whether there is one.
+        state.failure?.let { return it }
         val count = state.playersLeft
             ?: return "Epic sent no number. ${state.mode}."
         val place = if (state.inMatch) "In a match." else "Not in a match."

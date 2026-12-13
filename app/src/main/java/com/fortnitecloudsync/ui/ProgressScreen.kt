@@ -89,6 +89,8 @@ fun ProgressTab(state: ProgressUiState, actions: ProgressActions) {
         item { StatLine(state.accountLevelText) }
         item { StatLine(state.seasonText) }
         item { StatLine(state.winsText) }
+        // Old numbers carry their age, so he knows how old they are.
+        item { StatLine(state.ageText) }
     }
 }
 

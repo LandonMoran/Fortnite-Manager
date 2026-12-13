@@ -103,15 +103,16 @@ class SpriteViewsTest {
     }
 
     @Test
-    fun a_catalogue_that_did_not_answer_hides_nothing() {
+    fun a_catalogue_that_did_not_answer_hides_nothing_and_blames_no_one() {
         val reading = read(catalogue = "error code: 1010")
         val season = SpriteViews.season(reading)
         assertEquals("Your Sprites.", season.heading)
         assertEquals("2 Sprites.", season.countLine)
         assertEquals(2, season.sprites.size)
-        // No season is claimed, so no group pretends to know one.
+        // No season is claimed, and a catalogue that never answered is not
+        // quoted as one that dropped these Sprites.
         assertEquals(
-            listOf("Sprites Epic no longer lists, 2 Sprites"),
+            listOf("Sprites the catalogue did not name, 2 Sprites"),
             SpriteViews.all(reading).map { it.heading }
         )
     }

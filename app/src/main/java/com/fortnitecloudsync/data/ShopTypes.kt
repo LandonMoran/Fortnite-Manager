@@ -50,7 +50,8 @@ data class ShopUiState(
     val balanceText: String = "",
     val purchases: List<ShopPurchaseLine> = emptyList(),
     val purchasesBusy: Boolean = false,
-    val refundsUsed: Int = 0,
+    /** The refunds the profile counted, or null when the history was never read. */
+    val refundsUsed: Int? = null,
     // Return Tickets, when the profile names them.
     val returnTickets: Int? = null,
     // The purchase whose refund question is open.
@@ -86,12 +87,16 @@ object ShopWording {
     const val CANCELLED = "Cancelled or refunded"
     const val RETURN_TICKETS = "Return Tickets"
 
+    /** The line for a purchase history that was never read. */
+    const val HISTORY_NOT_READ = "Your purchase history was not read."
+
     /** `1500` -> `1,500 V-Bucks`; null -> the one sentence for a failed read. */
     fun balance(amount: Int?): String =
         amount?.let { String.format(Locale.US, "%,d V-Bucks", it) } ?: BALANCE_UNKNOWN
 
-    /** `15` -> `Cancelled or refunded: 15`. */
-    fun cancelled(count: Int): String = "$CANCELLED: $count"
+    /** `15` -> `Cancelled or refunded: 15`. A history that was never read says so. */
+    fun cancelled(count: Int?): String =
+        if (count == null) "$CANCELLED: not read." else "$CANCELLED: $count"
 
     /** `2` -> `Return Tickets: 2`. */
     fun returnTickets(count: Int): String = "$RETURN_TICKETS: $count"

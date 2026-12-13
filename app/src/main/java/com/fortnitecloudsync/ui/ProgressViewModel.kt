@@ -13,6 +13,7 @@ import com.fortnitecloudsync.progress.AthenaProgress
 import com.fortnitecloudsync.progress.FileQuestTextStore
 import com.fortnitecloudsync.progress.LevelXp
 import com.fortnitecloudsync.progress.ProgressText
+import com.fortnitecloudsync.progress.QuestFilters
 import com.fortnitecloudsync.progress.QuestProgress
 import com.fortnitecloudsync.progress.QuestTextApi
 import com.fortnitecloudsync.progress.progressLine
@@ -49,6 +50,9 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
         store = FileQuestTextStore(File(getApplication<Application>().filesDir, "quest-text.json"))
     )
     private var progress: AthenaProgress? = null
+
+    /** When the numbers in [state] were read. 0 before the first read. */
+    private var readAt = 0L
     private var noticeSeq = 0L
 
     private fun speak(sentence: String) {
@@ -103,9 +107,11 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             StatusLog.add(LevelXp.logLine(fresh.bookLevel, fresh.bookXp, fresh.seasonNumber))
+            readAt = System.currentTimeMillis()
             _state.value = _state.value.copy(
                 loaded = true,
                 busy = false,
+                ageText = QuestFilters.readAgeText(readAt, readAt),
                 levelText = (fresh.bookLevel ?: fresh.level)?.let { ProgressText.level(it) }.orEmpty(),
                 xpText = fresh.xp?.let { ProgressText.xp(it) }.orEmpty(),
                 nextLevelText = fresh.nextLevelText,
@@ -164,6 +170,18 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
         }
         val expiry = quest?.expiry.orEmpty().ifBlank { row?.expiry.orEmpty() }
         speak(if (expiry.isBlank()) description else "$description Expires $expiry.")
+    }
+
+    /**
+     * Say how old the numbers on screen are.
+     *
+     * The screen calls this as it draws, so a list read ten minutes ago never
+     * reads as a fresh one.
+     */
+    fun refreshAge() {
+        if (readAt <= 0L || _state.value.ageText.isBlank()) return
+        val line = QuestFilters.readAgeText(System.currentTimeMillis(), readAt)
+        if (line != _state.value.ageText) _state.value = _state.value.copy(ageText = line)
     }
 
     /** One quest, for a caller that already holds the profile. */

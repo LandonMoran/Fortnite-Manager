@@ -170,6 +170,8 @@ data class AppState(
     val selfAccountId: String = "",
     val partyId: String = "",
     val isLeader: Boolean = false,
+    /** False when the party record named no leader, so "you are not the leader" is wrong. */
+    val leaderKnown: Boolean = true,
     val chatConversationId: String = "",
 
     // Inviting a friend, and the chat inside the Party tab.
@@ -180,6 +182,8 @@ data class AppState(
     val friendResults: List<Friend> = emptyList(),
     /** True once a friends read has finished, so an empty list is a real answer. */
     val friendsLoaded: Boolean = false,
+    /** True when the last friends read failed, so the screen says so and not "empty". */
+    val friendsFailed: Boolean = false,
     val chatTarget: ChatTarget? = null,
     val chatTitle: String = "",
     val chatMessages: List<ChatLine> = emptyList(),

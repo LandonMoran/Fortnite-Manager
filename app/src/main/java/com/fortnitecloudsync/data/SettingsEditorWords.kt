@@ -38,6 +38,50 @@ object SettingsEditorWords {
         "That file is not a settings file this editor can read, so nothing was changed. " +
             "Open Fortnite once so it writes a fresh file, then open the editor again."
 
+    /** The editor opened, and the file it holds. A count is said only when it was read. */
+    fun opened(settings: Int, tabs: Int): String = when {
+        settings <= 0 -> "Opened ClientSettings.sav. The editor holds the file, but it read no settings."
+        tabs == 1 -> "Opened ClientSettings.sav. It holds $settings settings in 1 tab."
+        else -> "Opened ClientSettings.sav. It holds $settings settings in $tabs tabs."
+    }
+
+    /** The editor did not open, and why, in one sentence each. */
+    const val OPEN_NOT_SIGNED_IN =
+        "Not signed in to Epic, so the settings editor did not open. Sign in to Epic, then " +
+            "open the editor again."
+
+    const val OPEN_DOWNLOAD_FAILED =
+        "ClientSettings.sav could not be downloaded, so the editor did not open and nothing " +
+            "was changed. Check your connection, then try again."
+
+    const val OPEN_FAILED =
+        "The settings editor could not read that file, so it did not open and nothing was " +
+            "changed."
+
+    /** A change he asked for did not happen. The backend's own words stay in the log. */
+    const val NOT_CHANGED =
+        "That setting did not change, so nothing was changed. Choose the value again."
+
+    /** The draft was thrown away. */
+    const val DISCARDED =
+        "Your changes are discarded. Nothing was saved, and the file is as you downloaded it."
+
+    const val DISCARD_FAILED =
+        "Your changes were not discarded, so they are still here. Nothing was saved."
+
+    /** The editor was closed with changes that were never saved. */
+    const val CLOSED_UNSAVED =
+        "The settings editor is closed. Your changes were not saved, and the file in your " +
+            "Epic account is as it was."
+
+    /** A save he asked for could not even start. */
+    const val NOTHING_TO_SAVE =
+        "There is nothing to save, because no setting has changed yet."
+
+    const val BUILD_FAILED =
+        "The edited file could not be built, so nothing was saved and nothing in your Epic " +
+            "account was changed."
+
     /** Said before every save, every time. */
     const val CLOSE_FORTNITE =
         "Close Fortnite before you save, or Fortnite writes its own copy over your change."

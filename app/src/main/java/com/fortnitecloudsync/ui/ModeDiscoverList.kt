@@ -155,12 +155,12 @@ private fun DiscoverRowCard(row: DiscoverRow, onClick: () -> Unit) {
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                row.title,
+                row.title ?: DiscoverList.UNNAMED_ROW,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.clearAndSetSemantics {}
             )
             Text(
-                DiscoverRow.playersSpoken(row.playersNow),
+                DiscoverRow.playersSpoken(row.playersNow) ?: DiscoverList.COUNT_NOT_KNOWN,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.clearAndSetSemantics {}
