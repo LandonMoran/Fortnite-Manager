@@ -108,8 +108,14 @@ data class PassesUiState(
     val poolLine: String = "",
     /** The quests inside the Battle Pass, grouped. Empty groups are not sent. */
     val questGroups: List<QuestGroupLine> = emptyList(),
-    /** `12 quests in 5 groups.` Said once, above the groups. */
+    /** `298 quests.` Every quest the account has, before the filter shortens it. */
     val questLine: String = "",
+    /** The filter that is on, by its spoken name. Never a template name. */
+    val questFilter: String = com.fortnitecloudsync.progress.QuestFilter.default.spoken,
+    /** `Closest to done. 298 quests.` Or `No quests match Not started.` */
+    val questFilterLine: String = "",
+    /** `Updated 1 minute ago.` Said above the rows. Blank before the first read. */
+    val questAgeText: String = "",
     /** One short sentence when the quest text did not load. Otherwise blank. */
     val questNotice: String = "",
     /** True while the quest text is still being read. */
@@ -141,5 +147,15 @@ data class PassesActions(
     /** Ask before a claim. Nothing is sent until [confirmClaim]. */
     val askClaim: (String) -> Unit = {},
     val confirmClaim: () -> Unit = {},
-    val cancelClaim: () -> Unit = {}
+    val cancelClaim: () -> Unit = {},
+    /** Choose one of the seven filters by its enum name. */
+    val setQuestFilter: (String) -> Unit = {},
+    /** The Quests section is on screen: read now, then once a minute. */
+    val questSectionOpened: () -> Unit = {},
+    /** The Quests section left the screen: no more reads. */
+    val questSectionClosed: () -> Unit = {},
+    /** The app came back to the front: read now if the section is open. */
+    val questForeground: () -> Unit = {},
+    /** The app went behind another app: no reads. */
+    val questBackground: () -> Unit = {}
 )
