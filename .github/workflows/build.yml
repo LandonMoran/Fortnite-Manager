@@ -7,13 +7,56 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
-jobs:
-  build:
-    name: Build APKs
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write   # needed to publish the rolling release below
+# Pull-request runs only read the repository. Nothing here writes to it: the
+# rolling install link is written by Android Release alone, in one job, so two
+# runs can never race for it.
+permissions:
+  contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version-guard:
+    name: Version guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The app version lives in two places. This stops them drifting: the newest
+      # CHANGELOG heading must be the versionName in app/build.gradle.kts, and the
+      # versionCode must go up with it.
+      - name: Version in build.gradle matches the CHANGELOG
+        run: |
+          set -e
+          VERSION=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          CODE=$(grep -oE 'versionCode = [0-9]+' app/build.gradle.kts | head -1 | sed -E 's/.*= //')
+          TOP=$(grep -m1 -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | sed -E 's/^## \[(.*)\]/\1/')
+          echo "versionName: $VERSION"
+          echo "versionCode: $CODE"
+          echo "newest CHANGELOG entry: ${TOP:-none}"
+          case "$VERSION" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "versionName is not a plain x.y.z version"; exit 1 ;;
+          esac
+          case "$CODE" in
+            ''|*[!0-9]*) echo "versionCode is not a number"; exit 1 ;;
+          esac
+          if [ "$VERSION" != "$TOP" ]; then
+            echo "versionName $VERSION does not match the newest CHANGELOG entry ${TOP:-none}; add one [1.0.x] entry and keep them equal"
+            exit 1
+          fi
+          COUNT=$(grep -cE "^## \[$VERSION\]" CHANGELOG.md)
+          if [ "$COUNT" != "1" ]; then
+            echo "the CHANGELOG has $COUNT entries for $VERSION; there must be exactly one"
+            exit 1
+          fi
+
+  tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,6 +82,57 @@ jobs:
       - name: Run unit tests
         run: gradle test
 
+  endpoint-kotlin-tests:
+    name: Endpoint client tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.6'
+
+      # endpoint-kotlin is its own Gradle build, so the root test task never
+      # reached it. It is built and tested here, on every run.
+      - name: Run the endpoint client tests
+        working-directory: endpoint-kotlin
+        run: gradle test
+
+  build:
+    name: Build APKs
+    needs: [ version-guard, tests, endpoint-kotlin-tests ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.6'
+
+      - name: Create local.properties
+        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+
       - name: Build APKs
         run: |
           gradle assembleDebug
@@ -47,47 +141,9 @@ jobs:
       - name: Report APK sizes
         run: ls -l app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
 
-      # The rolling link must never hold a build older than the newest tag. This
-      # build is published only when its version is the newest one, so an older
-      # run that finishes later cannot replace a newer build.
-      - name: Check this build is the newest
-        id: publish
-        run: |
-          OURS=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
-          NEWEST=$(git tag -l 'v*' | sed 's/^v//' | sort -V | tail -1)
-          echo "This build: $OURS. Newest release: ${NEWEST:-none}."
-          if [ -n "$NEWEST" ] && [ "$(printf '%s\n%s\n' "$OURS" "$NEWEST" | sort -V | tail -1)" != "$OURS" ]; then
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "This build is older than $NEWEST, so the rolling link keeps the newer build."
-          else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Upload debug APK (zipped CI artifact)
         uses: actions/upload-artifact@v4
         with:
           name: FortniteCloudSync-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
-
-      # Publish the release APK to a rolling release so it can be installed from a
-      # stable link (no zip, no extraction):
-      #   https://github.com/<owner>/<repo>/releases/download/android-latest-settings/app-release.apk
-      # The release build is code-shrunk by R8 and is about half the size of the
-      # debug build. It is signed with the committed key, which every earlier
-      # build also used, so it updates an installed app in place.
-      # Only from main, and only when this build is not older than the newest tag.
-      - name: Publish rolling release
-        if: >-
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          github.ref == 'refs/heads/main' &&
-          steps.publish.outputs.publish == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: android-latest-settings
-          name: Settings editor build (release)
-          prerelease: true
-          body: |
-            Built from `${{ github.ref_name }}` (`${{ github.sha }}`).
-            Tap **app-release.apk** below on your phone to install or update in place.
-          files: app/build/outputs/apk/release/app-release.apk

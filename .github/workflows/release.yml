@@ -7,18 +7,63 @@ name: Android Release
 #
 # The same release APK also replaces the rolling `android-latest-settings` asset
 # `app-release.apk`, so the stable install link always carries the newest build.
+# This workflow is the ONLY writer of that link, and the concurrency group keeps
+# two release runs from writing it at the same time.
 on:
   push:
     branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: rolling-settings-link
+  cancel-in-progress: false
 
 jobs:
+  verify:
+    name: Tests before release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.6'
+
+      - name: Create local.properties
+        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+
+      # No release is cut from a build whose tests fail.
+      - name: Run unit tests
+        run: gradle test
+
+      - name: Version in build.gradle matches the CHANGELOG
+        run: |
+          set -e
+          VERSION=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          TOP=$(grep -m1 -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | sed -E 's/^## \[(.*)\]/\1/')
+          if [ "$VERSION" != "$TOP" ]; then
+            echo "versionName $VERSION does not match the newest CHANGELOG entry ${TOP:-none}"
+            exit 1
+          fi
+
   release:
     name: Build & publish release
+    needs: verify
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
