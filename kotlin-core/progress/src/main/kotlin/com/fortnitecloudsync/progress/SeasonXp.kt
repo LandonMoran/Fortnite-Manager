@@ -94,17 +94,30 @@ class SeasonXpApi(
             return out
         }
 
-        /** The XP for one quest, or null when it pays none or is unknown. */
-        fun of(xp: Map<String, Int>?, templateId: String): Int? =
-            xp?.get(templateId.lowercase(Locale.US))?.takeIf { it > 0 }
+        /**
+         * The XP for one quest, or null when it pays none or is unknown.
+         *
+         * The profile writes `Quest:quest_s44_bp_br_c1_04`; the XP service
+         * writes `Quest_S44_BP_BR_C1_04`. The prefix and the case are not part
+         * of the quest, so both are removed before the join.
+         */
+        fun of(xp: Map<String, Int>?, templateId: String): Int? {
+            if (xp == null) return null
+            val bare = templateId
+                .removePrefix("Quest:")
+                .removePrefix("quest:")
+                .lowercase(Locale.US)
+            return xp[bare]?.takeIf { it > 0 }
+                ?: xp[templateId.lowercase(Locale.US)]?.takeIf { it > 0 }
+        }
     }
 }
 
 /** The words for a season XP amount, and for the one XP pool. */
 object SeasonXpText {
 
-    /** `10000 season XP` */
-    fun amount(xp: Int): String = "$xp season XP"
+    /** `10,000 XP`. The same XP source the app already uses for a quest. */
+    fun amount(xp: Int): String = ProgressText.grouped(xp) + " XP"
 
     /**
      * Said once in the Battle Pass header. One XP pool fills every pass he owns,
