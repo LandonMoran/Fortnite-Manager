@@ -113,6 +113,8 @@ data class ShellActions(
     val applySetting: (String, String) -> Unit = { _, _ -> },
     val discardSettings: () -> Unit = {},
     val saveSettings: () -> Unit = {},
+    /** Say where the newest settings backup is, when he asks. */
+    val saySettingsBackup: () -> Unit = {},
     /** Pick one settings file from the list, then open it. */
     val pickSettingsFile: (String) -> Unit = {},
     /** Read the settings file list again after it could not be read. */
@@ -289,7 +291,7 @@ fun ShellScreen(
                     onClick = { actions.selectTab(tab) },
                     text = {
                         // The tab's own name node is cleared, so the tab is one
-                        // node: "Battle Pass, tab, selected", said once.
+                        // node: \"Battle Pass, tab, selected\", said once.
                         Text(tab.label, modifier = Modifier.clearAndSetSemantics {})
                     },
                     // The label is described on the control itself, so the role,
