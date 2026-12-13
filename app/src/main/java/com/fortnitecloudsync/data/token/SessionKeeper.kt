@@ -325,7 +325,7 @@ class SessionKeeper(
         }
         // The Epic sign-in keeps its own flag and its own sentence.
         val epic = epicToken() ?: return null
-        try {
+        return try {
             val granted = party.mint(epic)
             lastFailure = null
             partyFailure = null
