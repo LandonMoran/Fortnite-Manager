@@ -291,7 +291,7 @@ fun ShellScreen(
                     onClick = { actions.selectTab(tab) },
                     text = {
                         // The tab's own name node is cleared, so the tab is one
-                        // node: \"Battle Pass, tab, selected\", said once.
+                        // node: the name, the role and the selected state, said once.
                         Text(tab.label, modifier = Modifier.clearAndSetSemantics {})
                     },
                     // The label is described on the control itself, so the role,
