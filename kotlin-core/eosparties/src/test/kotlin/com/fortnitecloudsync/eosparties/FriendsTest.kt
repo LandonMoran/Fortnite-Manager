@@ -192,7 +192,8 @@ class FriendsTest {
     @Test
     fun aRefusedReadSaysItFailedAndKeepsNoEmptyAnswer() {
         val logs = mutableListOf<String>()
-        val transport = RecordingTransport(PartyResponse(403, """{"errorCode":"errors.com.epicgames.forbidden"}"""))
+        val refused = PartyResponse(403, """{"errorCode":"errors.com.epicgames.forbidden"}""")
+        val transport = RecordingTransport(refused, refused)
         val reader = Friends(
             transport = transport,
             accessToken = { TOKEN },
