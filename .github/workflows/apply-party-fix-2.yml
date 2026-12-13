@@ -1,0 +1,29 @@
+name: Apply party fix 2
+
+# One-shot: applies the small compile fix, then deletes the patch and itself.
+on:
+  push:
+    branches: [ "fix/party-token-retry" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply the compile fix
+        run: |
+          set -euo pipefail
+          base64 -d ci/party-fix2.b64 > /tmp/fix2.patch
+          git apply --check /tmp/fix2.patch
+          git apply /tmp/fix2.patch
+          rm -f ci/party-fix2.b64 .github/workflows/apply-party-fix-2.yml
+          git config user.name "Fortnite Cloud Sync"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Party token: compile fix and the refused-token test"
+          git push
