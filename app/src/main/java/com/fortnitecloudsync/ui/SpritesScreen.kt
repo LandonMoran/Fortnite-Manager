@@ -220,7 +220,7 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
                             modifier = Modifier.clearAndSetSemantics { }
                         )
                         Text(
-                            "Summon cost ${SpritesText.cost(sprite.summonCost)}",
+                            SpritesText.costLine(sprite.summonCost).trimEnd('.'),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.clearAndSetSemantics { }
