@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,10 +38,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fortnitecloudsync.data.SettingsEditorWords
 import com.fortnitecloudsync.data.model.FortniteSetting
 
 
@@ -60,8 +63,15 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onApply: (String, String) -> Unit,
     onDiscard: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onPickFile: (String) -> Unit,
+    onRetryFiles: () -> Unit
 ) {
+    // Nothing is opened until he picks a file: the list comes first.
+    if (!state.settingsLoaded) {
+        SettingsFilePicker(state, onBack, onPickFile, onRetryFiles)
+        return
+    }
     var search by remember { mutableStateOf("") }
     var chosenTab by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<FortniteSetting?>(null) }
@@ -287,6 +297,110 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+/**
+ * The settings file picker: one row for each settings file in his Epic cloud storage.
+ *
+ * Nothing is opened until he picks a row. Each row says the file's name, its size and
+ * when the game last wrote it, in words, and the file he used last is first. A list that
+ * could not be read says so and offers to try again; it never guesses a file.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsFilePicker(
+    state: AppState,
+    onBack: () -> Unit,
+    onPickFile: (String) -> Unit,
+    onRetryFiles: () -> Unit
+) {
+    val rows = remember(state.settingsFileChoices, state.appSettings.settingsLastFile) {
+        settingsFileRows(
+            state.settingsFileChoices,
+            state.appSettings.settingsLastFile,
+            SETTINGS_FILE_NAME_VALUE
+        )
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Choose a settings file") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.Default.ArrowBack,
+                            contentDescription = "Back to settings"
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = SettingsEditorWords.PICKER_HINT,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics {
+                    contentDescription = SettingsEditorWords.PICKER_HINT
+                }
+            )
+            if (rows.isEmpty()) {
+                Text(
+                    text = state.settingsPickerNote.ifBlank { SettingsEditorWords.NOT_FOUND_ANY },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = onRetryFiles,
+                    enabled = !state.isLoading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .semantics {
+                            contentDescription = "Try again. Read the settings file list again."
+                        }
+                ) { Text("Try again") }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(rows, key = { it.name }) { row ->
+                        Surface(
+                            onClick = { onPickFile(row.name) },
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .semantics { contentDescription = row.spoken }
+                        ) {
+                            Text(
+                                text = row.spoken,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .clearAndSetSemantics { }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
