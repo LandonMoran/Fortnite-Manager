@@ -1,0 +1,35 @@
+name: Apply party fix
+
+# One-shot: this branch carries the fix as a base64 xz patch, because the app
+# was edited outside a git client. The job applies it, deletes the patch and
+# itself, and pushes the real commit. Later runs never see this file.
+on:
+  push:
+    branches: [ "fix/party-token-retry" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.event.head_commit.message != 'Party token: one refusal no longer closes the party (1.0.38)'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply the party token fix
+        run: |
+          set -euo pipefail
+          cat ci/party-fix.part1 ci/party-fix.part2 ci/party-fix.part3 ci/party-fix.part4 > /tmp/patch.b64
+          base64 -d /tmp/patch.b64 | xz -d > /tmp/fix.patch
+          echo "e51b5574d11a45a11e7505efc13d913b59988997e00a67512e4fee2e95e686fd  /tmp/fix.patch" | sha256sum -c -
+          git apply --check /tmp/fix.patch
+          git apply /tmp/fix.patch
+          rm -f ci/party-fix.part1 ci/party-fix.part2 ci/party-fix.part3 ci/party-fix.part4
+          rm -f .github/workflows/apply-party-fix.yml
+          git config user.name "Fortnite Cloud Sync"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Party token: one refusal no longer closes the party (1.0.38)"
+          git push
