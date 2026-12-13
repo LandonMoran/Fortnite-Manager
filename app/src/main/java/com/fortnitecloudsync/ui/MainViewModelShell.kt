@@ -21,6 +21,7 @@ import com.fortnitecloudsync.data.DiscoverFeed
 import com.fortnitecloudsync.data.DiscoverList
 import com.fortnitecloudsync.data.DiscoverRow
 import com.fortnitecloudsync.data.DiscoverTap
+import com.fortnitecloudsync.data.afterFailedRefresh
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
@@ -480,13 +481,15 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 runCatching { feed.load() }.getOrNull()
             }.orEmpty()
             if (panels.isEmpty()) {
-                // One short sentence, and the app's own modes under it.
-                log(DiscoverList.FALLBACK_SENTENCE)
+                // A failed refresh keeps the good list from before, and the
+                // sentence says which of the two it is.
+                val kept = afterFailedRefresh(_state.value.discoverPanels)
+                log(kept.note)
                 _state.value = _state.value.copy(
-                    discoverPanels = emptyList(),
+                    discoverPanels = kept.panels,
                     discoverLoading = false,
                     discoverLoaded = true,
-                    discoverNote = DiscoverList.FALLBACK_SENTENCE
+                    discoverNote = kept.note
                 )
             } else {
                 _state.value = _state.value.copy(
@@ -523,9 +526,12 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         val target = ChangeTarget.row(row)
         _state.value = _state.value.copy(shell = _state.value.shell.choose(target))
         speak(target.kindSpoken)
-        // A record with no team size offers none, so only privacy is asked.
+        // A record with no team size offers none, so the team size he already
+        // plays is used. One playlist code serves every team size, and a change
+        // with no team size could never be sent.
         if (target.teams.isEmpty()) {
-            _state.value = _state.value.copy(shell = _state.value.shell.startChange(null))
+            val team = startTeam(row, usual.teamKey)
+            _state.value = _state.value.copy(shell = _state.value.shell.startChange(team))
         }
     }
 
@@ -578,6 +584,38 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 )
             }
         }
+    }
+
+    // The cloud file list ---------------------------------------------------------
+
+    /**
+     * Read the cloud file list. The settings editor needs it to find the settings
+     * file that Epic holds, so the list stays a small read with no screen of its
+     * own. Nothing is downloaded, uploaded or deleted from here.
+     */
+    internal suspend fun refreshFilesInternal() {
+        if (!authRepository.isAuthenticated) {
+            log("Not signed in to Epic. Sign in to Epic, then refresh the file list.")
+            return
+        }
+        log("Reading your Epic cloud storage file list now.")
+        cloudRepository.listFiles(true)
+            .onSuccess { (files, filteredCount) ->
+                val msg = if (filteredCount > 0) {
+                    "Found ${files.size} files in cloud storage (filtered $filteredCount restricted files)"
+                } else {
+                    "Found ${files.size} files in cloud storage"
+                }
+                log(msg)
+                _state.value = _state.value.copy(
+                    cloudFiles = files,
+                    cloudStatus = "Cloud sync: ${files.size} files, checked at " +
+                        timestampFormat.format(Date())
+                )
+            }
+            .onFailure { e ->
+                log("Failed to list files: ${e.message}")
+            }
     }
 
     /**
