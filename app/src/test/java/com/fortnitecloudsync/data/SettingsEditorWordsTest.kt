@@ -42,9 +42,15 @@ class SettingsEditorWordsTest {
             SettingsEditorWords.LOOKING_FOR_ANY,
             SettingsEditorWords.NOT_FOUND_ANY,
             SettingsEditorWords.NONE_READ,
+            SettingsEditorWords.PICKER_HINT,
+            SettingsEditorWords.chooseOne(8),
+            SettingsEditorWords.chooseOne(1),
+            SettingsEditorWords.LIST_FAILED,
+            SettingsEditorWords.NOT_IN_LIST,
             SettingsEditorWords.ONLY_THIS_FILE,
             SettingsEditorWords.WRONG_FILE,
             SettingsEditorWords.openedFrom("ClientSettingsXSX.Sav", 676, 8),
+            SettingsEditorWords.savedFrom("ClientSettingsXSX.Sav", 4096),
             SettingsEditorWords.CLOSE_FORTNITE,
             SettingsEditorWords.REPLACES,
             SettingsEditorWords.SAVE_FAILED,
@@ -118,7 +124,7 @@ class SettingsEditorWordsTest {
     }
 
     @Test
-    fun the_editor_tries_every_settings_file_and_writes_back_the_one_it_read() {
+    fun the_editor_opens_only_the_file_he_picks_and_saves_it_back() {
         val source = File(
             "src/main/java/com/fortnitecloudsync/ui/MainViewModelFortniteSettings.kt"
         ).readText()
@@ -129,21 +135,16 @@ class SettingsEditorWordsTest {
                 t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
             }
             .joinToString("\n")
-        assertTrue("the files are not tried in order", code.contains("for (file in settingsFileOrder("))
-        assertTrue("a name that is not a settings file is not refused", code.contains("isSettingsFileName(fileName)"))
+        assertTrue("the picker is not opened", code.contains("settingsPickerOpen = true"))
+        assertTrue("the picked file is not opened", code.contains("fun chooseSettingsFile("))
+        assertTrue(
+            "a name that is not a settings file is not refused",
+            code.contains("isSettingsFileName(fileName)")
+        )
         assertTrue(
             "a file that cannot be read is refused without a word",
             code.contains("SettingsEditorWords.WRONG_FILE")
         )
-        assertTrue(
-            "the last refusal is only logged",
-            code.contains("SettingsEditorWords.NONE_READ")
-        )
-        assertFalse(
-            "the single fixed file is picked again",
-            code.contains("settingsFiles.firstOrNull {")
-        )
-        assertFalse("a console file is hard-coded again", code.contains("ClientSettingsXSX"))
         assertTrue(
             "the opened file is not remembered for the save",
             code.contains("settingsFileName = file.uniqueFilename")
@@ -155,6 +156,7 @@ class SettingsEditorWordsTest {
         assertTrue("the save warns first", code.contains("SettingsEditorWords.beforeSave()"))
         assertTrue("the read-back is not checked", code.contains("SettingsEditorWords.notProven()"))
         assertTrue("the save is not proved before it is said", code.contains("contentEquals(bytes)"))
+        assertFalse("a console file is hard-coded again", code.contains("ClientSettingsXSX"))
     }
 
     @Test

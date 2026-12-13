@@ -44,6 +44,13 @@ class AppSettingsTest {
     }
 
     @Test
+    fun the_file_the_editor_used_last_survives_a_save_and_a_load() {
+        val written = AppSettings(settingsLastFile = "ClientSettingsXSX.Sav")
+        assertEquals("ClientSettingsXSX.Sav", AppSettings.from(written.toMap()).settingsLastFile)
+        assertEquals("", AppSettings.DEFAULT.settingsLastFile)
+    }
+
+    @Test
     fun an_unknown_or_broken_value_keeps_the_default() {
         val loaded = AppSettings.from(
             mapOf(
