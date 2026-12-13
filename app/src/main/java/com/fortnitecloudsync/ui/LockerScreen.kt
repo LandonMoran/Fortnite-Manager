@@ -95,9 +95,29 @@ internal fun equipSentence(name: String): String = "Equip $name now"
 internal fun slotSentence(slot: LockerSlotLine): String =
     "${slot.label}: ${slot.equipped}. Choose to open every ${slot.label} item you own."
 
+/**
+ * A channel or a style tag as words.
+ *
+ * Epic sends these as codes, for example `style_01` or `MaterialVariants`. The
+ * words are tidied the same way as the rest of the locker, so a raw code is never
+ * read out.
+ */
+internal fun styleWord(raw: String): String {
+    val joined = raw.trim().split('_').map { it.trim() }.filter { it.isNotEmpty() }
+        .joinToString(" ")
+    if (joined.isEmpty()) return ""
+    // A code in lower case reads as a sentence start; a name the game already
+    // capitalised is kept as it came.
+    val plain = joined.all { it.isLowerCase() || it.isDigit() || it == ' ' }
+    return if (plain) joined.replaceFirstChar { letter -> letter.uppercase() } else joined
+}
+
 /** One style choice, said as words: which style, and whether it is on. */
-internal fun styleSentence(channel: String, tag: String, selected: Boolean): String =
-    "$channel: $tag" + if (selected) ", on" else ", off"
+internal fun styleSentence(channel: String, tag: String, selected: Boolean): String {
+    val channelWords = styleWord(channel).ifBlank { "Style" }
+    val tagWords = styleWord(tag).ifBlank { "no name from the game" }
+    return "$channelWords: $tagWords" + if (selected) ", on" else ", off"
+}
 
 @Composable
 private fun LockerRoot(state: LockerUiState, actions: LockerActions) {
