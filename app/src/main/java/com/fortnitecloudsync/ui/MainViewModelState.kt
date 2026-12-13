@@ -154,6 +154,10 @@ data class AppState(
     val friendQuery: String = "",
     val friends: List<Friend> = emptyList(),
     val friendsBusy: Boolean = false,
+    /** The friends the query keeps, from the list already read. Never a new call. */
+    val friendResults: List<Friend> = emptyList(),
+    /** True once a friends read has finished, so an empty list is a real answer. */
+    val friendsLoaded: Boolean = false,
     val chatTarget: ChatTarget? = null,
     val chatTitle: String = "",
     val chatMessages: List<ChatLine> = emptyList(),

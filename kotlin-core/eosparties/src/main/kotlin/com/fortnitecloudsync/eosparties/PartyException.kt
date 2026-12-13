@@ -31,6 +31,13 @@ class PartyException(
         const val PARTY_LINK_REFUSED =
             "The party service did not accept the party link. It will try again."
 
+        /**
+         * The party service kept refusing after a fresh token. The line says what
+         * still works, because friends and quests never use the party token.
+         */
+        const val PARTY_UNAVAILABLE =
+            "The party service is not answering. Friends and quests still work."
+
         // The party service answers with
         // {"errorCode":"...","errorMessage":"...","numericErrorCode":1002,...}.
         private val errorCodePattern = Regex("\"errorCode\"\\s*:\\s*\"([^\"]+)\"")

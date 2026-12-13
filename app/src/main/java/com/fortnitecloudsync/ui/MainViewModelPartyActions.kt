@@ -123,29 +123,15 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
         }
     }
 
-    /** Find a friend by name, so one tap can invite them. */
+    /**
+     * Filter the friends already read. No keystroke sends a request, and the
+     * list is never drawn empty while it is still loading.
+     */
     fun searchFriends(query: String) {
-        _state.value = _state.value.copy(friendQuery = query)
-        if (query.isBlank()) {
-            _state.value = _state.value.copy(friends = emptyList(), friendsBusy = false)
-            return
-        }
-        val account = Session.accountId() ?: return
-        _state.value = _state.value.copy(friendsBusy = true)
-        viewModelScope.launch {
-            val found = withContext(Dispatchers.IO) {
-                runCatching {
-                    Friends(UrlConnectionTransport(), { Session.epicToken() }, account).search(query)
-                }.getOrNull()
-            }
-            if (_state.value.friendQuery != query) return@launch
-            if (found == null) {
-                _state.value = _state.value.copy(friendsBusy = false, friends = emptyList())
-                speak("Your friends list could not be read. Check your connection, then search again.")
-            } else {
-                _state.value = _state.value.copy(friendsBusy = false, friends = found)
-            }
-        }
+        _state.value = _state.value.copy(
+            friendQuery = query,
+            friendResults = filterFriends(_state.value.friends, query)
+        )
     }
 
     fun inviteFriend(friend: Friend) {

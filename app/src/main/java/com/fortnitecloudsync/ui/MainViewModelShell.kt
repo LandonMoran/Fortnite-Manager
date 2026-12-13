@@ -101,6 +101,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         if (tab == ShellTab.PARTY) {
             // The Party tab opened: a party failure from before is forgotten.
             Session.retryParty()
+            loadFriends()
             refreshParty()
         }
     }

@@ -11,6 +11,7 @@ import com.fortnitecloudsync.data.QuestRowLine
 import com.fortnitecloudsync.data.RewardGroupLine
 import com.fortnitecloudsync.data.RewardRowLine
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.eosparties.PartyTransport
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.progress.AthenaProgress
@@ -287,7 +288,13 @@ class PassesViewModel(
             return
         }
         ensureQuestTexts()
-        entries = QuestCatalogue.entries(athena, { id -> text.cached(id) }, xp)
+        entries = QuestCatalogue.entries(
+            athena,
+            { id -> text.cached(id) },
+            xp,
+            log = StatusLog::add,
+            dropWithoutText = !textFailed
+        )
         lastQuestReadAt = now()
         if (initial || !completeBaseline) {
             lastComplete = completeIds()
@@ -422,7 +429,13 @@ class PassesViewModel(
 
         progress = athena
         ensureQuestTexts()
-        entries = QuestCatalogue.entries(athena, { id -> text.cached(id) }, xp)
+        entries = QuestCatalogue.entries(
+            athena,
+            { id -> text.cached(id) },
+            xp,
+            log = StatusLog::add,
+            dropWithoutText = !textFailed
+        )
         val finished = completeIds() - lastComplete
         lastQuestReadAt = now()
         publishQuests()

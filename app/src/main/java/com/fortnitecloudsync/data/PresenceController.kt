@@ -25,7 +25,7 @@ data class PresenceUiState(
     val busy: Boolean = false,
     val checked: Boolean = false,
     val sentence: String? = null,
-    val mode: String = "Unknown mode",
+    val mode: String = "not in a party",
     val inMatch: Boolean = false,
     val countdown: String? = null,
     val countdownId: Long = 0L

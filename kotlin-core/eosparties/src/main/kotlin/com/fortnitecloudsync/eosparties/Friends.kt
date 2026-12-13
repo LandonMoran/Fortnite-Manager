@@ -1,10 +1,16 @@
 package com.fortnitecloudsync.eosparties
 
+import java.util.Locale
 import java.util.UUID
 
 // One friend, as the invite screen speaks them: the account id the party invite
 // needs, and the name to say.
-data class Friend(val accountId: String, val displayName: String)
+data class Friend(
+    val accountId: String,
+    val displayName: String,
+    /** `online`, `away` or `offline` when the list said so, else blank. */
+    val presence: String = ""
+)
 
 // One person who asked to be a friend. The friends service lists these on its
 // own route, "incoming"; accept and decline are the two writes below.
@@ -43,14 +49,62 @@ class Friends(
     private val accountId: String,
     private val friendsBaseUrl: String = DEFAULT_FRIENDS_BASE_URL,
     private val newCorrelationId: () -> String = { UUID.randomUUID().toString() },
-    private val userAgent: String = EpicUserAgent.VALUE
+    private val userAgent: String = EpicUserAgent.VALUE,
+    /** One line per failed read, with the status and Epic's own code. */
+    private val log: (String) -> Unit = {}
 ) {
 
-    /** Every friend of this account. */
-    fun all(): List<Friend> {
-        val root = readSummary() ?: return emptyList()
+    /** True when the last list read did not answer, so empty is not an answer. */
+    var lastReadFailed = false
+        private set
 
-        return Json.listOrNull(root["friends"]).orEmpty().mapNotNull { item ->
+    /**
+     * Every friend of this account, from the summary the game's client reads.
+     *
+     * The list route is the fallback. The summary also has to answer on the
+     * Epic `eg1` token: the same URL answered 401 with the EOS party token.
+     */
+    fun all(): List<Friend> {
+        lastReadFailed = false
+        val root = try {
+            readSummary()
+        } catch (e: PartyException) {
+            val statusPart = if (e.status == null) "no answer" else "HTTP ${e.status}"
+            log("Friends: reading your friends failed ($statusPart).")
+            null
+        }
+        if (root != null) return friendsIn(root["friends"])
+        return readFriendList().orEmpty()
+    }
+
+    /** The list route: a bare list, with presence when Epic sends it. */
+    private fun readFriendList(): List<Friend>? {
+        val token = tokenOrThrow(READING)
+        val response = try {
+            transport.send(
+                PartyRequest(
+                    method = "GET",
+                    url = friendsListUrl(),
+                    headers = headers(token),
+                    body = null
+                )
+            )
+        } catch (e: Exception) {
+            fail(READING, null, null)
+            return null
+        }
+        if (!response.isSuccess) {
+            fail(READING, response.status, PartyException.epicErrorCode(response.body))
+            return null
+        }
+        val list = runCatching { Json.listOrNull(Json.parse(response.body)) }.getOrNull()
+            ?: return null
+        return friendsIn(list)
+    }
+
+    /** The friends in a list answer, with presence when an entry carries it. */
+    private fun friendsIn(items: Any?): List<Friend> =
+        Json.listOrNull(items).orEmpty().mapNotNull { item ->
             val record = Json.mapOrNull(item) ?: return@mapNotNull null
             val id = Json.text(record["accountId"]).orEmpty()
             if (id.isBlank()) return@mapNotNull null
@@ -58,8 +112,26 @@ class Friends(
             val name = Json.text(record["displayName"])
                 ?: Json.text(record["alias"])
                 ?: ""
-            Friend(id, name)
+            Friend(id, name, presence(record))
         }
+
+    /** `online`, `away` or `offline`, only when the entry says one of them. */
+    private fun presence(record: Map<String, Any?>): String {
+        val raw = (Json.text(record["status"]) ?: Json.text(record["presence"])).orEmpty()
+        return when (raw.trim().lowercase(Locale.US)) {
+            "online" -> "online"
+            "away" -> "away"
+            "offline" -> "offline"
+            else -> ""
+        }
+    }
+
+    /** One log line: the step, the status and Epic's own code. */
+    private fun fail(step: String, status: Int?, code: String?) {
+        lastReadFailed = true
+        val statusPart = if (status == null) "no answer" else "HTTP $status"
+        val codePart = if (code.isNullOrBlank()) "" else " [$code]"
+        log("Friends: $step failed ($statusPart)$codePart.")
     }
 
     /**
@@ -216,6 +288,10 @@ class Friends(
         friendsBaseUrl.trimEnd('/') + "/friends/api/v1/" +
             PartyJson.encode(accountId) + "/summary"
 
+    private fun friendsListUrl(): String =
+        friendsBaseUrl.trimEnd('/') + "/friends/api/v1/" +
+            PartyJson.encode(accountId) + "/friends"
+
     private fun incomingUrl(): String =
         friendsBaseUrl.trimEnd('/') + "/friends/api/v1/" +
             PartyJson.encode(accountId) + "/incoming"
@@ -225,14 +301,11 @@ class Friends(
             PartyJson.encode(accountId) + "/friends/" +
             PartyJson.encode(friendAccountId)
 
-    /** A failed read says which list could not be read, not that a write failed. */
-    private fun readSentence(status: Int, what: String = "friend list"): String = when (status) {
-        401, 403 -> "Epic refused the $what. Sign in again."
-        404 -> "Epic could not find your $what."
-        429 -> "Epic is busy. Try again in a moment."
-        in 500..599 -> "Epic had a problem with the $what. Try again in a moment."
-        else -> "The $what could not be read. Epic sent code $status."
-    }
+    /**
+     * A failed read says plainly that the list did not load and that it will try
+     * again. No sign-in line: the friends list uses the Epic token, which works.
+     */
+    private fun readSentence(status: Int, what: String = "friend list"): String = READ_FAILED
 
     /**
      * The friends service is not the party service, so its refusals say friends.
@@ -271,6 +344,9 @@ class Friends(
 
         /** Enough to read out, few enough to tap without scrolling for long. */
         const val MAX_RESULTS = 10
+
+        /** Said when the friends list did not answer. The app tries again once. */
+        const val READ_FAILED = "The friends list did not load. It will try again."
 
         private const val READING = "reading your friends"
         private const val READING_REQUESTS = "reading your friend requests"

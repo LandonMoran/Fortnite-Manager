@@ -29,6 +29,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.fortnitecloudsync.data.FriendFilter
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.eosparties.EosPartyApi
@@ -49,6 +50,7 @@ import kotlinx.coroutines.withContext
 data class PartyExtrasState(
     val busy: Boolean = false,
     val query: String = "",
+    val all: List<Friend> = emptyList(),
     val found: List<Friend> = emptyList(),
     val searched: Boolean = false,
     val requests: List<FriendRequest> = emptyList(),
@@ -79,36 +81,18 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun query(text: String) {
-        _state.value = _state.value.copy(query = text)
+        _state.value = _state.value.copy(
+            query = text,
+            found = filtered(_state.value.all, text)
+        )
     }
 
-    /** Find a friend by name. Only this button reads the friend list. */
+    /** Filter the list already read. No keystroke sends a request. */
     fun search() {
-        val wanted = _state.value.query.trim()
-        if (wanted.isEmpty()) {
-            _state.value = _state.value.copy(found = emptyList(), searched = false, notice = "")
-            return
-        }
-        if (_state.value.busy) return
-        _state.value = _state.value.copy(busy = true, notice = "")
-        viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    Friends(transport, { Session.epicToken() }, accountId()).search(wanted)
-                }
-            }
-            _state.value = _state.value.copy(busy = false, searched = true)
-            result.onSuccess { friends ->
-                _state.value = _state.value.copy(found = friends)
-                if (friends.isEmpty()) {
-                    speak("No friend is named \"$wanted\". Search for another name.")
-                }
-            }
-            result.onFailure { error ->
-                _state.value = _state.value.copy(found = emptyList())
-                speak(sentence(error, "friends"))
-            }
-        }
+        _state.value = _state.value.copy(
+            searched = true,
+            found = filtered(_state.value.all, _state.value.query)
+        )
     }
 
     /** Ask to join one friend's party. */
@@ -243,6 +227,39 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    /** Read the whole list once, when the window opens. */
+    fun openList() {
+        if (_state.value.busy) return
+        _state.value = _state.value.copy(busy = true, notice = "")
+        viewModelScope.launch {
+            var list = withContext(Dispatchers.IO) { readList { Session.epicToken() } }
+            if (list == null) {
+                list = withContext(Dispatchers.IO) { readList { Session.freshEpicToken() } }
+            }
+            if (list == null) {
+                _state.value = _state.value.copy(
+                    busy = false, searched = true, all = emptyList(), found = emptyList()
+                )
+                speak(Friends.READ_FAILED)
+                return@launch
+            }
+            _state.value = _state.value.copy(
+                busy = false,
+                searched = true,
+                all = list,
+                found = filtered(list, _state.value.query)
+            )
+        }
+    }
+
+    private fun readList(token: () -> String?): List<Friend>? {
+        val reader = Friends(transport, token, accountId(), log = StatusLog::add)
+        return runCatching { reader.all().takeIf { !reader.lastReadFailed } }.getOrNull()
+    }
+
+    private fun filtered(all: List<Friend>, query: String): List<Friend> =
+        FriendFilter.of(all, query)
+
     private fun sentence(error: Throwable, what: String): String {
         val party = error as? PartyException
         return party?.speakable
@@ -268,7 +285,10 @@ internal fun PartyExtrasBar() {
             .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
         OutlinedButton(
-            onClick = { asking = true },
+            onClick = {
+                asking = true
+                viewModel.openList()
+            },
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .semantics { contentDescription = "Ask to join a friend's party" }
@@ -291,6 +311,7 @@ internal fun PartyExtrasBar() {
             state = state,
             onQuery = viewModel::query,
             onSearch = viewModel::search,
+            onRefresh = viewModel::openList,
             onAsk = viewModel::ask,
             onClose = { asking = false }
         )
@@ -310,6 +331,7 @@ private fun AskToJoinDialog(
     state: PartyExtrasState,
     onQuery: (String) -> Unit,
     onSearch: () -> Unit,
+    onRefresh: () -> Unit,
     onAsk: (Friend) -> Unit,
     onClose: () -> Unit
 ) {
@@ -321,21 +343,30 @@ private fun AskToJoinDialog(
                 OutlinedTextField(
                     value = state.query,
                     onValueChange = onQuery,
-                    label = { Text("Friend's name") },
+                    label = { Text("Search your friends") },
                     singleLine = true,
                     modifier = Modifier.semantics {
-                        contentDescription = "Friend's name to search for"
+                        contentDescription = "Search the friends list. It filters as you type."
                     }
                 )
-                Button(
-                    onClick = onSearch,
-                    enabled = !state.busy,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .semantics { contentDescription = "Search your friends for this name" }
-                ) { Text(if (state.busy) "Searching your friends" else "Search your friends") }
+                if (state.busy) {
+                    Text(
+                        "Reading your friends.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                } else if (state.all.isEmpty()) {
+                    Text(
+                        "Your friends list is empty. Epic sent no friends.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                } else if (state.found.isEmpty()) {
+                    Text(
+                        "No friend is named \"${state.query}\".",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
                 state.found.forEach { friend ->
+                    val line = friendLine(friend)
                     Button(
                         onClick = { onAsk(friend) },
                         enabled = !state.busy,
@@ -344,16 +375,20 @@ private fun AskToJoinDialog(
                             .heightIn(min = 48.dp)
                             .semantics {
                                 contentDescription =
-                                    "Ask to join ${friend.displayName}'s party"
+                                    "Ask to join ${friend.displayName}'s party. $line"
                             }
                     ) { Text("Ask to join ${friend.displayName}'s party") }
                 }
-                if (!state.busy && state.searched && state.found.isEmpty()) {
-                    Text(
-                        "No friend matches that name. Try another name.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+                OutlinedButton(
+                    onClick = onRefresh,
+                    enabled = !state.busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .semantics { contentDescription = "Refresh the friends list" }
+                ) { Text("Refresh the friends list") }
+
+
                 if (state.notice.isNotBlank()) {
                     Text(
                         state.notice,

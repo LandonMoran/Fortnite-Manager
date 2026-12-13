@@ -43,6 +43,7 @@ internal fun shellActions(
     promoteMember = { id, name -> viewModel.promoteMember(id, name) },
     kickMember = { id, name -> viewModel.kickMember(id, name) },
     friendQuery = { query -> viewModel.searchFriends(query) },
+    loadFriends = { viewModel.loadFriends() },
     inviteFriend = { friend -> viewModel.inviteFriend(friend) },
     openPartyChat = { viewModel.openPartyChat() },
     openWhisper = { friend -> viewModel.openWhisper(friend) },

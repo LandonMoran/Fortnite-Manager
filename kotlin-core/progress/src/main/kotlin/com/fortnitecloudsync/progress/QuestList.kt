@@ -113,15 +113,7 @@ data class QuestEntry(
      * description, else its friendly name. A template name is not words.
      */
     val description: String?
-        get() {
-            val words = text ?: return null
-            val objective = words.objectives.values
-                .firstOrNull { it.description.isNotBlank() }
-                ?.description
-            if (!objective.isNullOrBlank()) return objective
-            if (words.description.isNotBlank()) return words.description
-            return QuestSentence.words(words.name)
-        }
+        get() = text?.rowText()
 
     /** True when the quest is done: claimed by him, or at its target. */
     val complete: Boolean get() = claimed || target()?.complete == true
@@ -233,11 +225,19 @@ object QuestCatalogue {
     fun entries(
         progress: AthenaProgress?,
         texts: (String) -> QuestText?,
-        xp: Map<String, Int>?
+        xp: Map<String, Int>?,
+        log: (String) -> Unit = {},
+        dropWithoutText: Boolean = true
     ): List<QuestEntry> {
         val source = progress ?: return emptyList()
-        return source.quests.map { quest ->
+        return source.quests.mapNotNull { quest ->
             val text = texts(quest.templateId)
+            if (dropWithoutText && text?.rowText().isNullOrBlank()) {
+                // No objective, no description and no name: the row would say
+                // nothing, so it is left out and its template id goes to the log.
+                log("Quest text: no words for ${quest.templateId}, so the quest is left out.")
+                return@mapNotNull null
+            }
             val bundle = quest.bundleTemplate(source.bundles)
             QuestEntry(
                 quest = quest,
@@ -396,6 +396,19 @@ data class QuestRow(val templateId: String, val sentence: String)
  * A quest has no claim step: Epic pays the XP when the quest is finished, so a
  * row never says claimed or not claimed.
  */
+/** Objective text first, then the quest description, then a word-like name. */
+fun QuestText.rowText(): String? {
+    val objective = objectives.values
+        .firstOrNull { it.description.isNotBlank() }
+        ?.description
+    if (!objective.isNullOrBlank()) return objective
+    if (description.isNotBlank()) return description
+    return QuestSentence.words(name)
+}
+
+/** True when a row can say words after all three places were tried. */
+fun QuestText.hasRowText(): Boolean = !rowText().isNullOrBlank()
+
 object QuestSentence {
 
     /** Said for a quest whose text has not been read yet. */

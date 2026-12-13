@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fortnitecloudsync.eosparties.Friend
 
 // The friend list and the chat of the Party tab, kept as LazyListScope
 // extensions so PartyTab stays short.
@@ -31,46 +32,74 @@ import androidx.compose.ui.unit.dp
 internal fun LazyListScope.partyFriendSection(state: AppState, actions: ShellActions) {
     item {
         Divider(modifier = Modifier.padding(vertical = 4.dp))
+        val line = friendsHeading(state.friends.size, state.friendsBusy, state.friendsLoaded)
         Text(
-            "Invite a friend to your party",
+            line,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier.semantics {
+                heading()
+                contentDescription = line
+            }
         )
     }
     item {
         OutlinedTextField(
             value = state.friendQuery,
             onValueChange = actions.friendQuery,
-            label = { Text("Friend's name") },
+            label = { Text("Search your friends") },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics { contentDescription = "Friend's name to search for" }
+                .semantics {
+                    contentDescription = "Search the friends list. It filters as you type."
+                }
         )
     }
     if (state.friendsBusy) {
         item {
             Text(
-                "Searching your friends for \"${state.friendQuery}\".",
+                "Reading your friends.",
                 style = MaterialTheme.typography.bodyMedium
             )
         }
-    }
-    if (state.friendQuery.isNotBlank() && !state.friendsBusy && state.friends.isEmpty()) {
+    } else if (!state.friendsLoaded) {
         item {
             Text(
-                "No friend is named \"${state.friendQuery}\". Search for another name.",
+                "The friends list is not read yet. Choose Refresh the friends list.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    } else if (state.friends.isEmpty()) {
+        item {
+            Text(
+                "Your friends list is empty. Epic sent no friends.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    } else if (state.friendResults.isEmpty()) {
+        item {
+            Text(
+                "No friend is named \"${state.friendQuery}\".",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
-    items(state.friends, key = { "friend-" + it.accountId }) { friend ->
+    items(state.friendResults, key = { "friend-" + it.accountId }) { friend ->
+        val spoken = friendLine(friend)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(friend.displayName, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                spoken,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = spoken }
+            )
             OutlinedButton(
                 onClick = { actions.inviteFriend(friend) },
                 modifier = Modifier
@@ -78,20 +107,43 @@ internal fun LazyListScope.partyFriendSection(state: AppState, actions: ShellAct
                     .semantics {
                         contentDescription = "Invite ${friend.displayName} to your party"
                     }
-            ) { Text("Invite ${friend.displayName}") }
+            ) { Text("Invite") }
             Spacer(Modifier.size(8.dp))
             OutlinedButton(
                 onClick = { actions.openWhisper(friend) },
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .semantics {
-                        contentDescription =
-                            "Open a direct message to ${friend.displayName}"
+                        contentDescription = "Open a direct message to ${friend.displayName}"
                     }
-            ) { Text("Message ${friend.displayName}") }
+            ) { Text("Message") }
         }
     }
+    item {
+        OutlinedButton(
+            onClick = actions.loadFriends,
+            enabled = !state.friendsBusy,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .semantics { contentDescription = "Refresh the friends list" }
+        ) { Text("Refresh the friends list") }
+    }
 }
+
+/** `Friends, 12`, said before the filter. */
+internal fun friendsHeading(count: Int, busy: Boolean, loaded: Boolean): String = when {
+    busy && !loaded -> "Friends. Reading your friends."
+    !loaded -> "Friends. Not read yet."
+    count == 0 -> "Friends, none"
+    count == 1 -> "Friends, 1 friend"
+    else -> "Friends, $count friends"
+}
+
+/** The name, then presence when the friends list said one. */
+internal fun friendLine(friend: Friend): String =
+    if (friend.presence.isBlank()) friend.displayName
+    else "${friend.displayName}, ${friend.presence}"
 
 internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActions) {
     item {

@@ -162,7 +162,7 @@ class BuildFeaturesTest {
             me,
             UsualMode()
         )
-        assertEquals("Zero Build, solo, no fill. Party of one. You are the leader.", line)
+        assertEquals("Mode, Zero Build Solos. No fill. Party of one. You are the leader.", line)
     }
 
     /** The fill control: Fill and NoFill are read from the party record. */

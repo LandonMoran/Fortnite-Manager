@@ -558,7 +558,7 @@ class PartyCallRefusalTest {
             fail("expected a PartyException")
         } catch (e: PartyException) {
             assertEquals(403, e.status)
-            assertEquals(PartyException.PARTY_LINK_REFUSED, e.speakable)
+            assertEquals(PartyException.PARTY_UNAVAILABLE, e.speakable)
         }
         assertEquals("two calls, never a spin", 2, transport.requests.size)
         assertEquals(1, renewals)
