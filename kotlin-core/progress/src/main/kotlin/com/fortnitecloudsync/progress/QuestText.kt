@@ -4,6 +4,7 @@ import com.fortnitecloudsync.eosparties.EpicUserAgent
 import com.fortnitecloudsync.eosparties.Json
 import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyTransport
+import java.util.Locale
 
 // One objective in a quest.
 data class QuestObjective(val id: String, val description: String, val count: Int)
@@ -24,15 +25,19 @@ data class ObjectiveProgress(val id: String, val value: Int, val needed: Int)
 /**
  * The quest text service.
  *
+ *   GET https://prod.fn-api.cc/v1/quests?lang=en
+ *
+ * The whole list is one call, and its answer is
+ * `data.quests["quest:<template id lower case>"].objectives[<objectiveId>].count`.
+ * One quest can still be asked for on its own, for a row that appears after the
+ * list was read:
+ *
  *   GET https://prod.fn-api.cc/v1/quests/{templateId}?lang=en
  *
- * The answer carries the name, the description and one `count` per objective.
- * That count is the only place the number a quest must reach comes from: Epic's
- * own profile holds the progress but never the target.
- *
- * There are several hundred quests, so a page is read only when a row needs it
- * and the answer is kept for the session. A failed read answers null, and the
- * screen then says "progress not available" instead of a made-up number.
+ * The count is the only place the number a quest must reach comes from: Epic's
+ * own profile holds the progress but never the target. The answer is kept for
+ * the session, and a failed read answers null, so the screen says "progress not
+ * available" instead of a made-up number.
  *
  * The answer is data. Nothing in it is ever run or followed.
  */
@@ -42,18 +47,63 @@ class QuestTextApi(
     private val userAgent: String = EpicUserAgent.VALUE
 ) {
 
+    /** template id, in any case and with or without `Quest:`, -> its words. */
     private val cache = HashMap<String, QuestText>()
     private val failed = HashSet<String>()
+    private var listLoaded = false
+    private var listFailed = false
 
-    fun url(templateId: String): String = baseUrl.trimEnd('/') + "/v1/quests/" + templateId + "?lang=en"
+    fun url(templateId: String): String =
+        baseUrl.trimEnd('/') + "/v1/quests/" + templateId + "?lang=en"
+
+    /** The one route for every quest at once. */
+    fun listUrl(): String = baseUrl.trimEnd('/') + "/v1/quests?lang=en"
 
     /** The text already read, without a call. */
-    fun cached(templateId: String): QuestText? = cache[templateId]
+    fun cached(templateId: String): QuestText? = cache[key(templateId)]
+
+    /**
+     * Read the whole list once. True when the list was read; a failed list is
+     * not asked again, so a live screen does not send the same failed read every
+     * minute.
+     */
+    fun fetchAll(): Boolean {
+        if (listLoaded) return true
+        if (listFailed) return false
+        val response = try {
+            transport.send(
+                PartyRequest(
+                    method = "GET",
+                    url = listUrl(),
+                    headers = mapOf(
+                        "Accept" to "application/json",
+                        "User-Agent" to userAgent
+                    ),
+                    body = null
+                )
+            )
+        } catch (e: Exception) {
+            listFailed = true
+            return false
+        }
+        if (!response.isSuccess) {
+            listFailed = true
+            return false
+        }
+        val parsed = parseAll(response.body) ?: run {
+            listFailed = true
+            return false
+        }
+        cache.putAll(parsed)
+        listLoaded = true
+        return true
+    }
 
     /** The text, or null when the read failed or the quest has none. */
     fun fetch(templateId: String): QuestText? {
-        cache[templateId]?.let { return it }
-        if (templateId in failed) return null
+        val key = key(templateId)
+        cache[key]?.let { return it }
+        if (key in failed) return null
         val response = try {
             transport.send(
                 PartyRequest(
@@ -67,23 +117,50 @@ class QuestTextApi(
                 )
             )
         } catch (e: Exception) {
-            failed.add(templateId)
+            failed.add(key)
             return null
         }
         if (!response.isSuccess) {
-            failed.add(templateId)
+            failed.add(key)
             return null
         }
         val text = parse(response.body) ?: run {
-            failed.add(templateId)
+            failed.add(key)
             return null
         }
-        cache[templateId] = text
+        cache[key] = text
         return text
     }
 
     companion object {
         const val DEFAULT_BASE_URL = "https://prod.fn-api.cc"
+
+        /** `Quest:quest_s44_bp_br_c1_04` and `quest_s44_bp_br_c1_04` are one key. */
+        fun key(templateId: String): String =
+            templateId
+                .removePrefix("Quest:")
+                .removePrefix("quest:")
+                .lowercase(Locale.US)
+
+        /**
+         * Read the whole-list answer: `data.quests` keyed by
+         * `quest:<id lower case>`. A body with a bare `quests` object is read
+         * the same way, so a shape change says no text rather than throwing.
+         */
+        fun parseAll(body: String): Map<String, QuestText>? {
+            val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
+            val data = Json.mapOrNull(root["data"])
+            val quests = Json.mapOrNull(data?.get("quests"))
+                ?: Json.mapOrNull(root["quests"])
+                ?: return null
+            val out = LinkedHashMap<String, QuestText>()
+            for ((id, raw) in quests) {
+                val quest = Json.mapOrNull(raw) ?: continue
+                val text = read(quest) ?: continue
+                out[key(id)] = text
+            }
+            return out
+        }
 
         /**
          * Read one answer: name, description, objectives {<objectiveId>:
@@ -95,9 +172,12 @@ class QuestTextApi(
          */
         fun parse(body: String): QuestText? {
             val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
+            return read(root)
+        }
+
+        private fun read(root: Map<String, Any?>): QuestText? {
             val name = plain(Json.text(root["name"]).orEmpty())
             val description = plain(Json.text(root["description"]).orEmpty())
-            if (name.isBlank() && description.isBlank()) return null
             val objectives = LinkedHashMap<String, QuestObjective>()
             for ((id, raw) in Json.mapOrNull(root["objectives"]).orEmpty()) {
                 val objective = Json.mapOrNull(raw) ?: continue
@@ -106,6 +186,13 @@ class QuestTextApi(
                     description = plain(Json.text(objective["description"]).orEmpty()),
                     count = Numbers.int(objective["count"]) ?: 1
                 )
+            }
+            // A quest with no words at all is not a row's text. A quest whose
+            // objectives carry the words is still read.
+            if (name.isBlank() && description.isBlank() &&
+                objectives.values.none { it.description.isNotBlank() }
+            ) {
+                return null
             }
             return QuestText(
                 name = name,
@@ -124,20 +211,38 @@ class QuestTextApi(
     }
 }
 
-/** The objectives of this quest that the profile names and the text counts. */
-fun QuestProgress.objectives(text: QuestText?): List<ObjectiveProgress> {
-    if (text == null) return emptyList()
-    val out = ArrayList<ObjectiveProgress>()
-    for ((id, value) in ownCompletions()) {
-        val objective = text.objectives[id] ?: continue
-        if (isSkip(objective)) continue
-        out += ObjectiveProgress(
-            id = id,
-            value = value.coerceIn(0, objective.count),
-            needed = objective.count
-        )
+/**
+ * The target of one quest, from Epic's number and the text's count.
+ *
+ * An objective whose count is above 1 is a count: its value adds up, capped at
+ * the count. An objective whose count is 1 is a step: it is done or not done.
+ * Null means no target can be stated, so no percent is said.
+ */
+fun QuestProgress.targetOf(text: QuestText?): QuestTarget? {
+    if (text == null) return null
+
+    val named = ownCompletions().filterKeys { !isSkippedId(it) }
+    if (named.isNotEmpty()) {
+        var done = 0
+        var target = 0
+        for ((id, value) in named) {
+            val objective = text.objectives[id] ?: return null
+            if (isSkip(objective)) return null
+            target += objective.count
+            done += if (objective.count <= 1) {
+                if (value >= 1) 1 else 0
+            } else {
+                value.coerceIn(0, objective.count)
+            }
+        }
+        if (target <= 0) return null
+        return QuestTarget(done.coerceIn(0, target), target)
     }
-    return out
+
+    // Nothing recorded yet: the target is known from the text alone.
+    val targets = text.objectives.values.filter { !isSkip(it) }
+    if (targets.isEmpty()) return null
+    return QuestTarget(0, targets.sumOf { it.count })
 }
 
 /**
@@ -150,32 +255,28 @@ fun QuestProgress.objectives(text: QuestText?): List<ObjectiveProgress> {
  */
 fun QuestProgress.progressLine(text: QuestText?): String? {
     if (claimed) return ProgressText.DONE
-
-    val named = ownCompletions().filterKeys { !isSkippedId(it) }
-    if (named.isNotEmpty()) {
-        if (text == null) return null
-        var now = 0
-        var needed = 0
-        for ((id, value) in named) {
-            val objective = text.objectives[id] ?: return null
-            if (objective.count <= 0) return null
-            now += value.coerceIn(0, objective.count)
-            needed += objective.count
-        }
-        if (needed <= 0) return null
-        return ProgressText.progress(now, needed)
-    }
-
-    // Nothing recorded yet: the target is known from the text alone, so the
-    // line is "0 of <target>".
-    val targets = usefulObjectives(text)
-    if (targets.isEmpty()) return null
-    return ProgressText.progress(0, targets.sumOf { it.count })
+    return targetOf(text)?.line()
 }
 
-/** The objectives a player can actually work on. */
-private fun usefulObjectives(text: QuestText?): List<QuestObjective> =
-    text?.objectives?.values?.filter { !isSkip(it) }.orEmpty()
+/** The objectives of this quest that the profile names and the text counts. */
+fun QuestProgress.objectives(text: QuestText?): List<ObjectiveProgress> {
+    if (text == null) return emptyList()
+    val out = ArrayList<ObjectiveProgress>()
+    for ((id, value) in ownCompletions()) {
+        val objective = text.objectives[id] ?: continue
+        if (isSkip(objective)) continue
+        out += ObjectiveProgress(
+            id = id,
+            value = if (objective.count <= 1) {
+                if (value >= 1) 1 else 0
+            } else {
+                value.coerceIn(0, objective.count)
+            },
+            needed = objective.count
+        )
+    }
+    return out
+}
 
 /** An objective with no count, or the hidden "impossible" one a quest carries. */
 private fun isSkip(objective: QuestObjective): Boolean =

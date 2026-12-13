@@ -5,7 +5,16 @@ import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.eosparties.PartyTransport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+
+// The real shape of the whole-list answer on 2026-12-12, trimmed to one quest.
+private const val LIST = """
+{"data":{"quests":{"quest:quest_s44_bp_br_c1_04":{
+ "name":"Quest_S44_BP_BR_C1_04","description":"Damage opponents beyond 50 meters",
+ "objectives":{"quest_s44_bp_br_c1_04_obj0":{"description":null,"count":2000}},
+ "tags":["QuestCategory.BR.S44.BattlePass.MarkedBullet.Drop.02"]}}}}
+"""
 
 // The real shape of one fn-api.cc answer.
 private const val TEXT = """
@@ -97,7 +106,26 @@ class QuestTextTest {
             expiry = null
         )
 
-        assertEquals("1 of 1", quest.progressLine(text))
+        assertEquals("1 of 1 done, 100 percent", quest.progressLine(text))
         assertNull("the target is not in the profile", quest.progressLine(null))
+    }
+
+    @Test
+    fun the_whole_list_is_one_call_and_is_kept_for_the_screen() {
+        val transport = TextScripted(PartyResponse(200, LIST))
+        val api = QuestTextApi(transport)
+
+        assertTrue(api.fetchAll())
+        assertEquals(1, transport.requests.size)
+        assertEquals(
+            "https://prod.fn-api.cc/v1/quests?lang=en",
+            transport.requests.single().url
+        )
+        // The key may be written with or without the prefix, in any case.
+        val words = api.cached("Quest:quest_s44_bp_br_c1_04")!!
+        assertEquals("Damage opponents beyond 50 meters", words.description)
+        assertEquals(2000, words.objectives["quest_s44_bp_br_c1_04_obj0"]!!.count)
+        assertEquals(words, api.cached("quest_s44_bp_br_c1_04"))
+        assertEquals(words, api.cached("QUEST_S44_BP_BR_C1_04"))
     }
 }

@@ -213,7 +213,12 @@ class MainActivity : ComponentActivity() {
                                     openReward = { id -> passesViewModel.openReward(id) },
                                     askClaim = { id -> passesViewModel.askClaim(id) },
                                     confirmClaim = { passesViewModel.confirmClaim() },
-                                    cancelClaim = { passesViewModel.cancelClaim() }
+                                    cancelClaim = { passesViewModel.cancelClaim() },
+                                    setQuestFilter = { name -> passesViewModel.setQuestFilter(name) },
+                                    questSectionOpened = { passesViewModel.questSectionOpened() },
+                                    questSectionClosed = { passesViewModel.questSectionClosed() },
+                                    questForeground = { passesViewModel.questForeground() },
+                                    questBackground = { passesViewModel.questBackground() }
                                 ),
                                 sprites = spritesState,
                                 spritesActions = OwnedSpritesActions(

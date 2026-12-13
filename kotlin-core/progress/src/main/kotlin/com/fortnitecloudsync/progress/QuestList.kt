@@ -1,86 +1,401 @@
 package com.fortnitecloudsync.progress
 
+import java.time.Instant
+import java.util.Locale
+
 /**
- * The groups the Battle Pass quest list uses, in the order it shows them.
+ * The groups the Quests section shows under "By group", in the order it shows
+ * them. Only a group that holds at least one quest is drawn.
  *
- * The names are the words a reader hears for a group heading.
+ * The marks are read from the quest's own data: its `bucket`, the template id of
+ * its challenge bundle, its template id, and the text service's tags, name and
+ * description. No group is invented and no quest is moved out of the list.
  */
-enum class QuestGroup(val label: String) {
+enum class QuestCategory(val label: String) {
     BATTLE_PASS("Battle Pass"),
-    WEEKLY("Weekly"),
     STORY("Story"),
-    MILESTONE("Milestone"),
-    EVENT("Event"),
-    DAILY("Daily"),
-    CREATIVE("Creative"),
+    MAP_MASTERY("Map Mastery"),
+    RELOAD_MASTERY("Reload map mastery"),
+    WEEKLY("Weekly"),
+    CREATIVE_WEEKLY("Creative weekly"),
+    MOBILE_APP("Mobile app"),
+    SPRITE("Sprite and mastery"),
+    EVENTS("Events"),
     OTHER("Other")
 }
 
-/** One group and the quests in it, in the profile's own order. */
-data class QuestSection(val group: QuestGroup, val quests: List<QuestProgress>)
-
-/** One row: the quest and the one sentence a reader hears for it. */
-data class QuestRow(val templateId: String, val sentence: String)
-
-/** One group of rows, ready for the screen. */
-data class QuestGroupRows(val name: String, val rows: List<QuestRow>)
+/** Where a quest is played, for the "Where you play" filter. */
+enum class QuestPlace(val label: String) {
+    BATTLE_ROYALE("Battle Royale"),
+    RELOAD("Reload"),
+    BLITZ("Blitz"),
+    SURF_CITY("Surf City"),
+    SQUID_GROUNDS("Squid Grounds"),
+    SPRINGFIELD("Springfield"),
+    OTHER("Other places")
+}
 
 /**
- * Which group a quest belongs to.
+ * The seven filters, in the order the one control reads them out.
  *
- * The quest's own data is read first: its `bucket`, then the template id of its
- * `ChallengeBundle:` item. Only when neither names a group are the words of the
- * quest's template id read. A quest that matches nothing is Other. No word is
- * invented: every mark below comes from the live profile or from the quest text.
+ * The stored choice is the enum name, so a change to the spoken words does not
+ * lose his choice.
  */
-object QuestGroups {
+enum class QuestFilter(val spoken: String) {
+    CLOSEST_TO_DONE("Closest to done"),
+    MOST_XP_FIRST("Most XP first"),
+    BY_GROUP("By group"),
+    ONLY_STARTED("Only started"),
+    NOT_STARTED("Not started"),
+    WHERE_YOU_PLAY("Where you play"),
+    RESETS_SOON("Resets soon");
 
-    fun of(quest: QuestProgress, bundleTemplate: String?): QuestGroup =
-        of(quest.bucket, bundleTemplate, quest.templateId)
+    companion object {
+        /** The filter the screen starts with, and falls back to. */
+        val default: QuestFilter = CLOSEST_TO_DONE
 
-    fun of(bucket: String?, bundleTemplate: String?, templateId: String): QuestGroup {
-        val data = listOfNotNull(bucket, bundleTemplate).joinToString(" ")
-        val name = templateId.removePrefix(QuestGroups.QUEST_PREFIX)
-        return (if (data.isBlank()) null else match(data)) ?: match(name) ?: QuestGroup.OTHER
+        fun of(name: String?): QuestFilter =
+            values().firstOrNull { it.name == name } ?: default
+
+        fun ofSpoken(text: String?): QuestFilter =
+            values().firstOrNull { it.spoken == text } ?: default
+
+        /** The seven spoken names, in the control's order. */
+        fun labels(): List<String> = values().map { it.spoken }
     }
+}
 
-    /** Only the groups that hold at least one quest, in screen order. */
-    fun sections(quests: List<QuestProgress>, bundles: Map<String, String>): List<QuestSection> =
-        QuestGroup.values()
-            .map { group ->
-                QuestSection(
-                    group = group,
-                    quests = quests.filter { of(it, it.bundleTemplate(bundles)) == group }
-                )
-            }
-            .filter { it.quests.isNotEmpty() }
+/** How often a quest resets, as far as its own data says. */
+enum class QuestRhythm { DAILY, WEEKLY, NONE }
 
-    const val QUEST_PREFIX = "Quest:"
+/**
+ * How much of a quest's target is filled.
+ *
+ * An objective whose `count` is above 1 is a count and adds up. An objective
+ * whose `count` is 1 is a step, so it is done or not done, never "3 of 1".
+ */
+data class QuestTarget(val done: Int, val target: Int) {
+
+    val percent: Int
+        get() = if (target <= 0) 0 else Math.round(filled * 100f / target)
+
+    val complete: Boolean get() = target > 0 && done >= target
+
+    val fraction: Double get() = if (target <= 0) 0.0 else filled.toDouble() / target
+
+    /** `1,358 of 2,000 done, 68 percent` */
+    fun line(): String =
+        ProgressText.grouped(filled) + " of " + ProgressText.grouped(target) +
+            " done, " + percent + " percent"
+
+    /** The same line for a claimed quest: the target is reached. */
+    fun claimedLine(): String = QuestTarget(target, target).line()
+
+    private val filled: Int get() = done.coerceIn(0, target)
+}
+
+/**
+ * One quest with the three things the filters need: where it belongs, how much
+ * of its target is filled, and what it pays.
+ *
+ * Nothing is dropped here. A quest with no text, no target or no XP is still an
+ * entry; it only says less.
+ */
+data class QuestEntry(
+    val quest: QuestProgress,
+    val text: QuestText?,
+    val xp: Int?,
+    val category: QuestCategory,
+    val place: QuestPlace
+) {
+    val templateId: String get() = quest.templateId
+
+    val claimed: Boolean get() = quest.claimed
+
+    /** The target from the text service, or null when no target is known. */
+    fun target(): QuestTarget? = quest.targetOf(text)
 
     /**
-     * The marks, in this order. Creative is read before Weekly, because a
-     * `weeklycreative` quest is a Creative quest that happens to be weekly.
+     * The words for the row: the objective's description, else the quest's
+     * description, else its friendly name. A template name is not words.
      */
-    private fun match(text: String): QuestGroup? {
-        val t = text.lowercase()
+    val description: String?
+        get() {
+            val words = text ?: return null
+            val objective = words.objectives.values
+                .firstOrNull { it.description.isNotBlank() }
+                ?.description
+            if (!objective.isNullOrBlank()) return objective
+            if (words.description.isNotBlank()) return words.description
+            return QuestSentence.words(words.name)
+        }
+
+    /** True when the quest is done: claimed by him, or at its target. */
+    val complete: Boolean get() = claimed || target()?.complete == true
+
+    /** The share of the target filled, or null when the target is not known. */
+    val fraction: Double? get() = target()?.fraction
+
+    val rhythm: QuestRhythm
+        get() {
+            val data = searchText()
+            return when {
+                data.contains("daily") || data.contains("dailies") -> QuestRhythm.DAILY
+                category == QuestCategory.WEEKLY ||
+                    category == QuestCategory.CREATIVE_WEEKLY ||
+                    data.contains("weekly") -> QuestRhythm.WEEKLY
+                else -> QuestRhythm.NONE
+            }
+        }
+
+    /** The reset time Epic stored, in epoch milliseconds. "max" is no reset. */
+    val expiryMs: Long?
+        get() {
+            val value = quest.expiry?.trim().orEmpty()
+            if (value.isEmpty() || value.equals("max", ignoreCase = true)) return null
+            return runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
+        }
+
+    /** The one sentence the row says. */
+    fun sentence(): String = QuestSentence.of(description, target(), xp, claimed)
+
+    /** Every word the group, place and reset rules may read, in lower case. */
+    fun searchText(): String {
+        val words = text
+        return (listOfNotNull(quest.bucket, quest.templateId, words?.name, words?.description) +
+            words?.tags.orEmpty())
+            .joinToString(" ")
+            .lowercase(Locale.US)
+    }
+}
+
+/** The group and the place a quest's own data names. */
+object QuestCategories {
+
+    fun of(
+        bucket: String?,
+        bundleTemplate: String?,
+        templateId: String,
+        text: QuestText?
+    ): QuestCategory {
+        val data = (
+            listOfNotNull(bucket, bundleTemplate, templateId, text?.name, text?.description) +
+                text?.tags.orEmpty()
+            ).joinToString(" ").lowercase(Locale.US)
+
         return when {
-            t.contains("creative") -> QuestGroup.CREATIVE
-            t.contains("battlepass") || t.contains("bpquests") ||
-                t.contains("_bp_") || t.contains("s44_bp") -> QuestGroup.BATTLE_PASS
-            t.contains("story") || t.contains("narrative") -> QuestGroup.STORY
-            t.contains("milestone") -> QuestGroup.MILESTONE
-            t.contains("bonusgoal") || t.contains("ff_ev") ||
-                t.contains("_ev_") || t.contains("quest_ev_") -> QuestGroup.EVENT
-            t.contains("weekly") -> QuestGroup.WEEKLY
-            t.contains("daily") || t.contains("dailies") -> QuestGroup.DAILY
-            else -> null
+            // Creative is read before Weekly: a weekly creative quest is Creative weekly.
+            data.contains("creative") -> QuestCategory.CREATIVE_WEEKLY
+            data.contains("reload") && data.contains("mastery") -> QuestCategory.RELOAD_MASTERY
+            data.contains("mobile") || data.contains("mobileapp") -> QuestCategory.MOBILE_APP
+            data.contains("sprite") -> QuestCategory.SPRITE
+            data.contains("mapmastery") || data.contains("map_mastery") ||
+                data.contains("map mastery") -> QuestCategory.MAP_MASTERY
+            data.contains("battlepass") || data.contains("bpquests") ||
+                data.contains("_bp_") || data.contains("s44_bp") ||
+                data.contains("character") -> QuestCategory.BATTLE_PASS
+            data.contains("story") || data.contains("narrative") -> QuestCategory.STORY
+            data.contains("weekly") -> QuestCategory.WEEKLY
+            // A mastery quest that names no map is a sprite or mastery quest.
+            data.contains("mastery") -> QuestCategory.SPRITE
+            data.contains("event") || data.contains("bonusgoal") ||
+                data.contains("ff_ev") || data.contains("_ev_") -> QuestCategory.EVENTS
+            else -> QuestCategory.OTHER
+        }
+    }
+}
+
+/** The place a quest's own data names. A known island is said by its name. */
+object QuestPlaces {
+
+    fun of(
+        bucket: String?,
+        bundleTemplate: String?,
+        templateId: String,
+        text: QuestText?
+    ): QuestPlace {
+        val data = (
+            listOfNotNull(bucket, bundleTemplate, templateId, text?.name, text?.description) +
+                text?.tags.orEmpty()
+            ).joinToString(" ").lowercase(Locale.US)
+
+        return when {
+            data.contains("surfcity") || data.contains("surf_city") ||
+                data.contains("surf city") -> QuestPlace.SURF_CITY
+            data.contains("squidgrounds") || data.contains("squid_grounds") ||
+                data.contains("squid grounds") -> QuestPlace.SQUID_GROUNDS
+            data.contains("springfield") -> QuestPlace.SPRINGFIELD
+            data.contains("reload") -> QuestPlace.RELOAD
+            data.contains("blitz") -> QuestPlace.BLITZ
+            data.contains("battleroyale") || data.contains("_br_") ||
+                data.contains("br_") -> QuestPlace.BATTLE_ROYALE
+            else -> QuestPlace.OTHER
+        }
+    }
+}
+
+/** Builds one entry per quest in the profile. Nothing is dropped. */
+object QuestCatalogue {
+
+    fun entries(
+        progress: AthenaProgress?,
+        texts: (String) -> QuestText?,
+        xp: Map<String, Int>?
+    ): List<QuestEntry> {
+        val source = progress ?: return emptyList()
+        return source.quests.map { quest ->
+            val text = texts(quest.templateId)
+            val bundle = quest.bundleTemplate(source.bundles)
+            QuestEntry(
+                quest = quest,
+                text = text,
+                xp = SeasonXpApi.of(xp, quest.templateId),
+                category = QuestCategories.of(quest.bucket, bundle, quest.templateId, text),
+                place = QuestPlaces.of(quest.bucket, bundle, quest.templateId, text)
+            )
         }
     }
 }
 
 /**
+ * The filters. Each one only shortens or reorders the entries it is given; the
+ * rows it returns are always rows that came from the profile.
+ */
+object QuestFilters {
+
+    /** A weekly or daily quest that resets inside this window is "soon". */
+    const val RESET_WINDOW_MS = 48L * 60L * 60L * 1000L
+
+    /** A list older than this is said to be old, not only dated. */
+    const val OLD_AFTER_MS = 120_000L
+
+    fun sections(entries: List<QuestEntry>, filter: QuestFilter, now: Long): List<QuestGroupRows> {
+        if (entries.isEmpty()) return emptyList()
+        return when (filter) {
+            QuestFilter.CLOSEST_TO_DONE -> flat(closestOrder(entries))
+
+            QuestFilter.MOST_XP_FIRST -> flat(
+                entries.sortedWith(
+                    compareByDescending<QuestEntry> { it.xp ?: -1 }
+                        .thenBy { if (it.claimed) 1 else 0 }
+                        .thenByDescending { it.fraction ?: -1.0 }
+                        .thenBy { it.templateId.lowercase(Locale.US) }
+                )
+            )
+
+            QuestFilter.BY_GROUP -> QuestCategory.values().mapNotNull { category ->
+                val rows = closestOrder(entries.filter { it.category == category })
+                if (rows.isEmpty()) null else section(category.label, rows)
+            }
+
+            QuestFilter.ONLY_STARTED -> flat(closestOrder(entries.filter { isStarted(it) }))
+
+            QuestFilter.NOT_STARTED -> flat(closestOrder(entries.filter { isNotStarted(it) }))
+
+            QuestFilter.WHERE_YOU_PLAY -> QuestPlace.values().mapNotNull { place ->
+                val rows = closestOrder(entries.filter { it.place == place })
+                if (rows.isEmpty()) null else section(place.label, rows)
+            }
+
+            QuestFilter.RESETS_SOON -> flat(resetsSoon(entries, now))
+        }
+    }
+
+    /** `298 quests.` The whole list, before any filter shortens it. */
+    fun totalLine(total: Int): String =
+        if (total == 1) "1 quest." else "$total quests."
+
+    /** The line under the filter: what is shown, or that nothing matches. */
+    fun resultLine(filter: QuestFilter, count: Int): String = when {
+        count == 0 && filter == QuestFilter.RESETS_SOON ->
+            "No weekly or daily quests reset in the next 2 days."
+        count == 0 -> "No quests match " + filter.spoken + "."
+        count == 1 -> filter.spoken + ". 1 quest."
+        else -> filter.spoken + ". $count quests."
+    }
+
+    /**
+     * `Updated 1 minute ago.` A list older than [OLD_AFTER_MS] says it is old
+     * before the age, so an old list is never shown as if it were fresh.
+     */
+    fun ageText(now: Long, updatedAt: Long): String {
+        if (updatedAt <= 0L) return ""
+        val seconds = ((now - updatedAt).coerceAtLeast(0L)) / 1000L
+        val body = when {
+            seconds < 60L -> "Updated less than a minute ago."
+            seconds < 120L -> "Updated 1 minute ago."
+            seconds < 3600L -> "Updated " + (seconds / 60L) + " minutes ago."
+            seconds < 7200L -> "Updated 1 hour ago."
+            else -> "Updated " + (seconds / 3600L) + " hours ago."
+        }
+        val ageMs = now - updatedAt
+        return if (ageMs >= OLD_AFTER_MS) "This list is old. $body" else body
+    }
+
+    private fun flat(entries: List<QuestEntry>): List<QuestGroupRows> =
+        if (entries.isEmpty()) emptyList() else listOf(section("", entries))
+
+    private fun section(name: String, entries: List<QuestEntry>): QuestGroupRows =
+        QuestGroupRows(name, entries.map { QuestRow(it.templateId, it.sentence()) })
+
+    /**
+     * Highest share of the target first. A quest he can still finish comes before
+     * a done one, because a done quest is not close: it is finished. A quest
+     * whose target is not known has no share, so it goes last.
+     */
+    private fun closestOrder(entries: List<QuestEntry>): List<QuestEntry> =
+        entries.sortedWith(
+            compareBy<QuestEntry> {
+                when {
+                    it.fraction == null -> 2
+                    it.complete -> 1
+                    else -> 0
+                }
+            }
+                .thenByDescending { it.fraction ?: -1.0 }
+                .thenBy { it.templateId.lowercase(Locale.US) }
+        )
+
+    private fun isStarted(entry: QuestEntry): Boolean {
+        if (entry.claimed) return false
+        val target = entry.target() ?: return false
+        return target.done > 0 && target.done < target.target
+    }
+
+    private fun isNotStarted(entry: QuestEntry): Boolean {
+        if (entry.claimed) return false
+        val own = entry.quest.ownCompletions()
+            .filterKeys { !it.endsWith("_impossible", ignoreCase = true) }
+            .values.sum()
+        return own == 0 && (entry.target()?.done ?: 0) == 0
+    }
+
+    private fun resetsSoon(entries: List<QuestEntry>, now: Long): List<QuestEntry> =
+        entries
+            .filter { entry ->
+                entry.rhythm != QuestRhythm.NONE &&
+                    !entry.claimed &&
+                    entry.target()?.complete != true
+            }
+            .mapNotNull { entry ->
+                val at = entry.expiryMs ?: return@mapNotNull null
+                val left = at - now
+                if (left <= 0L || left > RESET_WINDOW_MS) null else entry to at
+            }
+            .sortedBy { it.second }
+            .map { it.first }
+}
+
+/** One group of rows, ready for the screen. An empty name draws no heading. */
+data class QuestGroupRows(val name: String, val rows: List<QuestRow>)
+
+/** One row: the quest and the one sentence a reader hears for it. */
+data class QuestRow(val templateId: String, val sentence: String)
+
+/**
  * The one sentence a quest row says. It never holds a bare number: the progress
- * part is either both numbers, "done", or "progress not available".
+ * part is the two numbers and the percent, "Done", or "Progress not available".
+ * A quest with no XP says nothing about XP. No id or template name is read.
  */
 object QuestSentence {
 
@@ -92,21 +407,29 @@ object QuestSentence {
 
     fun reading(): String = "Quest. $READING."
 
-    fun of(
-        description: String?,
-        progress: String,
-        claimed: Boolean,
-        seasonXp: Int? = null
-    ): String {
-        val parts = ArrayList<String>(5)
-        parts.add("Quest")
+    fun of(description: String?, target: QuestTarget?, xp: Int?, claimed: Boolean): String {
+        val parts = ArrayList<String>(4)
         parts.add(description?.takeIf { it.isNotBlank() } ?: NO_TEXT)
-        parts.add(sentenceCase(progress))
-        // A quest that pays no XP says nothing about XP, and no amount is guessed.
-        if (seasonXp != null && seasonXp > 0) parts.add(SeasonXpText.amount(seasonXp))
+        parts.add(
+            when {
+                target == null && claimed -> "Done"
+                target == null -> "Progress not available"
+                claimed -> target.claimedLine()
+                else -> target.line()
+            }
+        )
+        // A quest that pays no XP says nothing about XP, and 0 is never said.
+        if (xp != null && xp > 0) parts.add(SeasonXpText.amount(xp))
         parts.add(if (claimed) "Claimed" else "Not claimed")
         return parts.joinToString(". ") + "."
     }
+
+    fun of(entry: QuestEntry): String =
+        of(entry.description, entry.target(), entry.xp, entry.claimed)
+
+    /** `Damage opponents beyond 50 meters is complete.` Said once, on a live read. */
+    fun completion(description: String?): String =
+        (description?.takeIf { it.isNotBlank() } ?: "A quest") + " is complete."
 
     /**
      * Epic's `name` is often a template name, such as `Quest_S44_BP_BR_C1_04`,
@@ -118,56 +441,5 @@ object QuestSentence {
         if (value.isEmpty()) return null
         if (value.contains('_') || !value.contains(' ')) return null
         return value
-    }
-
-    private fun sentenceCase(value: String): String =
-        value.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-}
-
-/** Builds the rows the Battle Pass quest section draws. */
-object QuestList {
-
-    /**
-     * @param texts the text read for a quest, keyed by template id. A quest with
-     *   no entry has not been asked yet; a quest with a null value was asked and
-     *   the service answered nothing.
-     * @param reading the quests whose text is being read right now.
-     */
-    fun build(
-        sections: List<QuestSection>,
-        texts: Map<String, QuestText?>,
-        reading: Set<String> = emptySet(),
-        /** Quest id in any case -> season XP, or null when the list did not load. */
-        seasonXp: Map<String, Int>? = null
-    ): List<QuestGroupRows> = sections.map { section ->
-        QuestGroupRows(
-            name = section.group.label,
-            rows = section.quests.map { quest ->
-                val sentence = when {
-                    quest.templateId in reading -> QuestSentence.reading()
-                    else -> {
-                        val words = texts[quest.templateId]
-                        QuestSentence.of(
-                            description = words?.description?.takeIf { it.isNotBlank() }
-                                ?: QuestSentence.words(words?.name),
-                            progress = quest.progressLine(words) ?: ProgressText.NOT_AVAILABLE,
-                            claimed = quest.claimed,
-                            seasonXp = SeasonXpApi.of(seasonXp, quest.templateId)
-                        )
-                    }
-                }
-                QuestRow(quest.templateId, sentence)
-            }
-        )
-    }
-
-    /** `12 quests in 5 groups.` Said once above the groups. */
-    fun countLine(groups: List<QuestGroupRows>): String {
-        val count = groups.sumOf { it.rows.size }
-        if (count == 0) return ""
-        val quests = if (count == 1) "1 quest" else "$count quests"
-        val many = groups.size
-        val groupText = if (many == 1) "1 group" else "$many groups"
-        return "$quests in $groupText."
     }
 }

@@ -44,14 +44,16 @@ class TalkBackRulesTest {
 
     // Rule 2: each row is one node that reads as one sentence.
     @Test
-    fun a_quest_row_is_one_sentence() {
+    fun a_quest_row_is_one_sentence_with_its_count_and_percent() {
         val row = QuestRowLine(
             "Quest_S44_BP_BR_C1_04",
-            "Quest. Damage opponents beyond 50 meters. 1351 of 2000. Not claimed."
+            "Damage opponents beyond 50 meters. 1,358 of 2,000 done, 68 percent. " +
+                "10,000 XP. Not claimed."
         )
-        assertTrue(row.sentence.startsWith("Quest. "))
+        assertTrue(row.sentence, row.sentence.contains("1,358 of 2,000 done, 68 percent"))
         assertFalse(row.sentence, row.sentence.contains("  "))
         assertFalse(row.sentence, row.sentence.contains("Quest_S44"))
+        assertFalse(row.sentence, row.sentence.contains("_"))
     }
 
     private fun reward(claimed: Boolean = false) = RewardRowLine(
@@ -136,9 +138,10 @@ class TalkBackRulesTest {
     }
 
     @Test
-    fun the_quests_heading_carries_the_count_and_the_group_count() {
-        assertEquals("Quests, 12 quests in 5 groups", questsHeading(5, "12 quests in 5 groups."))
-        assertEquals("Quests", questsHeading(0, ""))
+    fun the_quests_heading_carries_the_whole_count_not_the_filtered_count() {
+        assertEquals("Quests, 298 quests", questsHeading("298 quests."))
+        assertEquals("Quests, 1 quest", questsHeading("1 quest."))
+        assertEquals("Quests", questsHeading(""))
     }
 
     @Test
@@ -203,9 +206,13 @@ class TalkBackRulesTest {
 
     // Rule 8: numbers read naturally, and no id or template name is read as words.
     @Test
-    fun progress_is_two_numbers_and_a_state() {
-        val sentence = QuestRowLine("q", "Quest. Damage opponents beyond 50 meters. 1351 of 2000. Claimed.").sentence
-        assertTrue(sentence.contains("1351 of 2000"))
+    fun progress_is_two_numbers_a_percent_and_a_state() {
+        val sentence = QuestRowLine(
+            "q",
+            "Damage opponents beyond 50 meters. 1,358 of 2,000 done, 68 percent. 10,000 XP. Claimed."
+        ).sentence
+        assertTrue(sentence.contains("1,358 of 2,000 done, 68 percent"))
+        assertTrue(sentence.contains("10,000 XP"))
         assertTrue(sentence.contains("Claimed"))
         assertFalse(sentence.contains("quest_", ignoreCase = true))
     }

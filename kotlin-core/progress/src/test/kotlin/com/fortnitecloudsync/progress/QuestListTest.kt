@@ -1,257 +1,502 @@
 package com.fortnitecloudsync.progress
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import java.util.Locale
 
-// Quest ids, buckets and states copied from live/quests-live.json, 2026-12-12.
-private fun quest(
-    templateId: String,
-    bucket: String? = null,
-    state: String = "Active",
-    completions: Map<String, Int> = emptyMap(),
-    bundleGuid: String? = null
-) = QuestProgress(
-    templateId = templateId,
-    itemId = "guid",
-    state = state,
-    completions = completions,
-    bundleGuid = bundleGuid,
-    bucket = bucket,
-    expiry = null
-)
-
-// The live fn-api.cc answer for quest_s44_bp_br_c1_04.
+// The live quest text for quest_s44_bp_br_c1_04, 2026-12-12.
 private fun textC1() = QuestTextApi.parse(
     """
     {"name":"Quest_S44_BP_BR_C1_04","description":"Damage opponents beyond 50 meters",
      "objectives":{"quest_s44_bp_br_c1_04_obj0":{"description":null,"count":2000}},
-     "rewards":null}
+     "tags":["QuestCategory.BR.S44.BattlePass.MarkedBullet.Drop.02"]}
     """
 )!!
 
+private fun text(
+    name: String,
+    description: String,
+    objectiveId: String,
+    count: Int,
+    tags: List<String> = emptyList()
+) = QuestText(
+    name = name,
+    description = description,
+    objectives = mapOf(objectiveId to QuestObjective(objectiveId, "", count)),
+    tags = tags,
+    subtype = "None"
+)
+
+private fun quest(
+    templateId: String,
+    state: String = "Active",
+    completions: Map<String, Int> = emptyMap(),
+    bucket: String? = null,
+    expiry: String? = null,
+    bundleGuid: String? = null
+) = QuestProgress(
+    templateId = templateId,
+    itemId = "guid-" + templateId,
+    state = state,
+    completions = completions,
+    bundleGuid = bundleGuid,
+    bucket = bucket,
+    expiry = expiry
+)
+
+private val NOW = Instant.parse("2026-12-12T12:00:00Z").toEpochMilli()
+
+/*
+ * Six real-shaped rows:
+ *  - the live C1 quest at 1,358 of 2,000 and 10,000 XP
+ *  - a weekly at 3 of 5, which resets in 20 hours
+ *  - a story step, not started
+ *  - a Reload mastery quest at 4 of 10, resetting in 40 hours
+ *  - a Blitz daily at 1 of 3, resetting in 6 hours
+ *  - a Surf City quest, not started, with no XP
+ *  - a quest whose text names no target
+ *  - a claimed quest
+ */
+private fun entries(): List<QuestEntry> {
+    val c1Text = textC1()
+    val c1 = QuestEntry(
+        quest = quest(
+            "Quest:quest_s44_bp_br_c1_04",
+            completions = mapOf("quest_s44_bp_br_c1_04_obj0" to 1358)
+        ),
+        text = c1Text,
+        xp = 10_000,
+        category = QuestCategories.of(null, null, "Quest:quest_s44_bp_br_c1_04", c1Text),
+        place = QuestPlaces.of(null, null, "Quest:quest_s44_bp_br_c1_04", c1Text)
+    )
+
+    val weeklyText = text(
+        "Weekly, eliminate", "Eliminate opponents", "quest_s44_weekly_w02_q03_obj0", 5,
+        listOf("QuestCategory.BR.S44.Weekly")
+    )
+    val weekly = QuestEntry(
+        quest = quest(
+            "Quest:quest_s44_weekly_w02_q03",
+            completions = mapOf("quest_s44_weekly_w02_q03_obj0" to 3),
+            expiry = "2026-12-13T08:00:00.000Z"
+        ),
+        text = weeklyText,
+        xp = 5_000,
+        category = QuestCategories.of(null, null, "Quest:quest_s44_weekly_w02_q03", weeklyText),
+        place = QuestPlaces.of(null, null, "Quest:quest_s44_weekly_w02_q03", weeklyText)
+    )
+
+    val storyText = text("Talk to Aria", "Talk to Aria", "quest_s44_story_drop_01_q05_obj0", 1)
+    val story = QuestEntry(
+        quest = quest("Quest:quest_s44_story_drop_01_q05"),
+        text = storyText,
+        xp = null,
+        category = QuestCategories.of(null, null, "Quest:quest_s44_story_drop_01_q05", storyText),
+        place = QuestPlaces.of(null, null, "Quest:quest_s44_story_drop_01_q05", storyText)
+    )
+
+    val reloadText = text(
+        "Place top 10 in Reload", "Place top 10 in Reload",
+        "quest_s44_reload_map_mastery_q01_obj0", 10
+    )
+    val reload = QuestEntry(
+        quest = quest(
+            "Quest:quest_s44_reload_map_mastery_q01",
+            completions = mapOf("quest_s44_reload_map_mastery_q01_obj0" to 4),
+            expiry = "2026-12-14T04:00:00.000Z"
+        ),
+        text = reloadText,
+        xp = 20_000,
+        category = QuestCategories.of(null, null, "Quest:quest_s44_reload_map_mastery_q01", reloadText),
+        place = QuestPlaces.of(null, null, "Quest:quest_s44_reload_map_mastery_q01", reloadText)
+    )
+
+    val blitzText = text(
+        "Open chests", "Open chests in Blitz", "quest_s44_blitz_q01_obj0", 3,
+        listOf("QuestCategory.BR.S44.Daily")
+    )
+    val blitz = QuestEntry(
+        quest = quest(
+            "Quest:quest_s44_blitz_q01",
+            completions = mapOf("quest_s44_blitz_q01_obj0" to 1),
+            bucket = "Evergreen_BR_S44_Daily",
+            expiry = "2026-12-12T18:00:00.000Z"
+        ),
+        text = blitzText,
+        xp = 1_500,
+        category = QuestCategories.of("Evergreen_BR_S44_Daily", null, "Quest:quest_s44_blitz_q01", blitzText),
+        place = QuestPlaces.of("Evergreen_BR_S44_Daily", null, "Quest:quest_s44_blitz_q01", blitzText)
+    )
+
+    val islandText = text(
+        "Visit Surf City", "Visit Surf City", "quest_surf_city_q01_obj0", 1
+    )
+    val island = QuestEntry(
+        quest = quest("Quest:quest_surf_city_q01"),
+        text = islandText,
+        xp = null,
+        category = QuestCategories.of(null, null, "Quest:quest_surf_city_q01", islandText),
+        place = QuestPlaces.of(null, null, "Quest:quest_surf_city_q01", islandText)
+    )
+
+    // A quest whose text carries no objective and no description: no target.
+    val unknownText = QuestText("Unknown Quest", "", emptyMap(), emptyList(), "None")
+    val unknown = QuestEntry(
+        quest = quest("Quest:quest_unknown_target"),
+        text = unknownText,
+        xp = null,
+        category = QuestCategory.OTHER,
+        place = QuestPlace.OTHER
+    )
+
+    val claimedText = text("Search chests", "Search chests", "quest_s44_bp_br_c1_06_obj0", 3)
+    val claimed = QuestEntry(
+        quest = quest(
+            "Quest:quest_s44_bp_br_c1_06",
+            state = "Claimed",
+            completions = mapOf("quest_s44_bp_br_c1_06_obj0" to 3)
+        ),
+        text = claimedText,
+        xp = 10_000,
+        category = QuestCategories.of(null, null, "Quest:quest_s44_bp_br_c1_06", claimedText),
+        place = QuestPlaces.of(null, null, "Quest:quest_s44_bp_br_c1_06", claimedText)
+    )
+
+    return listOf(c1, weekly, story, reload, blitz, island, unknown, claimed)
+}
+
+private fun ids(rows: List<QuestGroupRows>): List<String> =
+    rows.flatMap { group -> group.rows.map { it.templateId } }
+
 class QuestListTest {
 
-    // --- The group rule ---------------------------------------------------
+    // --- The seven filters, their order and their one control ---------------
 
     @Test
-    fun a_battle_pass_quest_is_read_from_its_bundle() {
-        val q = quest(
-            "Quest:quest_s44_bp_br_c1_04",
-            bundleGuid = "bundle-c1"
-        )
-
+    fun the_seven_filters_read_out_in_his_order_and_the_default_is_closest_to_done() {
         assertEquals(
-            QuestGroup.BATTLE_PASS,
-            QuestGroups.of(q, "ChallengeBundle:missionbundle_s44_bp_br_c1")
-        )
-    }
-
-    @Test
-    fun the_weekly_story_and_milestone_words_name_their_own_groups() {
-        assertEquals(
-            QuestGroup.WEEKLY,
-            QuestGroups.of(quest("Quest:quest_s44_weekly_w02_q03"), null)
-        )
-        assertEquals(
-            QuestGroup.STORY,
-            QuestGroups.of(quest("Quest:quest_s44_story_drop_01_q05"), null)
-        )
-        assertEquals(
-            QuestGroup.MILESTONE,
-            QuestGroups.of(
-                quest("Quest:quest_figment_milestone_eliminateopponents", "Figment_Milestone_Combat"),
-                null
-            )
-        )
-    }
-
-    @Test
-    fun an_event_quest_is_read_from_its_bucket_before_its_words() {
-        // The bucket says FF Evolving, the words say nothing about an event.
-        assertEquals(
-            QuestGroup.EVENT,
-            QuestGroups.of(quest("Quest:quest_x_search_q02", "Evergreen_FF_Evolving_Other"), null)
-        )
-        // A daily bonus goal is an event goal, not a daily quest.
-        assertEquals(
-            QuestGroup.EVENT,
-            QuestGroups.of(quest("Quest:quest_ev_dailybonusgoal_04", "DailyEvolvingBonusGoal"), null)
-        )
-        assertEquals(
-            QuestGroup.EVENT,
-            QuestGroups.of(quest("Quest:quest_s40_ff_ev_search_q02", null), null)
-        )
-    }
-
-    @Test
-    fun a_daily_quest_is_read_from_its_bucket_or_its_words() {
-        assertEquals(
-            QuestGroup.DAILY,
-            QuestGroups.of(
-                quest("Quest:quest_daily_noncombat_31", "Evergreen_BR_S43_NonCombat"),
-                null
-            )
-        )
-        // The bucket is the data, and it says sprout dailies.
-        assertEquals(
-            QuestGroup.DAILY,
-            QuestGroups.of(quest("Quest:quest_s44_sproutkeep_p01_q05", "Sprout_Dailies"), null)
-        )
-    }
-
-    @Test
-    fun a_weekly_creative_quest_is_creative_and_not_weekly() {
-        val q = quest("Quest:quest_weeklycreative_v1_fs_category_br_q02")
-
-        assertEquals(QuestGroup.CREATIVE, QuestGroups.of(q, null))
-    }
-
-    @Test
-    fun a_quest_with_no_mark_is_other() {
-        assertEquals(
-            QuestGroup.OTHER,
-            QuestGroups.of(quest("Quest:quest_s44_masteryprogressiontrack_01"), null)
-        )
-    }
-
-    @Test
-    fun only_groups_with_a_quest_are_kept_in_screen_order() {
-        val quests = listOf(
-            quest("Quest:quest_s44_masteryprogressiontrack_01"),
-            quest("Quest:quest_daily_noncombat_31", "Evergreen_BR_S43_NonCombat"),
-            quest("Quest:quest_s44_bp_br_c1_04", bundleGuid = "bundle-c1"),
-            quest("Quest:quest_figment_milestone_eliminateopponents", "Figment_Milestone_Combat")
-        )
-        val bundles = mapOf("bundle-c1" to "ChallengeBundle:missionbundle_s44_bp_br_c1")
-
-        val sections = QuestGroups.sections(quests, bundles)
-
-        assertEquals(
-            listOf(QuestGroup.BATTLE_PASS, QuestGroup.MILESTONE, QuestGroup.DAILY, QuestGroup.OTHER),
-            sections.map { it.group }
-        )
-        assertEquals(listOf(1, 1, 1, 1), sections.map { it.quests.size })
-    }
-
-    // --- The row sentence -------------------------------------------------
-
-    @Test
-    fun the_row_says_the_description_the_numbers_and_the_state() {
-        assertEquals(
-            "Quest. Damage opponents beyond 50 meters. 1351 of 2000. Not claimed.",
-            QuestSentence.of("Damage opponents beyond 50 meters", "1351 of 2000", false)
-        )
-    }
-
-    @Test
-    fun a_quest_with_no_text_says_so_and_never_a_number() {
-        assertEquals(
-            "Quest. No quest text yet. Progress not available. Not claimed.",
-            QuestSentence.of(null, ProgressText.NOT_AVAILABLE, false)
-        )
-    }
-
-    @Test
-    fun a_claimed_quest_says_done_and_claimed() {
-        assertEquals(
-            "Quest. Search chests. Done. Claimed.",
-            QuestSentence.of("Search chests", ProgressText.DONE, true)
-        )
-    }
-
-    @Test
-    fun a_template_name_is_not_read_as_words() {
-        assertNull("a template name is not a description", QuestSentence.words("Quest_S44_BP_BR_C1_04"))
-        assertEquals(
-            "Search Golden Chests or Rare Chests",
-            QuestSentence.words("Search Golden Chests or Rare Chests")
-        )
-        assertNull(QuestSentence.words("  "))
-    }
-
-    @Test
-    fun the_reading_sentence_says_one_thing() {
-        assertEquals("Quest. Reading quest text.", QuestSentence.reading())
-    }
-
-    // --- The rows the screen draws ---------------------------------------
-
-    @Test
-    fun a_row_uses_the_profile_value_and_the_live_target() {
-        val quest = quest(
-            "Quest:quest_s44_bp_br_c1_04",
-            completions = mapOf("quest_s44_bp_br_c1_04_obj0" to 1351)
-        )
-        val sections = listOf(QuestSection(QuestGroup.BATTLE_PASS, listOf(quest)))
-
-        val groups = QuestList.build(
-            sections,
-            texts = mapOf("Quest:quest_s44_bp_br_c1_04" to textC1())
-        )
-
-        assertEquals("Battle Pass", groups.single().name)
-        assertEquals(
-            "Quest. Damage opponents beyond 50 meters. 1351 of 2000. Not claimed.",
-            groups.single().rows.single().sentence
-        )
-    }
-
-    @Test
-    fun a_row_whose_text_has_not_arrived_says_reading() {
-        val quest = quest(
-            "Quest:quest_s44_bp_br_c1_04",
-            completions = mapOf("quest_s44_bp_br_c1_04_obj0" to 1351)
-        )
-        val sections = listOf(QuestSection(QuestGroup.BATTLE_PASS, listOf(quest)))
-
-        val groups = QuestList.build(
-            sections,
-            texts = emptyMap(),
-            reading = setOf("Quest:quest_s44_bp_br_c1_04")
-        )
-
-        assertEquals("Quest. Reading quest text.", groups.single().rows.single().sentence)
-    }
-
-    @Test
-    fun a_row_whose_text_failed_says_no_text_and_no_progress() {
-        val quest = quest(
-            "Quest:quest_s44_bp_br_c1_04",
-            completions = mapOf("quest_s44_bp_br_c1_04_obj0" to 1351)
-        )
-        val sections = listOf(QuestSection(QuestGroup.BATTLE_PASS, listOf(quest)))
-
-        val groups = QuestList.build(
-            sections,
-            texts = mapOf("Quest:quest_s44_bp_br_c1_04" to null)
-        )
-
-        assertEquals(
-            "Quest. No quest text yet. Progress not available. Not claimed.",
-            groups.single().rows.single().sentence
-        )
-    }
-
-    @Test
-    fun the_count_line_says_the_quests_and_the_groups() {
-        val sections = QuestGroups.sections(
             listOf(
-                quest("Quest:quest_s44_bp_br_c1_04", bundleGuid = "bundle-c1"),
-                quest("Quest:quest_daily_noncombat_31", "Evergreen_BR_S43_NonCombat"),
-                quest("Quest:quest_s44_weekly_w02_q03")
+                "Closest to done",
+                "Most XP first",
+                "By group",
+                "Only started",
+                "Not started",
+                "Where you play",
+                "Resets soon"
             ),
-            mapOf("bundle-c1" to "ChallengeBundle:missionbundle_s44_bp_br_c1")
+            QuestFilter.labels()
         )
-        val groups = QuestList.build(sections, texts = emptyMap())
-
-        assertEquals("3 quests in 3 groups.", QuestList.countLine(groups))
-
-        val one = QuestList.build(
-            listOf(QuestSection(QuestGroup.DAILY, listOf(quest("Quest:quest_daily_noncombat_31")))),
-            texts = emptyMap()
-        )
-        assertEquals("1 quest in 1 group.", QuestList.countLine(one))
-        assertEquals("", QuestList.countLine(emptyList()))
+        assertEquals(7, QuestFilter.values().size)
+        assertEquals(QuestFilter.CLOSEST_TO_DONE, QuestFilter.default)
+        assertEquals(QuestFilter.CLOSEST_TO_DONE, QuestFilter.of(null))
+        assertEquals(QuestFilter.RESETS_SOON, QuestFilter.of("RESETS_SOON"))
+        assertEquals(QuestFilter.BY_GROUP, QuestFilter.ofSpoken("By group"))
     }
+
+    @Test
+    fun closest_to_done_sorts_by_the_share_filled_and_puts_no_target_last() {
+        val rows = QuestFilters.sections(entries(), QuestFilter.CLOSEST_TO_DONE, NOW)
+
+        assertEquals(1, rows.size)
+        assertEquals("", rows.single().name)
+
+        // The share, highest first; a done quest after the ones he can finish;
+        // a quest with no target last. No row is dropped.
+        val order = ids(rows)
+        assertEquals(entries().size, order.size)
+        assertEquals("Quest:quest_s44_bp_br_c1_04", order[0]) // 1,358 of 2,000, 68 percent
+        assertEquals("Quest:quest_s44_weekly_w02_q03", order[1]) // 3 of 5, 60 percent
+        assertEquals("Quest:quest_s44_reload_map_mastery_q01", order[2]) // 4 of 10, 40 percent
+        assertEquals("Quest:quest_s44_blitz_q01", order[3]) // 1 of 3, 33 percent
+        assertEquals("Quest:quest_s44_bp_br_c1_06", order[order.size - 2]) // claimed, done
+        assertEquals("Quest:quest_unknown_target", order.last()) // no target, no progress
+    }
+
+    @Test
+    fun one_row_says_the_count_the_percent_and_the_xp() {
+        val rows = QuestFilters.sections(entries(), QuestFilter.CLOSEST_TO_DONE, NOW)
+        val sentence = rows.first().rows.first().sentence
+
+        assertEquals(
+            "Damage opponents beyond 50 meters. 1,358 of 2,000 done, 68 percent. " +
+                "10,000 XP. Not claimed.",
+            sentence
+        )
+    }
+
+    @Test
+    fun the_four_of_five_example_reads_exactly_as_he_wrote_it() {
+        assertEquals("4 of 5 done, 80 percent", QuestTarget(4, 5).line())
+    }
+
+    @Test
+    fun most_xp_first_puts_the_biggest_reward_on_top_and_the_rows_without_xp_last() {
+        val rows = QuestFilters.sections(entries(), QuestFilter.MOST_XP_FIRST, NOW)
+        val order = ids(rows)
+
+        assertEquals("Quest:quest_s44_reload_map_mastery_q01", order[0]) // 20,000
+        assertEquals("Quest:quest_s44_bp_br_c1_04", order[1]) // 10,000
+        assertEquals("Quest:quest_s44_bp_br_c1_06", order[2]) // 10,000, claimed
+        assertEquals("Quest:quest_s44_weekly_w02_q03", order[3]) // 5,000
+        assertEquals("Quest:quest_s44_blitz_q01", order[4]) // 1,500
+        assertEquals("Quest:quest_unknown_target", order.last()) // no XP, no target
+        // No row was dropped.
+        assertEquals(entries().size, order.size)
+    }
+
+    @Test
+    fun by_group_only_draws_the_groups_that_hold_a_quest_in_this_order() {
+        val rows = QuestFilters.sections(entries(), QuestFilter.BY_GROUP, NOW)
+
+        assertEquals(
+            listOf("Battle Pass", "Story", "Reload map mastery", "Weekly", "Other"),
+            rows.map { it.name }
+        )
+        // Every quest is in exactly one group.
+        assertEquals(entries().size, rows.sumOf { it.rows.size })
+        assertEquals(rows.sumOf { it.rows.size }, ids(rows).distinct().size)
+    }
+
+    @Test
+    fun the_group_names_read_as_he_chose_them() {
+        assertEquals(
+            listOf(
+                "Battle Pass", "Story", "Map Mastery", "Reload map mastery",
+                "Weekly", "Creative weekly", "Mobile app", "Sprite and mastery",
+                "Events", "Other"
+            ),
+            QuestCategory.values().map { it.label }
+        )
+    }
+
+    @Test
+    fun a_group_is_read_from_the_tags_the_bucket_and_the_template() {
+        fun category(id: String, bucket: String? = null, tags: List<String> = emptyList()) =
+            QuestCategories.of(bucket, null, "Quest:$id", QuestText("", "", emptyMap(), tags, "None"))
+
+        assertEquals(QuestCategory.BATTLE_PASS, category("quest_s44_bp_br_c1_04"))
+        assertEquals(QuestCategory.STORY, category("quest_s44_story_01"))
+        assertEquals(QuestCategory.MAP_MASTERY, category("quest_s44_mapmastery_01"))
+        assertEquals(QuestCategory.RELOAD_MASTERY, category("quest_s44_reload_map_mastery_01"))
+        assertEquals(QuestCategory.WEEKLY, category("quest_s44_weekly_01"))
+        assertEquals(QuestCategory.CREATIVE_WEEKLY, category("quest_weeklycreative_v1_q02"))
+        assertEquals(QuestCategory.MOBILE_APP, category("quest_mobileapp_01"))
+        assertEquals(QuestCategory.SPRITE, category("quest_sprite_01"))
+        assertEquals(QuestCategory.EVENTS, category("quest_s44_ff_ev_01"))
+        assertEquals(QuestCategory.OTHER, category("quest_s44_other_01"))
+        // The live tag carries the group even when the id does not.
+        assertEquals(
+            QuestCategory.BATTLE_PASS,
+            category("quest_x", tags = listOf("QuestCategory.BR.S44.BattlePass.MarkedBullet.Drop.02"))
+        )
+        // A daily quest is not a weekly quest.
+        assertEquals(QuestCategory.OTHER, category("quest_daily_noncombat_31", "Evergreen_BR_S43_NonCombat"))
+    }
+
+    @Test
+    fun only_started_keeps_the_rows_above_zero_and_below_the_target() {
+        val rows = QuestFilters.sections(entries(), QuestFilter.ONLY_STARTED, NOW)
+        val order = ids(rows)
+
+        assertEquals(4, order.size)
+        assertTrue(order.contains("Quest:quest_s44_bp_br_c1_04"))
+        assertTrue(order.contains("Quest:quest_s44_weekly_w02_q03"))
+        assertTrue(order.contains("Quest:quest_s44_reload_map_mastery_q01"))
+        assertTrue(order.contains("Quest:quest_s44_blitz_q01"))
+        assertFalse("a claimed quest is not started", order.contains("Quest:quest_s44_bp_br_c1_06"))
+        assertFalse("a zero quest is not started", order.contains("Quest:quest_s44_story_drop_01_q05"))
+    }
+
+    @Test
+    fun not_started_keeps_the_zero_rows_and_never_the_claimed() {
+        val rows = QuestFilters.sections(entries(), QuestFilter.NOT_STARTED, NOW)
+        val order = ids(rows)
+
+        assertEquals(3, order.size)
+        assertTrue(order.contains("Quest:quest_s44_story_drop_01_q05"))
+        assertTrue(order.contains("Quest:quest_surf_city_q01"))
+        assertTrue(order.contains("Quest:quest_unknown_target"))
+        assertFalse(order.contains("Quest:quest_s44_bp_br_c1_04"))
+        assertFalse(order.contains("Quest:quest_s44_bp_br_c1_06"))
+    }
+
+    @Test
+    fun where_you_play_names_the_place_and_the_island_from_the_data() {
+        val rows = QuestFilters.sections(entries(), QuestFilter.WHERE_YOU_PLAY, NOW)
+
+        assertEquals(listOf("Battle Royale", "Reload", "Blitz", "Surf City", "Other places"),
+            rows.map { it.name })
+        assertTrue(ids(rows).contains("Quest:quest_s44_blitz_q01"))
+        assertTrue(ids(rows).contains("Quest:quest_surf_city_q01"))
+        assertTrue(ids(rows).contains("Quest:quest_s44_reload_map_mastery_q01"))
+    }
+
+    @Test
+    fun resets_soon_keeps_the_weekly_and_the_daily_inside_two_days_soonest_first() {
+        val rows = QuestFilters.sections(entries(), QuestFilter.RESETS_SOON, NOW)
+        val order = ids(rows)
+
+        assertEquals(
+            listOf("Quest:quest_s44_blitz_q01", "Quest:quest_s44_weekly_w02_q03"),
+            order
+        )
+        assertFalse("a mastery quest is neither weekly nor daily",
+            order.contains("Quest:quest_s44_reload_map_mastery_q01"))
+    }
+
+    @Test
+    fun an_empty_result_says_what_the_filter_shows() {
+        // Every quest is done, so Only started has nothing to show.
+        val done = entries().map { entry ->
+            entry.copy(quest = entry.quest.copy(state = "Claimed"))
+        }
+        assertEquals(emptyList<QuestGroupRows>(), QuestFilters.sections(done, QuestFilter.ONLY_STARTED, NOW))
+        assertEquals("No quests match Only started.", QuestFilters.resultLine(QuestFilter.ONLY_STARTED, 0))
+        assertEquals(
+            "No weekly or daily quests reset in the next 2 days.",
+            QuestFilters.resultLine(QuestFilter.RESETS_SOON, 0)
+        )
+
+        // Nothing at all is still an empty list, not a crash.
+        assertEquals(emptyList<QuestGroupRows>(), QuestFilters.sections(emptyList(), QuestFilter.CLOSEST_TO_DONE, NOW))
+        assertEquals("Closest to done. 298 quests.", QuestFilters.resultLine(QuestFilter.CLOSEST_TO_DONE, 298))
+        assertEquals("298 quests.", QuestFilters.totalLine(298))
+    }
+
+    @Test
+    fun a_quest_with_no_target_says_progress_is_not_available_and_never_a_percent() {
+        val entry = entries().first { it.templateId == "Quest:quest_unknown_target" }
+        val sentence = entry.sentence()
+
+        assertNull(entry.target())
+        assertTrue(sentence, sentence.contains("Progress not available"))
+        assertFalse(sentence, sentence.contains("percent"))
+        assertEquals("Other", entry.category.label)
+    }
+
+    @Test
+    fun a_quest_with_no_xp_says_nothing_about_xp() {
+        val entry = entries().first { it.templateId == "Quest:quest_s44_story_drop_01_q05" }
+        val sentence = entry.sentence()
+
+        assertNull(entry.xp)
+        assertFalse(sentence, sentence.contains("XP"))
+        assertTrue(sentence, sentence.contains("0 of 1 done, 0 percent"))
+        assertTrue(sentence, sentence.contains("Not claimed"))
+    }
+
+    @Test
+    fun a_step_is_done_or_not_done_and_never_adds_its_raw_value() {
+        val step = quest(
+            "Quest:quest_step",
+            completions = mapOf("quest_step_obj0" to 5)
+        )
+        val words = text("Step", "Step", "quest_step_obj0", 1)
+
+        assertEquals(QuestTarget(1, 1), step.targetOf(words))
+    }
+
+    @Test
+    fun the_age_line_says_how_old_the_numbers_are_and_that_an_old_list_is_old() {
+        assertEquals("", QuestFilters.ageText(NOW, 0L))
+        assertEquals("Updated less than a minute ago.", QuestFilters.ageText(NOW, NOW - 30_000L))
+        assertEquals("Updated 1 minute ago.", QuestFilters.ageText(NOW, NOW - 60_000L))
+        assertEquals(
+            "This list is old. Updated 3 minutes ago.",
+            QuestFilters.ageText(NOW, NOW - 180_000L)
+        )
+        assertEquals(
+            "This list is old. Updated 1 hour ago.",
+            QuestFilters.ageText(NOW, NOW - 3_600_000L)
+        )
+    }
+
+    // --- The real reply shape with all 298 active quests --------------------
+
+    @Test
+    fun the_real_reply_with_298_active_quests_keeps_every_quest_in_every_filter() {
+        val progress = AthenaProgress.parse(liveProfile(298))!!
+        assertEquals(298, progress.quests.size)
+        assertTrue("all 298 are open", progress.quests.all { it.state == "Active" })
+
+        val c1 = textC1()
+        val entries = QuestCatalogue.entries(
+            progress,
+            texts = { id ->
+                if (id.equals("Quest:quest_s44_bp_br_c1_04", ignoreCase = true)) c1 else null
+            },
+            xp = mapOf("quest_s44_bp_br_c1_04" to 10_000)
+        )
+        assertEquals(298, entries.size)
+
+        val row = QuestFilters.sections(entries, QuestFilter.CLOSEST_TO_DONE, NOW)
+            .flatMap { it.rows }
+            .first { it.templateId == "Quest:quest_s44_bp_br_c1_04" }
+        assertEquals(
+            "Damage opponents beyond 50 meters. 1,358 of 2,000 done, 68 percent. " +
+                "10,000 XP. Not claimed.",
+            row.sentence
+        )
+
+        // No filter adds a row, and the two complete views keep all 298.
+        QuestFilter.values().forEach { filter ->
+            val rows = QuestFilters.sections(entries, filter, NOW)
+            assertTrue(filter.spoken, rows.sumOf { it.rows.size } <= 298)
+            assertEquals(filter.spoken, rows.sumOf { it.rows.size }, ids(rows).distinct().size)
+        }
+        assertEquals(298, QuestFilters.sections(entries, QuestFilter.CLOSEST_TO_DONE, NOW)
+            .sumOf { it.rows.size })
+        assertEquals(298, QuestFilters.sections(entries, QuestFilter.BY_GROUP, NOW)
+            .sumOf { it.rows.size })
+
+        // No spoken row carries a template name or an underscore.
+        QuestFilters.sections(entries, QuestFilter.BY_GROUP, NOW)
+            .flatMap { it.rows }
+            .forEach { spoken ->
+                assertFalse(spoken.sentence, spoken.sentence.contains("_"))
+                assertFalse(spoken.sentence, spoken.sentence.contains("quest_", ignoreCase = true))
+            }
+    }
+}
+
+/** A QueryProfile answer on athena in the reply's own shape, with 298 active quests. */
+private fun liveProfile(count: Int): String {
+    val templates = listOf(
+        "Quest:quest_s44_story_",
+        "Quest:quest_s44_mapmastery_",
+        "Quest:quest_s44_reload_mastery_",
+        "Quest:quest_s44_weekly_",
+        "Quest:quest_weeklycreative_",
+        "Quest:quest_mobileapp_",
+        "Quest:quest_s44_sprite_",
+        "Quest:quest_s44_ff_ev_",
+        "Quest:quest_s44_other_"
+    )
+    val items = StringBuilder()
+    items.append(
+        "\"01a24d3a-6898-7d95-85dc-c0b304decec7\":{" +
+            "\"templateId\":\"Quest:quest_s44_bp_br_c1_04\",\"itemId\":\"q-live-1\"," +
+            "\"attributes\":{\"quest_state\":\"Active\"," +
+            "\"completion_quest_s44_bp_br_c1_04_obj0\":1358}}"
+    )
+    for (i in 2..count) {
+        val template = templates[(i - 2) % templates.size] + String.format(Locale.US, "%03d", i)
+        val name = template.removePrefix("Quest:")
+        items.append(",")
+        items.append("\"00000000-0000-0000-0000-")
+            .append(String.format(Locale.US, "%012d", i)).append("\":{")
+        items.append("\"templateId\":\"").append(template).append("\",")
+        items.append("\"itemId\":\"q-live-").append(i).append("\",")
+        items.append("\"attributes\":{\"quest_state\":\"Active\",")
+        items.append("\"completion_").append(name).append("_obj0\":").append(i % 7)
+        items.append("}}")
+    }
+    return "{\"profileChanges\":[{\"profile\":{\"stats\":{\"attributes\":{" +
+        "\"level\":21,\"xp\":65471,\"book_level\":21,\"book_xp\":65471," +
+        "\"accountLevel\":6026,\"season_num\":44,\"tracked_quests\":[]" +
+        "}},\"items\":{" + items + "}}}]}"
 }

@@ -4,11 +4,13 @@ import com.fortnitecloudsync.eosparties.PartyInfo
 import com.fortnitecloudsync.eosparties.PartyMember
 import com.fortnitecloudsync.eosparties.PartyState
 import com.fortnitecloudsync.progress.PassesText
-import com.fortnitecloudsync.progress.QuestGroup
-import com.fortnitecloudsync.progress.QuestList
+import com.fortnitecloudsync.progress.QuestCategory
+import com.fortnitecloudsync.progress.QuestEntry
+import com.fortnitecloudsync.progress.QuestFilter
+import com.fortnitecloudsync.progress.QuestFilters
 import com.fortnitecloudsync.progress.QuestObjective
+import com.fortnitecloudsync.progress.QuestPlace
 import com.fortnitecloudsync.progress.QuestProgress
-import com.fortnitecloudsync.progress.QuestSection
 import com.fortnitecloudsync.progress.QuestText
 import com.fortnitecloudsync.progress.SeasonPassCatalogue
 import com.fortnitecloudsync.progress.SeasonXpText
@@ -111,17 +113,19 @@ class BuildFeaturesTest {
             tags = emptyList(),
             subtype = "None"
         )
-        val groups = QuestList.build(
-            sections = listOf(QuestSection(QuestGroup.DAILY, listOf(quest))),
-            texts = mapOf("Quest:quest_one" to text),
-            reading = emptySet(),
-            seasonXp = mapOf("quest:quest_one" to 10000)
+        val entry = QuestEntry(
+            quest = quest,
+            text = text,
+            xp = 10_000,
+            category = QuestCategory.BATTLE_PASS,
+            place = QuestPlace.BATTLE_ROYALE
         )
+        val groups = QuestFilters.sections(listOf(entry), QuestFilter.CLOSEST_TO_DONE, 0L)
 
         val sentence = groups.single().rows.single().sentence
-        assertTrue(sentence, sentence.contains("3 of 10"))
-        assertTrue(sentence, sentence.contains("10000 season XP"))
-        assertEquals("1 quest in 1 group.", QuestList.countLine(groups))
+        assertTrue(sentence, sentence.contains("3 of 10 done, 30 percent"))
+        assertTrue(sentence, sentence.contains("10,000 XP"))
+        assertEquals("Closest to done. 1 quest.", QuestFilters.resultLine(QuestFilter.CLOSEST_TO_DONE, 1))
     }
 
     @Test
