@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.36] - 2026-12-13
+
+### Fixed — a quest has no claim step
+- **Epic pays the XP when the quest is finished.** A quest row no longer says
+  `Claimed` or `Not claimed`, because there is nothing to claim. The only claim
+  buttons in Fortnite are for Battle Pass tier rewards.
+- **An open quest still says its two numbers and its percent**, for example
+  `Damage opponents beyond 50 meters. 1,358 of 2,000 done, 68 percent. 10,000 XP.`
+- **A finished quest says `Done`**, for example `Search chests. Done. 10,000 XP.`
+  A quest counts as finished when an objective reaches its target, or when the
+  profile marks the quest `Claimed`.
+- **`XP paid.`** is added after the amount when the profile already shows the XP
+  is in the account. It is one short sentence, and only for a finished quest.
+- **The live line is unchanged**, for example
+  `Damage opponents beyond 50 meters is complete.`
+- **Nothing else moved:** the seven filters, the `Closest to done` default, the
+  sixty-second read, `Updated 1 minute ago.`, and no read while the section is
+  closed or the app is behind another app.
+
 ## [1.0.35] - 2026-12-12
 
 ### Added — seven filters on the Quests screen

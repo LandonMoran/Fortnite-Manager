@@ -55,10 +55,10 @@ class SeasonXpTest {
     }
 
     @Test
-    fun the_quest_sentence_carries_the_xp_before_its_state() {
+    fun the_quest_sentence_carries_the_xp_after_the_progress() {
         assertEquals(
             "Damage opponents beyond 50 meters. 1,351 of 2,000 done, 68 percent. " +
-                "10,000 XP. Not claimed.",
+                "10,000 XP.",
             QuestSentence.of(
                 description = "Damage opponents beyond 50 meters",
                 target = QuestTarget(1351, 2000),
@@ -69,9 +69,9 @@ class SeasonXpTest {
     }
 
     @Test
-    fun a_quest_without_xp_keeps_its_old_sentence() {
+    fun a_quest_without_xp_keeps_its_progress_sentence() {
         assertEquals(
-            "Win a match. 0 of 1 done, 0 percent. Not claimed.",
+            "Win a match. 0 of 1 done, 0 percent.",
             QuestSentence.of(
                 description = "Win a match",
                 target = QuestTarget(0, 1),
@@ -79,14 +79,44 @@ class SeasonXpTest {
                 claimed = false
             )
         )
-        // A claimed quest says the target is reached, whether or not a number is known.
+        // A finished quest says Done, whatever number the profile still holds.
         assertEquals(
-            "Win a match. 1 of 1 done, 100 percent. Claimed.",
-            QuestSentence.of("Win a match", QuestTarget(0, 1), null, claimed = true)
+            "Win a match. Done.",
+            QuestSentence.of("Win a match", QuestTarget(1, 1), null, claimed = true)
         )
         assertEquals(
-            "Win a match. Done. Claimed.",
+            "Win a match. Done.",
             QuestSentence.of("Win a match", null, null, claimed = true)
+        )
+    }
+
+    @Test
+    fun a_quest_row_never_says_claimed() {
+        val sentences = listOf(
+            QuestSentence.of("Win a match", QuestTarget(0, 1), 10_000, claimed = false),
+            QuestSentence.of("Win a match", QuestTarget(1, 1), 10_000, claimed = true),
+            QuestSentence.of("Win a match", QuestTarget(1, 1), 10_000, claimed = true, xpPaid = true)
+        )
+        sentences.forEach { sentence ->
+            assertTrue(sentence, !sentence.contains("claim", ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun paid_xp_is_said_in_one_short_sentence_after_the_amount() {
+        assertEquals(
+            "Win a match. Done. 10,000 XP. XP paid.",
+            QuestSentence.of("Win a match", QuestTarget(1, 1), 10_000, claimed = true, xpPaid = true)
+        )
+        // A quest still open is never said to be paid.
+        assertEquals(
+            "Win a match. 0 of 1 done, 0 percent. 10,000 XP.",
+            QuestSentence.of("Win a match", QuestTarget(0, 1), 10_000, claimed = false, xpPaid = true)
+        )
+        // No amount is known, so nothing is said to be paid.
+        assertEquals(
+            "Win a match. Done.",
+            QuestSentence.of("Win a match", QuestTarget(1, 1), null, claimed = true, xpPaid = true)
         )
     }
 

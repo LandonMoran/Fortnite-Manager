@@ -223,9 +223,45 @@ class QuestListTest {
 
         assertEquals(
             "Damage opponents beyond 50 meters. 1,358 of 2,000 done, 68 percent. " +
-                "10,000 XP. Not claimed.",
+                "10,000 XP.",
             sentence
         )
+    }
+
+    @Test
+    fun a_finished_quest_says_done_and_its_xp_and_never_claimed() {
+        val done = entries().first { it.templateId == "Quest:quest_s44_bp_br_c1_06" }
+        val sentence = done.sentence()
+
+        // The profile marks a finished quest Claimed, and Epic pays the XP then.
+        assertEquals("Search chests. Done. 10,000 XP. XP paid.", sentence)
+        assertFalse(sentence, sentence.contains("claim", ignoreCase = true))
+
+        // A quest at its target that the profile still calls Active is done, and
+        // the app does not yet say the XP is paid.
+        val atTarget = QuestEntry(
+            quest = quest(
+                "Quest:quest_at_target",
+                completions = mapOf("quest_at_target_obj0" to 5)
+            ),
+            text = text("Eliminate opponents", "Eliminate opponents", "quest_at_target_obj0", 5),
+            xp = 5_000,
+            category = QuestCategory.OTHER,
+            place = QuestPlace.OTHER
+        )
+        assertEquals("Eliminate opponents. Done. 5,000 XP.", atTarget.sentence())
+        assertFalse(atTarget.xpPaid)
+    }
+
+    @Test
+    fun no_row_of_any_filter_says_claimed() {
+        QuestFilter.values().forEach { filter ->
+            QuestFilters.sections(entries(), filter, NOW)
+                .flatMap { it.rows }
+                .forEach { row ->
+                    assertFalse(row.sentence, row.sentence.contains("claim", ignoreCase = true))
+                }
+        }
     }
 
     @Test
@@ -386,7 +422,7 @@ class QuestListTest {
         assertNull(entry.xp)
         assertFalse(sentence, sentence.contains("XP"))
         assertTrue(sentence, sentence.contains("0 of 1 done, 0 percent"))
-        assertTrue(sentence, sentence.contains("Not claimed"))
+        assertFalse(sentence, sentence.contains("claim", ignoreCase = true))
     }
 
     @Test
@@ -438,7 +474,7 @@ class QuestListTest {
             .first { it.templateId == "Quest:quest_s44_bp_br_c1_04" }
         assertEquals(
             "Damage opponents beyond 50 meters. 1,358 of 2,000 done, 68 percent. " +
-                "10,000 XP. Not claimed.",
+                "10,000 XP.",
             row.sentence
         )
 
@@ -459,6 +495,7 @@ class QuestListTest {
             .forEach { spoken ->
                 assertFalse(spoken.sentence, spoken.sentence.contains("_"))
                 assertFalse(spoken.sentence, spoken.sentence.contains("quest_", ignoreCase = true))
+                assertFalse(spoken.sentence, spoken.sentence.contains("claim", ignoreCase = true))
             }
     }
 }
