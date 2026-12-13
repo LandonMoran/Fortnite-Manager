@@ -88,7 +88,9 @@ class SpriteCatalog internal constructor(
                 "Accept" to "application/json",
                 "User-Agent" to userAgent
             ),
-            body = null
+            body = null,
+            // The catalogue is about 1.4 MB plain, so gzip is asked for by name.
+            gzip = true
         )
 
         /**
