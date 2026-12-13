@@ -29,6 +29,9 @@ class EpicChat(
 
     private val cache = HashMap<String, Cached>()
     private val directConversationIds = HashMap<String, String>()
+
+    /** Friends whose direct conversation does not exist yet. A null answer is kept. */
+    private val noDirectConversation = HashSet<String>()
     private var retryAt = 0L
 
     fun conversations(): List<Conversation> {
@@ -48,10 +51,29 @@ class EpicChat(
     }
 
     fun directConversationId(friendId: String): String {
+        return conversationIdOrNull(friendId)
+            ?: throw ChatException(null, "I could not open a conversation with them.")
+    }
+
+    /**
+     * The direct conversation with one friend, or null when there is none yet.
+     *
+     * Epic answers `{"active":false}` and no id for a friend he has never
+     * messaged. That answer is kept, so the same lookup is not sent again when he
+     * presses Send in a chat he just opened: the open and the send are one
+     * lookup, and the first message goes on the whisper route alone. It also
+     * means a first whisper opens an empty chat instead of a failure sentence.
+     */
+    fun conversationIdOrNull(friendId: String): String? {
         directConversationIds[friendId]?.let { return it }
+        if (friendId in noDirectConversation) return null
         val data = read("/users/$selfAccountId/conversations/dm/$friendId")
         val id = Json.text(data["conversationId"]).orEmpty()
-        if (id.isEmpty()) throw ChatException(null, "I could not open a conversation with them.")
+        if (id.isEmpty()) {
+            noDirectConversation.add(friendId)
+            return null
+        }
+        noDirectConversation.remove(friendId)
         directConversationIds[friendId] = id
         return id
     }
@@ -96,7 +118,7 @@ class EpicChat(
             val request = Json.write(
                 linkedMapOf<String, Any?>(
                     "allowedRecipients" to recipients.filter { it != selfAccountId },
-                    "message" to linkedMapOf("body" to body),
+                    "message" to linkedMapOf<String, Any?>("body" to body),
                     "isReportable" to reportable,
                     "metadata" to metadata
                 )
