@@ -112,7 +112,7 @@ class FriendsTest {
             fail("expected a PartyException")
         } catch (e: PartyException) {
             assertEquals(403, e.status)
-            assertEquals("Epic refused the friend requests. Sign in again.", e.speakable)
+            assertEquals(Friends.READ_FAILED, e.speakable)
         }
     }
 
@@ -190,15 +190,20 @@ class FriendsTest {
     }
 
     @Test
-    fun aRefusedReadIsOneSpokenSentence() {
+    fun aRefusedReadSaysItFailedAndKeepsNoEmptyAnswer() {
+        val logs = mutableListOf<String>()
         val transport = RecordingTransport(PartyResponse(403, """{"errorCode":"errors.com.epicgames.forbidden"}"""))
-        try {
-            friends(transport).all()
-            fail("expected a PartyException")
-        } catch (e: PartyException) {
-            assertEquals(403, e.status)
-            assertEquals(Friends.READ_FAILED, e.speakable)
-        }
+        val reader = Friends(
+            transport = transport,
+            accessToken = { TOKEN },
+            accountId = ME,
+            newCorrelationId = { "correlation-id-for-test" },
+            log = { logs.add(it) }
+        )
+
+        assertTrue(reader.all().isEmpty())
+        assertTrue("the empty answer is not trusted", reader.lastReadFailed)
+        assertTrue("the failure is logged: " + logs, logs.any { it.contains("HTTP 403") })
     }
 
     // The 401 body below is the one the live friends service sent to our own

@@ -66,8 +66,14 @@ class Friends(
      */
     fun all(): List<Friend> {
         lastReadFailed = false
-        val root = readSummary() ?: return readFriendList().orEmpty()
-        return friendsIn(root["friends"])
+        val root = try {
+            readSummary()
+        } catch (e: PartyException) {
+            log(e.speakable)
+            null
+        }
+        if (root != null) return friendsIn(root["friends"])
+        return readFriendList().orEmpty()
     }
 
     /** The list route: a bare list, with presence when Epic sends it. */
