@@ -88,6 +88,58 @@ data class PartyMemberLine(
     val platform: String
 )
 
+/**
+ * The facts one party read puts on screen, built in one place.
+ *
+ * The Party tab's own read and the 15 second watch both use this, so the status
+ * line, the member rows and the role can never come from two different reads.
+ */
+data class PartyScreenFacts(
+    val statusLine: String,
+    val members: List<PartyMemberLine>,
+    val isLeader: Boolean,
+    val leaderKnown: Boolean,
+    val partyId: String,
+    val chatConversationId: String
+) {
+    companion object {
+
+        fun of(
+            state: PartyState,
+            account: String,
+            usual: UsualMode,
+            wording: Wording
+        ): PartyScreenFacts {
+            val party = state.party
+            val leader = party?.leaderId.orEmpty()
+            return PartyScreenFacts(
+                statusLine = PartyStatusLine.text(state, account, usual, wording),
+                // The same account twice is one player: a repeated record made the
+                // party size too big and said one player twice.
+                members = party?.members.orEmpty().distinctBy { it.accountId }.map { member ->
+                    PartyMemberLine(
+                        accountId = member.accountId,
+                        name = member.displayName.ifBlank { "Player " + member.accountId.takeLast(4) },
+                        // A role is said only when the record named the leader. A
+                        // party whose leader is not known has no "member" role to
+                        // claim either.
+                        role = when {
+                            leader.isBlank() -> ""
+                            member.accountId == leader -> "leader"
+                            else -> "member"
+                        },
+                        platform = PartyStatusLine.platform(member)
+                    )
+                },
+                isLeader = leader.isNotBlank() && leader == account,
+                leaderKnown = leader.isNotBlank(),
+                partyId = party?.id.orEmpty(),
+                chatConversationId = party?.chatConversationId.orEmpty()
+            )
+        }
+    }
+}
+
 /** The words a team size is said with, and the party facts Home reads. */
 object PartyWords {
 
