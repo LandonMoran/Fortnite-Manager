@@ -44,6 +44,13 @@ jobs:
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
 
+      # The name map is rebuilt before the tests that read it. If the public
+      # catalogue is unreachable the committed map is kept, and the release goes on.
+      - name: Refresh the cosmetic name map
+        run: |
+          python3 tools/generate_cosmetic_names.py
+          git diff --stat -- kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt
+
       # No release is cut from a build whose tests fail.
       - name: Run unit tests
         run: gradle test
@@ -108,6 +115,14 @@ jobs:
       - name: Create local.properties
         if: steps.ver.outputs.exists == 'false'
         run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+
+      # This checkout is the one the APKs are built from, so the name map is
+      # refreshed here too and the released APK carries today's catalogue.
+      - name: Refresh the cosmetic name map
+        if: steps.ver.outputs.exists == 'false'
+        run: |
+          python3 tools/generate_cosmetic_names.py
+          wc -l kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt
 
       - name: Build APKs
         if: steps.ver.outputs.exists == 'false'
