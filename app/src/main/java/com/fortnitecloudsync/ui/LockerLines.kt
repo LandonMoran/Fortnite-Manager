@@ -8,6 +8,8 @@ import com.fortnitecloudsync.locker.CosmeticItem
 import com.fortnitecloudsync.locker.LockerGroup
 import com.fortnitecloudsync.locker.LockerName
 import com.fortnitecloudsync.locker.LockerPreset
+import com.fortnitecloudsync.locker.PresetGroup
+import com.fortnitecloudsync.locker.PresetWords
 import com.fortnitecloudsync.locker.itemFor
 import com.fortnitecloudsync.locker.LockerSlotKind
 import com.fortnitecloudsync.locker.LockerSlots
@@ -85,6 +87,25 @@ internal fun lockerItemLines(
             )
         }
         .sortedBy { it.name }
+}
+
+/**
+ * The whole preset list as one utterance.
+ *
+ * The count comes first, then one line for each type, then the presets of that
+ * type under the same line. Each preset says the name the game gave it; only a
+ * preset with no name says a number built from its own index.
+ */
+internal fun presetSpeech(groups: List<PresetGroup>): String {
+    if (groups.isEmpty()) return PresetWords.countLine(emptyList())
+    val said = mutableListOf(PresetWords.countLine(groups))
+    for (group in groups) {
+        said += PresetWords.groupLine(group)
+        for (preset in group.presets) {
+            said += preset.shownName + "."
+        }
+    }
+    return said.joinToString(" ")
 }
 
 /**

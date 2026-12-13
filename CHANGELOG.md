@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.47] - 2026-12-13
+
+### Fixed - presets from the game
+- **His presets now come from the game's own list.** The existing locker reader asks
+  for `GET /api/locker/v4/62a9473a2dca46b29ccf17577fcf42d7/account/<id>/items`
+  through the token chain the app already holds (exchange code, then the Connect
+  token). Every token stays in memory and is refreshed before it expires.
+- **Each preset says the game's own name.** `displayName` wins when the game sent
+  one (`PRESET 96`, `PRESET 2`). A preset with no name says `Preset` and its number
+  from `presetIndex`, and the list place is never read out as the game's number.
+- **The list is grouped by type**, each group named after its schema, for example
+  `Character` and `Platform`.
+- **A failed read says so:** `The preset list could not be read.`
+
+### Live read of his account (1.0.47)
+- `GET /api/locker/v4/62a9473a2dca46b29ccf17577fcf42d7/account/<id>/items`
+  answered **200** with **59,398 bytes**.
+- **41 presets**: Character 14, Platform 12, Emotes 10, Wraps 5.
+- 39 carry the game's own name. Two have none: Character at index 14 and Platform
+  at index 12, and those two use the number-from-index fallback.
+- `presetIndex` restarts at 1 for each type, so a type's number is only read with
+  its own type.
+
 ## [1.0.46] - 2026-12-13
 
 ### Changed - names fresh, one copy button
