@@ -2,7 +2,8 @@ name: Android CI
 
 on:
   push:
-    branches: [ "main", "claude/**", "feat/app-shell" ]
+    # Only branches that exist. A run on a branch that does not exist never starts.
+    branches: [ "main", "feat/**", "fix/**" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -76,11 +77,15 @@ jobs:
         with:
           gradle-version: '8.6'
 
+      # The Android plugin needs an SDK to configure the app module.
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
 
       - name: Run unit tests
-        run: gradle test
+        run: ./gradlew test
 
   endpoint-kotlin-tests:
     name: Endpoint client tests
@@ -130,13 +135,16 @@ jobs:
         with:
           gradle-version: '8.6'
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
 
       - name: Build APKs
         run: |
-          gradle assembleDebug
-          gradle assembleRelease
+          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
       - name: Report APK sizes
         run: ls -l app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk

@@ -229,7 +229,6 @@ class MainActivity : ComponentActivity() {
                                     refresh = { passesViewModel.refresh() },
                                     choose = { modeId -> passesViewModel.choose(modeId) },
                                     openReward = { id -> passesViewModel.openReward(id) },
-                                    claim = { id -> passesViewModel.claim(id) },
                                     askClaim = { id -> passesViewModel.askClaim(id) },
                                     confirmClaim = { passesViewModel.confirmClaim() },
                                     cancelClaim = { passesViewModel.cancelClaim() },
