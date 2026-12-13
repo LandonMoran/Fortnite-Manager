@@ -4,6 +4,7 @@ import com.fortnitecloudsync.locker.AthenaProfile
 import com.fortnitecloudsync.locker.LockerException
 import com.fortnitecloudsync.locker.LockerName
 import com.fortnitecloudsync.locker.ProfileItem
+import com.fortnitecloudsync.locker.itemFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,10 +27,25 @@ internal class LockerArchived(
     private val scope: CoroutineScope
 ) {
 
-    /** Unarchive one item with the batch call, for one id. */
+    /**
+     * Unarchive one item with the batch call, for one id.
+     *
+     * The profile map is keyed by the item's guid, so the record is found by the
+     * template id the screen holds. The old lookup read the map with that template
+     * id, which never matched, so the button did nothing and said nothing.
+     */
     fun unarchive(templateId: String) {
-        val record = profile()?.get(templateId) ?: return
         val name = LockerName.tidy(templateId)
+        val items = profile()
+        if (items == null) {
+            say("Your items are not read yet, so $name was not unarchived. Open the archived list again.")
+            return
+        }
+        val record = items.itemFor(templateId)
+        if (record == null) {
+            say("$name is not in the items I read, so nothing was unarchived. Refresh the locker.")
+            return
+        }
         unarchiveIds(
             listOf(record.itemId),
             if (record.itemId.isBlank()) "Could not unarchive $name. The game sent no item id." else null
@@ -55,14 +71,22 @@ internal class LockerArchived(
     }
 
     private fun unarchiveIds(ids: List<String>, refusal: String?, done: () -> Unit) {
-        val account = access.accountId() ?: return
+        val account = access.accountId()
+        if (account == null) {
+            say("You are not signed in to Epic, so nothing was unarchived.")
+            return
+        }
         if (ids.isEmpty()) {
             refusal?.let { say(it) }
             return
         }
         val chosen = ids.toSet()
         scope.launch {
-            val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
+            val bearer = withContext(Dispatchers.IO) { access.token() }
+            if (bearer == null) {
+                say("You are not signed in to Epic, so nothing was unarchived.")
+                return@launch
+            }
             try {
                 withContext(Dispatchers.IO) {
                     AthenaProfile(access.connection, { bearer }, account).unarchive(ids)
