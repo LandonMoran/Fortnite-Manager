@@ -48,7 +48,7 @@ object SettingsBridge {
         SettingsCatalog.dataDirectory = dataDirectory.toPath()
     }
 
-    // Settings that are read from and written to the cloud file -----------------------------
+    // Settings that are read from and written to the cloud file ---------------------------------
 
     /** Start editing a ClientSettings.Sav downloaded from cloud storage. */
     fun openSettings(data: ByteArray): String {
@@ -179,7 +179,7 @@ object SettingsBridge {
         }
     }
 
-    // The editor state ---------------------------------------------------------------------
+    // The editor state --------------------------------------------------------------------------
 
     /** Parse the file and build the editor state once. */
     private fun start(raw: ByteArray): Session {
@@ -315,7 +315,7 @@ object SettingsBridge {
         return tabs
     }
 
-    // Text ---------------------------------------------------------------------------------
+    // Text ------------------------------------------------------------------------------------
 
     private fun readingError(error: Exception): String {
         // The reason is a code or a byte offset, so it stays in the log. What he hears is one
