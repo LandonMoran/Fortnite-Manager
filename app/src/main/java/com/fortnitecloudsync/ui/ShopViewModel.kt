@@ -11,6 +11,7 @@ import com.fortnitecloudsync.data.ShopPart
 import com.fortnitecloudsync.data.ShopPurchaseLine
 import com.fortnitecloudsync.data.ShopUiState
 import com.fortnitecloudsync.data.ShopWording
+import com.fortnitecloudsync.data.afterHistoryFailure
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.locker.ConnectToken
 import com.fortnitecloudsync.locker.LockerApi
@@ -213,22 +214,27 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 history = fresh
                 showHistory()
             } catch (e: ShopException) {
-                _state.value = _state.value.copy(
-                    purchasesBusy = false,
-                    balanceText = ShopWording.BALANCE_UNKNOWN
-                )
-                speak(e.speakable)
+                historyFailed(e.speakable)
             } catch (e: Exception) {
-                _state.value = _state.value.copy(
-                    purchasesBusy = false,
-                    balanceText = ShopWording.BALANCE_UNKNOWN
-                )
-                speak(
+                historyFailed(
                     "Your purchase history could not be read. Check your connection, " +
                         "then refresh the shop."
                 )
             }
         }
+    }
+
+    /**
+     * A failed history read keeps nothing from an older read.
+     *
+     * The purchases, the refund count, the Return Tickets and the balance all came
+     * from one read. Keeping the old rows let him pick a purchase that was already
+     * refunded, and the screen said the old refund count as if it were now.
+     */
+    private fun historyFailed(sentence: String) {
+        history = PurchaseHistory.EMPTY
+        _state.value = _state.value.afterHistoryFailure()
+        speak(sentence)
     }
 
     private fun showHistory() {
@@ -311,10 +317,22 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Second press. This is the only place a buy goes out. */
     fun confirmBuy() {
-        val confirmed = guard.confirm() ?: return
-        val account = accountId() ?: return
+        val confirmed = guard.confirm()
+        if (confirmed == null) {
+            // The question expired or was cancelled. Nothing is sent.
+            _state.value = _state.value.copy(askingBuy = false)
+            speak("The buy question is closed, so nothing was bought. Choose Buy again if you want it.")
+            return
+        }
+        val account = accountId()
+        if (account == null) {
+            _state.value = _state.value.copy(askingBuy = false)
+            speak("You are not signed in to Epic, so nothing was bought.")
+            return
+        }
         _state.value = _state.value.copy(askingBuy = false)
         viewModelScope.launch {
+            // epicToken speaks its own sentence when the sign-in has failed.
             val token = withContext(Dispatchers.IO) { epicToken() } ?: return@launch
             val service = ShopService(ShopApi(transport, { token }, account))
             try {
@@ -348,7 +366,11 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     /** One question before the refund goes. */
     fun askRefund(purchaseId: String) {
-        val purchase = history.purchases.firstOrNull { it.purchaseId == purchaseId } ?: return
+        val purchase = history.purchases.firstOrNull { it.purchaseId == purchaseId }
+        if (purchase == null) {
+            speak("That purchase is not in the history I read, so nothing was refunded. Refresh the shop.")
+            return
+        }
         _state.value = _state.value.copy(refunding = purchaseId)
         speak("Refund ${purchase.name} for ${purchase.spokenTotal}? Choose Refund to confirm.")
     }
@@ -358,11 +380,25 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun confirmRefund() {
-        val purchaseId = _state.value.refunding ?: return
-        val purchase = history.purchases.firstOrNull { it.purchaseId == purchaseId } ?: return
-        val account = accountId() ?: return
+        val purchaseId = _state.value.refunding
+        if (purchaseId == null) {
+            speak("The refund question is closed, so nothing was refunded. Choose Refund again if you want it.")
+            return
+        }
+        val purchase = history.purchases.firstOrNull { it.purchaseId == purchaseId }
+        if (purchase == null) {
+            speak("That purchase is not in the history I read, so nothing was refunded. Refresh the shop.")
+            return
+        }
+        val account = accountId()
+        if (account == null) {
+            _state.value = _state.value.copy(refunding = null)
+            speak("You are not signed in to Epic, so nothing was refunded.")
+            return
+        }
         _state.value = _state.value.copy(refunding = null)
         viewModelScope.launch {
+            // epicToken speaks its own sentence when the sign-in has failed.
             val token = withContext(Dispatchers.IO) { epicToken() } ?: return@launch
             val service = ShopService(ShopApi(transport, { token }, account))
             try {
