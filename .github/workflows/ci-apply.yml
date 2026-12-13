@@ -32,7 +32,7 @@ jobs:
               pathlib.Path(prefix + '.diff').write_bytes(raw)
               print('ok', prefix, len(raw))
           build('u', 18, 'b47ac8d020728d033395af9b5584fc5fc5eb5c74928e139459f5629bca1e9dd3')
-          build('c', 1, 'c66303ddc3b5b766bfd8ae0c55ecff0ca363ec1cb0919f43956b10040baf5010')
+          build('c', 2, 'c66303ddc3b5b766bfd8ae0c55ecff0ca363ec1cb0919f43956b10040baf5010')
           PY
           git apply -p1 u.diff
           git apply -p1 c.diff
