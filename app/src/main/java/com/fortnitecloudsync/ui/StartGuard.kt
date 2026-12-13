@@ -30,10 +30,11 @@ import com.fortnitecloudsync.data.ShellTabs
 /**
  * The one line said when the first screen cannot be built.
  *
- * It names the tab that still works, so a failure at start is never a silent
- * close. Nothing is uploaded and nothing is logged.
+ * It says what still works: the tab list. It never names a tab, because a name
+ * here went stale when the tabs changed. Nothing is uploaded and nothing is
+ * logged.
  */
-const val START_FAILED = "Something failed at start. Open Progress."
+const val START_FAILED = "Something failed at start. The tabs below still open."
 
 /**
  * The start-up guard.
@@ -101,7 +102,7 @@ private fun StartFallback() {
             }
         }
 
-        val line = open.spoken + ". This tab could not be drawn at start. Restart the app."
+        val line = open.spoken + ". Restart the app to open this tab."
         Box(modifier = Modifier.weight(1f).padding(16.dp)) {
             Text(
                 line,
