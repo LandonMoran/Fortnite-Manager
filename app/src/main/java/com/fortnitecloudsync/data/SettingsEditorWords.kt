@@ -11,8 +11,8 @@ package com.fortnitecloudsync.data
  * account keeps the older ones. `ClientSettings.sav` is the shared name, but a
  * console keeps its own file as well, such as `ClientSettingsXSX.Sav`, and on
  * some accounts the shared file is a stale PC file this reader cannot read. So
- * every settings file is tried, newest first, the first one that reads is the
- * one opened, and only that same file is written back.
+ * the editor lists every settings file, he picks one, and only that same file is
+ * read and written back.
  */
 object SettingsEditorWords {
 
@@ -32,6 +32,27 @@ object SettingsEditorWords {
         "None of your settings files could be read, so the editor did not open and nothing " +
             "was changed. Open Fortnite once so it writes a fresh file, then open the editor " +
             "again."
+
+    /** The picker's own heading, drawn and spoken. */
+    const val PICKER_HINT =
+        "Your Epic account holds these settings files. Choose the one to edit. The file you " +
+            "used last is first."
+
+    /** The list is ready: how many files, and that he picks one. */
+    fun chooseOne(count: Int): String = when (count) {
+        1 -> "Found 1 settings file in your Epic cloud storage. Choose it to edit it."
+        else -> "Found $count settings files in your Epic cloud storage. Choose the one to " +
+            "edit. The file you used last is first."
+    }
+
+    /** The list itself could not be read. Nothing is guessed. */
+    const val LIST_FAILED =
+        "Your Epic cloud storage could not be read, so no settings file is listed and nothing " +
+            "was opened. Try again."
+
+    /** A name that is not in the list he was shown. */
+    const val NOT_IN_LIST =
+        "That file is not in the list, so nothing was opened. Choose a file from the list."
 
     /** A name that is not a settings file was asked for: refuse it before anything is read. */
     const val ONLY_THIS_FILE =
@@ -126,6 +147,10 @@ object SettingsEditorWords {
     /** The read-back proved the save, and the file is the size it was built at. */
     fun saved(bytes: Int): String =
         "Saved. Epic now holds your edited file, ${spokenSize(bytes)}."
+
+    /** The read-back proved the save of the file he picked, and names that file. */
+    fun savedFrom(fileName: String, bytes: Int): String =
+        "Saved. Epic now holds your edited $fileName, ${spokenSize(bytes)}."
 
     /**
      * One changed setting: its name in full words, the value it had, and the
