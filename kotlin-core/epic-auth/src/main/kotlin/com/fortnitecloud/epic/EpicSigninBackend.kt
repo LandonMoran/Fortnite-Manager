@@ -13,6 +13,9 @@
  */
 package com.fortnitecloud.epic
 
+// The public Fortnite game client id. Epic ships it inside the game client and
+// every public tool uses it. It is not Landon's key, not a secret, and never a
+// user credential: it only identifies the game client to Epic's sign-in service.
 const val EPIC_CLIENT_ID = "ec684b8c687f479fadea3cb2ad83f5c6"
 const val EPIC_LOGIN_URL = "https://www.epicgames.com/id/login"
 const val EPIC_REDIRECT_URL =

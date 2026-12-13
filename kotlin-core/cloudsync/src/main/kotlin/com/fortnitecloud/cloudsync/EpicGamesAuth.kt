@@ -3,6 +3,9 @@ package com.fortnitecloud.cloudsync
 
 import java.util.Base64
 
+// The public Fortnite game client id. Epic ships it inside the game client and
+// every public tool uses it. It is not Landon's key, not a secret, and never a
+// user credential: it only identifies the game client to Epic's sign-in service.
 const val CLIENT_ID: String = "ec684b8c687f479fadea3cb2ad83f5c6"
 const val CLIENT_SECRET: String = "e1f31c211f28413186262d37a13fc84d"
 const val ACCOUNT_BASE_URL: String = "https://account-public-service-prod03.ol.epicgames.com"

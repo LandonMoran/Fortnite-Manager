@@ -34,13 +34,21 @@ object SettingsLog {
 class LoadedSettings(
     val file: SettingsFile?,
     val original: ByteArray,
-    val problems: List<String>
+    val problems: List<String>,
+    /** The byte offset of the setting that stopped the read, or null when it did not stop. */
+    val stoppedAtByte: Int? = null
 ) {
     /** True when every part of the file was read. */
     val readable: Boolean get() = file != null && problems.isEmpty()
 
-    /** The bytes a save would write. An unread file gives its own bytes back. */
-    fun toBytes(): ByteArray = file?.toBytes() ?: original
+    /**
+     * True when some settings were read and the list stopped before its end. Those settings
+     * are in [file] and can be shown; the file itself must never be written back.
+     */
+    val partial: Boolean get() = file != null && problems.isNotEmpty()
+
+    /** The bytes a save would write. An unread or partial file gives its own bytes back. */
+    fun toBytes(): ByteArray = if (problems.isEmpty()) file?.toBytes() ?: original else original
 
     /**
      * The bytes to upload, or one plain sentence.
@@ -62,6 +70,17 @@ class LoadedSettings(
 }
 
 /**
+ * Said when not one setting could be read. The internal reason stays in [LoadedSettings.problems]
+ * for the log; it is never spoken, because it is a code.
+ */
+const val UNREADABLE_SENTENCE =
+    "A part of the settings file could not be read, so no setting was shown and nothing was changed."
+
+/** One plain sentence for a file that stopped at setting [number]. */
+fun stoppedAtSentence(number: Int): String =
+    "The file stopped at setting $number, so the settings before it are kept and the rest are not shown."
+
+/**
  * Read a settings file without ever throwing.
  *
  * The one sentence per problem goes to [log]. Every problem is also kept in
@@ -76,12 +95,24 @@ fun loadSettings(data: ByteArray, log: (String) -> Unit = SettingsLog.sink): Loa
         return LoadedSettings(null, data, listOf("empty file"))
     }
     return try {
-        LoadedSettings(parseFile(data), data, emptyList())
+        val recovered = parseFileRecovering(data)
+        if (recovered.recovered.complete) {
+            LoadedSettings(recovered.file, data, emptyList())
+        } else {
+            val sentence = stoppedAtSentence(recovered.recovered.kept + 1)
+            say(sentence)
+            LoadedSettings(
+                recovered.file,
+                data,
+                listOf(sentence),
+                recovered.recovered.stoppedAtByte
+            )
+        }
     } catch (e: SettingsFileError) {
-        say("A part of the settings file could not be read: ${e.message}. The rest was kept.")
+        say(UNREADABLE_SENTENCE)
         LoadedSettings(null, data, listOf(e.message ?: "unreadable"))
     } catch (e: Exception) {
-        say("A part of the settings file could not be read. The rest was kept.")
+        say(UNREADABLE_SENTENCE)
         LoadedSettings(null, data, listOf(e.message ?: e.javaClass.simpleName))
     }
 }

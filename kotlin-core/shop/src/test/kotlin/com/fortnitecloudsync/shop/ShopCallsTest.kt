@@ -32,7 +32,7 @@ private fun callsApi(transport: PartyTransport) = ShopApi(
 // The history as common_core keeps it: a stat with refunds used and purchases.
 private const val HISTORY = """
 {"profileChanges":[{"profile":{"stats":{
- "mtx_purchase_history":"{\"refundsUsed\":14,\"purchases\":[{\"purchaseId\":\"purchase-old\",\"purchaseDate\":\"2026-11-02T09:00:00.000Z\",\"undoTimeout\":\"2026-11-02T09:10:00.000Z\",\"freeRefundEligible\":true,\"lootResult\":{\"itemType\":\"AthenaBackpack:backpack_old\",\"quantity\":1,\"itemGuid\":\"guid-old\",\"itemProfile\":\"athena\"},\"totalMtxPaid\":800,\"mtxDetails\":[{\"quantity\":1,\"templateId\":\"Currency:MtxPurchased\",\"platform\":\"Windows\"}],\"offerId\":\"v2:/old\"},{\"purchaseId\":\"purchase-new\",\"purchaseDate\":\"2026-12-10T18:00:00.000Z\",\"undoTimeout\":\"2026-12-10T18:10:00.000Z\",\"freeRefundEligible\":false,\"lootResult\":{\"itemType\":\"AthenaCharacter:character_new\",\"quantity\":1,\"itemGuid\":\"guid-new\",\"itemProfile\":\"athena\"},\"totalMtxPaid\":1500,\"mtxDetails\":[{\"quantity\":1,\"templateId\":\"Currency:MtxPurchased\",\"platform\":\"Windows\"}],\"offerId\":\"v2:/new\"}]}",
+ "mtx_purchase_history":"{\"refundsUsed\":14,\"purchases\":[{\"purchaseId\":\"purchase-old\",\"purchaseDate\":\"2026-11-02T09:00:00.000Z\",\"undoTimeout\":\"2026-11-02T09:10:00.000Z\",\"freeRefundEligible\":true,\"lootResult\":{\"itemType\":\"AthenaBackpack:backpack_old\",\"quantity\":1,\"itemGuid\":\"guid-old\",\"itemProfile\":\"athena\"},\"totalMtxPaid\":800,\"mtxDetails\":[{\"quantity\":1,\"templateId\":\"Currency:MtxPurchased\",\"platform\":\"Windows\"}],\"offerId\":\"v2:/old\"},{\"purchaseId\":\"purchase-new\",\"purchaseDate\":\"2026-12-10T18:00:00.000Z\",\"undoTimeout\":\"2026-12-10T18:10:00.000Z\",\"freeRefundEligible\":false,\"lootResult\":{\"itemType\":\"AthenaCharacter:character_lethalpoison\",\"quantity\":1,\"itemGuid\":\"guid-new\",\"itemProfile\":\"athena\"},\"totalMtxPaid\":1500,\"mtxDetails\":[{\"quantity\":1,\"templateId\":\"Currency:MtxPurchased\",\"platform\":\"Windows\"}],\"offerId\":\"v2:/new\"}]}",
  "attributes":{}}}}]}
 """
 
@@ -97,7 +97,7 @@ class ShopCallsTest {
         val purchase = PurchaseHistory.parse(HISTORY).purchases.single { it.purchaseId == "purchase-new" }
 
         assertEquals("2026-12-10", purchase.spokenDate)
-        assertEquals("Character New", purchase.name)
+        assertEquals("Charlotte-Sensei", purchase.name)
         assertEquals("1,500 V-Bucks", purchase.spokenTotal)
         assertEquals("v2:/new", purchase.offerId)
         assertEquals(false, purchase.freeRefundEligible)
@@ -173,7 +173,7 @@ class ShopCallsTest {
     fun a_profile_without_a_currency_item_has_no_balance_and_no_invented_number() {
         val profile = """
         {"profileChanges":[{"profile":{"stats":{},"items":{
-          "guid-skin":{"templateId":"AthenaCharacter:character_new","quantity":1}
+          "guid-skin":{"templateId":"AthenaCharacter:character_lethalpoison","quantity":1}
         }}}]}
         """
 

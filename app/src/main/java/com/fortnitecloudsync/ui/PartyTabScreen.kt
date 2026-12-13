@@ -51,7 +51,11 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
 
     // The tab says where it is before any button: the count, then his own role.
     val memberCount = state.partyMembers.size
+    // A failed read is drawn as well as spoken: the tab shows the reason in full,
+    // so a blind user and a sighted helper read the same sentence.
+    val partyFailure = PartySpeechTruth.readFailureLine(state.partyFailure)
     val partyLine = when {
+        partyFailure != null -> partyFailure
         state.partyBusy -> "Reading the party now."
         !state.partyLoaded -> "The party is not read yet. Choose Refresh the party."
         else -> PartySpeechTruth.partyLine(memberCount, state.leaderKnown, state.isLeader)

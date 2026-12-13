@@ -4,23 +4,30 @@ import com.fortnitecloudsync.eosparties.Json
 
 // One saved preset from GET /items. `loadoutType` names the schema it belongs
 // to, so "Use this preset" knows where its slot list goes.
+/**
+ * One saved preset. [presetIndex] is the number the game gave the preset, or
+ * null when the reply carried none; the game counts them from zero, so its `0`
+ * is the preset he knows as one.
+ */
 data class LockerPreset(
     val loadoutType: String,
-    val presetIndex: Int,
+    val presetIndex: Int?,
     val displayName: String,
     val slots: List<LockerSlot>
 ) {
     /**
      * The preset's name as it is said at a row's place in the list.
      *
-     * An unnamed preset says its place in the list he hears, never a typed-in
-     * `Preset 1`: two loadout types can both hold preset zero, so the service
-     * number alone named two different presets the same way.
+     * The game's own number wins, because that is the number his game shows. Only
+     * when the reply carried no number does the place in the list stand in for it.
      */
-    fun shownNameAt(position: Int): String =
-        displayName.ifBlank { "Preset ${position + 1}" }
+    fun shownNameAt(position: Int): String {
+        if (displayName.isNotBlank()) return displayName
+        val number = presetIndex
+        return if (number != null) "Preset ${number + 1}" else "Preset ${position + 1}"
+    }
 
-    val shownName: String get() = shownNameAt(presetIndex)
+    val shownName: String get() = shownNameAt(presetIndex ?: 0)
 }
 
 /**
@@ -63,7 +70,9 @@ class LockerService(private val api: LockerApi) {
             }
             LockerPreset(
                 loadoutType = type,
-                presetIndex = (Json.text(preset["presetIndex"]) ?: "0").toIntOrNull() ?: 0,
+                // Null means the reply had no number, so the name falls back to
+                // the preset's place in the list instead of a made-up zero.
+                presetIndex = Json.text(preset["presetIndex"])?.toIntOrNull(),
                 displayName = Json.text(preset["displayName"]).orEmpty(),
                 slots = slots
             )

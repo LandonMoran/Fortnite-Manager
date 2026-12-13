@@ -3,6 +3,7 @@ package com.fortnitecloudsync.data
 import com.fortnitecloudsync.eosparties.Friends
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -86,5 +87,35 @@ class PartySpeechTruthTest {
         assertEquals(failure, note)
         assertFalse(note.contains("Not in a match"))
         assertFalse(note.contains("Players left,"))
+    }
+    /**
+     * A failed party read is drawn on the tab, not only spoken, and the drawn
+     * reason keeps 429 and 500 apart.
+     */
+    @Test
+    fun aFailedPartyReadIsDrawnWithItsOwnReason() {
+        val busy = PartySpeechTruth.readFailureLine(
+            com.fortnitecloudsync.eosparties.PartyException.sentenceFor("reading your party", 429)
+        )
+        val broken = PartySpeechTruth.readFailureLine(
+            com.fortnitecloudsync.eosparties.PartyException.sentenceFor("reading your party", 500)
+        )
+        assertTrue("the reason is not drawn", busy != null && busy.isNotBlank())
+        assertTrue("the line is not one full sentence", busy!!.endsWith("."))
+        assertTrue("a busy service and a broken one read the same", busy != broken)
+        assertNull("a blank reason is drawn", PartySpeechTruth.readFailureLine("  "))
+        assertNull("an old reason is kept after a good read", PartySpeechTruth.readFailureLine(null))
+    }
+
+    /** The tab must use that line, or the reason is never on screen. */
+    @Test
+    fun thePartyTabDrawsTheReason() {
+        val source = java.io.File(
+            "src/main/java/com/fortnitecloudsync/ui/PartyTabScreen.kt"
+        ).readText()
+        assertTrue(
+            "the tab does not draw the read failure",
+            source.contains("PartySpeechTruth.readFailureLine(state.partyFailure)")
+        )
     }
 }

@@ -27,7 +27,7 @@ class LockerShapesTest {
 
     // An item with no variants, no series, no styles and no added date.
     private val plainRecord = ProfileItem(
-        templateId = "AthenaCharacter:character_lethalpoison",
+        templateId = "AthenaCharacter:Character_LethalPoison",
         itemId = "guid-one",
         archived = false,
         variants = emptyList()
@@ -37,17 +37,17 @@ class LockerShapesTest {
     fun anItemWithNoVariantsOrStylesIsOneRowWithItsRealName() {
         val rows = lockerItemLines(
             skin,
-            listOf(item("AthenaCharacter:character_lethalpoison")),
+            listOf(item("AthenaCharacter:Character_LethalPoison")),
             mapOf(plainRecord.templateId to plainRecord),
             ""
         )
 
         val row = rows.single()
-        assertEquals("Lethal Poison", row.name)
+        assertEquals("Charlotte-Sensei", row.name)
         assertFalse("a file name was read out", row.name.contains("character"))
         assertFalse(row.hasStyles)
         assertFalse(row.archived)
-        assertEquals("Equip Lethal Poison now", equipSentence(row.name))
+        assertEquals("Equip Charlotte-Sensei now", equipSentence(row.name))
     }
 
     @Test
@@ -62,13 +62,13 @@ class LockerShapesTest {
 
     @Test
     fun anEmptyDisplayNameUsesTheCosmeticsRealNameNotItsFileName() {
-        assertEquals("Lethal Poison", lockerSpokenName("AthenaCharacter:character_lethalpoison", ""))
-        assertEquals("Golf Club", lockerSpokenName("AthenaPickaxe:pickaxe_id_190_golfclub", ""))
+        assertEquals("Charlotte-Sensei", lockerSpokenName("AthenaCharacter:Character_LethalPoison", ""))
+        assertEquals("Driver", lockerSpokenName("AthenaPickaxe:Pickaxe_ID_190_GolfClub", ""))
         assertFalse(
             "a file name was read out",
-            lockerSpokenName("AthenaPickaxe:pickaxe_id_190_golfclub", "").contains("190")
+            lockerSpokenName("AthenaPickaxe:Pickaxe_ID_190_GolfClub", "").contains("190")
         )
-        assertEquals("a name Epic sent", lockerSpokenName("AthenaCharacter:character_lethalpoison", "a name Epic sent"))
+        assertEquals("a name Epic sent", lockerSpokenName("AthenaCharacter:Character_LethalPoison", "a name Epic sent"))
         assertEquals("an unnamed item", lockerSpokenName("", ""))
         assertEquals("an unnamed item", lockerSpokenName("AthenaCharacter:", null))
     }
@@ -78,8 +78,8 @@ class LockerShapesTest {
         val rows = lockerItemLines(
             skin,
             listOf(
-                item("AthenaCharacter:character_lethalpoison"),
-                item("AthenaCharacter:character_lethalpoison")
+                item("AthenaCharacter:Character_LethalPoison"),
+                item("AthenaCharacter:Character_LethalPoison")
             ),
             null,
             ""
@@ -105,7 +105,7 @@ class LockerShapesTest {
     }
 
     @Test
-    fun anUnnamedPresetSaysItsPlaceInTheListAndNotAlwaysPresetOne() {
+    fun anUnnamedPresetSaysTheNumberTheGameGaveIt() {
         val lines = lockerPresetLines(
             listOf(
                 LockerPreset("CosmeticLoadout:LoadoutSchema_Character", 2, "", emptyList()),
@@ -114,16 +114,29 @@ class LockerShapesTest {
             )
         )
 
-        assertEquals(listOf("Preset 1", "Preset 2", "My Kit"), lines.map { it.name })
-        // Two unnamed presets must never share one name.
+        // The game counts presets from zero, so its number two is `Preset 3`.
+        assertEquals(listOf("Preset 3", "Preset 4", "My Kit"), lines.map { it.name })
         assertEquals(3, lines.map { it.name }.distinct().size)
         assertTrue(lines.all { it.key.isNotBlank() })
     }
 
     @Test
+    fun anUnnamedPresetWithNoNumberFromTheGameSaysItsPlaceInTheList() {
+        val lines = lockerPresetLines(
+            listOf(
+                LockerPreset("CosmeticLoadout:LoadoutSchema_Character", null, "", emptyList()),
+                LockerPreset("CosmeticLoadout:LoadoutSchema_Emotes", null, "", emptyList())
+            )
+        )
+
+        // No number from Epic: the place he hears is the honest name, not preset one.
+        assertEquals(listOf("Preset 1", "Preset 2"), lines.map { it.name })
+    }
+
+    @Test
     fun aStyleListWithARepeatedTagStillReads() {
         val record = ProfileItem(
-            templateId = "AthenaCharacter:character_lethalpoison",
+            templateId = "AthenaCharacter:Character_LethalPoison",
             itemId = "guid-one",
             archived = false,
             variants = listOf(

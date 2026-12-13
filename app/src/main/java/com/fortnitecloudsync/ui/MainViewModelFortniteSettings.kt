@@ -140,6 +140,11 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             val count = result.tabs.sumOf { tab -> tab.groups.sumOf { it.settings.size } }
             // The editor opened: say it, and how much was read.
             speak(com.fortnitecloudsync.data.SettingsEditorWords.opened(count, result.tabs.size))
+            // A file that stopped partway says where it stopped, in the same breath.
+            val refusal = com.fortnitecloudsync.data.SettingsEditorWords.PARTIAL_SAVE_REFUSED
+            if ((result.status ?: "").contains(refusal)) {
+                speak(result.status.substringBefore(refusal).trim())
+            }
             log("Your Fortnite settings are ready from ${file.uniqueFilename}: $count settings in ${result.tabs.size} tabs, $size.")
             _state.value = _state.value.copy(
                 settingsLoaded = true,

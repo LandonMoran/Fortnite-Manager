@@ -34,6 +34,12 @@ object PartySpeechTruth {
     }
 
     /**
+     * The reason a party read failed, as the one line the tab draws and reads.
+     * Null when the last read worked, so the tab never keeps an old reason.
+     */
+    fun readFailureLine(failure: String?): String? = failure?.takeIf { it.isNotBlank() }
+
+    /**
      * The players-left heading. "This match" is only said when the presence
      * record says he is in a match; otherwise the section claims nothing.
      */

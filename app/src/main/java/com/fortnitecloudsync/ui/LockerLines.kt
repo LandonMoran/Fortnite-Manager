@@ -96,7 +96,7 @@ internal fun lockerPresetLines(presets: List<LockerPreset>): List<LockerPresetLi
         LockerPresetLine(
             index = position,
             name = preset.shownNameAt(position),
-            key = "preset-$position-${preset.presetIndex}"
+            key = "preset-$position-${preset.presetIndex ?: position}"
         )
     }
 

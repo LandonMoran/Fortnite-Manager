@@ -19,6 +19,8 @@ import com.google.gson.reflect.TypeToken
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 
+// The public Fortnite game client secret that pairs with the client id above. It is
+// published by Epic inside the game client, not a user secret and not Landon's key.
 const val EPIC_CLIENT_SECRET = "e1f31c211f28413186262d37a13fc84d"
 const val ACCOUNT_BASE_URL = "https://account-public-service-prod03.ol.epicgames.com"
 const val FORTNITE_BASE_URL = "https://fortnite-public-service-prod11.ol.epicgames.com"
