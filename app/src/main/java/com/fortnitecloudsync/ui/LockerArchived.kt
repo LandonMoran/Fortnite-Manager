@@ -28,7 +28,7 @@ internal class LockerArchived(
 
     /** Unarchive one item with the batch call, for one id. */
     fun unarchive(templateId: String) {
-        val record = profile()?.get(templateId) ?: return
+        val record = lockerProfileItem(profile(), templateId) ?: return
         val name = LockerName.tidy(templateId)
         unarchiveIds(
             listOf(record.itemId),
