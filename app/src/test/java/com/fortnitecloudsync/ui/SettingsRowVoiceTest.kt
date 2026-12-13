@@ -73,13 +73,21 @@ class SettingsRowVoiceTest {
     }
 
     @Test
-    fun the_dead_files_screen_is_gone() {
-        // There is no Files tab, so the screen behind it must not stay in the app.
+    fun the_dead_files_feature_is_gone() {
+        // There is no Files tab, so neither the screen nor its view model stays.
         val ui = File("src/main/java/com/fortnitecloudsync/ui")
-        for (name in listOf("FilesScreen.kt", "FilesSections.kt", "FilesDialogs.kt", "FileRow.kt")) {
+        for (name in listOf(
+            "FilesScreen.kt",
+            "FilesSections.kt",
+            "FilesDialogs.kt",
+            "FileRow.kt",
+            "MainViewModelFiles.kt"
+        )) {
             assertFalse("$name is still in the app", File(ui, name).exists())
         }
-        // The view model stays: it is the base class the settings screen extends.
-        assertTrue(File(ui, "MainViewModelFiles.kt").exists())
+        // The cloud file list stays: the settings editor needs it.
+        assertTrue(
+            File(ui, "MainViewModelShell.kt").readText().contains("refreshFilesInternal")
+        )
     }
 }
