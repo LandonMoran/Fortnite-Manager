@@ -39,7 +39,9 @@ class ModeSearch(
         )
         val body = send(request)
         return objectOf(body).get("token")?.takeIf { it.isJsonPrimitive }?.asString
-            ?: throw IllegalStateException("No token in the discovery access token reply")
+            ?: throw DiscoveryFailure(
+                "Fortnite sent no discovery token, so the live mode list was not read."
+            )
     }
 
     /**
