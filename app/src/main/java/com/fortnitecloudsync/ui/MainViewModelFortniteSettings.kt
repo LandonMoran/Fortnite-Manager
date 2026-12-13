@@ -81,14 +81,8 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
 
     // Fortnite's own settings, edited outside the game -----------------------------------------
 
-    /** Download one of the account's settings files and open the editor on it.
-     *
-     * An account can have more than one settings file. `ClientSettings.Sav` is shared by
-     * all platforms; a console keeps its own as well, such as `ClientSettingsXSX.Sav` on an
-     * Xbox. [fileName] picks the one to try first. Without it the newest file is tried first,
-     * because that is the file the game wrote last. The first file the reader can read is the
-     * one the editor holds, and the edit goes back to that same file. */
-    fun openSettingsEditor(fileName: String? = null) {
+    /** List the account's settings files and let him pick one. Nothing is opened yet. */
+    fun openSettingsEditor() {
         launchWithLoading {
             if (!authRepository.isAuthenticated) {
                 // A silent failure is a dead end for a blind player: say it.
@@ -96,83 +90,127 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 log("Not signed in to Epic. Sign in to Epic, then open the editor again.")
                 return@launchWithLoading
             }
-            // A name that is not a settings file is refused before anything is read.
-            if (fileName != null && !isSettingsFileName(fileName)) {
-                speak(com.fortnitecloudsync.data.SettingsEditorWords.ONLY_THIS_FILE)
+            speak(com.fortnitecloudsync.data.SettingsEditorWords.LOOKING_FOR_ANY)
+            // The list is read every time: a file the game wrote since the last open must
+            // be in it, and a list that cannot be read must say so instead of guessing.
+            val listed = cloudRepository.listFiles(_state.value.filterRestricted)
+            val all = listed.getOrNull()?.first
+            if (all == null) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.LIST_FAILED)
+                log("The file list could not be read: ${listed.exceptionOrNull()?.message}")
+                _state.value = _state.value.copy(
+                    settingsPickerOpen = true,
+                    settingsFileChoices = emptyList(),
+                    settingsPickerNote = com.fortnitecloudsync.data.SettingsEditorWords.LIST_FAILED
+                )
                 return@launchWithLoading
             }
-            // The list can still be empty on a fresh launch. An empty list would say the
-            // account has no settings file when it has several.
-            if (_state.value.cloudFiles.isEmpty()) refreshFilesInternal()
-            speak(com.fortnitecloudsync.data.SettingsEditorWords.LOOKING_FOR_ANY)
-            val settingsFiles = _state.value.cloudFiles
-                .filter { isSettingsFileName(it.uniqueFilename) && cloudRepository.isFileAllowed(it.uniqueFilename) }
+            val settingsFiles = all.filter {
+                isSettingsFileName(it.uniqueFilename) && cloudRepository.isFileAllowed(it.uniqueFilename)
+            }
+            // The list is shown before anything is opened, and it stays until he picks.
+            _state.value = _state.value.copy(
+                cloudFiles = all,
+                settingsPickerOpen = true,
+                settingsFileChoices = settingsFiles,
+                settingsPickerNote = if (settingsFiles.isEmpty()) {
+                    com.fortnitecloudsync.data.SettingsEditorWords.NOT_FOUND_ANY
+                } else {
+                    ""
+                },
+                settingsLoaded = false,
+                settingsFileName = ""
+            )
             if (settingsFiles.isEmpty()) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.NOT_FOUND_ANY)
                 return@launchWithLoading
             }
-            // The game writes one file for each platform it has run on, and the older files
-            // stay. A file this reader cannot read must not stop the editor: every file is
-            // tried, newest first, and the first one that reads is the one opened.
-            for (file in settingsFileOrder(settingsFiles, fileName, SETTINGS_FILE_NAME_VALUE)) {
-                log("Downloading ${file.uniqueFilename} to edit.")
-                val download = cloudRepository.downloadFile(file.uniqueFilename)
-                val bytes = download.getOrNull()
-                if (bytes == null) {
-                    speak(
-                        "${file.uniqueFilename} was not opened. " +
-                            com.fortnitecloudsync.data.SettingsEditorWords.OPEN_DOWNLOAD_FAILED
-                    )
-                    log("${file.uniqueFilename} could not be downloaded: ${download.exceptionOrNull()?.message}")
-                    continue
-                }
-                val size = cloudRepository.formatSize(bytes.size.toLong())
-                val result = try {
-                    withContext(Dispatchers.IO) { AppBackend.openFortniteSettings(bytes) }
-                } catch (e: Exception) {
-                    speak(
-                        "${file.uniqueFilename} was not opened. " +
-                            com.fortnitecloudsync.data.SettingsEditorWords.OPEN_FAILED
-                    )
-                    log("The settings editor could not open the file: ${e.message ?: "unknown error"}")
-                    continue
-                }
-                if (!result.ok) {
-                    // A bad header or an unknown version stops here. A partial file is
-                    // never written back over a good one.
-                    speak(
-                        "${file.uniqueFilename} was not opened. " +
-                            com.fortnitecloudsync.data.SettingsEditorWords.WRONG_FILE
-                    )
-                    val reason = result.error
-                    if (!reason.isNullOrBlank()) log("The reader said: $reason")
-                    continue
-                }
-                baseSettingsBytes = bytes
-                val count = result.tabs.sumOf { tab -> tab.groups.sumOf { it.settings.size } }
-                // The editor opened: say which file it holds, and how much it read.
-                speak(
-                    com.fortnitecloudsync.data.SettingsEditorWords.openedFrom(
-                        file.uniqueFilename, count, result.tabs.size
-                    )
-                )
-                // A file that stopped partway says where it stopped, in the same breath.
-                val refusal = com.fortnitecloudsync.data.SettingsEditorWords.PARTIAL_SAVE_REFUSED
-                if ((result.status ?: "").contains(refusal)) {
-                    speak(result.status.substringBefore(refusal).trim())
-                }
-                log("Your Fortnite settings are ready from ${file.uniqueFilename}: $count settings in ${result.tabs.size} tabs, $size.")
-                _state.value = _state.value.copy(
-                    settingsLoaded = true,
-                    settingsTabs = result.tabs,
-                    settingsChanges = result.changes,
-                    settingsStatus = result.status,
-                    settingsFileName = file.uniqueFilename
-                )
+            speak(com.fortnitecloudsync.data.SettingsEditorWords.chooseOne(settingsFiles.size))
+        }
+    }
+
+    /**
+     * Open the file he picked, and only that file.
+     *
+     * A file that will not read says its own name and leaves the list where it was, so he
+     * can pick another. The save writes back to the file opened here.
+     */
+    fun chooseSettingsFile(fileName: String) {
+        launchWithLoading {
+            if (!isSettingsFileName(fileName)) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.ONLY_THIS_FILE)
                 return@launchWithLoading
             }
-            speak(com.fortnitecloudsync.data.SettingsEditorWords.NONE_READ)
+            val file = _state.value.settingsFileChoices
+                .firstOrNull { it.uniqueFilename.equals(fileName, ignoreCase = true) }
+            if (file == null) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.NOT_IN_LIST)
+                return@launchWithLoading
+            }
+            log("Downloading ${file.uniqueFilename} to edit.")
+            val download = cloudRepository.downloadFile(file.uniqueFilename)
+            val bytes = download.getOrNull()
+            if (bytes == null) {
+                speak(
+                    "${file.uniqueFilename} was not opened. " +
+                        com.fortnitecloudsync.data.SettingsEditorWords.OPEN_DOWNLOAD_FAILED
+                )
+                log("${file.uniqueFilename} could not be downloaded: ${download.exceptionOrNull()?.message}")
+                return@launchWithLoading
+            }
+            val size = cloudRepository.formatSize(bytes.size.toLong())
+            val result = try {
+                withContext(Dispatchers.IO) { AppBackend.openFortniteSettings(bytes) }
+            } catch (e: Exception) {
+                speak(
+                    "${file.uniqueFilename} was not opened. " +
+                        com.fortnitecloudsync.data.SettingsEditorWords.OPEN_FAILED
+                )
+                log("The settings editor could not open the file: ${e.message ?: "unknown error"}")
+                return@launchWithLoading
+            }
+            if (!result.ok) {
+                // A bad header or an unknown version stops here. A partial file is
+                // never written back over a good one.
+                speak(
+                    "${file.uniqueFilename} was not opened. " +
+                        com.fortnitecloudsync.data.SettingsEditorWords.WRONG_FILE
+                )
+                val reason = result.error
+                if (!reason.isNullOrBlank()) log("The reader said: $reason")
+                return@launchWithLoading
+            }
+            baseSettingsBytes = bytes
+            val count = result.tabs.sumOf { tab -> tab.groups.sumOf { it.settings.size } }
+            rememberLastSettingsFile(file.uniqueFilename)
+            _state.value = _state.value.copy(
+                settingsLoaded = true,
+                settingsPickerOpen = false,
+                settingsTabs = result.tabs,
+                settingsChanges = result.changes,
+                settingsStatus = result.status,
+                settingsFileName = file.uniqueFilename
+            )
+            // The editor opened: say which file it holds, and how much it read.
+            speak(
+                com.fortnitecloudsync.data.SettingsEditorWords.openedFrom(
+                    file.uniqueFilename, count, result.tabs.size
+                )
+            )
+            // A file that stopped partway says where it stopped, in the same breath.
+            val refusal = com.fortnitecloudsync.data.SettingsEditorWords.PARTIAL_SAVE_REFUSED
+            if ((result.status ?: "").contains(refusal)) {
+                speak(result.status.substringBefore(refusal).trim())
+            }
+            log("Your Fortnite settings are ready from ${file.uniqueFilename}: $count settings in ${result.tabs.size} tabs, $size.")
         }
+    }
+
+    /** Keep the file he used last, so the picker puts it first next time. */
+    private fun rememberLastSettingsFile(fileName: String) {
+        settings = settings.copy(settingsLastFile = fileName)
+        settingsStore.write(settings)
+        _state.value = _state.value.copy(appSettings = settings)
     }
 
     /** Change one setting in the draft. Nothing is uploaded until saveSettings(). */
@@ -288,7 +326,10 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             settingsTabs = emptyList(),
             settingsChanges = emptyList(),
             settingsStatus = "",
-            settingsFileName = ""
+            settingsFileName = "",
+            settingsPickerOpen = false,
+            settingsFileChoices = emptyList(),
+            settingsPickerNote = ""
         )
     }
 
@@ -335,7 +376,12 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                     .onSuccess { log("Your previous settings are backed up at: $it") }
                     .onFailure { e -> log("The backup was not written: ${e.message}") }
             }
-            speak(com.fortnitecloudsync.data.SettingsEditorWords.saved(bytes.size))
+            speak(
+                com.fortnitecloudsync.data.SettingsEditorWords.savedFrom(
+                    _state.value.settingsFileName.ifBlank { SETTINGS_FILE_NAME_VALUE },
+                    bytes.size
+                )
+            )
             // The save is proved, so the close must not warn about unsaved changes.
             closeSettingsEditor(afterSave = true)
             refreshFilesInternal()
