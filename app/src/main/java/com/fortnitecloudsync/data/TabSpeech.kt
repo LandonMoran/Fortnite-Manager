@@ -138,8 +138,11 @@ object TabSpeech {
         // A failed read is said as a failure, never as `Not in a match`: the
         // match was not read, so the app does not know whether there is one.
         state.failure?.let { return it }
+        // His own record with no count is a lobby, or a match Epic sent no number
+        // for. Both are readings, and neither is said as a failed read.
         val count = state.playersLeft
-            ?: return "Epic sent no number. ${state.mode}."
+            ?: return state.sentence?.takeIf { it.isNotBlank() }
+                ?: "Epic sent no number. ${state.mode}."
         val place = if (state.inMatch) "In a match." else "Not in a match."
         return "$count players left. ${state.mode}. $place"
     }
