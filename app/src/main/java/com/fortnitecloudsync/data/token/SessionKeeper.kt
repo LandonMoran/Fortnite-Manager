@@ -223,8 +223,18 @@ class SessionKeeper(
         return when (status) {
             200 -> SignInProof.WORKING
             400, 401, 403 -> {
-                signOut()
-                SignInProof.REJECTED
+                // Epic refused the token the check was given. Before anything is
+                // thrown away, the saved key gets one turn: a refused check can
+                // mean only that the token was stale, and the key can mint another.
+                log("Launch check: Epic refused the saved token with HTTP $status.")
+                if (renewWithSavedKey()) {
+                    log("Launch check: the saved key answered with a new token.")
+                    SignInProof.WORKING
+                } else {
+                    log("Launch check: the saved key did not answer. The sign-in is cleared.")
+                    signOut()
+                    SignInProof.REJECTED
+                }
             }
             else -> SignInProof.UNREACHABLE
         }
@@ -236,6 +246,30 @@ class SessionKeeper(
      * is saved at all.
      */
     fun epicToken(): String? = synchronized(renewLock) { epicTokenLocked() }
+
+    /**
+     * One renewal with the saved key, inside the one token lock, for [prove].
+     *
+     * True when Epic sent a new token. False when this phone holds no key, or the
+     * key did not answer; the caller then clears the sign-in, because Epic has
+     * refused it twice.
+     */
+    private fun renewWithSavedKey(): Boolean = synchronized(renewLock) {
+        val account = store.read()?.accountId
+        if (account == null || !device.hasKey(account)) {
+            log("Launch check: this phone holds no saved key, so no key was tried.")
+            return@synchronized false
+        }
+        keyTried = true
+        val renewed = device.renew(account)
+        if (renewed == null) {
+            log("Launch check: the saved key was tried and did not answer.")
+            return@synchronized false
+        }
+        renewalFailed = false
+        lastFailure = null
+        true
+    }
 
     private fun epicTokenLocked(): String? {
         val saved = store.read()
@@ -275,7 +309,12 @@ class SessionKeeper(
         // No saved refresh token means there is nothing else to renew.
         val refresh = saved.epicRefreshToken?.takeIf { it.isNotBlank() }
             ?: return if (triedKey) fail(dead = device.refused) else null
-        if (saved.epicRefreshExpiresAtMs in 1 until nowMs) return fail(dead = true)
+        if (saved.epicRefreshExpiresAtMs in 1 until nowMs) {
+            // Our own date is not Epic's answer. A wrong clock, or a long gap, must
+            // not end the sign-in or wipe a key that still works, so the refresh
+            // token is sent anyway and Epic decides.
+            log("Epic token: the saved refresh token's date has passed. It is sent anyway.")
+        }
 
         val response = try {
             epicTransport.send(SessionRequests.refresh(refresh, clientId, clientSecret))
@@ -295,15 +334,21 @@ class SessionKeeper(
         val refreshSeconds = numberField(response.body, "refresh_expires_in")
 
         renewalFailed = false
-        store.write(
-            saved.copy(
-                epicAccessToken = newAccess,
-                epicRefreshToken = newRefresh,
-                epicExpiresAtMs = nowMs + accessSeconds * 1000L,
-                epicRefreshExpiresAtMs = refreshSeconds?.let { nowMs + it * 1000L }
-                    ?: saved.epicRefreshExpiresAtMs
+        // A store that cannot write must never close the app. The token in hand is
+        // still good for this launch, and the next start renews again.
+        runCatching {
+            store.write(
+                saved.copy(
+                    epicAccessToken = newAccess,
+                    epicRefreshToken = newRefresh,
+                    epicExpiresAtMs = nowMs + accessSeconds * 1000L,
+                    epicRefreshExpiresAtMs = refreshSeconds?.let { nowMs + it * 1000L }
+                        ?: saved.epicRefreshExpiresAtMs
+                )
             )
-        )
+        }.onFailure {
+            log("Epic token: the renewed token could not be saved. This launch still uses it.")
+        }
         lastFailure = null
         // A sign-in from before the device key existed gets its key here, so the
         // next renewal needs no browser and no code.
@@ -422,7 +467,10 @@ class SessionKeeper(
         val keyRefused = device.refused
         val keyMayWork = keyTried && !keyRefused && device.hasKey()
         if (dead && keyRefused) device.clear()
-        renewalFailed = true
+        // Only a dead sign-in stops renewing. A timeout, a 500 or our own date that
+        // has passed proves nothing, so the next call tries again instead of
+        // waiting out the rest of the run.
+        renewalFailed = dead
         failedAtMs = now()
         lastFailure = when {
             keyRefused -> SIGN_IN_DEVICE_DEAD

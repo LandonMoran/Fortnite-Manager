@@ -10,6 +10,7 @@ import com.fortnitecloudsync.locker.LockerName
 import com.fortnitecloudsync.locker.LockerPreset
 import com.fortnitecloudsync.locker.PresetGroup
 import com.fortnitecloudsync.locker.PresetWords
+import com.fortnitecloudsync.locker.byType
 import com.fortnitecloudsync.locker.itemFor
 import com.fortnitecloudsync.locker.LockerSlotKind
 import com.fortnitecloudsync.locker.LockerSlots
@@ -110,14 +111,16 @@ internal fun presetSpeech(groups: List<PresetGroup>): String {
 
 /**
  * The presets as rows. The key carries the row's place in the list, because two
- * loadout types can both hold preset zero.
+ * loadout types can both hold preset zero. Each row also carries its type's
+ * readable name, so the row draws the label the list says.
  */
 internal fun lockerPresetLines(presets: List<LockerPreset>): List<LockerPresetLine> =
     presets.mapIndexed { position, preset ->
         LockerPresetLine(
             index = position,
             name = preset.shownNameAt(position),
-            key = "preset-$position-${preset.presetIndex ?: position}"
+            key = "preset-$position-${preset.presetIndex ?: position}",
+            group = PresetWords.schemaLabel(preset.loadoutType)
         )
     }
 
@@ -177,3 +180,29 @@ internal fun lockerUnarchivedSentence(count: Int): String =
  */
 internal fun presetsWithout(presets: List<LockerPreset>, index: Int): List<LockerPreset> =
     if (index !in presets.indices) presets else presets.filterIndexed { at, _ -> at != index }
+
+/**
+ * The preset rows and the groups the list says, kept as one value.
+ *
+ * They are built together so a preset that leaves the rows can never stay in the
+ * spoken groups: a refused preset was said again after it was gone.
+ */
+internal data class PresetList(
+    val presets: List<LockerPreset>,
+    val groups: List<PresetGroup>
+)
+
+/** The list a read gives: the rows in group order, and the groups themselves. */
+internal fun presetList(groups: List<PresetGroup>): PresetList =
+    PresetList(presets = groups.flatMap { it.presets }, groups = groups)
+
+/**
+ * The list after the preset at [index] was refused: the rows and the groups are
+ * rebuilt together, so the row and the spoken line both lose it. An index outside
+ * the list answers the same list.
+ */
+internal fun presetListWithout(list: PresetList, index: Int): PresetList {
+    val kept = presetsWithout(list.presets, index)
+    if (kept.size == list.presets.size) return list
+    return PresetList(presets = kept, groups = kept.byType())
+}

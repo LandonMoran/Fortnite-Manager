@@ -23,12 +23,14 @@ data class LockerStyleChoice(val channel: String, val tag: String, val selected:
  *
  * [key] is unique in the list. The game numbers presets inside each loadout
  * type, so two presets can share an index; a shared list key made Compose throw
- * and closed the app. [index] is the position the Equip button uses.
+ * and closed the app. [index] is the position the Equip button uses. [group] is
+ * the type's readable name, which the list says and each row draws.
  */
 data class LockerPresetLine(
     val index: Int,
     val name: String,
-    val key: String = "preset-$index-$name"
+    val key: String = "preset-$index-$name",
+    val group: String = ""
 )
 
 /** Everything the Locker tab draws. The view model owns it. */

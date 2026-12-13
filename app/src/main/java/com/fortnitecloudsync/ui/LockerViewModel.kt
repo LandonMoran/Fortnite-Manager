@@ -329,12 +329,18 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     /** The preset list as it was last read, group by group. */
     fun lastPresetSpeech(): String = presetSpeech(presetGroups)
 
-    /** Take one preset off the list after the service or the code refused it. */
+    /**
+     * Take one preset off the list after the service or the code refused it.
+     * The spoken groups are rebuilt with the rows, so a refused preset is not said
+     * again when the list is asked for.
+     */
     private fun dropPreset(index: Int) {
-        val kept = presetsWithout(presets, index)
-        if (kept.size == presets.size) return
-        presets = kept
-        _state.value = _state.value.copy(presets = lockerPresetLines(presets))
+        val before = PresetList(presets = presets, groups = presetGroups)
+        val after = presetListWithout(before, index)
+        if (after === before) return
+        presets = after.presets
+        presetGroups = after.groups
+        _state.value = _state.value.copy(presets = lockerPresetLines(after.presets))
     }
 
     // Archived -----------------------------------------------------------------
