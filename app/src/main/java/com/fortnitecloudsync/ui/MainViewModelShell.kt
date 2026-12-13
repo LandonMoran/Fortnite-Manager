@@ -25,6 +25,7 @@ import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
+import com.fortnitecloudsync.data.LauncherClient
 import com.fortnitecloudsync.data.ModeCatalog
 import com.fortnitecloudsync.data.GameMode
 import com.fortnitecloudsync.data.ModeChange
@@ -52,6 +53,7 @@ import com.fortnitecloudsync.data.token.SignInProof
 import com.fortnitecloudsync.data.model.FortniteSetting
 import com.fortnitecloudsync.data.model.SettingsGroup
 import com.fortnitecloudsync.data.model.SettingsTab
+import com.fortnitecloud.discovery.DiscoverySignInException
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.ModeSearch
 import com.fortnitecloud.discovery.UrlConnectionTransport as DiscoveryTransport
@@ -435,19 +437,42 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     fun searchLive() {
         val query = _state.value.searchQuery.trim()
         if (query.isBlank()) return
-        val account = Session.accountId() ?: return
+        val account = Session.accountId()
         val token = Session.epicToken().orEmpty()
+        // A typed code needs a signed-in account and a discovery token. Nothing is
+        // sent with no auth, and the code case says the one sentence for it.
+        if (account == null || token.isBlank()) {
+            if (ModeSearch.looksLikeCode(query)) speak(DiscoverySignInException.LOOKUP)
+            return
+        }
         _state.value = _state.value.copy(searchBusy = true)
         viewModelScope.launch {
-            val live = withContext(Dispatchers.IO) {
+            val attempt = withContext(Dispatchers.IO) {
                 runCatching {
-                    ModeSearch(DiscoveryTransport(), token, "", account).search(query)
-                }.getOrNull()
+                    val transport = DiscoveryTransport()
+                    // A typed code needs the discovery token for its player count.
+                    // The app asks for one first, so a lookup never goes out with
+                    // no auth; when Epic gives none, nothing is sent and one
+                    // sentence says why.
+                    val discoveryToken = if (ModeSearch.looksLikeCode(query)) {
+                        val branch = LauncherClient(transport).liveBranch() ?: DiscoverFeed.BRANCH_44
+                        ModeSearch(transport, token, "", account).fetchDiscoveryAccessToken(branch)
+                    } else {
+                        ""
+                    }
+                    ModeSearch(transport, token, discoveryToken, account).search(query)
+                }
             }
             if (_state.value.searchQuery.trim() != query) return@launch
+            val live = attempt.getOrNull()
             if (live == null) {
                 _state.value = _state.value.copy(searchBusy = false)
-                speak("Live search is not available. Showing your modes.")
+                // A missing discovery token has its own sentence; every other
+                // failure keeps the line the tab had before.
+                speak(
+                    (attempt.exceptionOrNull() as? DiscoverySignInException)?.sentence
+                        ?: "Live search is not available. Showing your modes."
+                )
             } else {
                 _state.value = _state.value.copy(searchResults = live, searchBusy = false)
             }
