@@ -6,8 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * A Sprite with no season is only "no longer listed" when the catalogue answered.
- * A catalogue that never answered says nothing about it.
+ * A Sprite the catalogue did not name is never called a Sprite Epic dropped.
+ *
+ * A catalogue that never answered says nothing about it, and a catalogue that
+ * answered but missed the name is no proof that the list changed either. Both
+ * cases say the same true thing: the catalogue did not name it.
  */
 class SpriteGroupTruthTest {
 
@@ -30,18 +33,21 @@ class SpriteGroupTruthTest {
 
     @Test
     fun a_catalogue_that_never_answered_is_not_called_a_dropped_sprite() {
-        val groups = SpriteViews.all(reading(catalogueRead = false))
+        val groups = SpriteViews.groups(reading(catalogueRead = false))
         val heading = groups.single().heading
-        assertTrue("the dropped label was used: $heading", heading.contains(SpritesText.CATALOGUE_UNKNOWN_GROUP))
-        assertFalse("Epic was blamed for a list it never sent: $heading", heading.contains("no longer lists"))
+        assertTrue("the true label was not used: $heading", heading.contains(SpritesText.CATALOGUE_UNKNOWN_GROUP))
+        assertFalse("Epic was blamed for a list it never sent: $heading", heading.contains("no longer", ignoreCase = true))
     }
 
     @Test
-    fun a_catalogue_that_answered_still_names_the_sprites_it_no_longer_lists() {
-        val groups = SpriteViews.all(reading(catalogueRead = true))
+    fun a_catalogue_that_answered_and_missed_a_name_still_blames_no_one() {
+        val groups = SpriteViews.groups(reading(catalogueRead = true))
+        val heading = groups.single().heading
         assertEquals(
-            SpritesText.groupHeading(SpritesText.UNLISTED_GROUP, 1),
-            groups.single().heading
+            SpritesText.groupHeading(SpritesText.CATALOGUE_UNKNOWN_GROUP, 1),
+            heading
         )
+        assertFalse("Epic was said to drop a Sprite it only did not name: $heading", heading.contains("no longer", ignoreCase = true))
+        assertEquals("Nox, level 1 of 5, not mastered.", groups.single().sprites.single().sentence)
     }
 }
