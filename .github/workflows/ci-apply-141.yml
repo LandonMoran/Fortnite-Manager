@@ -1,0 +1,53 @@
+name: Apply 1.0.41
+
+# One-shot: fetch the 1.0.41 change, apply it on this branch, restore the
+# Gradle wrapper, commit, and remove this workflow. Deleted by its own commit.
+on:
+  push:
+    branches: [ "safety/1.0.41" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch and apply the patch
+        run: |
+          curl -fsSL -o /tmp/p.patch "https://tmpfiles.org/dl/1797150230.167482094771e494/wFAxSulL0cip/p41.patch"
+          echo "bytes: $(wc -c < /tmp/p.patch)"
+          echo "sha256: $(sha256sum /tmp/p.patch | cut -d' ' -f1)"
+          test "$(sha256sum /tmp/p.patch | cut -d' ' -f1)" = "4fcd8f21c4cdd40219f78d51bba71134173dc2524af6bbd742ec61ca516ac090"
+          git apply --index /tmp/p.patch
+          grep -n 'versionCode\|versionName' app/build.gradle.kts
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Restore the Gradle wrapper
+        run: |
+          mkdir -p /tmp/wg
+          cd /tmp/wg
+          echo 'rootProject.name="w"' > settings.gradle
+          curl -fsSLo /tmp/g.zip https://services.gradle.org/distributions/gradle-8.6-bin.zip
+          unzip -q /tmp/g.zip -d /tmp/g
+          /tmp/g/gradle-8.6/bin/gradle -q --no-daemon wrapper --gradle-version 8.6 --distribution-type bin
+          cd "$GITHUB_WORKSPACE"
+          cp /tmp/wg/gradlew /tmp/wg/gradlew.bat .
+          cp /tmp/wg/gradle/wrapper/gradle-wrapper.jar gradle/wrapper/
+          chmod +x gradlew
+          ls -l gradlew gradlew.bat gradle/wrapper/
+
+      - name: Commit
+        run: |
+          git config user.name "payload-bot"
+          git config user.email "payload-bot@users.noreply.github.com"
+          git rm -q .github/workflows/ci-apply-141.yml
+          git add -A
+          git commit -m "fix: 1.0.41 safety and data [skip ci]"
+          git push
