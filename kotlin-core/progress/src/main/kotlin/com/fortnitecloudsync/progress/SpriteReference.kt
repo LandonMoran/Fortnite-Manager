@@ -19,15 +19,21 @@ object SpritesText {
     /** The heading over the season's list, under his own Sprites. */
     const val SEASON_HEADING = "This season's Sprites"
 
-    /** Said at the top. It names what the app cannot read, and why. */
+    /**
+     * Said above the season's list. It is true: his own Sprites are read from his
+     * account, and this list is the service's list of the season's Sprites.
+     *
+     * The old line here said Epic did not publish his Sprite collection, so the
+     * list was "not yours". That was false: his collection is read from the
+     * Sprite service in this same tab, and the false line is what he heard when
+     * that read failed.
+     */
     const val UNREADABLE =
-        "Epic does not publish your Sprite collection, your Sprite Dust or your Gizmos " +
-            "in the account profile this app reads, so this list is the Sprite service's " +
-            "list of the season's Sprites, not yours."
+        "This list is the Sprite service's list of this season's Sprites. Your own " +
+            "Sprites, above, are read from your Epic account."
 
-    /** Said when the one call failed. The list stays empty. */
-    const val FAILED = "The Sprite list did not load. Check the connection, then open " +
-        "this tab again."
+    /** Said when the one call failed. The list stays empty, and no claim is made. */
+    const val FAILED = "The Sprite list did not load. Open this tab again."
 
     /** Said while the one call runs. */
     const val READING = "Reading the Sprite list."

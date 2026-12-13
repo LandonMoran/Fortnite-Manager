@@ -45,6 +45,7 @@ import com.fortnitecloudsync.ui.SpritesViewModel
 import com.fortnitecloudsync.ui.StartGuard
 import com.fortnitecloudsync.ui.WebLoginScreen
 import com.fortnitecloudsync.ui.rememberSessionCheck
+import com.fortnitecloudsync.service.LinkService
 import com.fortnitecloudsync.ui.shellActions
 import com.fortnitecloudsync.ui.theme.FortniteCloudTheme
 
@@ -120,6 +121,19 @@ class MainActivity : ComponentActivity() {
                                     viewModel.announceSavedKey()
                                 }
                                 SignInProof.NO_SIGN_IN, null -> Unit
+                            }
+                        }
+
+                        // The link lives in a foreground service, so the party,
+                        // presence and chat link stays up when he moves away from the
+                        // app. It starts with a working sign-in and stops on sign-out.
+                        LaunchedEffect(state.isAuthenticated) {
+                            if (state.isAuthenticated) {
+                                LinkService.requestNotifications(this@MainActivity)
+                                LinkService.start(this@MainActivity)
+                                LinkService.askBatteryOptimisation(this@MainActivity)
+                            } else {
+                                LinkService.stop(this@MainActivity)
                             }
                         }
 

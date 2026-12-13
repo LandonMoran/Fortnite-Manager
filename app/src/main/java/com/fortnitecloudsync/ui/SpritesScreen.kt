@@ -88,10 +88,12 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
     ) {
         item {
             // The heading is one node, and it says the season in words.
+            // The heading never claims a read that did not happen. A failure is
+            // said by the notice below it, in the true words of the service.
             val title = when {
                 state.heading.isNotBlank() -> state.heading
                 state.busy -> "Your Sprites. Reading them now."
-                else -> "Your Sprites. Read from your Epic account."
+                else -> "Your Sprites."
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

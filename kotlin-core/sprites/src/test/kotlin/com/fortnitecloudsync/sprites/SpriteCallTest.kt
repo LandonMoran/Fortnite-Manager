@@ -12,6 +12,9 @@ import org.junit.Test
 internal const val ACCOUNT = "eb99c0d1b2f34a5c8d7e6f5a4b3c2d1e"
 internal const val BEARER = "eos-token"
 
+/** One uuid nonce, so a token test can compare the form body byte for byte. */
+internal const val NONCE = "3f6a1d0e-1b7c-4a4e-9d2f-0c5b8e7a6d41"
+
 class SpriteCallTest {
 
     @Test
@@ -21,7 +24,7 @@ class SpriteCallTest {
                 "/api/magpie/v2/deployment/62a9473a2dca46b29ccf17577fcf42d7" +
                 "/domain/FN1/account/$ACCOUNT" +
                 "/workspace/default/linkMode/live/inventory" +
-                "?moduleFilters=70329e8f-f377-4a73-90cf-76b7ace87a07%3A*" +
+                "?moduleFilters=70329e8f-f377-4a73-90cf-76b7ace87a07:*" +
                 "&includeMetadata=true",
             SpriteCall.inventoryUrl(ACCOUNT)
         )
@@ -35,7 +38,7 @@ class SpriteCallTest {
         assertEquals(EpicUserAgent.VALUE, request.headers["User-Agent"])
         assertEquals(null, request.body)
         assertTrue(request.url.endsWith("includeMetadata=true"))
-        assertTrue(request.url.contains("%3A*"))
+        assertTrue(request.url.contains(":*"))
         // A library default is what Cloudflare refused. None is ever sent.
         assertFalse(request.headers["User-Agent"].orEmpty().startsWith("Python"))
         assertFalse(request.headers["User-Agent"].orEmpty().startsWith("Java"))

@@ -89,7 +89,7 @@ data class PartyMemberLine(
 )
 
 /** The two groups at the top of the Settings tab. */
-enum class SettingsPane { CHOICE, FORTNITE, APP }
+enum class SettingsPane { CHOICE, FORTNITE, APP, LOG }
 
 /** A switch he asked for, held until he confirms it. */
 data class PendingSwitch(val modeKey: String, val teamKey: String, val spoken: String)

@@ -71,6 +71,58 @@ class SpriteInventoryTest {
     }
 
     @Test
+    fun the_metadata_may_arrive_as_an_object_and_the_xp_one_level_down() {
+        // Epic sends `entitlementMetadata` as a JSON string on some answers and
+        // as an object on others, and the XP can sit in `attributes`.
+        val answer = SpriteInventoryParser.parse(
+            """{"inventory":[{
+                "moduleId":"70329e8f-f377-4a73-90cf-76b7ace87a07",
+                "counts":{"Nox_Variant_Base":1,"Water_Variant_Base":1},
+                "entitlementMetadata":{
+                    "Nox_Variant_Base":{"attributes":"{\"xp\":2100,\"ml\":true}"},
+                    "Water_Variant_Base":"{\"attributes\":{\"xp\":900,\"ml\":false}}"
+                },
+                "metadata":{"StarterRelic":"Nox_Variant_Base"}
+            }]}"""
+        )!!
+        assertEquals(listOf("Nox_Variant_Base", "Water_Variant_Base"), answer.sprites.map { it.key })
+        assertEquals(listOf(2100, 900), answer.sprites.map { it.xp })
+        assertEquals(listOf(true, false), answer.sprites.map { it.mastered })
+        assertEquals("Nox_Variant_Base", answer.starterKey)
+    }
+
+    @Test
+    fun a_module_named_one_level_down_is_still_the_sprite_module() {
+        val answer = SpriteInventoryParser.parse(
+            """{"inventory":[{
+                "module":{"id":"70329e8f-f377-4a73-90cf-76b7ace87a07"},
+                "counts":{"Nox":2},
+                "entitlementMetadata":{},
+                "metadata":"{}"
+            }]}"""
+        )!!
+        assertEquals(listOf("Nox"), answer.sprites.map { it.key })
+    }
+
+    @Test
+    fun extra_fields_and_missing_variants_do_not_change_the_read() {
+        // The answer carries far more than this reader needs: an unknown field
+        // and a record with no XP and no mastery are both normal.
+        val answer = SpriteInventoryParser.parse(
+            """{"inventory":[{
+                "moduleId":"70329e8f-f377-4a73-90cf-76b7ace87a07",
+                "counts":{"Nox":1,"Currency_ExtractionPoints":12},
+                "entitlementMetadata":{"Nox":"{}"},
+                "metadata":"{}",
+                "extra":{"variants":[],"series":null,"styles":[]}
+            }],"total":1}"""
+        )!!
+        assertEquals(listOf("Nox"), answer.sprites.map { it.key })
+        assertEquals(listOf<Int?>(null), answer.sprites.map { it.xp })
+        assertEquals(12, answer.dust)
+    }
+
+    @Test
     fun a_raw_key_is_tidied_to_a_word_with_no_underscore() {
         assertEquals("Water", SpriteKey.plain("Water_Variant_Base"))
         assertEquals("Spitfire", SpriteKey.plain("Spitfire_Variation_A"))

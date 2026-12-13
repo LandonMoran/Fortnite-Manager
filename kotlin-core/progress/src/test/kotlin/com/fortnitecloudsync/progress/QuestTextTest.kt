@@ -113,7 +113,7 @@ class QuestTextTest {
     @Test
     fun the_whole_list_is_one_call_and_is_kept_for_the_screen() {
         val transport = TextScripted(PartyResponse(200, LIST))
-        val api = QuestTextApi(transport)
+        val api = QuestTextApi(transport, listTransport = transport)
 
         assertTrue(api.fetchAll())
         assertEquals(1, transport.requests.size)

@@ -26,6 +26,7 @@ import com.fortnitecloudsync.data.PartyStatusLine
 import com.fortnitecloudsync.data.ResultDetail
 import com.fortnitecloudsync.data.SharedPreferencesAppSettingsStore
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.SessionLog
 import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.StatusCache
@@ -173,6 +174,8 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
     fun appendLog(message: String) = log(message)
 
     internal fun log(message: String) {
+        // The Log screen keeps the same line, so its Copy button has everything.
+        SessionLog.add(message)
         val ts = timestampFormat.format(Date())
         val entry = "[$ts] $message"
         val current = _state.value.statusMessages.toMutableList()

@@ -59,27 +59,34 @@ object SpriteInventoryParser {
 
         val metadata = Json.mapOrNull(module["entitlementMetadata"]).orEmpty()
         val sprites = keys.map { key ->
-            val record = Json.text(metadata[key])?.let { text ->
-                runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull()
-            }
+            val record = record(metadata[key])
+            // The XP and the mastery flag sit on the record itself, and some
+            // answers carry them one level down, in `attributes`.
+            val inner = record?.get("attributes")?.let { record(it) }
+            val source = inner ?: record
             OwnedSprite(
                 key = key,
-                xp = record?.let { number(it["xp"]) },
-                mastered = record?.let { it["ml"] as? Boolean }
+                xp = source?.let { number(it["xp"]) },
+                mastered = source?.let { it["ml"] as? Boolean }
             )
         }
 
-        val inner = Json.text(module["metadata"])?.let { text ->
-            runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull()
-        }
+        val inner = record(module["metadata"])
         val starter = Json.text(inner?.get("StarterRelic"))
             ?.takeIf { it.isNotBlank() && !it.equals("None", ignoreCase = true) }
 
         return SpriteInventory(sprites = sprites, dust = dust, starterKey = starter)
     }
 
+    /** A record that may arrive as a JSON string or as a JSON object. */
+    private fun record(value: Any?): Map<String, Any?>? = when (value) {
+        is String -> runCatching { Json.mapOrNull(Json.parse(value)) }.getOrNull()
+        else -> Json.mapOrNull(value)
+    }
+
     private fun moduleId(module: Map<String, Any?>): String? =
         Json.text(module["moduleId"])?.trim()
+            ?: Json.mapOrNull(module["module"])?.get("id")?.let { Json.text(it) }?.trim()
 
     /** A count arrives as a number. Anything else is no count at all. */
     private fun number(value: Any?): Int? = when (value) {

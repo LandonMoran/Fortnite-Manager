@@ -56,12 +56,12 @@ data class SpriteReading(
 class SpritesService(
     private val transport: PartyTransport,
     private val userAgent: String = EpicUserAgent.VALUE,
-    private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1_000L }
+    private val newNonce: () -> String = { java.util.UUID.randomUUID().toString() }
 ) {
 
     private val token = SpriteToken(
         transport = transport,
-        nowSeconds = nowSeconds,
+        newNonce = newNonce,
         userAgent = userAgent
     )
 
@@ -74,8 +74,7 @@ class SpritesService(
         if (epicAccessToken.isNullOrBlank() || accountId.isNullOrBlank()) {
             throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
         }
-        val bearer = token.valid(epicAccessToken)
-        val inventory = readInventory(accountId, bearer)
+        val inventory = readInventory(accountId, epicAccessToken)
         val names = catalogue()
         val currentCode = names?.currentSeasonCode
         val currentName = SpriteSeasons.gameName(currentCode, names?.seasonLabel(currentCode))
@@ -105,19 +104,41 @@ class SpritesService(
     }
 
     /**
-     * The Sprite module, read once. The app's own agent goes first. A Cloudflare
-     * refusal of that agent is retried once with the game's own agent; any other
-     * refusal, and a second refusal, is one failure sentence and never an empty
-     * collection.
+     * The Sprite module, read once.
+     *
+     * The app's own agent goes first. A Cloudflare refusal of that agent is
+     * retried once with the game's own agent. A refused token is dropped and
+     * minted once more, because a saved EOS token can end before its own expiry.
+     * Any other refusal, and a second refusal, is one true sentence and never an
+     * empty collection.
      */
-    private fun readInventory(accountId: String, bearer: String): SpriteInventory {
-        var response = send(SpriteCall.inventoryRequest(accountId, bearer, userAgent))
-        if (SpriteCall.isAgentRefusal(response.status, response.body)) {
-            response = send(SpriteCall.inventoryRequest(accountId, bearer, SpriteCall.GAME_USER_AGENT))
+    private fun readInventory(accountId: String, epicAccessToken: String): SpriteInventory {
+        var response = read(accountId, token.valid(epicAccessToken))
+        if ((response.status == 401 || response.status == 403) &&
+            !SpriteCall.isAgentRefusal(response.status, response.body)
+        ) {
+            // The saved token is dead. One fresh mint, then one more read.
+            token.clear()
+            response = read(accountId, token.valid(epicAccessToken))
         }
-        if (!response.isSuccess) throw SpriteException(response.status, SpritesText.FAILED)
+        if (!response.isSuccess) {
+            val spoken = if (SpriteCall.isAgentRefusal(response.status, response.body)) {
+                // Cloudflare refused the agent, not the token and not the account.
+                SpritesText.FAILED
+            } else {
+                SpritesText.refusedInventory(response.status)
+            }
+            throw SpriteException(response.status, spoken)
+        }
         return SpriteInventoryParser.parse(response.body)
-            ?: throw SpriteException(response.status, SpritesText.FAILED)
+            ?: throw SpriteException(response.status, SpritesText.SERVICE_UNANSWERED)
+    }
+
+    /** One inventory read, with the game's own agent when Cloudflare refuses ours. */
+    private fun read(accountId: String, bearer: String): PartyResponse {
+        val response = send(SpriteCall.inventoryRequest(accountId, bearer, userAgent))
+        if (!SpriteCall.isAgentRefusal(response.status, response.body)) return response
+        return send(SpriteCall.inventoryRequest(accountId, bearer, SpriteCall.GAME_USER_AGENT))
     }
 
     /** The catalogue, once per session. A refusal answers null, and names fall back. */
@@ -135,6 +156,6 @@ class SpritesService(
     private fun send(request: PartyRequest): PartyResponse = try {
         transport.send(request)
     } catch (e: Exception) {
-        throw SpriteException(null, SpritesText.FAILED)
+        throw SpriteException(null, SpritesText.SERVICE_UNANSWERED)
     }
 }

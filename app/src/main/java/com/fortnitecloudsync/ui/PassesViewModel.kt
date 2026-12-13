@@ -16,6 +16,7 @@ import com.fortnitecloudsync.eosparties.PartyTransport
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.progress.AthenaProgress
 import com.fortnitecloudsync.progress.ClaimText
+import com.fortnitecloudsync.progress.FileQuestTextStore
 import com.fortnitecloudsync.progress.PassesText
 import com.fortnitecloudsync.progress.QuestCatalogue
 import com.fortnitecloudsync.progress.QuestEntry
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * The Passes tab: the three passes, the rewards of the open one, the claim and
@@ -79,7 +81,14 @@ class PassesViewModel(
     val state: StateFlow<PassesUiState> = _state.asStateFlow()
 
     private val payload = SeasonPassPayload(transport)
-    private val text = QuestTextApi(transport)
+
+    // The list is read with gzip and a longer wait, and its words are cached on
+    // the phone, so a failed list still leaves every row with real text.
+    private val text = QuestTextApi(
+        transport,
+        log = StatusLog::add,
+        store = FileQuestTextStore(File(application.filesDir, "quest-text.json"))
+    )
     private val xpService = SeasonXpApi(transport)
     private val filterStore = QuestFilterStore(application)
 
@@ -311,9 +320,21 @@ class PassesViewModel(
     private suspend fun ensureQuestTexts() {
         if (textLoaded || textFailed) return
         val ok = withContext(Dispatchers.IO) { text.fetchAll() }
-        textLoaded = ok
-        textFailed = !ok
+        if (!ok) {
+            // One small batch at a time, for the quests he owns only.
+            val owned = progress?.orderedQuests()?.map { it.templateId }.orEmpty()
+            if (owned.isNotEmpty()) {
+                withContext(Dispatchers.IO) { text.fetchMissing(owned) }
+            }
+        }
+        // The rows have text when the list or the fallback read any of it.
+        textLoaded = ok || ownedText()
+        textFailed = !textLoaded
     }
+
+    /** True when at least one quest of the profile now has its words. */
+    private fun ownedText(): Boolean =
+        progress?.orderedQuests()?.any { text.cached(it.templateId) != null } ?: false
 
     private fun publishQuests() {
         val now = now()

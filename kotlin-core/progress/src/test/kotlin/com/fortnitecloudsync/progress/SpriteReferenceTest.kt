@@ -86,13 +86,14 @@ class SpriteReferenceTest {
     }
 
     @Test
-    fun the_screen_says_what_it_cannot_read_and_why() {
+    fun the_screen_says_what_the_list_is_and_never_claims_it_is_not_his() {
         val line = SpritesText.UNREADABLE
-        assertTrue(line, line.contains("Sprite collection"))
-        assertTrue(line, line.contains("Sprite Dust"))
-        assertTrue(line, line.contains("Gizmos"))
-        assertTrue(line, line.contains("not yours"))
         assertTrue(line, line.contains("Sprite service's list"))
+        // His own Sprites are read from his account, in this same tab.
+        assertTrue(line, line.contains("read from your Epic account"))
+        // The false claim he heard on the phone is gone.
+        assertFalse(line, line.contains("not yours"))
+        assertFalse(line, line.contains("does not publish"))
     }
 
     @Test

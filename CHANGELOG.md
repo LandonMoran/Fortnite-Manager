@@ -2,6 +2,37 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.40] - 2026-12-13
+
+### Fixed - the connection now stays up
+- **One session owns the Epic sign-in.** The device key, the account id and the
+  EAS access and refresh tokens are kept in private app storage and renewed
+  silently: the refresh token first, then a fresh `device_auth` mint from the
+  saved key. A spent exchange code gets a new mint, never a retry. A renewal that
+  fails no longer asks him to sign in again; it says it will try again.
+- **A foreground service keeps the link.** The party, presence and chat link now
+  live in a real foreground service with a visible notification, a heartbeat, and
+  a reconnect that waits longer after each failure. It starts when the sign-in
+  works or the Party tab opens, asks Android to leave the app alone, and stops
+  when he signs out. The Party tab shows `Connection, connected.` or
+  `Connection, not connected.`, and the line is only "connected" after a real
+  answer.
+- **The party is read by the service.** Epic ending a party or refusing a token
+  says `The party service is not answering. Friends and quests still work.` and
+  the service keeps trying, with a wait between tries.
+- **Quest text loads on a phone.** The quest list is asked for with gzip, that one
+  call gets a longer timeout, the work runs off the main thread, and the joined
+  text is kept on disk. If the list still fails, the text is read for the owned
+  quest ids in small batches. A quest with no words is left out and logged.
+- **Sprites read his real inventory.** The sprite token is minted with the proved
+  call (a fresh uuid nonce) and the inventory is read with that bearer. The false
+  "not yours" line is gone; a failure says the true reason.
+- **The Locker no longer closes.** Repeated list keys, an empty slot list and an
+  item with no variants, series, styles or added date can no longer throw.
+- **A Log screen he can find.** Settings has a Log screen with every line this
+  session, in plain words first, and a Copy button that copies all of it.
+- **The shortcut button says "saved mode", not "usual mode".**
+
 ## [1.0.39] - 2026-12-13
 
 ### Fixed - five faults he hit on the phone

@@ -25,6 +25,9 @@ import com.fortnitecloudsync.data.PartyStatusLine
 import com.fortnitecloudsync.data.ResultDetail
 import com.fortnitecloudsync.data.SharedPreferencesAppSettingsStore
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.SessionLog
+import com.fortnitecloudsync.service.LinkService
+import com.fortnitecloudsync.service.PartyLink
 import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.data.ShellTab
@@ -253,6 +256,10 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         // failure is non-fatal.
         runCatching { authRepository.clearSession() }
             .onFailure { e -> log("The sign-in cleanup did not finish: ${e.message}") }
+        // Nothing is kept running for a sign-in that is gone.
+        LinkService.stop(getApplication())
+        PartyLink.clear()
+        SessionLog.add("Signed out.")
         log("Signed out. Not signed in yet.")
     }
 

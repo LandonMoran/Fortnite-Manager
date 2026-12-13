@@ -69,6 +69,7 @@ internal fun SettingsRoot(state: AppState, actions: ShellActions) {
 
         else -> when (state.settingsPane) {
             SettingsPane.APP -> AppSettingsTab(state, actions)
+            SettingsPane.LOG -> LogScreen(onBack = { actions.openSettings(SettingsPane.CHOICE) })
             SettingsPane.FORTNITE -> FortniteSettingsTab(state, actions)
             SettingsPane.CHOICE -> SettingsChoiceTab(
                 actions = actions,
@@ -191,6 +192,16 @@ private fun SettingsChoiceTab(
                     contentDescription = "Open account. Sign-in name, app version and Sign out."
                 }
         ) { Text("Open account") }
+        Button(
+            onClick = { actions.openSettings(SettingsPane.LOG) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .semantics {
+                    contentDescription =
+                        "Open the log. Every line from this session, and a button to copy it."
+                }
+        ) { Text("Open the log") }
     }
 }
 

@@ -61,7 +61,7 @@ internal fun AccountTab(state: AppState, actions: ShellActions) {
                 .heightIn(min = 56.dp)
                 .semantics {
                     contentDescription =
-                        "Add a home screen shortcut. It switches your usual mode when you open it."
+                        "Add a home screen shortcut. It changes your saved mode when you open it."
                 }
         ) { Text("Add a home screen shortcut") }
         Button(
