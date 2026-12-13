@@ -397,14 +397,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
 
     /** One tap on a search result: the same steps as a Discover row. */
     fun switchToResult(result: ModeResult) {
-        openTarget(
-            DiscoverRow(
-                code = result.code,
-                title = result.title.ifBlank { DiscoverList.spokenName(result.code) },
-                playersNow = result.playersNow,
-                teamSize = result.teamSize
-            )
-        )
+        openTarget(discoverSearchRow(result))
     }
 
     internal suspend fun afterModeSwitch() {
@@ -623,6 +616,19 @@ internal object FillForChange {
     fun of(chosen: Fill?, live: Fill?, saved: Boolean?): Fill? =
         chosen ?: live ?: saved?.let { if (it) Fill.ON else Fill.OFF }
 }
+
+/**
+ * One search result, as the Discover row a tap starts.
+ *
+ * A result whose title is blank is not named from its code: a mnemonic is a code,
+ * not a name, so the row says it has no name.
+ */
+internal fun discoverSearchRow(result: ModeResult): DiscoverRow = DiscoverRow(
+    code = result.code,
+    title = result.title.trim().ifBlank { DiscoverList.UNNAMED_ROW },
+    playersNow = result.playersNow,
+    teamSize = result.teamSize
+)
 
 /** The live party facts Home reads: the playlist, the team size and Fill. */
 data class LivePartyFacts(val playlist: String, val team: String, val fill: Fill?)
