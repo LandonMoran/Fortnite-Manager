@@ -258,7 +258,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 return@launchWithLoading
             }
             if (!result.ok) {
-                speak(com.fortnitecloudsync.data.SettingsEditorWords.DISCARDER_FAILED_PLACEHOLDER)
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.DISCARD_FAILED)
                 log(result.error ?: "Your changes were not discarded. Try again.")
                 return@launchWithLoading
             }
