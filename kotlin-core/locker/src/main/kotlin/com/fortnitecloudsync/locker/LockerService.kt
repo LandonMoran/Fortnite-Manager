@@ -45,6 +45,18 @@ class LockerService(private val api: LockerApi) {
         return LockerGroup.parse(response.body)
     }
 
+    /**
+     * His saved presets, folded into their types.
+     *
+     * A read that fails says so in one sentence and gives no half list, because a
+     * half list would name numbers he does not have.
+     */
+    fun presetGroups(): List<PresetGroup> = try {
+        presets().byType()
+    } catch (e: Exception) {
+        throw LockerException.fromMessage(null, PresetWords.READ_FAILED)
+    }
+
     /** His saved presets, from GET /items. */
     fun presets(): List<LockerPreset> {
         val response = api.request("GET", LockerApi.ITEMS, null, "reading your presets")
@@ -72,7 +84,7 @@ class LockerService(private val api: LockerApi) {
                 loadoutType = type,
                 // Null means the reply had no number, so the name falls back to
                 // the preset's place in the list instead of a made-up zero.
-                presetIndex = Json.text(preset["presetIndex"])?.toIntOrNull(),
+                presetIndex = intOrNull(preset["presetIndex"]),
                 displayName = Json.text(preset["displayName"]).orEmpty(),
                 slots = slots
             )
@@ -169,4 +181,19 @@ class LockerService(private val api: LockerApi) {
         /** Said when the preset itself carried no item. */
         const val PRESET_EMPTY = "That preset has no items, so your loadout was not changed."
     }
+}
+
+/**
+ * The preset number as the game sends it, or null when the reply has none.
+ *
+ * The game sends `presetIndex` as a JSON number, so reading it as text always
+ * gave null and every preset fell back to its place in the list. A quoted number
+ * is still read, for older replies.
+ */
+private fun intOrNull(value: Any?): Int? = when (value) {
+    is Int -> value
+    is Long -> value.toInt()
+    is Double -> value.toInt()
+    is String -> value.trim().toIntOrNull()
+    else -> null
 }

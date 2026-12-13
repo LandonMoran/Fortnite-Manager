@@ -41,6 +41,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     private var group: LockerGroup = LockerGroup.EMPTY
     private var presets: List<LockerPreset> = emptyList()
+
+    /** The same presets, folded into their game types, as last read. */
+    private var presetGroups: List<com.fortnitecloudsync.locker.PresetGroup> = emptyList()
     private var cosmetics: List<CosmeticItem>? = null
     private var profile: MutableMap<String, ProfileItem>? = null
     private var noticeSeq = 0L
@@ -73,11 +76,13 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             }
             val service = LockerService(access.api(account, bearer))
             try {
-                val fresh = withContext(Dispatchers.IO) {
-                    service.group() to service.presets()
-                }
-                group = fresh.first
-                presets = fresh.second
+                val freshGroup = withContext(Dispatchers.IO) { service.group() }
+                // A preset list that does not answer is said in one sentence of its
+                // own, so the loadout above it is still shown and used.
+                val freshPresets = withContext(Dispatchers.IO) { runCatching { service.presetGroups() } }
+                group = freshGroup
+                val groups = freshPresets.getOrElse { emptyList() }
+                presets = groups.flatMap { it.presets }
                 cosmetics = null
                 profile = null
                 _state.value = _state.value.copy(
@@ -86,6 +91,13 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                     slots = slotLines(),
                     presets = lockerPresetLines(presets)
                 )
+                if (freshPresets.isSuccess) {
+                    presetGroups = groups
+                    speak(presetSpeech(groups))
+                } else {
+                    presetGroups = emptyList()
+                    speak(com.fortnitecloudsync.locker.PresetWords.READ_FAILED)
+                }
                 val open = _state.value.openKey
                 if (open != null) ensureSlotItems(LockerSlots.byKey(open))
             } catch (e: LockerException) {
@@ -313,6 +325,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+
+    /** The preset list as it was last read, group by group. */
+    fun lastPresetSpeech(): String = presetSpeech(presetGroups)
 
     /** Take one preset off the list after the service or the code refused it. */
     private fun dropPreset(index: Int) {

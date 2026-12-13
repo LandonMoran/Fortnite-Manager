@@ -1,0 +1,116 @@
+{
+  "activeLoadoutGroup": {
+    "accountId": "",
+    "athenaItemId": "00000000-0000-0000-0000-000000000001",
+    "deploymentId": "62a9473a2dca46b29ccf17577fcf42d7",
+    "namespace": "fn",
+    "shuffleType": "DISABLED",
+    "loadouts": {
+      "CosmeticLoadout:LoadoutSchema_Character": {
+        "shuffleType": "DISABLED",
+        "loadoutSlots": [
+          {
+            "slotTemplate": "LoadoutSlot_Character",
+            "equippedItemId": "AthenaCharacter:character_lethalpoison",
+            "itemCustomizations": []
+          }
+        ]
+      }
+    }
+  },
+  "loadoutGroupPresets": [
+    {
+      "accountId": "",
+      "athenaItemId": "00000000-0000-0000-0000-000000000002",
+      "deploymentId": "62a9473a2dca46b29ccf17577fcf42d7",
+      "displayName": "Saved Loadout 1",
+      "namespace": "fn",
+      "presetId": "00000000-0000-0000-0000-000000000003"
+    }
+  ],
+  "loadoutPresets": [
+    {
+      "accountId": "",
+      "athenaItemId": "00000000-0000-0000-0000-000000000011",
+      "creationTime": "2024-01-01T00:00:00.000Z",
+      "deploymentId": "62a9473a2dca46b29ccf17577fcf42d7",
+      "displayName": "PRESET 96",
+      "loadoutType": "CosmeticLoadout:LoadoutSchema_Character",
+      "namespace": "fn",
+      "presetId": "00000000-0000-0000-0000-000000000012",
+      "presetIndex": 1,
+      "updatedTime": "2024-01-01T00:00:00.000Z",
+      "loadoutSlots": [
+        {
+          "slotTemplate": "LoadoutSlot_Character",
+          "equippedItemId": "AthenaCharacter:character_lethalpoison",
+          "itemCustomizations": [
+            {"channelTag": "Material", "variantTag": "Mat1"}
+          ]
+        }
+      ]
+    },
+    {
+      "accountId": "",
+      "athenaItemId": "00000000-0000-0000-0000-000000000021",
+      "creationTime": "2024-01-02T00:00:00.000Z",
+      "deploymentId": "62a9473a2dca46b29ccf17577fcf42d7",
+      "displayName": "PRESET 2",
+      "loadoutType": "CosmeticLoadout:LoadoutSchema_Character",
+      "namespace": "fn",
+      "presetId": "00000000-0000-0000-0000-000000000022",
+      "presetIndex": 2,
+      "updatedTime": "2024-01-02T00:00:00.000Z",
+      "loadoutSlots": [
+        {
+          "slotTemplate": "LoadoutSlot_Character",
+          "equippedItemId": "AthenaCharacter:character_lethalpoison",
+          "itemCustomizations": []
+        }
+      ]
+    },
+    {
+      "accountId": "",
+      "athenaItemId": "00000000-0000-0000-0000-000000000031",
+      "creationTime": "2024-01-03T00:00:00.000Z",
+      "deploymentId": "62a9473a2dca46b29ccf17577fcf42d7",
+      "displayName": "",
+      "loadoutType": "CosmeticLoadout:LoadoutSchema_Character",
+      "namespace": "fn",
+      "presetId": "00000000-0000-0000-0000-000000000032",
+      "presetIndex": 14,
+      "updatedTime": "2024-01-03T00:00:00.000Z",
+      "loadoutSlots": [
+        {
+          "slotTemplate": "LoadoutSlot_Character",
+          "equippedItemId": "AthenaCharacter:character_lethalpoison",
+          "itemCustomizations": []
+        }
+      ]
+    },
+    {
+      "accountId": "",
+      "athenaItemId": "00000000-0000-0000-0000-000000000041",
+      "creationTime": "2024-01-04T00:00:00.000Z",
+      "deploymentId": "62a9473a2dca46b29ccf17577fcf42d7",
+      "displayName": "PRESET 45",
+      "loadoutType": "CosmeticLoadout:LoadoutSchema_Platform",
+      "namespace": "fn",
+      "presetId": "00000000-0000-0000-0000-000000000042",
+      "presetIndex": 1,
+      "updatedTime": "2024-01-04T00:00:00.000Z",
+      "loadoutSlots": [
+        {
+          "slotTemplate": "LoadoutSlot_SkydiveContrail",
+          "equippedItemId": "AthenaSkyDiveContrail:trails_id_001_banana",
+          "itemCustomizations": []
+        },
+        {
+          "slotTemplate": "LoadoutSlot_Glider",
+          "equippedItemId": "AthenaGlider:glider_id_001_default",
+          "itemCustomizations": []
+        }
+      ]
+    }
+  ]
+}
