@@ -76,12 +76,14 @@ object SpriteViews {
             groups.add(SpriteGroup(SpritesText.groupHeading(label, sprites.size), sprites))
         }
         if (unlisted.isNotEmpty()) {
-            groups.add(
-                SpriteGroup(
-                    SpritesText.groupHeading(SpritesText.UNLISTED_GROUP, unlisted.size),
-                    unlisted
-                )
-            )
+            // An unlisted Sprite is only "no longer listed" when the catalogue
+            // answered. When it did not answer, the app knows nothing about it.
+            val label = if (reading.catalogueRead) {
+                SpritesText.UNLISTED_GROUP
+            } else {
+                SpritesText.CATALOGUE_UNKNOWN_GROUP
+            }
+            groups.add(SpriteGroup(SpritesText.groupHeading(label, unlisted.size), unlisted))
         }
         return groups
     }

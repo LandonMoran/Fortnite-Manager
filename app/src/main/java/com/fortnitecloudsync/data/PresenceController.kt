@@ -28,8 +28,27 @@ data class PresenceUiState(
     val mode: String = "not in a party",
     val inMatch: Boolean = false,
     val countdown: String? = null,
-    val countdownId: Long = 0L
+    val countdownId: Long = 0L,
+    /**
+     * The read failed, in one full sentence.
+     *
+     * A failed read is never said as `Not in a match`: that is a fact about a
+     * match, and the app did not read one. This holds the true sentence, with
+     * Epic's own answer where one came.
+     */
+    val failure: String? = null
 )
+
+/** The words a failed presence read uses. Full sentences, no code and no id. */
+object PresenceWords {
+
+    /** Said when a read failed and Epic named why, such as `429`. */
+    fun failed(reason: String?): String {
+        val why = reason?.trim().orEmpty()
+        if (why.isEmpty()) return "The presence read failed. Nothing was read about your match."
+        return "The presence read failed. Epic's answer was " + why + "."
+    }
+}
 
 /**
  * Reads players left for the signed-in account, on its own thread, and speaks the
@@ -168,6 +187,19 @@ object PresenceController {
             )
             val result = reader.read()
             val now = System.currentTimeMillis()
+            // No number means the read failed. That is said as a failure, never
+            // as `Not in a match`: a match was not read at all.
+            if (result.playersLeft == null) {
+                _state.value = _state.value.copy(
+                    busy = false,
+                    checked = true,
+                    playersLeft = null,
+                    sentence = null,
+                    inMatch = false,
+                    failure = PresenceWords.failed(result.note)
+                )
+                return
+            }
             if (result.playersLeft != _state.value.playersLeft) lastChangeAt.set(now)
 
             // The countdown is fed every reading, so turning the switch on mid-match
@@ -187,13 +219,14 @@ object PresenceController {
                 countdownId = id
             )
         } catch (e: Exception) {
-            // No number, and no guess.
+            // No number, and no guess. The reason is Epic's own when it gave one.
             _state.value = _state.value.copy(
                 busy = false,
                 checked = true,
                 playersLeft = null,
                 sentence = null,
-                inMatch = false
+                inMatch = false,
+                failure = PresenceWords.failed(e.message ?: e.javaClass.simpleName)
             )
         }
     }

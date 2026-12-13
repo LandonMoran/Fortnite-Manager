@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fortnitecloudsync.data.PartySpeechTruth
 import com.fortnitecloudsync.data.PresenceController
 
 /**
@@ -40,11 +41,16 @@ internal fun PlayersLeftSection() {
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // "This match" is only said when the presence record says there is one.
+        val heading = PartySpeechTruth.playersLeftHeading(state.inMatch)
         Text(
-            "Players left in your match",
+            heading,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier.semantics {
+                heading()
+                contentDescription = heading
+            }
         )
 
         val sentence = state.sentence
@@ -61,7 +67,7 @@ internal fun PlayersLeftSection() {
             )
         } else {
             Text(
-                "Players left. No number from Epic for this match.",
+                PartySpeechTruth.playersLeftNote(state.inMatch, numberRead = false, failure = state.failure),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 4.dp)

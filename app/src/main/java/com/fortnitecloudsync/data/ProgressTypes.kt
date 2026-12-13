@@ -22,6 +22,11 @@ data class ProgressUiState(
     val seasonText: String = "",
     val winsText: String = "",
     val quests: List<QuestLine> = emptyList(),
+    /**
+     * When these numbers were last read: `Read 4 minutes ago.` Empty before the
+     * first read. An old number always carries its age.
+     */
+    val ageText: String = "",
     val notice: String = "",
     val noticeId: Long = 0L
 )

@@ -47,7 +47,11 @@ data class DiscoverRow(
 
     /** One sentence, in the order a listener needs it: the name, then the players. */
     val spoken: String
-        get() = "$title, " + playersSpoken(playersNow)
+        get() = when (val count = playersSpoken(playersNow)) {
+            // No count in the reply is not the same as no one playing.
+            null -> "$title. The player count is not known."
+            else -> "$title, $count"
+        }
 
     companion object {
 
@@ -57,9 +61,15 @@ data class DiscoverRow(
         /** True when [code] is a Creative island code, not a playlist name. */
         fun isIslandCode(code: String): Boolean = ISLAND_CODE.matches(code.trim())
 
-        /** A player count in plain words, for example "12 thousand players playing now". */
-        fun playersSpoken(count: Int?): String = when {
-            count == null || count <= 0 -> "no one playing now"
+        /**
+         * A player count in plain words, for example "12 thousand players playing now".
+         *
+         * Null means the reply carried no count, so the count is not known. A count
+         * of zero is a real answer and is said as zero.
+         */
+        fun playersSpoken(count: Int?): String? = when {
+            count == null -> null
+            count == 0 -> "no one playing now"
             count == 1 -> "1 player playing now"
             count >= 1_000_000 -> short(count / 1_000_000.0) + " million players playing now"
             count >= 1_000 -> short(count / 1_000.0) + " thousand players playing now"
@@ -126,6 +136,12 @@ object DiscoverList {
     /** The name an island row falls back to when the links record has no title. */
     const val ISLAND_NAME = "Creative island"
 
+    /** Said for a row whose reply carried no title. A mnemonic is never spoken. */
+    const val UNNAMED_ROW = "A mode with no name"
+
+    /** Said when the reply carried no player count. Never said as "no one playing now". */
+    const val COUNT_NOT_KNOWN = "The player count is not known."
+
     /**
      * The panels, in Epic's order. [records] holds the links record of each code,
      * when the lookup answered; a missing record falls back to a known mode name.
@@ -190,7 +206,8 @@ object DiscoverList {
         record?.title?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
         EpicModes.byCode(code)?.name?.let { return it }
         if (DiscoverRow.isIslandCode(code)) return ISLAND_NAME
-        return spokenName(code)
+        // A mnemonic is a code, not a name. A row with no real title says so.
+        return UNNAMED_ROW
     }
 
     /** A code as words: `playlist_forbiddenfruitnobuildbrsolo` becomes a readable name. */

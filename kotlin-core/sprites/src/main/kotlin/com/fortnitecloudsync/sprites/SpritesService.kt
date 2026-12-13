@@ -33,7 +33,12 @@ data class SpriteReading(
     /** `Infinite Season 1`. */
     val currentSeasonName: String = "",
     /** How many Sprites the catalogue lists for that season. */
-    val seasonTotal: Int? = null
+    val seasonTotal: Int? = null,
+    /**
+     * True when the catalogue answered. A Sprite with no season from a catalogue
+     * that never answered is not one Epic dropped; the app simply does not know.
+     */
+    val catalogueRead: Boolean = false
 ) {
     val dustLine: String? get() = dust?.let { SpritesText.dust(it) }
     val starterLine: String? get() = starter?.let { SpritesText.starter(it) }
@@ -99,7 +104,8 @@ class SpritesService(
             starter = starter,
             currentSeasonCode = currentCode,
             currentSeasonName = currentName,
-            seasonTotal = names?.countInSeason(currentCode)
+            seasonTotal = names?.countInSeason(currentCode),
+            catalogueRead = names != null
         )
     }
 

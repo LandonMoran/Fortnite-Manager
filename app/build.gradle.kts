@@ -11,8 +11,8 @@ android {
         applicationId = "com.fortnitecloudsync"
         minSdk = 26
         targetSdk = 34
-        versionCode = 45
-        versionName = "1.0.43"
+        versionCode = 46
+        versionName = "1.0.44"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The app has one language and no translated resources.
         resourceConfigurations += listOf("en")

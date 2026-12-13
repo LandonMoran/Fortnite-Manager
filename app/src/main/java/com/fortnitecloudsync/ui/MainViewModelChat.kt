@@ -170,9 +170,11 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             putAll(_state.value.friends.associate { it.accountId to it.displayName })
             putAll(_state.value.partyMembers.associate { it.accountId to it.name })
         }
-        return messages.map { message ->
+        return messages.mapIndexed { index, message ->
             ChatLine(
-                id = message.id.ifBlank { message.senderId + message.text },
+                // Two identical messages with no id must still be two rows. The
+                // row's place in the list keeps the key unique.
+                id = chatRowKey(message.id, message.senderId, index),
                 sender = names[message.senderId] ?: "A player",
                 text = message.text,
                 mine = message.senderId == self

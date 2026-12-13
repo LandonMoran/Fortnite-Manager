@@ -94,11 +94,17 @@ class ConnectToken(
         return token
     }
 
-    /** The form body, in the order the live call sent it. */
+    /**
+     * The form body, in the order the live call sent it.
+     *
+     * The token is form-encoded, as a form value must be: it is base64url in
+     * practice, but one `+` or `&` inside it would split the body and Epic would
+     * refuse a token that is perfectly good.
+     */
     fun body(epicAccessToken: String): String =
         "grant_type=external_auth" +
             "&external_auth_type=epicgames_access_token" +
-            "&external_auth_token=" + epicAccessToken +
+            "&external_auth_token=" + encode(epicAccessToken) +
             "&deployment_id=" + deploymentId +
             "&nonce=_"
 
@@ -119,6 +125,10 @@ class ConnectToken(
         const val EXPIRY_MARGIN_MS = 60_000L
         const val LOCKER_FEATURE = "LockerService"
         private const val DEFAULT_TWO_HOURS_MS = 7_200_000L
+
+        /** One form value, UTF-8, as a browser sends it. */
+        fun encode(value: String): String =
+            java.net.URLEncoder.encode(value, "UTF-8")
 
         private fun basic(clientId: String, clientSecret: String): String =
             Base64.getEncoder().encodeToString("$clientId:$clientSecret".toByteArray(Charsets.UTF_8))

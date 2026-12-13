@@ -5,6 +5,7 @@ import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.SurfaceEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,8 +46,9 @@ class DiscoverListTest {
     }
 
     @Test
-    fun a_player_count_is_said_in_plain_words() {
-        assertEquals("no one playing now", DiscoverRow.playersSpoken(null))
+    fun a_player_count_is_said_in_plain_words_and_a_missing_one_is_not_zero() {
+        // A count the reply never carried is not a zero: it is not known.
+        assertNull("a missing count is not a number", DiscoverRow.playersSpoken(null))
         assertEquals("no one playing now", DiscoverRow.playersSpoken(0))
         assertEquals("1 player playing now", DiscoverRow.playersSpoken(1))
         assertEquals("999 players playing now", DiscoverRow.playersSpoken(999))
@@ -96,7 +98,7 @@ class DiscoverListTest {
     }
 
     @Test
-    fun a_title_comes_from_the_record_then_the_known_mode_then_the_code() {
+    fun a_title_comes_from_the_record_then_the_known_mode_then_says_it_has_none() {
         val entries = listOf(
             entry("Playlist", "Playlists", "playlist_named", 10),
             entry("Playlist", "Playlists", EpicModes.ZERO_BUILD_SOLO, 20),
@@ -108,7 +110,9 @@ class DiscoverListTest {
 
         assertEquals("Reload Rally", rows[0].title)
         assertEquals("Zero Build", rows[1].title)
-        assertEquals("Mystery Mode", rows[2].title)
+        // The code is a mnemonic, so a row with no real title says it has none.
+        assertEquals(DiscoverList.UNNAMED_ROW, rows[2].title)
+        assertFalse("a mnemonic was read out", rows[2].title.contains("mystery", ignoreCase = true))
         for (row in rows) {
             assertFalse("a row must not read a raw code: ${row.spoken}", row.spoken.contains("playlist_"))
         }
@@ -155,12 +159,13 @@ class DiscoverListTest {
     @Test
     fun a_playlist_row_offers_the_switch() {
         val row = DiscoverList.panels(
-            listOf(entry("Playlist", "Playlists", "playlist_blitz", 12_000))
+            listOf(entry("Playlist", "Playlists", "playlist_blitz", 12_000)),
+            mapOf("playlist_blitz" to record("playlist_blitz", "Blitz Royale"))
         ).single().rows.single()
 
         assertFalse(row.isIsland)
         assertEquals(
-            "Blitz, 12 thousand players playing now. Choose this mode to switch to it.",
+            "Blitz Royale, 12 thousand players playing now. Choose this mode to switch to it.",
             DiscoverList.rowSpoken(row)
         )
     }

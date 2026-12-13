@@ -65,26 +65,15 @@ object LockerSlots {
     fun byKey(key: String): LockerSlotKind? = all.firstOrNull { it.key == key }
 }
 
-// The profile holds no display name for a cosmetic, so the app says the game's
-// own file name in plain words. There is no third-party cosmetics site call.
+// The profile holds no display name for a cosmetic, so the app looks the id up
+// in its own small table and otherwise splits it into plain words. A raw file
+// name such as `character lethalpoison` is never said: see [CosmeticNames].
 object LockerName {
 
-    /** `AthenaDance:eid_breakboy` -> `breakboy`; `AthenaCharacter:character_lethalpoison` -> `character lethalpoison`. */
+    /** `AthenaCharacter:character_lethalpoison` -> `Lethal Poison`. */
     fun tidy(templateId: String): String {
         if (templateId.isBlank()) return "nothing"
-        val base = templateId.substringAfter(':', templateId)
-        val withoutCode = base.lowercase(Locale.US)
-            .removePrefix("eid_")
-            .removePrefix("cid_")
-            .removePrefix("bid_")
-            .removePrefix("pickaxe_id_")
-        val words = withoutCode
-            .replace('_', ' ')
-            .replace('-', ' ')
-            .split(' ')
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
-        return words.ifBlank { base.ifBlank { templateId } }
+        return CosmeticNames.spoken(templateId)
     }
 
     /** `LoadoutSlot_Emote_0` -> `Emote one`, for the six emote rows. */

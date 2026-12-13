@@ -179,6 +179,9 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 selfAccountId = account,
                 partyId = state.party?.id.orEmpty(),
                 isLeader = isLeaderOf(state, account),
+                // A record that names no leader must not be read as "you are not
+                // the leader": that is a fact the record never gave.
+                leaderKnown = state.party?.leaderId.orEmpty().isNotBlank(),
                 chatConversationId = state.party?.chatConversationId.orEmpty()
             )
             // Home's mode line comes from this read: the playlist, the team size
@@ -189,12 +192,33 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             // The Party tab is open, so the watch keeps reading it after this one.
             if (_state.value.shell.tab == ShellTab.PARTY) startPartyWatch()
         } catch (e: PartyException) {
-            _state.value = _state.value.copy(partyBusy = false)
+            // A failed read is not the old party. Epic's own sentence is spoken,
+            // so 429 and 500 stay different from "not answering".
+            clearPartyAfterFailedRead()
             speak(e.speakable)
         } catch (e: Exception) {
-            _state.value = _state.value.copy(partyBusy = false)
+            clearPartyAfterFailedRead()
             speak("Your party could not be read. Check your connection, then refresh the party.")
         }
+    }
+
+    /**
+     * The party read failed, so nothing on screen may stand as the current party.
+     * The screen says it is not read, and the next good read fills it again.
+     */
+    private fun clearPartyAfterFailedRead() {
+        _state.value = _state.value.copy(
+            partyBusy = false,
+            partyLoaded = false,
+            partyMembers = emptyList(),
+            invites = emptyList(),
+            joinRequests = emptyList(),
+            joinability = null,
+            partyFill = null,
+            isLeader = false,
+            leaderKnown = true,
+            partyId = ""
+        )
     }
 
     // The party watch -------------------------------------------------------------
@@ -290,12 +314,13 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 // A failed read is not an empty list. `friendsLoaded` stays as it
                 // was, so the screen can never say "none" or "empty" after a
                 // refusal: he hears the failed sentence instead.
-                _state.value = _state.value.copy(friendsBusy = false)
+                _state.value = _state.value.copy(friendsBusy = false, friendsFailed = true)
                 speak(Friends.READ_FAILED)
                 return@launch
             }
             _state.value = _state.value.copy(
                 friendsBusy = false,
+                friendsFailed = false,
                 friendsLoaded = true,
                 friends = list,
                 friendResults = filterFriends(list, _state.value.friendQuery)
@@ -336,7 +361,9 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
 
     private fun partyMemberLines(state: PartyState): List<PartyMemberLine> {
         val leader = state.party?.leaderId.orEmpty()
-        return state.party?.members.orEmpty().map { member ->
+        // The same account twice is one player. Without this the party size was
+        // too big and the same player was said twice.
+        return state.party?.members.orEmpty().distinctBy { it.accountId }.map { member ->
             PartyMemberLine(
                 accountId = member.accountId,
                 name = member.displayName.ifBlank { "Player " + member.accountId.takeLast(4) },

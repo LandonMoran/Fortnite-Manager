@@ -90,6 +90,8 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     fun openSettingsEditor(fileName: String? = null) {
         launchWithLoading {
             if (!authRepository.isAuthenticated) {
+                // A silent failure is a dead end for a blind player: say it.
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.OPEN_NOT_SIGNED_IN)
                 log("Not signed in to Epic. Sign in to Epic, then open the editor again.")
                 return@launchWithLoading
             }
@@ -114,6 +116,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             val download = cloudRepository.downloadFile(file.uniqueFilename)
             val bytes = download.getOrNull()
             if (bytes == null) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.OPEN_DOWNLOAD_FAILED)
                 log("${file.uniqueFilename} could not be downloaded: ${download.exceptionOrNull()?.message}")
                 return@launchWithLoading
             }
@@ -121,6 +124,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             val result = try {
                 withContext(Dispatchers.IO) { AppBackend.openFortniteSettings(bytes) }
             } catch (e: Exception) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.OPEN_FAILED)
                 log("The settings editor could not open the file: ${e.message ?: "unknown error"}")
                 return@launchWithLoading
             }
@@ -134,6 +138,8 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             }
             baseSettingsBytes = bytes
             val count = result.tabs.sumOf { tab -> tab.groups.sumOf { it.settings.size } }
+            // The editor opened: say it, and how much was read.
+            speak(com.fortnitecloudsync.data.SettingsEditorWords.opened(count, result.tabs.size))
             log("Your Fortnite settings are ready from ${file.uniqueFilename}: $count settings in ${result.tabs.size} tabs, $size.")
             _state.value = _state.value.copy(
                 settingsLoaded = true,
@@ -156,10 +162,12 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             val delta = try {
                 withContext(Dispatchers.IO) { AppBackend.applyFortniteSetting(settingId, value) }
             } catch (e: Exception) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.NOT_CHANGED)
                 log("That setting did not change: ${e.message ?: "unknown error"}")
                 return@launchWithLoading
             }
             if (!delta.ok) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.NOT_CHANGED)
                 log(delta.error ?: "That setting did not change. Choose the value again.")
                 return@launchWithLoading
             }
@@ -221,10 +229,12 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             val result = try {
                 withContext(Dispatchers.IO) { AppBackend.discardFortniteSettings() }
             } catch (e: Exception) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.DISCARD_FAILED)
                 log("Your changes were not discarded: ${e.message ?: "unknown error"}")
                 return@launchWithLoading
             }
             if (!result.ok) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.DISCARD_FAILED)
                 log(result.error ?: "Your changes were not discarded. Try again.")
                 return@launchWithLoading
             }
@@ -233,11 +243,17 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 settingsChanges = result.changes,
                 settingsStatus = result.status
             )
+            speak(com.fortnitecloudsync.data.SettingsEditorWords.DISCARDED)
             log("Your changes are discarded. The file is as you downloaded it.")
         }
     }
 
-    fun closeSettingsEditor() {
+    fun closeSettingsEditor(afterSave: Boolean = false) {
+        // Changes that were never saved must be named, unless this close follows a
+        // proved save: then there is nothing to warn him about.
+        if (!afterSave && _state.value.settingsLoaded && _state.value.settingsChanges.isNotEmpty()) {
+            speak(com.fortnitecloudsync.data.SettingsEditorWords.CLOSED_UNSAVED)
+        }
         if (_state.value.settingsLoaded) {
             runCatching { AppBackend.closeFortniteSettings() }
                 .onFailure { e -> log("The settings editor did not close cleanly: ${e.message}") }
@@ -255,6 +271,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     /** Write the edited file to Epic's cloud storage, after keeping a backup of the old one. */
     fun saveSettings(context: Context) {
         if (_state.value.settingsChanges.isEmpty()) {
+            speak(com.fortnitecloudsync.data.SettingsEditorWords.NOTHING_TO_SAVE)
             log("No changes to save.")
             return
         }
@@ -263,6 +280,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             val bytes = try {
                 withContext(Dispatchers.IO) { AppBackend.buildFortniteSettingsFile() }
             } catch (e: Exception) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.BUILD_FAILED)
                 log("The settings file was not built: ${e.message ?: "unknown error"}")
                 return@launchWithLoading
             }
@@ -294,7 +312,8 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                     .onFailure { e -> log("The backup was not written: ${e.message}") }
             }
             speak(com.fortnitecloudsync.data.SettingsEditorWords.saved(bytes.size))
-            closeSettingsEditor()
+            // The save is proved, so the close must not warn about unsaved changes.
+            closeSettingsEditor(afterSave = true)
             refreshFilesInternal()
         }
     }

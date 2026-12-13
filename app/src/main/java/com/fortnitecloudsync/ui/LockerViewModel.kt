@@ -15,6 +15,7 @@ import com.fortnitecloudsync.locker.LockerService
 import com.fortnitecloudsync.locker.LockerSlotKind
 import com.fortnitecloudsync.locker.LockerSlots
 import com.fortnitecloudsync.locker.LockerVariant
+import com.fortnitecloudsync.locker.itemFor
 import com.fortnitecloudsync.locker.ProfileItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -230,7 +231,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openStyles(templateId: String) {
         val kind = openKind() ?: return
-        val record = profile?.get(templateId)
+        val record = profile?.itemFor(templateId)
         val choices = lockerStyleChoices(record) { channel ->
             currentStyle(kind, templateId, channel)
         }
@@ -303,11 +304,22 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 if (kind != null) _state.value = _state.value.copy(openEquipped = equippedName(kind, _state.value.row))
                 speak("Equipped the preset $name. Every item in it is on your character now.")
             } catch (e: LockerException) {
+                // A preset the code refuses is not one he can use: it is taken off
+                // the list, so a second tap cannot fail again the same way.
+                dropPreset(index)
                 speak(e.speakable)
             } catch (e: Exception) {
                 speak("Could not equip the preset $name. Check your connection, then try again.")
             }
         }
+    }
+
+    /** Take one preset off the list after the service or the code refused it. */
+    private fun dropPreset(index: Int) {
+        val kept = presetsWithout(presets, index)
+        if (kept.size == presets.size) return
+        presets = kept
+        _state.value = _state.value.copy(presets = lockerPresetLines(presets))
     }
 
     // Archived -----------------------------------------------------------------

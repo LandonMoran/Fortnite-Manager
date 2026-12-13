@@ -115,13 +115,13 @@ class LockerItemShapesTest {
 
         val items = profile.items()
 
-        val plain = items["AthenaCharacter:character_lethalpoison"]!!
+        val plain = items.itemFor("AthenaCharacter:character_lethalpoison")!!
         assertEquals("guid-one", plain.itemId)
         assertFalse(plain.archived)
         assertTrue("no styles is fine", plain.variants.isEmpty())
-        assertFalse(items.getValue("AthenaDance:eid_breakboy").archived)
-        assertTrue(items.getValue("AthenaBackpack:backpack_sizetribe").archived)
-        assertEquals(listOf("A", "B"), items.getValue("AthenaGlider:glider_plain").variants.single().owned)
+        assertFalse(items.itemFor("AthenaDance:eid_breakboy")!!.archived)
+        assertTrue("archived 1 reads as true", items.itemFor("AthenaBackpack:backpack_sizetribe")!!.archived)
+        assertEquals(listOf("A", "B"), items.itemFor("AthenaGlider:glider_plain")!!.variants.single().owned)
     }
 
     @Test

@@ -202,7 +202,10 @@ class ShopPriceAndOutcomeTest {
         val unknown = expectUnknown { ShopService(shopApi(transport)).refund(purchase) }
 
         assertTrue(unknown.refund)
-        assertTrue(unknown.speakable.startsWith("I do not know if the refund of character new went through."))
+        assertTrue(
+            "a real name, not the file name",
+            unknown.speakable.startsWith("I do not know if the refund of Character New went through.")
+        )
         assertFalse(unknown.speakable.contains("Nothing was refunded"))
     }
 

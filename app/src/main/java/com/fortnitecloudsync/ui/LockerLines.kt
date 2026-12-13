@@ -8,6 +8,7 @@ import com.fortnitecloudsync.locker.CosmeticItem
 import com.fortnitecloudsync.locker.LockerGroup
 import com.fortnitecloudsync.locker.LockerName
 import com.fortnitecloudsync.locker.LockerPreset
+import com.fortnitecloudsync.locker.itemFor
 import com.fortnitecloudsync.locker.LockerSlotKind
 import com.fortnitecloudsync.locker.LockerSlots
 import com.fortnitecloudsync.locker.LockerVariant
@@ -75,7 +76,7 @@ internal fun lockerItemLines(
         .distinctBy { it.templateId.lowercase(java.util.Locale.US) }
         .filter { q.isBlank() || lockerSpokenName(it.templateId).contains(q, ignoreCase = true) }
         .map { item ->
-            val record = profile?.get(item.templateId)
+            val record = profile?.itemFor(item.templateId)
             LockerItemLine(
                 templateId = item.templateId,
                 name = lockerSpokenName(item.templateId),
@@ -94,7 +95,7 @@ internal fun lockerPresetLines(presets: List<LockerPreset>): List<LockerPresetLi
     presets.mapIndexed { position, preset ->
         LockerPresetLine(
             index = position,
-            name = preset.shownName,
+            name = preset.shownNameAt(position),
             key = "preset-$position-${preset.presetIndex}"
         )
     }
@@ -146,3 +147,12 @@ internal fun lockerCurrentStyle(
 /** What the tab says after a batch unarchive. */
 internal fun lockerUnarchivedSentence(count: Int): String =
     if (count == 1) "One item is unarchived." else "$count items are unarchived."
+
+/**
+ * The presets left after the one at [index] was refused.
+ *
+ * A preset the code or the service refuses is taken off the list, so the row he
+ * tapped cannot fail again the same way. An index outside the list keeps every row.
+ */
+internal fun presetsWithout(presets: List<LockerPreset>, index: Int): List<LockerPreset> =
+    if (index !in presets.indices) presets else presets.filterIndexed { at, _ -> at != index }

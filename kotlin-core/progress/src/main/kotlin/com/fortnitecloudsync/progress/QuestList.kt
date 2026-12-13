@@ -148,8 +148,8 @@ data class QuestEntry(
             return runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
         }
 
-    /** The one sentence the row says. */
-    fun sentence(): String = QuestSentence.of(description, target(), xp, claimed)
+    /** The one sentence the row says. A multi-stage quest names its stage. */
+    fun sentence(): String = QuestSentence.of(description, target(), xp, claimed, text?.stageLine())
 
     /** Every word the group, place and reset rules may read, in lower case. */
     fun searchText(): String {
@@ -183,9 +183,10 @@ object QuestCategories {
             data.contains("sprite") -> QuestCategory.SPRITE
             data.contains("mapmastery") || data.contains("map_mastery") ||
                 data.contains("map mastery") -> QuestCategory.MAP_MASTERY
+            // Only the quest's own Battle Pass marks count. A quest whose text
+            // happens to hold the word `character` is not a Battle Pass quest.
             data.contains("battlepass") || data.contains("bpquests") ||
-                data.contains("_bp_") || data.contains("s44_bp") ||
-                data.contains("character") -> QuestCategory.BATTLE_PASS
+                data.contains("_bp_") || data.contains("s44_bp") -> QuestCategory.BATTLE_PASS
             data.contains("story") || data.contains("narrative") -> QuestCategory.STORY
             data.contains("weekly") -> QuestCategory.WEEKLY
             // A mastery quest that names no map is a sprite or mastery quest.
@@ -298,7 +299,9 @@ object QuestFilters {
                 if (rows.isEmpty()) null else section(place.label, rows)
             }
 
-            QuestFilter.RESETS_SOON -> flat(resetsSoon(entries, now))
+            // The heading carries the real reset time from the profile, so the
+            // section never claims a made-up number of hours.
+            QuestFilter.RESETS_SOON -> resetsSection(entries, now)
         }
     }
 
@@ -313,6 +316,57 @@ object QuestFilters {
         count == 0 -> "No quests match " + filter.spoken + "."
         count == 1 -> filter.spoken + ". 1 quest."
         else -> filter.spoken + ". $count quests."
+    }
+
+    /**
+     * The first quest that resets inside the window, in epoch milliseconds, from
+     * the profile's own `expiry_time`. Null means none does.
+     */
+    fun soonestReset(entries: List<QuestEntry>, now: Long): Long? =
+        resetsSoon(entries, now).mapNotNull { it.expiryMs }.minOrNull()
+
+    /**
+     * `The first resets in 6 hours.` The real time left, from `expiry_time`.
+     * Never a typed-in number of hours.
+     */
+    fun resetInText(at: Long, now: Long): String {
+        val left = (at - now).coerceAtLeast(0L)
+        val minutes = left / 60_000L
+        val body = when {
+            minutes < 1L -> "less than a minute"
+            minutes < 60L -> "$minutes minutes"
+            minutes < 120L -> "1 hour"
+            minutes < 2880L -> "${minutes / 60L} hours"
+            else -> "${minutes / 1440L} days"
+        }
+        return "The first resets in $body."
+    }
+
+    /**
+     * When the progress numbers were last read: `Read 4 minutes ago.`
+     *
+     * A number with no age is a number he cannot trust, so an old read always
+     * carries its age. Empty before the first read.
+     */
+    fun readAgeText(now: Long, readAt: Long): String {
+        if (readAt <= 0L) return ""
+        val seconds = ((now - readAt).coerceAtLeast(0L)) / 1000L
+        return when {
+            seconds < 60L -> "Read less than a minute ago."
+            seconds < 120L -> "Read 1 minute ago."
+            seconds < 3600L -> "Read " + (seconds / 60L) + " minutes ago."
+            seconds < 7200L -> "Read 1 hour ago."
+            else -> "Read " + (seconds / 3600L) + " hours ago."
+        }
+    }
+
+    private fun resetsSection(entries: List<QuestEntry>, now: Long): List<QuestGroupRows> {
+        val rows = resetsSoon(entries, now)
+        if (rows.isEmpty()) return emptyList()
+        val name = soonestReset(entries, now)
+            ?.let { "Resets soon. " + resetInText(it, now) }
+            ?: "Resets soon."
+        return listOf(section(name, rows))
     }
 
     /**
@@ -359,6 +413,12 @@ object QuestFilters {
 
     private fun isStarted(entry: QuestEntry): Boolean {
         if (entry.claimed) return false
+        // Any completion above zero is a start, whether or not the quest text
+        // has arrived to give it a target.
+        val own = entry.quest.ownCompletions()
+            .filterKeys { !it.endsWith("_impossible", ignoreCase = true) }
+            .values.sum()
+        if (own > 0) return true
         val target = entry.target() ?: return false
         return target.done > 0 && target.done < target.target
     }
@@ -431,10 +491,13 @@ object QuestSentence {
         description: String?,
         target: QuestTarget?,
         xp: Int?,
-        claimed: Boolean
+        claimed: Boolean,
+        /** `Stage 2 of 3.`, from Epic's own numbers, or null when there is none. */
+        stage: String? = null
     ): String {
-        val parts = ArrayList<String>(4)
+        val parts = ArrayList<String>(5)
         parts.add(description?.takeIf { it.isNotBlank() } ?: NO_TEXT)
+        stage?.takeIf { it.isNotBlank() }?.let { parts.add(it.trimEnd('.')) }
         // The count as a progress bar reads it. A done quest keeps its 5 of 5.
         if (target != null) parts.add(target.line())
         if (claimed || target?.complete == true) parts.add("Completed")

@@ -8,7 +8,17 @@ import com.fortnitecloudsync.eosparties.PartyTransport
 import java.util.Locale
 
 // One objective in a quest.
-data class QuestObjective(val id: String, val description: String, val count: Int)
+//
+// [stage] and [maxStage] are Epic's own `displayStage` and `displayMaxStage`. A
+// multi-stage quest names the stage he is on; a quest with no stage data has
+// nulls, and then no stage is said at all.
+data class QuestObjective(
+    val id: String,
+    val description: String,
+    val count: Int,
+    val stage: Int? = null,
+    val maxStage: Int? = null
+)
 
 // The words of one quest. Epic's own profile carries no name or description,
 // so these come from fn-api.cc.
@@ -289,7 +299,9 @@ class QuestTextApi(
                 objectives[id] = QuestObjective(
                     id = id,
                     description = plain(Json.text(objective["description"]).orEmpty()),
-                    count = Numbers.int(objective["count"]) ?: 1
+                    count = Numbers.int(objective["count"]) ?: 1,
+                    stage = Numbers.int(objective["displayStage"]),
+                    maxStage = Numbers.int(objective["displayMaxStage"])
                 )
             }
             // A quest with no words at all is not a row's text. A quest whose
@@ -390,6 +402,20 @@ fun QuestProgress.objectives(text: QuestText?): List<ObjectiveProgress> {
  */
 fun QuestProgress.rowLabel(text: QuestText?): String =
     text?.rowText()?.takeIf { it.isNotBlank() } ?: templateId
+
+/**
+ * The stage a multi-stage quest is on, in words: `Stage 2 of 3.`
+ *
+ * Only Epic's own numbers are used. A quest whose objectives carry no stage is
+ * not a multi-stage quest here, so no stage is invented and stage one is never
+ * said for a quest that does not name it.
+ */
+fun QuestText.stageLine(): String? {
+    val first = objectives.values.firstOrNull { (it.stage ?: 0) > 0 } ?: return null
+    val stage = first.stage ?: return null
+    val max = first.maxStage
+    return if (max != null && max > stage) "Stage $stage of $max." else "Stage $stage."
+}
 
 /** An objective with no count, or the hidden "impossible" one a quest carries. */
 private fun isSkip(objective: QuestObjective): Boolean =

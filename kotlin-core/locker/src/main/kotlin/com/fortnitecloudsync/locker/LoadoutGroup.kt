@@ -28,7 +28,17 @@ data class LockerSlot(
  * schema is absent the group answers with the empty slots of that kind, so the
  * screen still shows six emote rows and seven wrap rows.
  */
-class LockerGroup(val schemas: Map<String, List<LockerSlot>>) {
+class LockerGroup(
+    val schemas: Map<String, List<LockerSlot>>,
+    /**
+     * The `shuffleType` each schema had when it was read, so a write hands it
+     * back unchanged. Defaulting every write to DISABLED turned his shuffle off.
+     */
+    val shuffles: Map<String, String> = emptyMap()
+) {
+
+    /** The shuffle a schema holds now, or the service's own default when it was not read. */
+    fun shuffle(schema: String): String = shuffles[schema] ?: DEFAULT_SHUFFLE
 
     fun slotsFor(kind: LockerSlotKind): List<LockerSlot> =
         schemas[kind.schema] ?: kind.slots.map { LockerSlot(it, "", emptyList()) }
@@ -67,18 +77,25 @@ class LockerGroup(val schemas: Map<String, List<LockerSlot>>) {
     }
 
     fun withSchema(kind: LockerSlotKind, slots: List<LockerSlot>): LockerGroup =
-        LockerGroup(schemas + (kind.schema to slots))
+        LockerGroup(schemas + (kind.schema to slots), shuffles)
 
     companion object {
         val EMPTY = LockerGroup(emptyMap())
+
+        /** What the service says when a schema was never asked to shuffle. */
+        const val DEFAULT_SHUFFLE = "DISABLED"
 
         /** Read GET /active-loadout-group. A body with no loadouts is an empty group. */
         fun parse(text: String): LockerGroup {
             val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull() ?: return EMPTY
             val loadouts = Json.mapOrNull(root["loadouts"]) ?: return EMPTY
             val schemas = LinkedHashMap<String, List<LockerSlot>>()
+            val shuffles = LinkedHashMap<String, String>()
             for ((schema, raw) in loadouts) {
                 val loadout = Json.mapOrNull(raw) ?: continue
+                // His shuffle choice is kept as the reply sent it, never reset.
+                Json.text(loadout["shuffleType"])?.takeIf { it.isNotBlank() }
+                    ?.let { shuffles[schema] = it }
                 schemas[schema] = Json.listOrNull(loadout["loadoutSlots"]).orEmpty().mapNotNull { item ->
                     val slot = Json.mapOrNull(item) ?: return@mapNotNull null
                     val template = Json.text(slot["slotTemplate"]).orEmpty()
@@ -95,19 +112,19 @@ class LockerGroup(val schemas: Map<String, List<LockerSlot>>) {
                     )
                 }
             }
-            return LockerGroup(schemas)
+            return LockerGroup(schemas, shuffles)
         }
 
         /**
          * The PUT body for one schema. The service replaces that schema whole, so
          * every slot he keeps goes in the list.
          */
-        fun writeBody(schema: String, slots: List<LockerSlot>): String = Json.write(
+        fun writeBody(schema: String, slots: List<LockerSlot>, shuffle: String = DEFAULT_SHUFFLE): String = Json.write(
             linkedMapOf<String, Any?>(
                 "loadouts" to linkedMapOf<String, Any?>(
                     schema to linkedMapOf<String, Any?>(
                         "loadoutSlots" to slotMaps(slots),
-                        "shuffleType" to "DISABLED"
+                        "shuffleType" to shuffle
                     )
                 )
             )

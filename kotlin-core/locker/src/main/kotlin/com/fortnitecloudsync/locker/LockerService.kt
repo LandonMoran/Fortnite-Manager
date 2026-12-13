@@ -10,7 +10,17 @@ data class LockerPreset(
     val displayName: String,
     val slots: List<LockerSlot>
 ) {
-    val shownName: String get() = displayName.ifBlank { "Preset ${presetIndex + 1}" }
+    /**
+     * The preset's name as it is said at a row's place in the list.
+     *
+     * An unnamed preset says its place in the list he hears, never a typed-in
+     * `Preset 1`: two loadout types can both hold preset zero, so the service
+     * number alone named two different presets the same way.
+     */
+    fun shownNameAt(position: Int): String =
+        displayName.ifBlank { "Preset ${position + 1}" }
+
+    val shownName: String get() = shownNameAt(presetIndex)
 }
 
 /**
@@ -69,7 +79,14 @@ class LockerService(private val api: LockerApi) {
         row: Int,
         templateId: String,
         accountHasItems: Boolean = false
-    ): LockerGroup = equipWithStyles(kind, row, templateId, emptyList(), accountHasItems)
+    ): LockerGroup {
+        val current = loadedGroup(accountHasItems)
+        // A second tap on the item he already wears keeps the styles he chose on
+        // it. Equipping is not a way to undo a style.
+        val held = current.slotsFor(kind).firstOrNull { it.slotTemplate == kind.slotTemplate(row) }
+        val variants = if (held?.equippedItemId == templateId) held.customizations else emptyList()
+        return writeOne(current, kind, row, templateId, variants)
+    }
 
     /** Equip one item and set its styles in the same write. */
     fun equipWithStyles(
@@ -80,9 +97,20 @@ class LockerService(private val api: LockerApi) {
         accountHasItems: Boolean = false
     ): LockerGroup {
         val current = loadedGroup(accountHasItems)
+        return writeOne(current, kind, row, templateId, variants)
+    }
+
+    /** One schema under the change, with the shuffle the schema already had. */
+    private fun writeOne(
+        current: LockerGroup,
+        kind: LockerSlotKind,
+        row: Int,
+        templateId: String,
+        variants: List<LockerVariant>
+    ): LockerGroup {
         LockerBackup.save(current)
         val slots = current.changing(kind, row, templateId, variants)
-        writeSchema(kind.schema, slots)
+        writeSchema(kind.schema, slots, current.shuffle(kind.schema))
         return current.withSchema(kind, slots)
     }
 
@@ -95,7 +123,7 @@ class LockerService(private val api: LockerApi) {
         }
         val current = loadedGroup(accountHasItems)
         LockerBackup.save(current)
-        writeSchema(preset.loadoutType, preset.slots)
+        writeSchema(preset.loadoutType, preset.slots, current.shuffle(preset.loadoutType))
         return group()
     }
 
@@ -115,11 +143,11 @@ class LockerService(private val api: LockerApi) {
         return current
     }
 
-    private fun writeSchema(schema: String, slots: List<LockerSlot>) {
+    private fun writeSchema(schema: String, slots: List<LockerSlot>, shuffle: String) {
         api.request(
             method = "PUT",
             path = LockerApi.ACTIVE_LOADOUT_GROUP,
-            body = LockerGroup.writeBody(schema, slots),
+            body = LockerGroup.writeBody(schema, slots, shuffle),
             operation = "saving your locker"
         )
     }

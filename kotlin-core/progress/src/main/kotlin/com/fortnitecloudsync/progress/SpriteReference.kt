@@ -32,6 +32,16 @@ object SpritesText {
         "This list is the Sprite service's list of this season's Sprites. Your own " +
             "Sprites, above, are read from your Epic account."
 
+    /** The same note when his own Sprites are not on screen, so it claims nothing above. */
+    const val SEASON_ONLY =
+        "This list is the Sprite service's list of this season's Sprites."
+
+    /**
+     * The note above the season's list. It only mentions his own Sprites when
+     * they are on the screen; after a failed read it says nothing about them.
+     */
+    fun referenceLine(ownShown: Boolean): String = if (ownShown) UNREADABLE else SEASON_ONLY
+
     /** Said when the one call failed. The list stays empty, and no claim is made. */
     const val FAILED = "The Sprite list did not load. Open this tab again."
 

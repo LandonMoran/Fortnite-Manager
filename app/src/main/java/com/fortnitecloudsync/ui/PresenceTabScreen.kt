@@ -30,8 +30,14 @@ import com.fortnitecloudsync.data.PresenceUiState
 @Composable
 internal fun PresenceTab(state: PresenceUiState) {
     val top = rememberTabTop()
-    val line = state.sentence ?: "No number from Epic"
-    val place = if (state.inMatch) "In a match" else "Not in a match"
+    // A failed read says so. It is never drawn as `Not in a match`, because the
+    // app did not read a match at all.
+    val line = state.failure ?: state.sentence ?: "No number from Epic"
+    val place = when {
+        state.failure != null -> "Not known, because the presence read failed."
+        state.inMatch -> "In a match"
+        else -> "Not in a match"
+    }
     val checking = "Checking players left."
 
     Column(
@@ -63,10 +69,10 @@ internal fun PresenceTab(state: PresenceUiState) {
                 .fillMaxWidth()
                 .semantics {
                     heading()
-                    contentDescription = if (state.sentence != null) {
-                        "Players left. $line"
-                    } else {
-                        "Players left. No number from Epic for this match."
+                    contentDescription = when {
+                        state.failure != null -> "Players left. $line"
+                        state.sentence != null -> "Players left. $line"
+                        else -> "Players left. No number from Epic for this match."
                     }
                 }
         )

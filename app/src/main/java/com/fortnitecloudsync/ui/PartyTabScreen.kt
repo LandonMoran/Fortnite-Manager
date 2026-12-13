@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fortnitecloudsync.data.ChangeVoice
 import com.fortnitecloudsync.data.ConnectionLine
 import com.fortnitecloudsync.data.Fill
+import com.fortnitecloudsync.data.PartySpeechTruth
 
 /**
  * The Party tab. The header says where the party stands and offers the one
@@ -53,9 +54,7 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
     val partyLine = when {
         state.partyBusy -> "Reading the party now."
         !state.partyLoaded -> "The party is not read yet. Choose Refresh the party."
-        memberCount == 0 -> "No players in the party."
-        else -> "Party of $memberCount." +
-            if (state.isLeader) " You are the leader." else " You are not the leader."
+        else -> PartySpeechTruth.partyLine(memberCount, state.leaderKnown, state.isLeader)
     }
 
     kickTarget?.let { member ->

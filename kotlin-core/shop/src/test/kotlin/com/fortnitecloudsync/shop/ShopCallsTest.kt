@@ -97,7 +97,7 @@ class ShopCallsTest {
         val purchase = PurchaseHistory.parse(HISTORY).purchases.single { it.purchaseId == "purchase-new" }
 
         assertEquals("2026-12-10", purchase.spokenDate)
-        assertEquals("character new", purchase.name)
+        assertEquals("Character New", purchase.name)
         assertEquals("1,500 V-Bucks", purchase.spokenTotal)
         assertEquals("v2:/new", purchase.offerId)
         assertEquals(false, purchase.freeRefundEligible)

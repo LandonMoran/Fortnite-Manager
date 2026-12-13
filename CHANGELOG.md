@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.44] - 2026-12-13
+
+### Fixed - speech and truth
+- **The settings editor speaks.** Opening, a change, a discard, a save and every
+  failure each say one full sentence. No line says a code or an id.
+- **A failed read is said as failed.** The friends list, the presence record and
+  the party never say `empty`, `not in a match` or keep the old party when the
+  read did not answer. Epic's own reason is said where one came.
+- **A number that was never read is not a zero.** The player count, the refund
+  count and the purchase history say they are not known, not zero.
+- **Old progress numbers carry their age.** The progress screen says when they
+  were last read.
+- **Cosmetics have their real names.** `character lethalpoison` is now
+  `Lethal Poison`, and a name is never a file name.
+- **One leader rule.** A party with no named leader says the leader is not known.
+  Two records for one account count once, so the size is never too big.
+- **Quests tell the truth.** `Resets soon` uses the real expiry time, a quest
+  with any progress counts as started, a multi-stage quest names its stage, and a
+  quest is not grouped by a word in its name.
+- **The locker keeps what he chose.** A second tap keeps his styles, shuffle is
+  kept, an archived item reads as archived, and a refused preset leaves the list.
+- **Smaller fixes.** A chat with two identical messages no longer crashes, a
+  status line is not lost when two writers run, the last countdown is not said
+  again after a rotate, and the Epic token is encoded in the request body.
+
 ## [1.0.43] - 2026-12-13
 
 ### Fixed - the settings editor

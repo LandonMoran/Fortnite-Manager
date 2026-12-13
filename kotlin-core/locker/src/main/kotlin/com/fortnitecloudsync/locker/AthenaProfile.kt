@@ -11,8 +11,8 @@ import java.util.UUID
 // {"channel":"Material","active":"...","owned":["...", ...]}.
 data class ProfileVariant(val channel: String, val active: String, val owned: List<String>)
 
-// One item in the athena profile. The map key is the template id; itemId is the
-// guid the batch unarchive call takes.
+// One item in the athena profile. The map key is the item's guid; itemId is that
+// same guid, the value the batch unarchive call takes.
 data class ProfileItem(
     val templateId: String,
     val itemId: String,
@@ -51,7 +51,14 @@ class AthenaProfile(
     fun unarchiveUrl(): String = baseUrl.trimEnd('/') + "/fortnite/api/game/v2/profile/" +
         accountId + "/client/SetItemArchivedStatusBatch?profileId=athena&rvn=-1"
 
-    /** Every item in the athena profile, keyed by template id. */
+    /**
+     * Every item in the athena profile, keyed by its guid.
+     *
+     * The key was the template id before, so two profile items with the same
+     * template id overwrote each other and one guid was lost. A guid is unique by
+     * definition, so both items and both ids survive. [itemFor] finds the item a
+     * slot holds by its template id.
+     */
     fun items(): Map<String, ProfileItem> {
         val response = call("POST", queryUrl(), "{}", "reading your items")
         val root = runCatching { Json.mapOrNull(Json.parse(response.body)) }.getOrNull() ?: return emptyMap()
@@ -65,11 +72,14 @@ class AthenaProfile(
             val item = Json.mapOrNull(raw) ?: continue
             val templateId = Json.text(item["templateId"]) ?: key
             if (templateId.isBlank()) continue
+            val itemId = Json.text(item["itemId"]).orEmpty()
             val attributes = Json.mapOrNull(item["attributes"])
-            out[templateId] = ProfileItem(
+            out[itemId.ifBlank { key }] = ProfileItem(
                 templateId = templateId,
-                itemId = Json.text(item["itemId"]).orEmpty(),
-                archived = attributes?.get("archived") == true,
+                itemId = itemId,
+                // The profile answers `true` or `1` for an archived item; both mean
+                // the same thing, and reading only `true` showed it as not archived.
+                archived = archived(attributes?.get("archived")),
                 variants = Json.listOrNull(item["variants"]).orEmpty().mapNotNull { entry ->
                     val variant = Json.mapOrNull(entry) ?: return@mapNotNull null
                     val channel = Json.text(variant["channel"]).orEmpty()
@@ -129,5 +139,17 @@ class AthenaProfile(
 
     companion object {
         const val DEFAULT_BASE_URL = "https://fortnite-public-service-prod11.ol.epicgames.com"
+
+        /** `true`, `1`, `"1"` and `"true"` all mean the item is archived. */
+        fun archived(value: Any?): Boolean = when (value) {
+            true -> true
+            is Number -> value.toInt() != 0
+            is String -> value.trim().equals("true", ignoreCase = true) || value.trim() == "1"
+            else -> false
+        }
     }
 }
+
+/** The profile item one slot holds, found by its template id. */
+fun Map<String, ProfileItem>.itemFor(templateId: String): ProfileItem? =
+    values.firstOrNull { it.templateId == templateId }

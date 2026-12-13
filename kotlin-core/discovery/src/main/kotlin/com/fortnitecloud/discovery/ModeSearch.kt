@@ -150,11 +150,13 @@ class ModeSearch(
         val matchmaking = metadata?.get("matchmaking")?.takeIf { it.isJsonObject }?.asJsonObject
         val fixed = EpicModes.byCode(code)
 
-        val title = metadata?.string("title")
+        // A mnemonic is a code, not a title, so a record with no title says
+        // nothing rather than reading its own code out. The screen then says the
+        // row has no name.
+        val title = metadata?.string("title")?.trim()?.takeIf { it.isNotEmpty() }
             ?: metadata?.get("alt_title")?.takeIf { it.isJsonObject }?.asJsonObject?.string("en")
             ?: fixed?.name
-            ?: root.string("mnemonic")
-            ?: code
+            ?: ""
 
         return ModeResult(
             code = code,
@@ -168,7 +170,10 @@ class ModeSearch(
                 ?: matchmaking?.number("playerCount")
                 ?: 0,
             playersNow = playersNow,
-            creator = root.string("creatorName") ?: root.string("accountId").orEmpty(),
+            // Only a name is spoken. The record's `accountId` is the creator's
+            // id, and an id is never said aloud, so a record with no name says
+            // nothing about the creator rather than reading an id out.
+            creator = root.string("creatorName")?.trim().orEmpty(),
             linkType = root.string("linkType") ?: "",
         )
     }

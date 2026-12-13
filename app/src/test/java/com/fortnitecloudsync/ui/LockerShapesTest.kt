@@ -34,7 +34,7 @@ class LockerShapesTest {
     )
 
     @Test
-    fun anItemWithNoVariantsOrStylesIsOneRowWithAFullName() {
+    fun anItemWithNoVariantsOrStylesIsOneRowWithItsRealName() {
         val rows = lockerItemLines(
             skin,
             listOf(item("AthenaCharacter:character_lethalpoison")),
@@ -43,10 +43,11 @@ class LockerShapesTest {
         )
 
         val row = rows.single()
-        assertEquals("character lethalpoison", row.name)
+        assertEquals("Lethal Poison", row.name)
+        assertFalse("a file name was read out", row.name.contains("character"))
         assertFalse(row.hasStyles)
         assertFalse(row.archived)
-        assertEquals("Equip character lethalpoison now", equipSentence(row.name))
+        assertEquals("Equip Lethal Poison now", equipSentence(row.name))
     }
 
     @Test
@@ -60,8 +61,13 @@ class LockerShapesTest {
     }
 
     @Test
-    fun anEmptyDisplayNameFallsBackToTheIdAndThenToPlainWords() {
-        assertEquals("character lethalpoison", lockerSpokenName("AthenaCharacter:character_lethalpoison", ""))
+    fun anEmptyDisplayNameUsesTheCosmeticsRealNameNotItsFileName() {
+        assertEquals("Lethal Poison", lockerSpokenName("AthenaCharacter:character_lethalpoison", ""))
+        assertEquals("Golf Club", lockerSpokenName("AthenaPickaxe:pickaxe_id_190_golfclub", ""))
+        assertFalse(
+            "a file name was read out",
+            lockerSpokenName("AthenaPickaxe:pickaxe_id_190_golfclub", "").contains("190")
+        )
         assertEquals("a name Epic sent", lockerSpokenName("AthenaCharacter:character_lethalpoison", "a name Epic sent"))
         assertEquals("an unnamed item", lockerSpokenName("", ""))
         assertEquals("an unnamed item", lockerSpokenName("AthenaCharacter:", null))
@@ -99,13 +105,19 @@ class LockerShapesTest {
     }
 
     @Test
-    fun aPresetWithNoNameIsStillSaid() {
+    fun anUnnamedPresetSaysItsPlaceInTheListAndNotAlwaysPresetOne() {
         val lines = lockerPresetLines(
-            listOf(LockerPreset("CosmeticLoadout:LoadoutSchema_Character", 2, "", emptyList()))
+            listOf(
+                LockerPreset("CosmeticLoadout:LoadoutSchema_Character", 2, "", emptyList()),
+                LockerPreset("CosmeticLoadout:LoadoutSchema_Character", 3, "", emptyList()),
+                LockerPreset("CosmeticLoadout:LoadoutSchema_Character", 4, "My Kit", emptyList())
+            )
         )
 
-        assertEquals("Preset 3", lines.single().name)
-        assertTrue(lines.single().key.isNotBlank())
+        assertEquals(listOf("Preset 1", "Preset 2", "My Kit"), lines.map { it.name })
+        // Two unnamed presets must never share one name.
+        assertEquals(3, lines.map { it.name }.distinct().size)
+        assertTrue(lines.all { it.key.isNotBlank() })
     }
 
     @Test

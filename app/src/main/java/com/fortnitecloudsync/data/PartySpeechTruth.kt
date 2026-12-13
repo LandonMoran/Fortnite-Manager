@@ -1,0 +1,51 @@
+package com.fortnitecloudsync.data
+
+import com.fortnitecloudsync.eosparties.Friends
+
+/**
+ * The two lines the Party tab and the players-left section say, kept here so
+ * they can be tested without Compose.
+ *
+ * Every line is a fact the app can back. A read that failed is said as failed,
+ * never as an empty list. A leader that the record did not name is said as not
+ * known, never as "you are not the leader".
+ */
+object PartySpeechTruth {
+
+    /** The one-line party header. [leaderKnown] is false when the record named no leader. */
+    fun partyLine(memberCount: Int, leaderKnown: Boolean, isLeader: Boolean): String = when {
+        memberCount == 0 -> "No players in the party."
+        !leaderKnown -> "Party of $memberCount. The party leader is not known."
+        isLeader -> "Party of $memberCount. You are the leader."
+        else -> "Party of $memberCount. You are not the leader."
+    }
+
+    /**
+     * The friends line. A failed read is never an empty list: it says the read
+     * failed, and the count is only said when a read finished.
+     */
+    fun friendsLine(count: Int, busy: Boolean, loaded: Boolean, failed: Boolean): String = when {
+        busy -> "Reading your friends."
+        failed && !loaded -> Friends.READ_FAILED
+        !loaded -> "The friends list is not read yet. Choose Refresh the friends list."
+        count == 0 -> "Your friends list is empty. Epic sent no friends."
+        count == 1 -> "1 friend."
+        else -> "$count friends."
+    }
+
+    /**
+     * The players-left heading. "This match" is only said when the presence
+     * record says he is in a match; otherwise the section claims nothing.
+     */
+    fun playersLeftHeading(inMatch: Boolean): String =
+        if (inMatch) "Players left in your match" else "Players left"
+
+    /** The same rule for the line under the heading. */
+    fun playersLeftNote(inMatch: Boolean, numberRead: Boolean, failure: String? = null): String = when {
+        // A failed presence read is said as failed, never as "not in a match".
+        failure != null -> failure
+        numberRead -> ""
+        inMatch -> "Players left. No number from Epic for this match."
+        else -> "Players left. Not in a match."
+    }
+}
