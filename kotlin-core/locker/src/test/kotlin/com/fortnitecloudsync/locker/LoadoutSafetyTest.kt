@@ -120,16 +120,25 @@ class LoadoutSafetyTest {
     }
 
     @Test
-    fun an_empty_group_on_an_account_with_no_items_is_still_writable() {
-        // A brand new account can really have nothing equipped, and then one
-        // item is a real choice.
+    fun an_unreadable_loadout_reply_is_refused_and_nothing_is_written_or_backed_up() {
+        // The account flag is false here on purpose: the reply itself is the
+        // evidence, so the refusal cannot rest on a flag a caller might forget.
         val transport = Scripted(PartyResponse(200, EMPTY_BODY), PartyResponse(200, "{}"))
-        service(transport).equip(
-            LockerSlots.byKey("skin")!!,
-            0,
-            "AthenaCharacter:character_lethalpoison",
-            accountHasItems = false
-        )
-        assertEquals(1, transport.writes().size)
+        var backups = 0
+        LockerBackup.writer = { backups++ }
+        try {
+            service(transport).equip(
+                LockerSlots.byKey("skin")!!,
+                0,
+                "AthenaCharacter:character_lethalpoison"
+            )
+            fail("an unreadable loadout was written")
+        } catch (e: LockerException) {
+            assertEquals(LockerGroup.NOT_READ, e.speakable)
+        } finally {
+            LockerBackup.writer = {}
+        }
+        assertTrue("a write went out over an unreadable reply", transport.writes().isEmpty())
+        assertEquals("the empty group was saved as a backup", 0, backups)
     }
 }
