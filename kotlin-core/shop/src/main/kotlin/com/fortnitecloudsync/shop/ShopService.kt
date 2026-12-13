@@ -10,18 +10,37 @@ data class ShopPurchase(
     val purchaseId: String,
     val purchaseDate: String,
     val itemType: String,
-    val totalMtxPaid: Int,
+    /** The total paid, or null when the history did not carry one. */
+    val totalMtxPaid: Int?,
     val freeRefundEligible: Boolean,
     val offerId: String
 ) {
     /** What it was, said in plain words from the item type. */
     val name: String get() = LockerName.tidy(itemType)
 
-    /** `1,200 V-Bucks`. */
-    val spokenTotal: String get() = ShopName.vbucks(totalMtxPaid)
+    /**
+     * `1,200 V-Bucks`, or [NO_TOTAL] when the history did not carry the total.
+     * A total that was not read is never said as 0 V-Bucks.
+     */
+    val spokenTotal: String get() = totalMtxPaid?.let { ShopName.vbucks(it) } ?: NO_TOTAL
 
     /** The day only: `2026-12-01`. */
     val spokenDate: String get() = purchaseDate.take(10)
+
+    /** The question a refund asks, with the total only when it was read. */
+    val refundQuestion: String
+        get() = totalMtxPaid?.let { "Refund $name for ${ShopName.vbucks(it)}?" }
+            ?: "Refund $name? $NO_TOTAL."
+
+    /** `Refunded X for 1,200 V-Bucks.`, or `Refunded X.` when the total is not known. */
+    val refundedSentence: String
+        get() = totalMtxPaid?.let { "Refunded $name for ${ShopName.vbucks(it)}." }
+            ?: "Refunded $name."
+
+    companion object {
+        /** Said in place of a total the history did not carry. Never 0 V-Bucks. */
+        const val NO_TOTAL = "The total paid was not read"
+    }
 }
 
 // common_core, read in one QueryProfile call: the balance, the purchases and
@@ -32,7 +51,8 @@ data class ShopPurchase(
 // key and carries its own `quantity`, so every one of them is counted.
 // `Currency:MtxGiveaway` is a different thing and is not counted.
 data class PurchaseHistory(
-    val refundsUsed: Int,
+    /** The refunds the profile counted, or null when the history did not say. */
+    val refundsUsed: Int?,
     val purchases: List<ShopPurchase>,
     /** The V-Bucks balance, or null when the profile carried no MtxPurchased item. */
     val balance: Int?,
@@ -48,21 +68,27 @@ data class PurchaseHistory(
         const val LATEST = 5
         const val STAT = "mtx_purchase_history"
         const val CURRENCY_ITEM = "Currency:MtxPurchased"
-        val EMPTY = PurchaseHistory(0, emptyList(), null, null)
+        val EMPTY = PurchaseHistory(null, emptyList(), null, null)
 
         /**
          * Read the common_core profile. The history sits in
          * `profileChanges[0].profile.stats.mtx_purchase_history`. Some profiles
          * keep that stat as a string, so both shapes are read.
          */
-        fun parse(text: String): PurchaseHistory {
+        fun parse(text: String): PurchaseHistory = parseOrNull(text) ?: EMPTY
+
+        /**
+         * Read the profile, or null when the body is not a common_core profile.
+         * A caller that must not claim a read it did not make uses this one.
+         */
+        fun parseOrNull(text: String): PurchaseHistory? {
             val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull()
-                ?: return EMPTY
+                ?: return null
             val profile = Json.listOrNull(root["profileChanges"]).orEmpty()
                 .mapNotNull { Json.mapOrNull(it) }
                 .mapNotNull { change -> Json.mapOrNull(change["profile"]) }
                 .firstOrNull()
-                ?: return EMPTY
+                ?: return null
             val stats = Json.mapOrNull(profile["stats"])
 
             val raw = stats?.get(STAT)
@@ -72,7 +98,9 @@ data class PurchaseHistory(
             }
 
             return PurchaseHistory(
-                refundsUsed = ShopNumbers.int(history?.get("refundsUsed")) ?: 0,
+                // A history that does not count the refunds says nothing, so the
+                // count stays null and the screen says it was not read.
+                refundsUsed = ShopNumbers.int(history?.get("refundsUsed")),
                 purchases = Json.listOrNull(history?.get("purchases")).orEmpty().mapNotNull { entry ->
                     purchase(entry)
                 },
@@ -108,7 +136,7 @@ data class PurchaseHistory(
                 purchaseId = purchaseId,
                 purchaseDate = Json.text(entry["purchaseDate"]).orEmpty(),
                 itemType = loot?.let { Json.text(it["itemType"]) }.orEmpty(),
-                totalMtxPaid = ShopNumbers.int(entry["totalMtxPaid"]) ?: 0,
+                totalMtxPaid = ShopNumbers.int(entry["totalMtxPaid"]),
                 freeRefundEligible = entry["freeRefundEligible"] == true,
                 offerId = Json.text(entry["offerId"]).orEmpty()
             )
@@ -125,9 +153,14 @@ data class PurchaseHistory(
  */
 class ShopService(private val api: ShopApi) {
 
-    /** The whole catalog, about 1.7 MB. */
+    /**
+     * The whole catalog, about 1.7 MB. This one read asks for a gzip reply, and
+     * no other call does, so no other request's bytes change.
+     */
     fun catalog(): ShopCatalog {
-        val response = api.request("GET", api.catalogUrl(), null, "reading the item shop")
+        val response = api.request(
+            "GET", api.catalogUrl(), null, "reading the item shop", gzip = true
+        )
         return ShopCatalog.parse(response.body)
     }
 
@@ -144,14 +177,30 @@ class ShopService(private val api: ShopApi) {
         val offer = buy.offer
         val price = offer.vbucks
             ?: throw ShopException.fromMessage(null, "That item has no V-Bucks price, so I cannot buy it.")
-        write(
-            url = api.mcpUrl(ShopApi.PURCHASE),
-            body = purchaseBody(offer.offerId, price),
-            operation = "buying that item",
-            itemName = offer.name,
-            refund = false
-        )
+        try {
+            write(
+                url = api.mcpUrl(ShopApi.PURCHASE),
+                body = purchaseBody(offer.offerId, price),
+                operation = "buying that item",
+                itemName = offer.name,
+                refund = false
+            )
+        } catch (e: ShopOutcomeUnknown) {
+            // The buy may have arrived. Read his purchases now, so the sentence
+            // says what the account holds and not only that it is not known.
+            throw e.withHistory(readHistoryQuietly())
+        }
         return ShopPurchaseResult(name = offer.name, price = price)
+    }
+
+    /** The purchases as they stand now, or null when that read fails too. */
+    private fun readHistoryQuietly(): PurchaseHistory? {
+        val response = runCatching {
+            api.request(
+                "POST", api.mcpUrl(ShopApi.QUERY_PROFILE), "{}", "reading your purchases"
+            )
+        }.getOrNull() ?: return null
+        return PurchaseHistory.parseOrNull(response.body)
     }
 
     /** Refund one purchase, with the body Epic documents for it. */

@@ -128,7 +128,9 @@ object SeasonPassCatalogue {
             offerId = offerId,
             currency = Json.text(offer["currency"]).orEmpty(),
             cost = cost ?: 0,
-            isFree = offer["isFreeReward"] == true,
+            // The flag is a JSON boolean in most replies, and a number or a word
+            // in some, so it is read the way the profile reads its own flags.
+            isFree = Numbers.flag(offer["isFreeReward"]) == true,
             itemName = Json.text(item["name"]).orEmpty(),
             itemDescription = Json.text(item["description"]).orEmpty(),
             itemType = Json.text(itemType["name"]).orEmpty(),

@@ -12,11 +12,17 @@ class ShopOutcomeUnknown(
     /** The item, in plain words, so the sentence names it. */
     val itemName: String,
     /** True for a refund, false for a buy. */
-    val refund: Boolean
-) : Exception(sentence(itemName, refund)) {
+    val refund: Boolean,
+    /** The purchases as they stood after the call, when that read answered. */
+    val history: PurchaseHistory? = null
+) : Exception(spoken(itemName, refund, history)) {
 
-    /** The one sentence, said as it is. */
+    /** The sentences, said as they are: what is not known, then what was read. */
     val speakable: String get() = message.orEmpty()
+
+    /** The same unknown, with the purchases that were read after it. */
+    fun withHistory(read: PurchaseHistory?): ShopOutcomeUnknown =
+        ShopOutcomeUnknown(itemName, refund, read)
 
     companion object {
         /** `I do not know if the buy of The Best Cat went through. ...` */
@@ -24,6 +30,21 @@ class ShopOutcomeUnknown(
             val what = if (refund) "refund" else "buy"
             return "I do not know if the $what of $name went through. " +
                 "Check your V-Bucks balance and your purchase history before you try again."
+        }
+
+        /**
+         * The whole answer: the unknown, then what the purchase read said. A read
+         * that answered is said as a read; one that failed is said as not read.
+         */
+        fun spoken(name: String, refund: Boolean, history: PurchaseHistory?): String {
+            val after = if (history == null) {
+                "I could not read your purchases either, so check the Purchases part of " +
+                    "the item shop later."
+            } else {
+                "I read your purchases after it, so the Purchases part of the item shop " +
+                    "shows them now."
+            }
+            return sentence(name, refund) + " " + after
         }
     }
 }

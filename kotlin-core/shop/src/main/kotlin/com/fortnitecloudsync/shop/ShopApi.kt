@@ -38,8 +38,18 @@ class ShopApi(
         "/fortnite/api/game/v2/profile/" + accountId + "/client/" + operation +
         "?profileId=" + PROFILE_ID + "&rvn=-1"
 
-    /** Send the call and answer with whatever came back. The caller reads the status. */
-    fun raw(method: String, url: String, body: String?, operation: String): PartyResponse {
+    /**
+     * Send the call and answer with whatever came back. The caller reads the
+     * status. [gzip] is true only for the big read (the catalog), so no other
+     * call's request bytes change.
+     */
+    fun raw(
+        method: String,
+        url: String,
+        body: String?,
+        operation: String,
+        gzip: Boolean = false
+    ): PartyResponse {
         val token = accessToken()
         if (token.isNullOrBlank()) {
             throw ShopException.fromMessage(null, "You are not signed in, so I cannot do $operation.")
@@ -54,7 +64,8 @@ class ShopApi(
                 put("User-Agent", userAgent)
                 if (body != null) put("Content-Type", "application/json")
             },
-            body = body
+            body = body,
+            gzip = gzip
         )
         return try {
             transport.send(request)
@@ -67,8 +78,14 @@ class ShopApi(
     }
 
     /** Send the call and treat any status outside 2xx as a failure. */
-    fun request(method: String, url: String, body: String?, operation: String): PartyResponse {
-        val response = raw(method, url, body, operation)
+    fun request(
+        method: String,
+        url: String,
+        body: String?,
+        operation: String,
+        gzip: Boolean = false
+    ): PartyResponse {
+        val response = raw(method, url, body, operation, gzip)
         if (!response.isSuccess) throw ShopException.fromResponse(operation, response.status, response.body)
         return response
     }
