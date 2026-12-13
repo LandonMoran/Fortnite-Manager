@@ -1,0 +1,32 @@
+name: Apply 1.0.39
+
+# One-shot: applies the checked edits for 1.0.39, removes itself, then commits.
+on:
+  push:
+    branches: [ "fix/1.0.39" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply the edits
+        run: |
+          set -euo pipefail
+          python3 ci/apply139.py
+          python3 ci/apply139b.py
+          python3 ci/apply139c.py
+          python3 ci/apply139d.py
+          python3 ci/apply139e.py
+          rm -f ci/apply139.py ci/apply139b.py ci/apply139c.py ci/apply139d.py ci/apply139e.py
+          rm -f .github/workflows/apply-139.yml
+          git config user.name "Fortnite Cloud Sync"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Friends list, party line, mode, quest text and level for 1.0.39"
+          git push
