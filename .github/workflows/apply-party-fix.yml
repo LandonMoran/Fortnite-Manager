@@ -1,24 +1,23 @@
 name: Apply party fix
 
-# One-shot: this branch carries the fix as a base64 xz patch, because the app
-# was edited outside a git client. The job applies it, deletes the patch and
-# itself, and pushes the real commit. Later runs never see this file.
+# One-shot: this branch carries the fix as a base64 xz patch. The job applies
+# it, deletes the patch and itself, and pushes the real commit.
 on:
   push:
     branches: [ "fix/party-token-retry" ]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   apply:
-    if: github.event.head_commit.message != 'Party token: one refusal no longer closes the party (1.0.38)'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Apply the party token fix
+      - name: Check and apply the patch
         run: |
           set -euo pipefail
           cat ci/party-fix.part1 ci/party-fix.part2 ci/party-fix.part3 ci/party-fix.part4 > /tmp/patch.b64
