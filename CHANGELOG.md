@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.43] - 2026-12-13
+
+### Fixed - the settings editor
+- **One file, and only that file.** The editor looks for `ClientSettings.sav` in
+  his Epic game storage, says so before it looks, and says where the file belongs
+  when it is missing. The old fallback to any settings file, and to the console
+  name, is gone. It never guesses a second path.
+- **Every change is said in full.** A change speaks the setting's name, the value
+  it had and the value it now has.
+- **The warnings come before every save.** `Close Fortnite before you save, or
+  Fortnite writes its own copy over your change.` is said each time, not once.
+- **A save is all or nothing.** The Python's own request bytes are used, and a
+  file with a part the app cannot read, or a version it does not know, is refused
+  before anything is written.
+- **A save is not called saved until it is proved.** After the upload the file is
+  read back and compared, and only a match says `Saved.` A failed save says
+  nothing in his Epic account changed and keeps his changes.
+
 ## [1.0.42] - 2026-12-13
 
 ### Changed - layout and modes

@@ -279,8 +279,8 @@ private fun FortniteSettingsTab(state: AppState, actions: ShellActions) {
             modifier = Modifier.semantics { heading() }
         )
         Text(
-            "This reads ClientSettings.Sav from your Epic account and changes it. " +
-                "Nothing changes in Fortnite until you save.",
+            "This reads ClientSettings.sav from your Epic cloud storage, and only that file, " +
+                "and changes it. Nothing changes in Fortnite until you save.",
             style = MaterialTheme.typography.bodyMedium
         )
         Button(
@@ -290,7 +290,9 @@ private fun FortniteSettingsTab(state: AppState, actions: ShellActions) {
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .semantics {
-                    contentDescription = "Open the settings editor. Changes stay a draft until you save."
+                    contentDescription = "Open the settings editor. It looks for ClientSettings.sav " +
+                        "in your Epic cloud storage, and only that file. Changes stay a draft until " +
+                        "you save, and nothing opens if the file is not there."
                 }
         ) { Text("Open the settings editor") }
         Notice(state.notice)

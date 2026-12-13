@@ -1,0 +1,139 @@
+package com.fortnitecloudsync.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * The settings editor changes data outside the app, so its words are checked
+ * here: one file, full sentences, and the two warnings said before every save.
+ */
+class SettingsEditorWordsTest {
+
+    private fun sentence(text: String): Boolean =
+        text.isNotBlank() &&
+            text.first().isUpperCase() &&
+            text.trim().last() in ".!?" &&
+            !text.contains("  ")
+
+    @Test
+    fun there_is_one_file_and_its_name_is_the_python_one() {
+        assertEquals("ClientSettings.sav", SettingsEditorWords.FILE_NAME)
+        assertTrue(SettingsEditorWords.isTheFile("ClientSettings.sav"))
+        assertTrue("the service may use another case", SettingsEditorWords.isTheFile("CLIENTSETTINGS.SAV"))
+        assertFalse("a console file is a second path", SettingsEditorWords.isTheFile("ClientSettingsXSX.Sav"))
+        assertFalse(SettingsEditorWords.isTheFile("ClientSettingsSwitch.Sav"))
+        assertFalse(SettingsEditorWords.isTheFile(""))
+    }
+
+    @Test
+    fun every_editor_sentence_is_a_full_sentence() {
+        listOf(
+            SettingsEditorWords.LOOKING_FOR,
+            SettingsEditorWords.NOT_FOUND,
+            SettingsEditorWords.ONLY_THIS_FILE,
+            SettingsEditorWords.WRONG_FILE,
+            SettingsEditorWords.CLOSE_FORTNITE,
+            SettingsEditorWords.REPLACES,
+            SettingsEditorWords.SAVE_FAILED,
+            SettingsEditorWords.beforeSave(),
+            SettingsEditorWords.notProven(),
+            SettingsEditorWords.saved(4096),
+            SettingsEditorWords.change("Anti-Aliasing", "low", "high")
+        ).forEach { text ->
+            assertTrue("not a full sentence: $text", sentence(text))
+        }
+    }
+
+    @Test
+    fun the_picker_says_which_file_it_wants() {
+        assertTrue(SettingsEditorWords.LOOKING_FOR.contains("ClientSettings.sav"))
+        assertTrue(SettingsEditorWords.LOOKING_FOR.contains("Epic cloud storage"))
+    }
+
+    @Test
+    fun a_missing_file_says_so_and_says_where_it_is_expected() {
+        val line = SettingsEditorWords.NOT_FOUND
+        assertTrue(line.contains("ClientSettings.sav"))
+        assertTrue("must say where the Python expects it", line.contains("top level of your account"))
+        assertTrue("must say nothing opened", line.contains("Nothing was opened"))
+    }
+
+    @Test
+    fun a_wrong_file_never_offers_a_second_path() {
+        val line = SettingsEditorWords.ONLY_THIS_FILE
+        assertTrue(line.contains("Only ClientSettings.sav"))
+        assertTrue(line.contains("no other file"))
+    }
+
+    @Test
+    fun every_save_says_close_fortnite_and_the_replacement_note() {
+        val before = SettingsEditorWords.beforeSave()
+        assertTrue(
+            "the close-Fortnite warning is missing",
+            before.contains("Close Fortnite before you save, or Fortnite writes its own copy over your change.")
+        )
+        assertTrue("the replacement note is missing", before.contains(SettingsEditorWords.REPLACES))
+    }
+
+    @Test
+    fun a_change_names_the_setting_and_both_values() {
+        val line = SettingsEditorWords.change("Show FPS", "on", "off")
+        assertEquals("Show FPS. It was on. It is now off.", line)
+        assertTrue(sentence(line))
+    }
+
+    @Test
+    fun a_change_with_no_value_read_says_so_and_never_guesses() {
+        val line = SettingsEditorWords.change("Show FPS", "", "")
+        assertTrue(line.contains("not read"))
+        assertFalse(line.contains("was  was"))
+    }
+
+    @Test
+    fun an_unproved_save_is_never_called_saved() {
+        val line = SettingsEditorWords.notProven()
+        assertFalse("an unproved save claimed success", line.contains("Saved."))
+        assertTrue(line.contains("not confirmed"))
+    }
+
+    @Test
+    fun a_proved_save_says_the_size_in_words() {
+        assertEquals("Saved. Epic now holds your edited file, 2.0 kilobytes.", SettingsEditorWords.saved(2048))
+        assertTrue(SettingsEditorWords.saved(1).contains("1 byte"))
+        assertFalse(SettingsEditorWords.saved(4096).contains("4096"))
+    }
+
+    @Test
+    fun the_editor_reads_and_writes_one_file_and_no_fallback_name() {
+        val source = File(
+            "src/main/java/com/fortnitecloudsync/ui/MainViewModelFortniteSettings.kt"
+        ).readText()
+        // The doc comment may name the console file as history; only code counts.
+        val code = source.lines()
+            .filterNot { line ->
+                val t = line.trimStart()
+                t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")
+            }
+            .joinToString("\n")
+        assertTrue("the one-file rule is not applied", code.contains("SettingsEditorWords.isTheFile"))
+        assertFalse(
+            "a fallback to another settings file is back",
+            code.contains("settingsFiles.firstOrNull()")
+        )
+        assertFalse("a console file is offered again", code.contains("ClientSettingsXSX"))
+        assertTrue("a missing file is not said", code.contains("SettingsEditorWords.NOT_FOUND"))
+        assertTrue("the save warns first", code.contains("SettingsEditorWords.beforeSave()"))
+        assertTrue("the read-back is not checked", code.contains("SettingsEditorWords.notProven()"))
+        assertTrue("the save is not proved before it is said", code.contains("contentEquals(bytes)"))
+    }
+
+    @Test
+    fun a_failed_save_says_nothing_in_his_account_changed() {
+        val line = SettingsEditorWords.SAVE_FAILED
+        assertTrue(line.contains("nothing in your Epic account was changed"))
+        assertTrue(line.contains("still here"))
+    }
+}

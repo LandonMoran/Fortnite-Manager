@@ -1,0 +1,97 @@
+package com.fortnitecloudsync.data
+
+/**
+ * Every sentence the settings editor says, in one place.
+ *
+ * The editor changes data outside the app, so each sentence says exactly what
+ * happened and never claims a save that was not read back. All of them are full
+ * sentences: he hears them with TalkBack and never sees a code or a symbol.
+ *
+ * There is one file, and only one: `ClientSettings.sav`, the name the Python
+ * original reads and writes. Nothing here offers a second path or a fallback
+ * name, because a second name is how a save lands in the wrong file.
+ */
+object SettingsEditorWords {
+
+    /** The one file the editor reads and writes. */
+    const val FILE_NAME = "ClientSettings.sav"
+
+    /** Said before the file list opens: which file it is looking for. */
+    const val LOOKING_FOR =
+        "Looking for ClientSettings.sav in your Epic cloud storage. That is the one file " +
+            "the settings editor reads and writes."
+
+    /** The file is not there: say so, and say where the editor expects it. */
+    const val NOT_FOUND =
+        "ClientSettings.sav is not in your Epic cloud storage. The editor expects it at the " +
+            "top level of your account, under the name ClientSettings.sav, because Fortnite " +
+            "writes it there. Files that Epic marks as restricted are hidden from this list. " +
+            "Nothing was opened."
+
+    /** A name other than the one file was asked for. */
+    const val ONLY_THIS_FILE =
+        "Only ClientSettings.sav can be edited here. Nothing was opened, and no other file " +
+            "is read or written."
+
+    /** The file is there but cannot be read as a settings file. Nothing is written. */
+    const val WRONG_FILE =
+        "That file is not a settings file this editor can read, so nothing was changed. " +
+            "Open Fortnite once so it writes a fresh file, then open the editor again."
+
+    /** Said before every save, every time. */
+    const val CLOSE_FORTNITE =
+        "Close Fortnite before you save, or Fortnite writes its own copy over your change."
+
+    /** The Python's own note about an upload, in one sentence. */
+    const val REPLACES =
+        "Saving replaces the copy already in your Epic account. The new file has the same name."
+
+    /**
+     * Said once, right before every save. Both warnings in one utterance, so the
+     * second one cannot replace the first before it is heard.
+     */
+    fun beforeSave(): String = CLOSE_FORTNITE + " " + REPLACES
+
+    /** The upload itself failed. Nothing in his account changed. */
+    const val SAVE_FAILED =
+        "The save failed, so nothing in your Epic account was changed and your changes are " +
+            "still here to try again."
+
+    /** Epic took the file but the read-back did not prove it. */
+    fun notProven(): String =
+        "Epic accepted the file, but reading it back did not prove the change, so it is not " +
+            "confirmed. Open the editor again to check the value."
+
+    /** The read-back proved the save, and the file is the size it was built at. */
+    fun saved(bytes: Int): String =
+        "Saved. Epic now holds your edited file, ${spokenSize(bytes)}."
+
+    /**
+     * One changed setting: its name in full words, the value it had, and the
+     * value it has now. A value that was not read says so instead of a guess.
+     */
+    fun change(name: String, was: String, now: String): String {
+        val title = name.ifBlank { "That setting" }
+        val old = was.ifBlank { "not read" }
+        val new = now.ifBlank { "not read" }
+        return "$title. It was $old. It is now $new."
+    }
+
+    /** A size a person can hear: `2 kilobytes`, never a raw byte count. */
+    fun spokenSize(bytes: Int): String = when {
+        bytes >= 1024 * 1024 -> {
+            val mb = bytes / (1024.0 * 1024.0)
+            String.format(java.util.Locale.US, "%.1f megabytes", mb)
+        }
+        bytes >= 1024 -> {
+            val kb = bytes / 1024.0
+            String.format(java.util.Locale.US, "%.1f kilobytes", kb)
+        }
+        bytes == 1 -> "1 byte"
+        else -> "$bytes bytes"
+    }
+
+    /** True only for the one file name, in any case the service uses. */
+    fun isTheFile(name: String): Boolean =
+        name.trim().equals(FILE_NAME, ignoreCase = true)
+}
