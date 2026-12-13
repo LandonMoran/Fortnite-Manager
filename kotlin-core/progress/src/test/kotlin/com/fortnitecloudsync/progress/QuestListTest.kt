@@ -468,7 +468,10 @@ class QuestListTest {
             texts = { id ->
                 if (id.equals("Quest:quest_s44_bp_br_c1_04", ignoreCase = true)) c1 else null
             },
-            xp = mapOf("quest_s44_bp_br_c1_04" to 10_000)
+            xp = mapOf("quest_s44_bp_br_c1_04" to 10_000),
+            // This test is the profile, the filters and the rows. The one quest
+            // with text here is the row it reads; the drop rule has its own test.
+            dropWithoutText = false
         )
         assertEquals(298, entries.size)
 
