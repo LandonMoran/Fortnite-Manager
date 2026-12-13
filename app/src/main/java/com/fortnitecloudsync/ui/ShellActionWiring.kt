@@ -56,6 +56,8 @@ internal fun shellActions(
     applySetting = { id, value -> viewModel.applySetting(id, value) },
     discardSettings = { viewModel.discardSettings() },
     saveSettings = { viewModel.saveSettings(activity) },
+    pickSettingsFile = { name -> viewModel.chooseSettingsFile(name) },
+    retrySettingsFiles = { viewModel.openSettingsEditor() },
     announceOnOpen = { on -> viewModel.setAnnounceStatusOnOpen(on) },
     resultDetail = { detail -> viewModel.setResultDetail(detail) },
     resultsPerPage = { size -> viewModel.setResultsPerPage(size) },
