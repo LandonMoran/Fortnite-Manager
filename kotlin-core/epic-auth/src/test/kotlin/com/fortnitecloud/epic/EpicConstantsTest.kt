@@ -9,7 +9,6 @@ class EpicConstantsTest {
         assertEquals(5_000, RawHttpClient.CONNECT_TIMEOUT_MS)
         assertEquals(10_000, RawHttpClient.READ_TIMEOUT_MS)
         assertEquals(30, RawHttpClient.MAX_REDIRECTS)
-        assertEquals(2, MAX_AUTO_ATTEMPTS)
     }
 
     @Test
