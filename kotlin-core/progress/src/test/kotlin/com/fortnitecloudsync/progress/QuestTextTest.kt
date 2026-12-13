@@ -111,6 +111,17 @@ class QuestTextTest {
     }
 
     @Test
+    fun the_single_quest_route_wraps_the_quest_in_data() {
+        val transport = TextScripted(PartyResponse(200, """{"status":200,"data":$TEXT}"""))
+        val api = QuestTextApi(transport)
+
+        val words = api.fetch("Quest:quest_s44_br_sproutkeep_redeem_p02_q05")
+
+        assertEquals("Extract any Fin Sprite", words?.name)
+        assertEquals("Extract Fin Sprites anywhere on the island.", words?.description)
+    }
+
+    @Test
     fun the_whole_list_is_one_call_and_is_kept_for_the_screen() {
         val transport = TextScripted(PartyResponse(200, LIST))
         val api = QuestTextApi(transport, listTransport = transport)

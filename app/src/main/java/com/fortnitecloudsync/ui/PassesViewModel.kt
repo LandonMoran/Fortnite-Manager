@@ -155,6 +155,10 @@ class PassesViewModel(
         if (loadJob?.isActive == true) return
         _state.value = _state.value.copy(busy = true, questsBusy = true)
         loadJob = viewModelScope.launch {
+            // A Refresh he asked for clears the quest-text failures, so a list
+            // that failed once is tried again on this Refresh.
+            text.retryFailed()
+            textFailed = false
             try {
                 val kind = chosen
                 val season = catalogueOf(kind)
@@ -324,7 +328,11 @@ class PassesViewModel(
     }
 
     private suspend fun ensureQuestTexts() {
-        if (textLoaded || textFailed) return
+        // A failure is not kept for the whole session. fetchAll waits its own
+        // few minutes before it sends the list again, and a failure that is
+        // still on its wait costs no call here.
+        if (textLoaded) return
+        textFailed = false
         val ok = withContext(Dispatchers.IO) { text.fetchAll() }
         if (!ok) {
             // One small batch at a time, for the quests he owns only.
