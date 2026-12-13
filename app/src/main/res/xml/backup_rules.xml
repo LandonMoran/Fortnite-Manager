@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Backups are off in the manifest. This file is the second lock: if a later
+  change turns backups on, the saved sign-in and the device key still never
+  leave the phone. Both live in app-private shared preferences.
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="epic-session.xml" />
+    <exclude domain="sharedpref" path="epic-device-key.xml" />
+</full-backup-content>

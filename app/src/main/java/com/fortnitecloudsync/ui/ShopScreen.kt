@@ -213,10 +213,13 @@ private fun EntryScreen(state: ShopUiState, actions: ShopActions) {
             )
         }
         item {
+            // A price that was not read is said as unknown, never as 0 V-Bucks.
+            val unknown = state.openPrice == null
+            val line = if (unknown) "${state.openPriceText}, so this cannot be bought." else state.openPriceText
             Text(
-                state.openPriceText,
+                line,
                 style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.semantics { contentDescription = "Price. ${state.openPriceText}" }
+                modifier = Modifier.semantics { contentDescription = "Price. $line" }
             )
         }
         if (state.openOwned) {
@@ -236,7 +239,11 @@ private fun EntryScreen(state: ShopUiState, actions: ShopActions) {
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .semantics {
-                        contentDescription = buySentence(state.openName, state.openPriceText)
+                        contentDescription = buySentence(
+                            state.openName,
+                            state.openPriceText,
+                            known = state.openPrice != null
+                        )
                     }
             ) {
                 Text(

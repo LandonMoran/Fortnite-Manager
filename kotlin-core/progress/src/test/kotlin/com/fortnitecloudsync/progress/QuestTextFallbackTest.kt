@@ -58,7 +58,7 @@ class QuestTextFallbackTest {
     }
 
     @Test
-    fun aQuestWithNoWordsIsLeftOutAndItsTemplateIdIsLogged() {
+    fun aQuestWithNoWordsStaysUnderItsTemplateIdAndIsLogged() {
         val logged = mutableListOf<String>()
         val entries = QuestCatalogue.entries(
             progress = progress(
@@ -78,7 +78,9 @@ class QuestTextFallbackTest {
             dropWithoutText = true
         )
 
-        assertTrue("the row is left out", entries.isEmpty())
+        assertEquals("the row stays in the list", 1, entries.size)
+        assertEquals("Quest:quest_s44_bp_br_c9_99", entries.single().label)
+        assertNull("no words are made up", entries.single().description)
         assertEquals(1, logged.size)
         assertTrue("the template id is named", logged.single().contains("quest_s44_bp_br_c9_99"))
     }

@@ -10,6 +10,7 @@ import org.junit.Test
 // Fake ids and items only.
 private const val ME = "0123456789abcdef0123456789abcdef"
 private const val TOKEN = "eg1-token"
+private const val PROVEN = """{"profileChanges":[{"changeType":"itemAdded","profile":{"items":{}}}]}"""
 
 private class ScriptedShop(vararg answers: PartyResponse) : PartyTransport {
     private val queue = answers.toMutableList()
@@ -123,7 +124,7 @@ class ShopCallsTest {
 
     @Test
     fun a_buy_is_only_sent_with_the_price_the_shop_named() {
-        val transport = ScriptedShop(PartyResponse(200, "{}"))
+        val transport = ScriptedShop(PartyResponse(200, PROVEN))
         val guard = BuyGuard()
         guard.ask(
             ShopOffer(

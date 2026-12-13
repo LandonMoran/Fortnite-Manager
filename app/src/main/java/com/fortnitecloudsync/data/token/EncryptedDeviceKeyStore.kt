@@ -4,7 +4,9 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.fortnitecloudsync.data.StatusLog
 import org.json.JSONObject
+import java.io.IOException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -48,22 +50,47 @@ class EncryptedDeviceKeyStore(context: Context) : DeviceKeyStore {
         }
     }
 
+    /**
+     * Save the key, encrypted.
+     *
+     * A refused keystore or a full disk must never close the app, so the write
+     * goes through [KeyWriteGuard]: two attempts, one plain sentence, and no
+     * throw. A failed write leaves a marker, and the next start makes a fresh key
+     * with the next sign-in read (the app already mints a key whenever none is
+     * stored). The secret is only ever written encrypted, never in plain text.
+     */
     override fun write(key: DeviceKey) {
-        val json = JSONObject()
-            .put("deviceId", key.deviceId)
-            .put("accountId", key.accountId)
-            .put("secret", key.secret)
-            .toString()
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val body = cipher.doFinal(json.toByteArray(Charsets.UTF_8))
-        val bytes = cipher.iv + body
-        prefs.edit().putString(KEY, Base64.encodeToString(bytes, Base64.NO_WRAP)).apply()
+        val written = KeyWriteGuard.write(
+            attempt = {
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+                val body = cipher.doFinal(encryptedJson(key).toByteArray(Charsets.UTF_8))
+                val bytes = cipher.iv + body
+                val saved = prefs.edit()
+                    .putString(KEY, Base64.encodeToString(bytes, Base64.NO_WRAP))
+                    .remove(PENDING)
+                    .commit()
+                // An async write hides a full disk, so this one waits for the answer.
+                if (!saved) throw IOException("the key was not written to the disk")
+            },
+            log = StatusLog::add
+        )
+        if (!written) prefs.edit().putBoolean(PENDING, true).apply()
     }
 
+    /** True when the last write failed, so the next start makes the key again. */
+    fun pendingWrite(): Boolean = prefs.getBoolean(PENDING, false)
+
     override fun clear() {
-        prefs.edit().remove(KEY).apply()
+        prefs.edit().remove(KEY).remove(PENDING).apply()
     }
+
+    /** The encrypted body's text: the three values, never written anywhere else. */
+    private fun encryptedJson(key: DeviceKey): String = JSONObject()
+        .put("deviceId", key.deviceId)
+        .put("accountId", key.accountId)
+        .put("secret", key.secret)
+        .toString()
 
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -89,5 +116,8 @@ class EncryptedDeviceKeyStore(context: Context) : DeviceKeyStore {
         const val IV_BYTES = 12
         const val TAG_BITS = 128
         const val KEY = "device-key"
+
+        /** Set only when a write failed. Cleared by the next good write. */
+        const val PENDING = "device-key-pending"
     }
 }

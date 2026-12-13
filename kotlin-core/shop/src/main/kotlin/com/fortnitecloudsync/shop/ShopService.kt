@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.shop
 
 import com.fortnitecloudsync.eosparties.Json
+import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.locker.LockerName
 
 // One purchase in the history:
@@ -143,23 +144,66 @@ class ShopService(private val api: ShopApi) {
         val offer = buy.offer
         val price = offer.vbucks
             ?: throw ShopException.fromMessage(null, "That item has no V-Bucks price, so I cannot buy it.")
-        api.request(
-            method = "POST",
+        write(
             url = api.mcpUrl(ShopApi.PURCHASE),
             body = purchaseBody(offer.offerId, price),
-            operation = "buying that item"
+            operation = "buying that item",
+            itemName = offer.name,
+            refund = false
         )
         return ShopPurchaseResult(name = offer.name, price = price)
     }
 
     /** Refund one purchase, with the body Epic documents for it. */
     fun refund(purchase: ShopPurchase) {
-        api.request(
-            method = "POST",
+        write(
             url = api.mcpUrl(ShopApi.REFUND),
             body = refundBody(purchase.purchaseId),
-            operation = "refunding that purchase"
+            operation = "refunding that purchase",
+            itemName = purchase.name,
+            refund = true
         )
+    }
+
+    /**
+     * One write whose answer decides what may be said.
+     *
+     * Only a 2xx body that carries proof of the change may be called a success.
+     * A 4xx other than 409 is Epic saying no, so that is a failure. Everything
+     * else is [ShopOutcomeUnknown]: no answer, a 409, a 429, a 5xx or a 2xx with
+     * an empty body. A wrong "failed" and a wrong "it worked" both cost him, so
+     * neither is said without proof.
+     */
+    private fun write(
+        url: String,
+        body: String,
+        operation: String,
+        itemName: String,
+        refund: Boolean
+    ): PartyResponse {
+        val response = try {
+            api.raw("POST", url, body, operation)
+        } catch (e: ShopException) {
+            // No answer at all: the request may still have arrived. Unknown.
+            if (e.status == null) throw ShopOutcomeUnknown(itemName, refund)
+            throw e
+        }
+        if (response.isSuccess) {
+            if (proves(response.body)) return response
+            throw ShopOutcomeUnknown(itemName, refund)
+        }
+        val status = response.status
+        if (status == 409 || status == 429 || status in 500..599) {
+            throw ShopOutcomeUnknown(itemName, refund)
+        }
+        throw ShopException.fromResponse(operation, status, response.body)
+    }
+
+    /** True when the body carries the change itself, not just a 200 with no proof. */
+    private fun proves(body: String): Boolean {
+        val text = body.trim()
+        if (text.isEmpty() || text == "{}") return false
+        return text.contains("profileChanges") || text.contains("lootResult")
     }
 
     companion object {

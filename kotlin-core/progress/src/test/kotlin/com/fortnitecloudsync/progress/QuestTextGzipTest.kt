@@ -153,7 +153,7 @@ class QuestTextBatchFallbackTest {
     }
 
     @Test
-    fun a_quest_with_no_words_is_left_out_and_its_id_is_logged() {
+    fun a_quest_with_no_words_keeps_its_row_under_its_id_and_is_logged() {
         val quest = QuestProgress(
             templateId = "Quest:quest_with_no_words",
             itemId = "guid",
@@ -181,7 +181,8 @@ class QuestTextBatchFallbackTest {
 
         val rows = QuestCatalogue.entries(progress, { null }, null, log = { log.add(it) })
 
-        assertTrue("the row is left out", rows.isEmpty())
+        assertEquals("the row stays in the list", 1, rows.size)
+        assertEquals("Quest:quest_with_no_words", rows.single().label)
         assertTrue(
             "the template id is logged: $log",
             log.any { it.contains("Quest:quest_with_no_words") }

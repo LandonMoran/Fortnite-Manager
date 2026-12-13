@@ -5,10 +5,14 @@ import java.util.Locale
 
 // One price line on an offer. The shop sends a list per offer; only the
 // MtxCurrency line is V-Bucks.
+//
+// Both amounts are nullable on purpose. A price the shop did not send is not
+// 0 V-Bucks: a 0 here would be read out and would also be sent as the expected
+// total of a buy. Null means the price is not known, and nothing can be bought.
 data class ShopPrice(
     val currencyType: String,
-    val regularPrice: Int,
-    val finalPrice: Int
+    val regularPrice: Int?,
+    val finalPrice: Int?
 )
 
 // One entry of the item shop, as GET /storefront/v2/catalog sends it:
@@ -25,17 +29,22 @@ data class ShopOffer(
 ) {
     /**
      * The V-Bucks price, read from finalPrice. Null when the shop sends no
-     * MtxCurrency line: then the screen says there is no price and does not
-     * offer the Buy button.
+     * MtxCurrency line, when that line has no finalPrice, or when the amount is
+     * 0 or less: then the screen says the price is not known and does not offer
+     * the Buy button.
      */
     val vbucks: Int? get() = prices
         .firstOrNull { it.currencyType.equals(CURRENCY, ignoreCase = true) }
         ?.finalPrice
+        ?.takeIf { it > 0 }
 
     /** The item name, from devName. */
     val name: String get() = ShopName.fromDevName(devName, offerId)
 
-    /** `1,200 V-Bucks`, or one plain line when the shop sent no price. */
+    /**
+     * `1,200 V-Bucks`, or [NO_PRICE] when the shop sent no price. The sentence
+     * carries no full stop; the caller adds one where it stands alone.
+     */
     val spokenPrice: String get() = vbucks?.let { ShopName.vbucks(it) } ?: NO_PRICE
 
     /** True when he already owns one of the items this offer grants. */
@@ -43,7 +52,9 @@ data class ShopOffer(
 
     companion object {
         const val CURRENCY = "MtxCurrency"
-        const val NO_PRICE = "no price shown"
+
+        /** Said in place of a price the shop did not send. Never 0 V-Bucks. */
+        const val NO_PRICE = "The price is not known"
     }
 }
 
@@ -104,8 +115,8 @@ class ShopCatalog(val storefronts: List<ShopStorefront>) {
                     val price = Json.mapOrNull(line) ?: return@mapNotNull null
                     ShopPrice(
                         currencyType = Json.text(price["currencyType"]).orEmpty(),
-                        regularPrice = ShopNumbers.int(price["regularPrice"]) ?: 0,
-                        finalPrice = ShopNumbers.int(price["finalPrice"]) ?: 0
+                        regularPrice = ShopNumbers.int(price["regularPrice"]),
+                        finalPrice = ShopNumbers.int(price["finalPrice"])
                     )
                 },
                 itemIds = grants(entry).map { it.lowercase(Locale.US) }.distinct(),

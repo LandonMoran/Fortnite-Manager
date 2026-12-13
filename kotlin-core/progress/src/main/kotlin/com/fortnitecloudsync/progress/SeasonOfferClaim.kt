@@ -78,7 +78,10 @@ object SeasonOffers {
      * the profile holds cover its cost. An unknown star count is never a yes.
      */
     fun affordable(reward: PassReward, stars: Int?): Boolean {
-        if (reward.freeForPlayer) return true
+        if (reward.isFree) return true
+        // A tier with no cost in the catalogue is never a free tier.
+        if (!reward.costKnown) return false
+        if (reward.cost <= 0) return true
         val held = stars ?: return false
         return held >= reward.cost
     }
@@ -94,13 +97,18 @@ object ClaimText {
     fun freeReward(): String = "free reward"
 
     /** The spoken name of an unclaimed row. It says exactly what the tap does. */
-    fun label(name: String, reward: PassReward, stars: Int?): String =
-        if (reward.freeForPlayer) {
-            "Claim $name, ${freeReward()}."
-        } else {
+    fun label(name: String, reward: PassReward, stars: Int?): String = when {
+        reward.isFree -> "Claim $name, ${freeReward()}."
+        !reward.costKnown -> "$name. The cost is not known, so it cannot be claimed."
+        else -> {
             val cost = stars?.let { ", $it available" }.orEmpty()
             "Claim $name, ${stars(reward.cost)}$cost."
         }
+    }
+
+    /** Said when a tap on a tier whose cost the catalogue did not send arrives. */
+    fun costUnknown(name: String): String =
+        "The cost of $name is not known, so it cannot be claimed. Refresh your passes."
 
     /** The one question asked before a claim. */
     fun question(name: String): String = "Claim $name? Say yes."

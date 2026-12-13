@@ -80,7 +80,7 @@ class ShopCatalogTest {
         val offer = catalog.daily.first { it.offerId == "v2:/ccc333" }
 
         assertNull(offer.vbucks)
-        assertEquals("no price shown", offer.spokenPrice)
+        assertEquals("The price is not known", offer.spokenPrice)
     }
 
     @Test

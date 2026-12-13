@@ -115,6 +115,13 @@ data class QuestEntry(
     val description: String?
         get() = text?.rowText()
 
+    /**
+     * The label the row shows. A quest whose words have not arrived says its
+     * template id, so the row is never blank and never invented.
+     */
+    val label: String
+        get() = description?.takeIf { it.isNotBlank() } ?: templateId
+
     /** True when the quest is done: claimed by him, or at its target. */
     val complete: Boolean get() = claimed || target()?.complete == true
 
@@ -227,16 +234,17 @@ object QuestCatalogue {
         texts: (String) -> QuestText?,
         xp: Map<String, Int>?,
         log: (String) -> Unit = {},
+        /** Kept so an older caller still compiles. A row is never dropped now. */
         dropWithoutText: Boolean = true
     ): List<QuestEntry> {
         val source = progress ?: return emptyList()
-        return source.quests.mapNotNull { quest ->
+        return source.quests.map { quest ->
             val text = texts(quest.templateId)
-            if (dropWithoutText && text?.rowText().isNullOrBlank()) {
-                // No objective, no description and no name: the row would say
-                // nothing, so it is left out and its template id goes to the log.
-                log("Quest text: no words for ${quest.templateId}, so the quest is left out.")
-                return@mapNotNull null
+            if (text?.rowText().isNullOrBlank()) {
+                // No objective, no description and no name. The quest is still
+                // one of his, so the row stays under its template id and that
+                // id goes to the log, so it can be found.
+                log("Quest text: no words for ${quest.templateId}, so the row says its template id.")
             }
             val bundle = quest.bundleTemplate(source.bundles)
             QuestEntry(

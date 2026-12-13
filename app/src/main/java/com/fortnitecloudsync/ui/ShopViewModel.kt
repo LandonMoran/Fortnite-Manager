@@ -22,6 +22,7 @@ import com.fortnitecloudsync.shop.ShopApi
 import com.fortnitecloudsync.shop.ShopCatalog
 import com.fortnitecloudsync.shop.ShopException
 import com.fortnitecloudsync.shop.ShopOffer
+import com.fortnitecloudsync.shop.ShopOutcomeUnknown
 import com.fortnitecloudsync.shop.ShopService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -292,7 +293,11 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         }
         val asked = guard.ask(found)
         if (asked == null) {
-            speak("${found.name} has no V-Bucks price. The shop cannot sell it.")
+            // No price was read, so there is no price to say and no buy to send.
+            speak(
+                "The price of ${found.name} is not known, so I cannot buy it. " +
+                    "Refresh the shop and try again."
+            )
             return
         }
         _state.value = _state.value.copy(askingBuy = true)
@@ -326,10 +331,15 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 speak(result.sentence)
                 readHistory(account)
+            } catch (e: ShopOutcomeUnknown) {
+                // The call may have arrived. Say that it is not known, and what to check.
+                speak(e.speakable)
             } catch (e: ShopException) {
+                // Epic answered, and its answer is a refusal. Nothing was bought.
                 speak(e.speakable)
             } catch (e: Exception) {
-                speak("The buy did not go through. Check your connection. Nothing was bought.")
+                // Nothing here proves the buy failed, so it is never said.
+                speak(ShopOutcomeUnknown.sentence(confirmed.offer.name, refund = false))
             }
         }
     }
@@ -361,12 +371,13 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 ownedIds = ownedIds - purchase.itemType.lowercase(Locale.US)
                 showCatalog()
                 readHistory(account)
+            } catch (e: ShopOutcomeUnknown) {
+                speak(e.speakable)
             } catch (e: ShopException) {
                 speak(e.speakable)
             } catch (e: Exception) {
-                speak(
-                    "The refund did not go through. Check your connection. Nothing was refunded."
-                )
+                // A refund that may have arrived is never called a failure.
+                speak(ShopOutcomeUnknown.sentence(purchase.name, refund = true))
             }
         }
     }

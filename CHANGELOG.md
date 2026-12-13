@@ -2,6 +2,43 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.41] - 2026-12-13
+
+### Fixed - safety and data
+- **The Locker never writes an empty loadout.** Every write replaces a whole
+  schema, so an empty or unread group would wipe his loadout. When the account
+  holds items, an empty read sends nothing and says `Your loadout did not load,
+  so nothing was changed.` A preset that came back with no item is refused the
+  same way.
+- **A failed quest list is not forever.** Refresh clears the failed flag and the
+  per-quest memo, so one bad read no longer shows an empty list for the rest of
+  the session.
+- **No quest row is dropped.** A quest with no words stays in the list under its
+  template id, an honest label, and one log line says why.
+- **No made-up shop price.** A price the reply did not carry is no longer read as
+  zero: the row says `The price is not known` and the Buy question never opens.
+- **An unknown buy is said as unknown.** A timeout, no reply, a 5xx or a 200 that
+  does not prove the purchase now says `I do not know if the buy of <item> went
+  through.` and names what to check. A refund with no proof says the same.
+- **A Battle Pass tier with no cost is not claimable.** A missing cost no longer
+  becomes zero, so a paid tier is never called free.
+- **gzip in one place.** The transport asks for gzip and decodes it, for the
+  quest list, the shop catalog and the sprite catalog. The quest list drops from
+  9,456,958 bytes to 486,244 bytes.
+- **The Sprite season comes from the reply.** The typed-in `Ch8S1` trap is gone;
+  a new season is read from the catalogue's own marker, and an unknown code says
+  `Another season` and never crashes.
+- **Backups are off.** `allowBackup` is false, and both rule files exclude the
+  token store, so a copy of the app's files cannot carry his sign-in.
+- **A failed key write cannot close the app.** The write is caught, logged once,
+  retried, and the key is made again at the next start.
+- **A failed renewal no longer blocks later ones**, a valid saved token is always
+  answered, and the key is wiped only after Epic itself refuses it.
+- **One lock around the Epic token**, so two callers cannot mint or renew at the
+  same time.
+- **The Gradle wrapper is back in the repo.** `./gradlew --version` works with no
+  hand download.
+
 ## [1.0.40] - 2026-12-13
 
 ### Fixed - the connection now stays up

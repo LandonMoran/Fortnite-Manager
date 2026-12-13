@@ -64,17 +64,22 @@ class LockerService(private val api: LockerApi) {
      * Equip one item into one row. The group is read first, so every other slot
      * in that schema goes back as it was.
      */
-    fun equip(kind: LockerSlotKind, row: Int, templateId: String): LockerGroup =
-        equipWithStyles(kind, row, templateId, emptyList())
+    fun equip(
+        kind: LockerSlotKind,
+        row: Int,
+        templateId: String,
+        accountHasItems: Boolean = false
+    ): LockerGroup = equipWithStyles(kind, row, templateId, emptyList(), accountHasItems)
 
     /** Equip one item and set its styles in the same write. */
     fun equipWithStyles(
         kind: LockerSlotKind,
         row: Int,
         templateId: String,
-        variants: List<LockerVariant>
+        variants: List<LockerVariant>,
+        accountHasItems: Boolean = false
     ): LockerGroup {
-        val current = group()
+        val current = loadedGroup(accountHasItems)
         LockerBackup.save(current)
         val slots = current.changing(kind, row, templateId, variants)
         writeSchema(kind.schema, slots)
@@ -82,10 +87,32 @@ class LockerService(private val api: LockerApi) {
     }
 
     /** Put one preset's slot list into its schema, whole. */
-    fun applyPreset(preset: LockerPreset): LockerGroup {
-        LockerBackup.save(group())
+    fun applyPreset(preset: LockerPreset, accountHasItems: Boolean = false): LockerGroup {
+        // A preset read that came back with no item would put an empty loadout
+        // over his saved one, and the service would take it as a real choice.
+        if (preset.slots.none { !it.isEmpty }) {
+            throw LockerException.fromMessage(null, PRESET_EMPTY)
+        }
+        val current = loadedGroup(accountHasItems)
+        LockerBackup.save(current)
         writeSchema(preset.loadoutType, preset.slots)
         return group()
+    }
+
+    /**
+     * The group a write is built from.
+     *
+     * Every write replaces a whole schema, so a group that did not load would
+     * send one slot and wipe the rest of his loadout. When the account holds
+     * items, an empty group is a failed read: nothing is sent and one sentence
+     * says so.
+     */
+    private fun loadedGroup(accountHasItems: Boolean): LockerGroup {
+        val current = group()
+        if (accountHasItems && current.isEmpty) {
+            throw LockerException.fromMessage(null, LOADOUT_NOT_LOADED)
+        }
+        return current
     }
 
     private fun writeSchema(schema: String, slots: List<LockerSlot>) {
@@ -95,5 +122,14 @@ class LockerService(private val api: LockerApi) {
             body = LockerGroup.writeBody(schema, slots),
             operation = "saving your locker"
         )
+    }
+
+    companion object {
+        /** Said when the loadout read failed or came back empty on an account that holds items. */
+        const val LOADOUT_NOT_LOADED =
+            "Your loadout did not load, so nothing was changed. Refresh the locker and try again."
+
+        /** Said when the preset itself carried no item. */
+        const val PRESET_EMPTY = "That preset has no items, so your loadout was not changed."
     }
 }

@@ -36,6 +36,13 @@ class LockerGroup(val schemas: Map<String, List<LockerSlot>>) {
     fun equipped(kind: LockerSlotKind, row: Int): String =
         slotsFor(kind).firstOrNull { it.slotTemplate == kind.slotTemplate(row) }?.equippedItemId.orEmpty()
 
+    /**
+     * True when no schema holds a single equipped item. A group like that is a
+     * failed read, not an empty locker: his account always holds items.
+     */
+    val isEmpty: Boolean
+        get() = schemas.values.none { slots -> slots.any { !it.isEmpty } }
+
     /** The whole slot list with one row changed. Every other slot is kept as it was. */
     fun changing(
         kind: LockerSlotKind,

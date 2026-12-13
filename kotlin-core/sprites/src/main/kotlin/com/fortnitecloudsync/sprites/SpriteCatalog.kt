@@ -32,10 +32,16 @@ data class CatalogSprite(
  * `Spitfire_Variation_A` is `Fire Sprite`, also from Chapter 7 Season 3. A raw
  * key is never spoken: the catalogue's own name is.
  *
- * The season the game plays now is marked by `fromPreviousSeason: false`; the
- * season code those entries share is [currentSeasonCode]. The catalogue also has
- * a `currentSeason` flag, but that one means the Sprite can still be met now, so
- * a Chapter 7 Sprite carries it and is not this season's.
+ * The season the game plays now is marked by the reply itself: `fromPreviousSeason:
+ * false`. The season code those entries share is [currentSeasonCode]. Nothing is
+ * typed in here and no code is compared with a fixed string, so the first reply
+ * after a new season starts names that season. The catalogue also has a
+ * `currentSeason` flag, but that one means the Sprite can still be met now, so a
+ * Chapter 7 Sprite carries it and is not this season's.
+ *
+ * A reply that marks no season at all claims none: [currentSeasonCode] is null,
+ * so the screen shows every Sprite and filters nothing, instead of inventing a
+ * season from the newest number it sees.
  *
  * The answer is data. Nothing in it is run or followed.
  */
@@ -126,8 +132,9 @@ class SpriteCatalog internal constructor(
                 }
             }
             if (names.isEmpty()) return null
-            val current = currentVotes.maxByOrNull { it.value }?.key
-                ?: sprites.maxByOrNull { it.dexNumber ?: Int.MIN_VALUE }?.seasonCode
+            // The reply's own marker decides the season. A missing marker is no
+            // season, never the newest number guessed from the list.
+            val current = currentVotes.maxByOrNull { it.value }?.key?.takeIf { it.isNotBlank() }
             return SpriteCatalog(names, sprites, current)
         }
 
