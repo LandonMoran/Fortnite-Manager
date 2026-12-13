@@ -57,7 +57,8 @@ internal fun SettingsRoot(state: AppState, actions: ShellActions) {
             onDiscard = actions.discardSettings,
             onSave = actions.saveSettings,
             onPickFile = actions.pickSettingsFile,
-            onRetryFiles = actions.retrySettingsFiles
+            onRetryFiles = actions.retrySettingsFiles,
+            onSayBackup = actions.saySettingsBackup
         )
         return
     }
