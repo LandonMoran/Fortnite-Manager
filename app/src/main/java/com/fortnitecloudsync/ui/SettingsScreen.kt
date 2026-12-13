@@ -294,7 +294,7 @@ fun SettingsScreen(
                 } else if (results.isEmpty()) {
                     item {
                         Text(
-                            "No setting matches \\\"$query\\\". Clear the search box to list " +
+                            "No setting matches $query. Clear the search box to list " +
                                 "all settings.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 24.dp)
