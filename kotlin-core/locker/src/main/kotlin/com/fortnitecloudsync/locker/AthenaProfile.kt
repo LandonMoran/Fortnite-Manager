@@ -72,11 +72,14 @@ class AthenaProfile(
             val item = Json.mapOrNull(raw) ?: continue
             val templateId = Json.text(item["templateId"]) ?: key
             if (templateId.isBlank()) continue
-            val itemId = Json.text(item["itemId"]).orEmpty()
+            // The map key is the item's guid. An item that carries no itemId of its
+            // own takes the key: the guid is what the batch unarchive needs, and a
+            // blank one used to leave that item with nothing to send.
+            val guid = Json.text(item["itemId"])?.takeIf { it.isNotBlank() } ?: key
             val attributes = Json.mapOrNull(item["attributes"])
-            out[itemId.ifBlank { key }] = ProfileItem(
+            out[guid] = ProfileItem(
                 templateId = templateId,
-                itemId = itemId,
+                itemId = guid,
                 // The profile answers `true` or `1` for an archived item; both mean
                 // the same thing, and reading only `true` showed it as not archived.
                 archived = archived(attributes?.get("archived")),
