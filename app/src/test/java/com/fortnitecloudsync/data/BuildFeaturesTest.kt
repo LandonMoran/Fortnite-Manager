@@ -162,7 +162,9 @@ class BuildFeaturesTest {
             me,
             UsualMode()
         )
-        assertEquals("Mode, Zero Build Solos. No fill. Party of one. You are the leader.", line)
+        // The live record names the playlist and no fill key, so the fill is said
+        // as not known. A saved value never stands in for it.
+        assertEquals("Mode, Zero Build Solos. Fill not known. Party of one. You are the leader.", line)
     }
 
     /** The fill control: Fill and NoFill are read from the party record. */

@@ -25,7 +25,7 @@ data class UsualMode(
  *
  * It is built from the live party record: the mode name, the team size, the fill
  * setting, the party size and whether he leads. Anything the record does not say
- * falls back to his usual mode, so the line is never empty and never longer than
+ * names only what the live party holds, so a saved value is never said as a live one and the line is never longer than
  * one sentence pair.
  */
 object PartyStatusLine {
@@ -60,7 +60,9 @@ object PartyStatusLine {
         // The mode comes from the party's playlist and from nowhere else. A party
         // that names no known playlist says so, instead of a remembered mode.
         val teamWord = named?.second ?: if (named != null) teamFromSize(size) else ""
-        val fill = fillSetting(party, selfAccountId) ?: usual.fill
+        // Fill comes from the live party and from nowhere else. A party that does
+        // not say is said as not known, never as a saved value.
+        val fill = fillSetting(party, selfAccountId)
         val leader = if (party.leaderId.isNotBlank() && party.leaderId == selfAccountId) {
             "You are the leader."
         } else {
@@ -147,11 +149,12 @@ object PartyStatusLine {
         else -> "squad"
     }
 
-    private fun fillWord(fill: Boolean): String = if (fill) "fill on" else "no fill"
-
-    /** `No fill` and `Fill on`: the start of a sentence. */
-    private fun fillSentence(fill: Boolean): String =
-        fillWord(fill).replaceFirstChar { it.uppercase(Locale.US) }
+    /** `Fill on`, `No fill`, or `Fill not known` when the party did not say. */
+    private fun fillSentence(fill: Boolean?): String = when (fill) {
+        true -> "Fill on"
+        false -> "No fill"
+        null -> "Fill not known"
+    }
 
     /** `2` -> `Party of two`; a larger party keeps its number. */
     private fun partyWord(size: Int): String = when (size) {

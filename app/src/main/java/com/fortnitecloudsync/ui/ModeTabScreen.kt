@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,10 +20,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -33,6 +36,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fortnitecloudsync.data.Fill
+import com.fortnitecloudsync.data.FillSwitch
 import com.fortnitecloudsync.data.SearchSpeech
 import com.fortnitecloudsync.data.TeamSize
 
@@ -171,7 +175,8 @@ internal fun TeamSizeDialog(
                                 contentDescription = team.spoken + ". Choose this team size."
                             }
                     ) {
-                        Text(team.spoken.replaceFirstChar { it.uppercase() }, fontSize = 18.sp)
+                        // A full word he can hear: Solo, Duo, Trio, Squads.
+                        Text(team.label, fontSize = 18.sp)
                     }
                 }
             }
@@ -187,46 +192,80 @@ internal fun TeamSizeDialog(
     )
 }
 
-/** The fill question: fill on, or no fill. One tap each, and no option names. */
+/**
+ * The one Fill switch, drawn as a row: the label, the state, and the switch.
+ *
+ * The switch's own spoken description says what on does and what off does, so he
+ * hears the island rule before he changes anything. The label and the state are
+ * cleared for TalkBack, so the sentence is not read twice.
+ */
+@Composable
+internal fun FillSwitchRow(
+    fill: Fill?,
+    onChecked: (Boolean) -> Unit,
+    enabled: Boolean = true
+) {
+    val checked = fill == Fill.ON
+    val description = FillSwitch.state(fill) + " " + FillSwitch.DESCRIPTION
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "Fill",
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
+            Text(
+                FillSwitch.state(fill),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChecked,
+            enabled = enabled,
+            modifier = Modifier.semantics { contentDescription = description }
+        )
+    }
+}
+
+/**
+ * The fill question, as the same single switch.
+ *
+ * One control, not two buttons: turning it on fills the squad and makes a
+ * Creative island public, and turning it off does the opposite. The switch's
+ * description says both, so no option name is ever spoken.
+ */
 @Composable
 internal fun FillDialog(
     mode: String,
+    current: Fill? = null,
     onPick: (Fill) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val question = "Fill your squad with other players?"
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
                 mode,
                 modifier = Modifier.semantics {
-                    contentDescription = "$mode. $question"
+                    contentDescription = "$mode. ${FillSwitch.DESCRIPTION}"
                     liveRegion = LiveRegionMode.Assertive
                 }
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(question, style = MaterialTheme.typography.bodyLarge)
-                Button(
-                    onClick = { onPick(Fill.ON) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .semantics {
-                            contentDescription = "Fill on. Other players can join your squad."
-                        }
-                ) { Text("Fill on", fontSize = 18.sp) }
-                OutlinedButton(
-                    onClick = { onPick(Fill.OFF) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .semantics {
-                            contentDescription = "No fill. Only your party plays."
-                        }
-                ) { Text("No fill", fontSize = 18.sp) }
+                FillSwitchRow(
+                    fill = current,
+                    onChecked = { on -> onPick(if (on) Fill.ON else Fill.OFF) }
+                )
             }
         },
         confirmButton = {

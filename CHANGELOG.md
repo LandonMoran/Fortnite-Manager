@@ -2,6 +2,37 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.42] - 2026-12-13
+
+### Changed - layout and modes
+- **Seven tabs, in his order:** Home, Quests, Battle Pass, Locker, Party,
+  Settings, Sprites. There is no Presence tab and no Shop tab in the bar.
+  Presence stays on Home. The Shop screen still exists and Home carries one
+  labelled row that opens it.
+- **Sprites only where Sprites exist.** The tab is absent in any mode other than
+  Battle Royale or Reload, and the mode is read from the live party.
+- **Each tab says its own name when it opens**, then its state. A tab he cannot
+  use says why in one full sentence.
+- **Home is new.** Five full sentences in this order: level, XP, the mode line,
+  the connection line, the party at a glance. Level is a plain number with no
+  cap. The mode line comes from the live party: `Mode, not in a party.` or
+  `Mode, Zero Build Solos, fill.`
+- **The mode change button sits on Home.** It says the mode, the team size and
+  Fill or No Fill before it sends, then reads the party again and speaks the true
+  value. A failed read says it is not confirmed.
+- **One Fill switch.** On means a public island and other players can join; off
+  means a private island and the squad is your party only. Both meanings are in
+  the switch's own description. It is hidden in Solo.
+- **Fill goes into the change itself.** A change without Fill is refused before
+  anything is sent.
+- **Team sizes are full words:** Solo, Duo, Trio, Squads.
+- **Party screen:** the friends list and the invitations come first, then the
+  search field under them. A failed friends read says the list did not load, not
+  that it is empty. The island privacy section and the old fill pair are gone.
+- **Settings:** every row says what it changes, or that it is read only. No row
+  looks editable and does nothing.
+- **The Files screen is deleted.** It was not wired to any tab or to the shell.
+
 ## [1.0.41] - 2026-12-13
 
 ### Fixed - safety and data

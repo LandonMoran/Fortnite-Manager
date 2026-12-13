@@ -89,6 +89,15 @@ import java.util.concurrent.atomic.AtomicReference
 /** The Party tab: one read that fills the list. */
 abstract class MainViewModelParty(application: Application) : MainViewModelFields(application) {
 
+    /**
+     * One finished party read, handed to whatever sits above this class.
+     *
+     * The shell is a subclass, so it cannot be called from here by name. Home's
+     * mode line is filled in by the override, from this same read.
+     */
+    internal open fun onPartyRead(party: PartyState) {}
+
+
     companion object {
         /** The watch reads the party this often while the Party tab is open. */
         const val PARTY_WATCH_MS = 15_000L
@@ -172,6 +181,10 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 isLeader = isLeaderOf(state, account),
                 chatConversationId = state.party?.chatConversationId.orEmpty()
             )
+            // Home's mode line comes from this read: the playlist, the team size
+            // and the fill the party itself holds. Never from a saved value. The
+            // shell above this class owns that line, so the hook carries it up.
+            onPartyRead(state)
             if (settings.announceJoinLeave) sayPartyChanges(changes)
             // The Party tab is open, so the watch keeps reading it after this one.
             if (_state.value.shell.tab == ShellTab.PARTY) startPartyWatch()
@@ -274,7 +287,10 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 }
             }
             if (list == null) {
-                _state.value = _state.value.copy(friendsBusy = false, friendsLoaded = true)
+                // A failed read is not an empty list. `friendsLoaded` stays as it
+                // was, so the screen can never say "none" or "empty" after a
+                // refusal: he hears the failed sentence instead.
+                _state.value = _state.value.copy(friendsBusy = false)
                 speak(Friends.READ_FAILED)
                 return@launch
             }

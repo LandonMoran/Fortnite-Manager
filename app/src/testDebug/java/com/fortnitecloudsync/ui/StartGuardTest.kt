@@ -36,8 +36,9 @@ class StartGuardTest {
         rule.waitForIdle()
         // The one line, as a heading that can be read.
         rule.onNodeWithContentDescription(START_FAILED).assertIsDisplayed()
-        // And every tab is still a named tab, so he can open Progress.
-        rule.onNodeWithContentDescription("Progress").assertIsDisplayed()
+        // And every tab is still a named tab, so he can open Quests.
+        rule.onNodeWithContentDescription("Home").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Quests").assertIsDisplayed()
         rule.onNodeWithContentDescription("Battle Pass").assertIsDisplayed()
         // The screen that failed is not drawn.
         rule.onNodeWithText("The first screen").assertDoesNotExist()

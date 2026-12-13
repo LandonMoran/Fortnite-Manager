@@ -46,6 +46,7 @@ import com.fortnitecloudsync.data.LockerUiState
 import com.fortnitecloudsync.data.PassesActions
 import com.fortnitecloudsync.data.DiscoverRow
 import com.fortnitecloudsync.data.PassesUiState
+import com.fortnitecloudsync.data.PlayMode
 import com.fortnitecloudsync.data.PresenceController
 import com.fortnitecloudsync.data.ProgressActions
 import com.fortnitecloudsync.data.ProgressUiState
@@ -126,13 +127,15 @@ data class ShellActions(
 )
 
 /**
- * The whole app after sign-in: eight tabs, in the order Settings, Locker, Shop,
- * Progress, Battle Pass, Sprites, Party, Presence. The quests are one section
- * inside the Battle Pass, not a tab of their own.
+ * The whole app after sign-in: the seven tabs, in the order Home, Quests, Battle
+ * Pass, Locker, Party, Settings, Sprites. Sprites is in the bar only in Battle
+ * Royale and Reload, because no other mode has one. Presence is not a tab: what
+ * it read is on Home. The Shop keeps its own screen and is reached from one row
+ * at the end of Home.
  *
- * The tabs are a scrollable row, so all eight fit on a phone and each one is a
- * named tab for TalkBack. Opening a tab says the state that tab holds. The
- * status line stays at the top as a heading.
+ * The tabs are a scrollable row, so all seven fit on a phone and each one is a
+ * named tab for TalkBack. Opening a tab says its own name and the state it holds.
+ * The status line stays at the top as a heading.
  *
  * The presence poll runs while this screen is resumed and the phone screen is on,
  * and it stops on pause. Its countdown sentence is spoken here, so a countdown is
@@ -155,8 +158,11 @@ fun ShellScreen(
     passes: PassesUiState = PassesUiState(),
     passesActions: PassesActions = PassesActions(),
     sprites: OwnedSpritesUiState = OwnedSpritesUiState(),
-    spritesActions: OwnedSpritesActions = OwnedSpritesActions()
+    spritesActions: OwnedSpritesActions = OwnedSpritesActions(),
+    /** The mode the live party names. Sprites is in the bar only where it exists. */
+    playMode: PlayMode = PlayMode.OTHER
 ) {
+    val tabs = remember(playMode) { ShellTabs.bar(playMode) }
     val view = LocalView.current
     val context = LocalContext.current
     val presence by PresenceController.state.collectAsState()
@@ -192,8 +198,10 @@ fun ShellScreen(
     // A tab that opens says one line: its state, then the status line if he asked
     // for it. It does not say the tab's name a second time: the tab control he
     // just picked already said the plain name, the role and the selected state.
-    LaunchedEffect(state.shell.tab) {
-        val line = TabSpeech.announcement(
+    LaunchedEffect(state.shell.tab, playMode) {
+        // A tab he cannot use says why, in one full sentence, and says nothing else.
+        val why = TabSpeech.unusable(state.shell.tab, playMode)
+        val line = why ?: TabSpeech.announcement(
             tab = state.shell.tab,
             presence = presence,
             locker = locker,
@@ -203,7 +211,8 @@ fun ShellScreen(
             sprites = sprites,
             statusLine = state.statusLine.takeIf {
                 state.appSettings.announceStatusOnOpen && it.isNotBlank()
-            }
+            },
+            mode = playMode
         )
         if (line.isNotBlank()) view.announceForAccessibility(line)
     }
@@ -266,11 +275,11 @@ fun ShellScreen(
         StatusLine(state.statusLine)
 
         ScrollableTabRow(
-            selectedTabIndex = state.shell.tab.ordinal,
+            selectedTabIndex = tabs.indexOf(state.shell.tab).coerceAtLeast(0),
             edgePadding = 8.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            ShellTabs.all.forEach { tab ->
+            tabs.forEach { tab ->
                 Tab(
                     selected = state.shell.tab == tab,
                     onClick = { actions.selectTab(tab) },
@@ -297,21 +306,30 @@ fun ShellScreen(
         // puts the cursor at the top of what he now hears.
         Box(modifier = Modifier.weight(1f)) {
             when (state.shell.tab) {
+                ShellTab.HOME -> HomeTab(state, actions, progress, progressActions)
+
+                ShellTab.QUESTS -> ProgressTab(progress, progressActions)
+
                 ShellTab.SETTINGS -> SettingsRoot(state, actions)
 
                 ShellTab.LOCKER -> LockerTab(locker, lockerActions)
 
                 ShellTab.SHOP -> ShopTab(shop, shopActions)
 
-                ShellTab.PROGRESS -> ProgressTab(progress, progressActions)
-
                 ShellTab.BATTLE_PASS -> PassesTab(passes, passesActions)
-
-                ShellTab.SPRITES -> SpritesTab(sprites, spritesActions)
 
                 ShellTab.PARTY -> PartyTab(state, actions)
 
-                ShellTab.PRESENCE -> PresenceTab(presence)
+                // Not in the bar outside Battle Royale and Reload, so this branch
+                // is only reached when a mode that has Sprites is live.
+                ShellTab.SPRITES -> if (playMode.hasSprites) {
+                    SpritesTab(sprites, spritesActions)
+                } else {
+                    Text(
+                        TabSpeech.unusable(ShellTab.SPRITES, playMode).orEmpty(),
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
             }
         }
     }

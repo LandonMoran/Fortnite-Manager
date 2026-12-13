@@ -250,7 +250,11 @@ private fun CountdownSwitch() {
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .semantics {
-                    contentDescription = "Countdown speech"
+                    // What the switch changes, then its state. A name alone left
+                    // him guessing what "on" would do.
+                    contentDescription =
+                        "Countdown speech. Say how many players are left in your match " +
+                            "at fixed counts."
                     stateDescription = if (on) "On" else "Off"
                 }
         )
@@ -338,8 +342,11 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
                     ChoiceButton(
                         text = detail.spoken,
                         selected = settings.resultDetail == detail,
-                        spoken = "Search result detail. ${detail.spoken}." +
-                            if (settings.resultDetail == detail) " Selected." else "",
+                        spoken = SettingsVoice.sentence(
+                            name = "Search result detail",
+                            value = detail.spoken,
+                            change = "Double tap to change it to this"
+                        ) + if (settings.resultDetail == detail) " Selected." else "",
                         onClick = { actions.resultDetail(detail) }
                     )
                 }
@@ -353,8 +360,11 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
                     ChoiceButton(
                         text = "$size per page",
                         selected = settings.pageSize == size,
-                        spoken = "Results per page. $size." +
-                            if (settings.pageSize == size) " Selected." else "",
+                        spoken = SettingsVoice.sentence(
+                            name = "Results per page",
+                            value = "$size",
+                            change = "Double tap to change it to this"
+                        ) + if (settings.pageSize == size) " Selected." else "",
                         onClick = { actions.resultsPerPage(size) }
                     )
                 }
@@ -405,8 +415,11 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
                     ChoiceButton(
                         text = wording.label,
                         selected = settings.wording == wording,
-                        spoken = "Wording. ${wording.label}." +
-                            if (settings.wording == wording) " Selected." else "",
+                        spoken = SettingsVoice.sentence(
+                            name = "Wording",
+                            value = wording.label,
+                            change = "Double tap to change it to this"
+                        ) + if (settings.wording == wording) " Selected." else "",
                         onClick = { actions.wording(wording) }
                     )
                 }
@@ -414,11 +427,16 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
         }
 
         item {
+            val note = "TalkBack speaks with its own voice and speed. Change them in " +
+                "Android's TalkBack settings."
             Text(
-                "TalkBack speaks with its own voice and speed. Change them in Android's " +
-                    "TalkBack settings.",
+                note,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // It looks like a row and cannot be changed, so it says so.
+                modifier = Modifier.semantics {
+                    contentDescription = SettingsVoice.readOnly(note)
+                }
             )
         }
     }
@@ -426,13 +444,14 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
 
 private fun onOff(value: Boolean): String = if (value) "On." else "Off."
 
+/**
+ * The drawn name and value of a setting. The control under it owns the words, so
+ * this is not its own focus stop: a row TalkBack lands on that does nothing is
+ * the fault this avoids.
+ */
 @Composable
 private fun SettingLabel(title: String, value: String) {
-    Column(
-        modifier = Modifier.semantics(mergeDescendants = true) {
-            contentDescription = "$title. $value"
-        }
-    ) {
+    Column(modifier = Modifier.clearAndSetSemantics {}) {
         Text(
             title,
             style = MaterialTheme.typography.bodyLarge,
@@ -451,13 +470,18 @@ private fun SettingLabel(title: String, value: String) {
 @Composable
 private fun OnOffRow(name: String, on: Boolean, onClick: () -> Unit) {
     val action = if (on) "Turn off $name" else "Turn on $name"
+    // The name, the state, then what this row does: never a row that looks
+    // editable and does nothing.
+    val spoken = SettingsVoice.sentence(
+        name = name.replaceFirstChar { it.uppercase() },
+        value = if (on) "On" else "Off",
+        change = if (on) "Double tap to turn it off" else "Double tap to turn it on"
+    )
     OutlinedButton(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .semantics {
-                contentDescription = "$action. Currently ${if (on) "on" else "off"}."
-            }
+            .semantics { contentDescription = spoken }
     ) { Text(action) }
 }

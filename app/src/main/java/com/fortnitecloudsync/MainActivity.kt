@@ -29,6 +29,7 @@ import com.fortnitecloudsync.data.OwnedSpritesActions
 import com.fortnitecloudsync.data.PassesActions
 import com.fortnitecloudsync.data.ProgressActions
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.ShellTabs
 import com.fortnitecloudsync.data.ShopActions
 import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.data.StartFailure
@@ -178,6 +179,9 @@ class MainActivity : ComponentActivity() {
                             }
                             ShellScreen(
                                 state = state,
+                                // The Sprites tab exists only where Sprites exist: the
+                                // mode comes from the live party, never from a saved one.
+                                playMode = ShellTabs.modeOf(state.partyPlaylist, state.statusLine),
                                 actions = shellActions(viewModel, this@MainActivity) {
                                     addHomeScreenShortcut()
                                 },

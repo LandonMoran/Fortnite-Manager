@@ -43,19 +43,6 @@ internal fun LazyListScope.partyFriendSection(state: AppState, actions: ShellAct
             }
         )
     }
-    item {
-        OutlinedTextField(
-            value = state.friendQuery,
-            onValueChange = actions.friendQuery,
-            label = { Text("Search your friends") },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics {
-                    contentDescription = "Search the friends list. It filters as you type."
-                }
-        )
-    }
     if (state.friendsBusy) {
         item {
             Text(
@@ -118,6 +105,21 @@ internal fun LazyListScope.partyFriendSection(state: AppState, actions: ShellAct
                     }
             ) { Text("Message") }
         }
+    }
+    // The search box sits under the list, so the names are heard before the
+    // filter. It shortens the list already read and never sends a call.
+    item {
+        OutlinedTextField(
+            value = state.friendQuery,
+            onValueChange = actions.friendQuery,
+            label = { Text("Search your friends") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    contentDescription = "Search the friends list. It filters as you type."
+                }
+        )
     }
     item {
         OutlinedButton(

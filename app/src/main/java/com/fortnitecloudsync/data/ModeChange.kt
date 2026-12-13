@@ -65,8 +65,17 @@ class ModeChange(
 ) {
 
     fun run(request: ChangeRequest, now: PartyNow): ChangeOutcome {
+        // No change goes out without a Fill choice. Fill is part of the request,
+        // not a follow-up: a launch without it leaves the squad on whatever it had.
+        val fill = request.fill ?: return ChangeOutcome(
+            false,
+            listOf(FILL_REQUIRED),
+            "no fill on the request"
+        )
         val sentences = mutableListOf<String>()
         sentences += ChangeVoice.now(now)
+        // What will change, said before anything is sent.
+        sentences += ChangeVoice.willChange(request)
 
         val launchReport = launch(request.modeKey, request.teamKey)
         sentences += launchReport.spoken
@@ -74,12 +83,9 @@ class ModeChange(
             return ChangeOutcome(false, sentences, launchReport.detail)
         }
 
-        var fillOk = true
-        request.fill?.let { fill ->
-            val report = setFill(fill)
-            fillOk = report.ok
-            sentences += report.spoken
-        }
+        val fillReport = setFill(fill)
+        val fillOk = fillReport.ok
+        sentences += fillReport.spoken
 
         var privacyOk = true
         request.privacy?.let { joinability ->
@@ -107,9 +113,7 @@ class ModeChange(
         } else {
             missed += "team size"
         }
-        request.fill?.let { fill ->
-            if (after.fill == fill) held += "fill" else missed += "fill"
-        }
+        if (after.fill == fill) held += "fill" else missed += "fill"
         request.privacy?.let { joinability ->
             if (after.joinability == joinability) held += "party privacy" else missed += "party privacy"
         }
@@ -120,5 +124,11 @@ class ModeChange(
             ChangeVoice.partial(held, missed, after)
         }
         return ChangeOutcome(missed.isEmpty() && fillOk && privacyOk, sentences, "read-back: $after")
+    }
+
+    companion object {
+        /** Said when a change has no Fill choice. Nothing is sent. */
+        const val FILL_REQUIRED =
+            "Nothing was sent. A change needs Fill on or No fill first."
     }
 }

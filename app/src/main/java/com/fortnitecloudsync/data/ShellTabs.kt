@@ -1,28 +1,78 @@
 package com.fortnitecloudsync.data
 
+import java.util.Locale
+
 /**
- * The eight tabs, in the order he asked for. There are no other tabs.
+ * The seven tabs, in the order he asked for: Home, Quests, Battle Pass, Locker,
+ * Party, Settings, Sprites.
  *
  * [label] is drawn. [spoken] is what TalkBack says for the tab itself: the plain
  * name, and nothing else. The tab control already carries the role "tab" and its
  * selected state, so a name that ended in "tab" was heard as "Settings tab, tab".
  *
- * The quests are not a tab: they are one section inside the Battle Pass.
+ * The Shop is not one of the seven. It keeps its own screen and is reached from
+ * one labelled row at the end of Home, so a working screen is not left dead.
+ *
+ * Presence is not a tab either: what it read is on Home.
  */
 enum class ShellTab(val label: String, val spoken: String) {
-    SETTINGS("Settings", "Settings"),
-    LOCKER("Locker", "Locker"),
-    SHOP("Shop", "Shop"),
-    PROGRESS("Progress", "Progress"),
+    HOME("Home", "Home"),
+    QUESTS("Quests", "Quests"),
     BATTLE_PASS("Battle Pass", "Battle Pass"),
-    SPRITES("Sprites", "Sprites"),
+    LOCKER("Locker", "Locker"),
     PARTY("Party", "Party"),
-    PRESENCE("Presence", "Presence")
+    SETTINGS("Settings", "Settings"),
+    SPRITES("Sprites", "Sprites"),
+
+    /** Not in the bar. Home has one row that opens it. */
+    SHOP("Shop", "Shop");
+
+    /** True when this tab is one of the seven in the bar. */
+    val inBar: Boolean get() = this != SHOP
+}
+
+/**
+ * The game he is in, as the party's own playlist names it, reduced to the one
+ * fact the bar needs: does this mode have Sprites?
+ *
+ * This is read from the reply, never from a name typed in here. A playlist that
+ * is not recognised is [OTHER], so an unknown mode never claims to be one it is
+ * not, and never hides or shows a tab by accident beyond the rule below.
+ */
+enum class PlayMode(val spoken: String) {
+    BATTLE_ROYALE("Battle Royale"),
+    RELOAD("Reload"),
+    OTHER("another mode");
+
+    /** Sprites only exist in Battle Royale and Reload. */
+    val hasSprites: Boolean get() = this == BATTLE_ROYALE || this == RELOAD
 }
 
 object ShellTabs {
+
+    /** The bar, in the fixed order. Sprites is present only where it exists. */
+    fun bar(mode: PlayMode): List<ShellTab> =
+        ShellTab.values().filter { it.inBar && (it != ShellTab.SPRITES || mode.hasSprites) }
+
+    /** Every tab, for the tests and for the router. */
     val all: List<ShellTab> = ShellTab.values().toList()
-    val default: ShellTab = ShellTab.SETTINGS
+
+    val default: ShellTab = ShellTab.HOME
+
+    /**
+     * The mode the live party names, from a playlist code or the words a status
+     * line used. `playlist_nobuildbr_solo` is Battle Royale, `experience_reload`
+     * is Reload, and anything else is another mode.
+     */
+    fun modeOf(code: String?, words: String? = null): PlayMode {
+        val text = (code.orEmpty() + " " + words.orEmpty()).lowercase(Locale.US)
+        return when {
+            text.contains("reload") -> PlayMode.RELOAD
+            text.contains("br") || text.contains("battle royale") ||
+                text.contains("nobuild") || text.contains("blitz") -> PlayMode.BATTLE_ROYALE
+            else -> PlayMode.OTHER
+        }
+    }
 }
 
 /** The question a change is asking, in his order: fill first, then privacy. */
