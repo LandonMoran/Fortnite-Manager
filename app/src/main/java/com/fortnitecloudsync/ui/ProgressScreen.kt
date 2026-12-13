@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fortnitecloudsync.data.ProgressActions
 import com.fortnitecloudsync.data.ProgressUiState
+import kotlinx.coroutines.delay
 
 /**
  * The Progress tab: the level, the XP, the XP left in this level, the account
@@ -43,6 +44,15 @@ fun ProgressTab(state: ProgressUiState, actions: ProgressActions) {
     val top = rememberTabTop()
 
     LaunchedEffect(Unit) { actions.load() }
+    // The age of the numbers is kept true while the tab is open, so a read from
+    // ten minutes ago never says "less than a minute ago".
+    LaunchedEffect(state.loaded) {
+        if (!state.loaded) return@LaunchedEffect
+        while (true) {
+            delay(30_000)
+            actions.refreshAge()
+        }
+    }
     LaunchedEffect(state.noticeId) {
         if (state.notice.isNotBlank()) view.announceForAccessibility(state.notice)
     }
