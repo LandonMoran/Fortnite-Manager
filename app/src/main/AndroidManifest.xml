@@ -8,6 +8,13 @@
         android:maxSdkVersion="32" />
     <!-- The short vibration that confirms a mode switch, when he turns it on. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The connection service runs in the foreground, with a notification he can
+         see, so the party, friends and chat link stays up while the app is away. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 14 and 15 freeze a background app. This asks to be left alone. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:allowBackup="true"
@@ -33,6 +40,12 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- The one thing that keeps the Epic link up while the app is not in front. -->
+        <service
+            android:name=".service.PartyLinkService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
     </application>
 

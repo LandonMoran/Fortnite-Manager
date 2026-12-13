@@ -18,7 +18,12 @@ data class LockerSlotKind(
     /** How many rows this kind has: one for a body slot, six emotes, seven wraps. */
     val rows: Int get() = slots.size
 
-    fun slotTemplate(row: Int): String = slots[row.coerceIn(0, slots.lastIndex)]
+    /**
+     * The slot template of one row. An empty slot list answers blank instead of
+     * throwing: `coerceIn(0, -1)` is an empty range, and that error closed the app.
+     */
+    fun slotTemplate(row: Int): String =
+        if (slots.isEmpty()) "" else slots[row.coerceIn(0, slots.lastIndex)]
 
     fun fits(templateId: String): Boolean = templateId.startsWith(itemType, ignoreCase = true)
 }

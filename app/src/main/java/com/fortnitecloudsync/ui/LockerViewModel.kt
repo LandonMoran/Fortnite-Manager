@@ -3,7 +3,6 @@ package com.fortnitecloudsync.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.fortnitecloudsync.data.LockerPresetLine
 import com.fortnitecloudsync.data.LockerSlotLine
 import com.fortnitecloudsync.data.LockerUiState
 import com.fortnitecloudsync.locker.AthenaProfile
@@ -11,7 +10,6 @@ import com.fortnitecloudsync.locker.CosmeticItem
 import com.fortnitecloudsync.locker.LockerCatalog
 import com.fortnitecloudsync.locker.LockerException
 import com.fortnitecloudsync.locker.LockerGroup
-import com.fortnitecloudsync.locker.LockerName
 import com.fortnitecloudsync.locker.LockerPreset
 import com.fortnitecloudsync.locker.LockerService
 import com.fortnitecloudsync.locker.LockerSlotKind
@@ -85,7 +83,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                     loaded = true,
                     busy = false,
                     slots = slotLines(),
-                    presets = presets.map { LockerPresetLine(it.presetIndex, it.shownName) }
+                    presets = lockerPresetLines(presets)
                 )
                 val open = _state.value.openKey
                 if (open != null) ensureSlotItems(LockerSlots.byKey(open))
@@ -132,6 +130,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun pickRow(row: Int) {
         val kind = openKind() ?: return
+        // A slot group with no rows has nothing to choose; coercing into an
+        // empty range throws, and that error closed the app.
+        if (kind.rows == 0) return
         val chosen = row.coerceIn(0, kind.rows - 1)
         _state.value = _state.value.copy(row = chosen, openEquipped = equippedName(kind, chosen))
         rebuildItems()
@@ -198,7 +199,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val kind = openKind() ?: return
         val row = _state.value.row
         val account = access.accountId() ?: return
-        val name = LockerName.tidy(templateId)
+        val name = lockerSpokenName(templateId)
         viewModelScope.launch {
             val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
             try {
@@ -226,12 +227,12 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             currentStyle(kind, templateId, channel)
         }
         if (choices.isEmpty()) {
-            speak("Could not open the styles of ${LockerName.tidy(templateId)}. This item has none.")
+            speak("Could not open the styles of ${lockerSpokenName(templateId)}. This item has none.")
             return
         }
         _state.value = _state.value.copy(
             stylesFor = templateId,
-            stylesForName = LockerName.tidy(templateId),
+            stylesForName = lockerSpokenName(templateId),
             styles = choices
         )
     }
@@ -248,7 +249,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val row = _state.value.row
         val kept = lockerKeptVariants(group, kind, row, channel)
         val variants = kept + LockerVariant(channel, tag)
-        val name = LockerName.tidy(templateId)
+        val name = lockerSpokenName(templateId)
         viewModelScope.launch {
             val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
             try {

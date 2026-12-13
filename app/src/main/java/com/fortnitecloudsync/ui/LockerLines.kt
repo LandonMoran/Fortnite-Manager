@@ -3,9 +3,11 @@ package com.fortnitecloudsync.ui
 import com.fortnitecloudsync.data.LockerItemLine
 import com.fortnitecloudsync.data.LockerSlotLine
 import com.fortnitecloudsync.data.LockerStyleChoice
+import com.fortnitecloudsync.data.LockerPresetLine
 import com.fortnitecloudsync.locker.CosmeticItem
 import com.fortnitecloudsync.locker.LockerGroup
 import com.fortnitecloudsync.locker.LockerName
+import com.fortnitecloudsync.locker.LockerPreset
 import com.fortnitecloudsync.locker.LockerSlotKind
 import com.fortnitecloudsync.locker.LockerSlots
 import com.fortnitecloudsync.locker.LockerVariant
@@ -38,7 +40,29 @@ internal fun lockerRowLabels(kind: LockerSlotKind): List<String> =
         emptyList()
     }
 
-/** The owned items of one slot, filtered by the search words, sorted by name. */
+/**
+ * The name the screen says for one item.
+ *
+ * The game sends no display name for a cosmetic, so the file name is said in
+ * plain words. An item whose id has no readable words still gets a name, so no
+ * row is ever silent or says a bare colon.
+ */
+internal fun lockerSpokenName(templateId: String, name: String? = null): String {
+    val given = name.orEmpty().trim()
+    if (given.isNotBlank() && !given.equals("nothing", ignoreCase = true)) return given
+    // The words come from the part after the colon. An id that ends at the colon
+    // has no words at all, so it is said as an unnamed item, never as "nothing".
+    val tail = templateId.substringAfter(':', templateId).trim()
+    val tidy = if (tail.isBlank()) "" else LockerName.tidy(templateId).trim().trim(':')
+    return if (tidy.isBlank()) "an unnamed item" else tidy
+}
+
+/**
+ * The owned items of one slot, filtered by the search words, sorted by name.
+ *
+ * The same template id is kept once. A repeated id would be a repeated list key,
+ * and Compose throws on that, so the list can never hold two rows for one item.
+ */
 internal fun lockerItemLines(
     kind: LockerSlotKind,
     owned: List<CosmeticItem>,
@@ -48,18 +72,32 @@ internal fun lockerItemLines(
     val q = query.trim()
     return owned
         .filter { kind.fits(it.templateId) }
-        .filter { q.isBlank() || LockerName.tidy(it.templateId).contains(q, ignoreCase = true) }
+        .distinctBy { it.templateId.lowercase(java.util.Locale.US) }
+        .filter { q.isBlank() || lockerSpokenName(it.templateId).contains(q, ignoreCase = true) }
         .map { item ->
             val record = profile?.get(item.templateId)
             LockerItemLine(
                 templateId = item.templateId,
-                name = LockerName.tidy(item.templateId),
+                name = lockerSpokenName(item.templateId),
                 archived = record?.archived == true,
                 hasStyles = record != null && record.variants.any { it.owned.size > 1 }
             )
         }
         .sortedBy { it.name }
 }
+
+/**
+ * The presets as rows. The key carries the row's place in the list, because two
+ * loadout types can both hold preset zero.
+ */
+internal fun lockerPresetLines(presets: List<LockerPreset>): List<LockerPresetLine> =
+    presets.mapIndexed { position, preset ->
+        LockerPresetLine(
+            index = position,
+            name = preset.shownName,
+            key = "preset-$position-${preset.presetIndex}"
+        )
+    }
 
 /** How many items the profile marks archived. */
 internal fun lockerArchivedCount(profile: Map<String, ProfileItem>?): Int =

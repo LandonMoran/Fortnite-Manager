@@ -10,8 +10,10 @@ import java.util.Base64
 
 class SpriteTokenTest {
 
+    private val nonce = "3f6a1d0e-1b7c-4a4e-9d2f-0c5b8e7a6d41"
+
     private val request get() = answers(anyUrl(PartyResponse(200, TOKEN_ANSWER))).let { transport ->
-        SpriteToken(transport = transport, nowSeconds = { 1_766_000_000L }).mint("eg1~abc")
+        SpriteToken(transport = transport, newNonce = { nonce }).mint("eg1~abc")
         transport.requests.single()
     }
 
@@ -24,9 +26,23 @@ class SpriteTokenTest {
                 "&external_auth_type=epicgames_access_token" +
                 "&external_auth_token=eg1~abc" +
                 "&deployment_id=62a9473a2dca46b29ccf17577fcf42d7" +
-                "&nonce=1766000000",
+                "&nonce=$nonce",
             request.body
         )
+    }
+
+    @Test
+    fun the_nonce_is_a_random_uuid_and_never_a_timestamp() {
+        val transport = answers(anyUrl(PartyResponse(200, TOKEN_ANSWER)))
+        SpriteToken(transport = transport).mint("eg1~abc")
+        val sent = transport.requests.single().body.orEmpty().substringAfter("&nonce=")
+        assertTrue(
+            "the nonce is a uuid: $sent",
+            Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+                .matches(sent)
+        )
+        // A number here is what the service refused on the phone.
+        assertTrue("the nonce is not a timestamp", sent.toLongOrNull() == null)
     }
 
     @Test
@@ -44,16 +60,15 @@ class SpriteTokenTest {
 
     @Test
     fun an_eg1_token_is_url_encoded_in_the_body() {
-        val body = SpriteToken(answers(), nowSeconds = { 7L }).body("eg1~a+b/c=d&e", "7")
+        val body = SpriteToken(answers()).body("eg1~a+b/c=d&e", nonce)
         assertTrue(body, body.contains("&external_auth_token=eg1~a%2Bb%2Fc%3Dd%26e&"))
-        assertEquals("7", body.substringAfter("&nonce="))
+        assertEquals(nonce, body.substringAfter("&nonce="))
     }
 
     @Test
     fun the_token_is_kept_until_a_minute_before_it_expires() {
-        var now = 1_000_000L
         val transport = answers(anyUrl(PartyResponse(200, TOKEN_ANSWER)))
-        val token = SpriteToken(transport = transport, nowSeconds = { now })
+        val token = SpriteToken(transport = transport, newNonce = { nonce })
         assertEquals("eos-token", token.valid("eg1~abc"))
         assertEquals("eos-token", token.valid("eg1~abc"))
         assertEquals(1, transport.requests.size)
@@ -63,11 +78,11 @@ class SpriteTokenTest {
     fun a_refused_token_is_one_sentence_and_no_token() {
         val transport = answers(anyUrl(PartyResponse(401, "{}")))
         try {
-            SpriteToken(transport = transport, nowSeconds = { 1L }).mint("eg1~abc")
+            SpriteToken(transport = transport, newNonce = { nonce }).mint("eg1~abc")
             fail("expected a SpriteException")
         } catch (e: SpriteException) {
             assertEquals(401, e.status)
-            assertEquals(SpritesText.FAILED, e.spoken)
+            assertEquals(SpritesText.TOKEN_REFUSED, e.spoken)
         }
     }
 
@@ -75,7 +90,7 @@ class SpriteTokenTest {
     fun an_empty_epic_token_stops_before_the_network() {
         val transport = answers()
         try {
-            SpriteToken(transport = transport, nowSeconds = { 1L }).mint(" ")
+            SpriteToken(transport = transport, newNonce = { nonce }).mint(" ")
             fail("expected a SpriteException")
         } catch (e: SpriteException) {
             assertEquals(SpritesText.NOT_SIGNED_IN, e.spoken)

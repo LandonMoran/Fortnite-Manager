@@ -13,7 +13,7 @@ import org.junit.Test
 class SpriteViewsTest {
 
     private fun service(transport: UrlAnswers) =
-        SpritesService(transport = transport, nowSeconds = { 1_766_000_000L })
+        SpritesService(transport = transport, newNonce = { NONCE })
 
     private fun transport(inventory: String = HIS_INVENTORY, catalogue: String = TWO_NAMES) = answers(
         answersTo(SpriteToken.DEFAULT_BASE_URL + SpriteToken.TOKEN_PATH, PartyResponse(200, TOKEN_ANSWER)),

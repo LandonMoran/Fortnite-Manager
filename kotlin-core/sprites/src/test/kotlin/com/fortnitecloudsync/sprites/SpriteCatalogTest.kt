@@ -69,10 +69,10 @@ class SpriteCatalogTest {
             answersTo(SpriteCall.inventoryUrl(ACCOUNT), PartyResponse(200, HIS_INVENTORY)),
             answersTo(SpriteCatalog.url(), PartyResponse(403, "error code: 1010"))
         )
-        val reading = SpritesService(transport = transport, nowSeconds = { 1L }).read("eg1~abc", ACCOUNT)
+        val reading = SpritesService(transport = transport, newNonce = { NONCE }).read("eg1~abc", ACCOUNT)
         assertEquals(listOf("Spitfire", "Water"), reading.sprites.map { it.name })
         try {
-            SpritesService(answers(anyUrl(PartyResponse(500, ""))), nowSeconds = { 1L }).read("eg1~abc", ACCOUNT)
+            SpritesService(answers(anyUrl(PartyResponse(500, ""))), newNonce = { NONCE }).read("eg1~abc", ACCOUNT)
             fail("expected a SpriteException")
         } catch (e: SpriteException) {
             assertEquals(SpritesText.FAILED, e.spoken)

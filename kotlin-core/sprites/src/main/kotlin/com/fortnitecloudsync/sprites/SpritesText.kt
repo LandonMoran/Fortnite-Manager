@@ -8,8 +8,42 @@ object SpritesText {
     /** Said when there is no sign-in to send. */
     const val NOT_SIGNED_IN = "Sign in to Epic, then open the Sprites tab."
 
-    /** One sentence for any refused or unreadable call. It says what to do next. */
-    const val FAILED = "Epic did not answer for your Sprites. Try again later."
+    /**
+     * Said when the Sprites service gave no readable answer. It says the true
+     * reason and never claims that his Sprites cannot be read from his account:
+     * they are read from it, and this sentence is about one failed call.
+     */
+    const val FAILED = "The Sprites service did not answer. Try again later."
+
+    /** The token call itself could not be made: no answer at all. */
+    const val TOKEN_UNANSWERED = "Epic could not be reached for the Sprite token. It will try again."
+
+    /** Epic refused the Sprite token itself. */
+    const val TOKEN_REFUSED = "Epic did not accept the Sprite token. It will try again."
+
+    /** The token call answered, but it carried no token. */
+    const val NO_TOKEN = "Epic sent no Sprite token. It will try again."
+
+    /** The token was accepted, and the inventory call still failed. */
+    const val SERVICE_UNANSWERED =
+        "Your Sprites did not load. The Sprites service will be tried again."
+
+    /** The true note under the season's free list, in place of the old false claim. */
+    const val SEASON_REFERENCE =
+        "Your own Sprites, above, are read from your Epic account. This list is the " +
+            "Sprite service's list of this season's Sprites."
+
+    /** One true sentence for a refused token call, by its status. */
+    fun refused(status: Int?): String = when (status) {
+        401, 403, 400 -> TOKEN_REFUSED
+        else -> FAILED
+    }
+
+    /** One true sentence for a refused inventory call, by its status. */
+    fun refusedInventory(status: Int?): String = when (status) {
+        401, 403 -> TOKEN_REFUSED
+        else -> SERVICE_UNANSWERED
+    }
 
     /** A real answer with no Sprite in it. */
     const val EMPTY = "You own no Sprites yet."

@@ -44,6 +44,14 @@ class LockerGroup(val schemas: Map<String, List<LockerSlot>>) {
         customizations: List<LockerVariant>
     ): List<LockerSlot> {
         val template = kind.slotTemplate(row)
+        if (template.isBlank()) {
+            // A slot group with no slots cannot be written. Saying so is better
+            // than sending a slot with no name to the service.
+            throw LockerException.fromMessage(
+                null,
+                "That slot has no place in your loadout, so nothing was equipped."
+            )
+        }
         val current = slotsFor(kind).toMutableList()
         val at = current.indexOfFirst { it.slotTemplate == template }
         val changed = LockerSlot(template, templateId, customizations)

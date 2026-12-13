@@ -10,6 +10,7 @@ import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.progress.AthenaProgress
+import com.fortnitecloudsync.progress.FileQuestTextStore
 import com.fortnitecloudsync.progress.LevelXp
 import com.fortnitecloudsync.progress.ProgressText
 import com.fortnitecloudsync.progress.QuestProgress
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * The Progress tab.
@@ -37,7 +39,14 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
     val state: StateFlow<ProgressUiState> = _state.asStateFlow()
 
     private val transport = UrlConnectionTransport()
-    private val text = QuestTextApi(transport, log = StatusLog::add)
+
+    // The words are kept on the phone, so a row has real text before the list is
+    // asked for again. The list itself is read by the gzip transport inside.
+    private val text = QuestTextApi(
+        transport,
+        log = StatusLog::add,
+        store = FileQuestTextStore(File(getApplication<Application>().filesDir, "quest-text.json"))
+    )
     private var progress: AthenaProgress? = null
     private var noticeSeq = 0L
 
@@ -81,7 +90,14 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             progress = fresh
-            withContext(Dispatchers.IO) { text.fetchAll() }
+            val listRead = withContext(Dispatchers.IO) { text.fetchAll() }
+            if (!listRead) {
+                // The list failed, so the quests he owns are asked for one small
+                // batch at a time. The parse runs off the main thread too.
+                withContext(Dispatchers.IO) {
+                    text.fetchMissing(fresh.orderedQuests().map { it.templateId })
+                }
+            }
             StatusLog.add(LevelXp.logLine(fresh.bookLevel, fresh.bookXp, fresh.seasonNumber))
             _state.value = _state.value.copy(
                 loaded = true,

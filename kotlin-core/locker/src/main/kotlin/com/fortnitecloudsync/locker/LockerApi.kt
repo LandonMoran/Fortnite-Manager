@@ -96,21 +96,36 @@ class LockerCatalog(
     private val maxRetries: Int = MAX_RETRIES
 ) {
 
-    /** Every owned cosmetic. */
+    /**
+     * Every owned cosmetic, once.
+     *
+     * The service can answer the same page twice, and a page can repeat an item.
+     * The same template id twice made two rows with the same key, and Compose
+     * throws on a repeated key: that closed the app when a slot was opened. The
+     * list is folded by template id, keeping the first row and every variant.
+     */
     fun all(): List<CosmeticItem> {
-        val items = ArrayList<CosmeticItem>()
+        val items = LinkedHashMap<String, CosmeticItem>()
         var token: String? = null
         val seen = HashSet<String>()
         var pages = 0
         while (true) {
             val page = page(token)
-            items.addAll(page.items)
+            for (item in page.items) {
+                if (item.templateId.isBlank()) continue
+                val kept = items[item.templateId]
+                items[item.templateId] = if (kept == null) {
+                    item
+                } else {
+                    kept.copy(ownedVariants = (kept.ownedVariants + item.ownedVariants).distinct())
+                }
+            }
             val next = page.nextToken
             pages++
             if (next.isNullOrBlank() || !seen.add(next) || pages >= MAX_PAGES) break
             token = next
         }
-        return items
+        return items.values.toList()
     }
 
     /** One page, with a 429 retry that honours Retry-After. */

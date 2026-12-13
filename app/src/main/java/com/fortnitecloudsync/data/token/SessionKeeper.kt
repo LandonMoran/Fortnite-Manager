@@ -103,6 +103,9 @@ class SessionKeeper(
     /** The Epic sign-in failed. It must never be set by a party failure. */
     private var renewalFailed = false
 
+    /** The Epic renewal failed, and when. It never asks for a new sign-in. */
+    private var failedAtMs = 0L
+
     /** The party token failed, and when. It must never close the Epic sign-in. */
     private var partyFailed = false
     private var partyFailedAtMs = 0L
@@ -221,7 +224,12 @@ class SessionKeeper(
      * is saved at all.
      */
     fun epicToken(): String? {
-        if (renewalFailed) return null
+        if (renewalFailed) {
+            // One blip must not close the session for the rest of the process: a
+            // renewal that failed is tried again after a short wait, silently.
+            if (now() - failedAtMs < RENEW_RETRY_AFTER_MS) return null
+            renewalFailed = false
+        }
         val saved = store.read()
         if (saved == null) return noSignIn()
         if (saved.epicRefreshToken.isNullOrBlank() || saved.accountId.isNullOrBlank()) {
@@ -267,6 +275,7 @@ class SessionKeeper(
             ?: DEFAULT_ACCESS_SECONDS
         val refreshSeconds = numberField(response.body, "refresh_expires_in")
 
+        renewalFailed = false
         store.write(
             saved.copy(
                 epicAccessToken = newAccess,
@@ -313,6 +322,8 @@ class SessionKeeper(
      * A fresh Epic `eg1` token now, for a service that refused the saved one.
      * The device key renews it first, so no browser and no code are needed.
      */
+    fun renewNow(): Boolean = epicToken() != null
+
     fun freshEpicToken(): String? = synchronized(partyLock) {
         val saved = store.read() ?: return null
         store.write(saved.copy(epicExpiresAtMs = 0L))
@@ -386,6 +397,7 @@ class SessionKeeper(
     ): String? {
         if (dead) device.clear()
         renewalFailed = true
+        failedAtMs = now()
         lastFailure = sentence
         return null
     }
@@ -412,13 +424,16 @@ class SessionKeeper(
 
         /** Epic could not be asked, so the saved sign-in is only unproved. */
         const val SIGN_IN_UNPROVED =
-            "Epic could not confirm your saved sign-in. Check your connection, then sign in again."
+            "Epic could not confirm your saved sign-in. It will try again."
 
         /** The party token failed. The Epic sign-in is still good, and saying so matters. */
         const val PARTY_REFUSED = PartyException.PARTY_UNAVAILABLE
 
         /** A party failure is forgotten after this long, so a later call tries again. */
         const val PARTY_RETRY_AFTER_MS = 10_000L
+
+        /** A failed renewal is tried again after this long. It never asks for a sign-in. */
+        const val RENEW_RETRY_AFTER_MS = 5_000L
 
         /** Said once, the first time the saved key is used. */
         const val DEVICE_KEY_LINE = "Signed in with your saved key."

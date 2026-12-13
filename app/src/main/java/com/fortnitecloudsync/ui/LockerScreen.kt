@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -142,7 +143,8 @@ private fun LockerRoot(state: LockerUiState, actions: LockerActions) {
             )
         }
 
-        items(state.slots, key = { it.key }) { slot ->
+        // The row keys carry the row place, so a repeated key can never close the app.
+        itemsIndexed(state.slots, key = { position, slot -> "slot-$position-" + slot.key }) { _, slot ->
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -185,7 +187,7 @@ private fun LockerRoot(state: LockerUiState, actions: LockerActions) {
                     }
                 )
             }
-            items(state.presets, key = { "preset-" + it.index }) { preset ->
+            itemsIndexed(state.presets, key = { position, preset -> "preset-$position-" + preset.key }) { _, preset ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         preset.name,
@@ -311,7 +313,7 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
             }
         }
 
-        items(state.items, key = { it.templateId }) { item ->
+        itemsIndexed(state.items, key = { position, item -> "item-$position-" + item.templateId }) { _, item ->
             ItemRow(item, actions)
         }
     }
@@ -394,7 +396,7 @@ private fun StyleSection(state: LockerUiState, actions: LockerActions) {
                     }
             )
         }
-        items(state.styles, key = { it.channel + "|" + it.tag }) { style ->
+        itemsIndexed(state.styles, key = { position, style -> "style-$position-" + style.channel + "|" + style.tag }) { _, style ->
             val label = styleSentence(style.channel, style.tag, style.selected)
             val modifier = Modifier
                 .fillMaxWidth()

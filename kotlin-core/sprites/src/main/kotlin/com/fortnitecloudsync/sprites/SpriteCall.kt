@@ -8,7 +8,7 @@ import com.fortnitecloudsync.eosparties.PartyRequest
 //   GET https://gc.svc.live.fngw.ol.epicgames.com
 //       /api/magpie/v2/deployment/62a9473a2dca46b29ccf17577fcf42d7
 //       /domain/FN1/account/<accountId>/workspace/default/linkMode/live/inventory
-//       ?moduleFilters=70329e8f-f377-4a73-90cf-76b7ace87a07%3A*
+//       ?moduleFilters=70329e8f-f377-4a73-90cf-76b7ace87a07:*
 //       &includeMetadata=true
 //   Authorization: Bearer <EOS token>
 //   User-Agent: <a real agent, never a library default>
@@ -30,8 +30,8 @@ object SpriteCall {
     /** The one count in the Sprite module that is Dust, not a Sprite. */
     const val DUST_KEY = "Currency_ExtractionPoints"
 
-    /** The filter segment, with its percent-encoded colon, exactly as proved. */
-    const val MODULE_FILTER = "70329e8f-f377-4a73-90cf-76b7ace87a07%3A*"
+    /** The filter segment, exactly as the proved call wrote it: a plain colon. */
+    const val MODULE_FILTER = "70329e8f-f377-4a73-90cf-76b7ace87a07:*"
 
     /** The game's own agent. The second agent this route was proved with. */
     const val GAME_USER_AGENT =

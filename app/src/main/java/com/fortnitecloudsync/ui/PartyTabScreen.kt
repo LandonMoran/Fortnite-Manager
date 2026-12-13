@@ -29,7 +29,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fortnitecloudsync.data.ChangeVoice
+import com.fortnitecloudsync.data.ConnectionLine
 import com.fortnitecloudsync.data.Fill
 
 /**
@@ -42,6 +44,9 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
     var kickTarget by remember { mutableStateOf<PartyMemberLine?>(null) }
     var leaveAsked by remember { mutableStateOf(false) }
     val top = rememberTabTop()
+    // The line comes from the connection service. It is only "connected" after a
+    // real answer from Epic, so it is never a claim the app cannot back.
+    val connection by ConnectionLine.line.collectAsStateWithLifecycle()
 
     // The tab says where it is before any button: the count, then his own role.
     val memberCount = state.partyMembers.size
@@ -98,6 +103,12 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.semantics { contentDescription = partyLine }
+                    )
+                    Text(
+                        connection,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { contentDescription = connection }
                     )
                 }
                 OutlinedButton(

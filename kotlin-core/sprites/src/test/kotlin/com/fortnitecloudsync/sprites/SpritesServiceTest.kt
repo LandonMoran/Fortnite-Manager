@@ -15,7 +15,7 @@ import org.junit.Test
 class SpritesServiceTest {
 
     private fun service(transport: UrlAnswers) =
-        SpritesService(transport = transport, nowSeconds = { 1_766_000_000L })
+        SpritesService(transport = transport, newNonce = { NONCE })
 
     private fun fullRead(inventory: PartyResponse = PartyResponse(200, HIS_INVENTORY)) = answers(
         answersTo(SpriteToken.DEFAULT_BASE_URL + SpriteToken.TOKEN_PATH, PartyResponse(200, TOKEN_ANSWER)),
@@ -124,7 +124,7 @@ class SpritesServiceTest {
             service(fullRead(PartyResponse(200, "error code: 1010"))).read("eg1~abc", ACCOUNT)
             fail("expected a SpriteException")
         } catch (e: SpriteException) {
-            assertEquals(SpritesText.FAILED, e.spoken)
+            assertEquals(SpritesText.SERVICE_UNANSWERED, e.spoken)
         }
     }
 
@@ -149,5 +149,77 @@ class SpritesServiceTest {
         assertEquals(1, transport.requests.count { it.url == SpriteCatalog.url() })
         assertEquals(1, transport.requests.count { it.method == "POST" })
         assertEquals(2, transport.requests.count { it.url == SpriteCall.inventoryUrl(ACCOUNT) })
+    }
+
+    @Test
+    fun a_refused_inventory_token_is_minted_again_and_read_once_more() {
+        val inventoryUrl = SpriteCall.inventoryUrl(ACCOUNT)
+        // The first inventory read is refused. Every read after it answers.
+        var firstReadDone = false
+        val transport = answers(
+            answersTo(SpriteToken.DEFAULT_BASE_URL + SpriteToken.TOKEN_PATH, PartyResponse(200, TOKEN_ANSWER)),
+            Pair(
+                { request: com.fortnitecloudsync.eosparties.PartyRequest ->
+                    val first = request.url == inventoryUrl && !firstReadDone
+                    if (first) firstReadDone = true
+                    first
+                },
+                PartyResponse(401, """{"errorCode":"errors.com.epicgames.common.authentication"}""")
+            ),
+            answersTo(inventoryUrl, PartyResponse(200, HIS_INVENTORY)),
+            answersTo(SpriteCatalog.url(), PartyResponse(200, TWO_NAMES))
+        )
+
+        val reading = service(transport).read("eg1~abc", ACCOUNT)
+
+        assertEquals(2, reading.sprites.size)
+        // Two mints and two inventory reads: one try, then one retry.
+        assertEquals(2, transport.requests.count { it.method == "POST" })
+        assertEquals(2, transport.requests.count { it.url == inventoryUrl })
+        val lastMint = transport.requests.filter { it.method == "POST" }.last()
+        assertTrue(
+            "a fresh mint carries a new nonce",
+            lastMint.body.orEmpty().contains("&nonce=$NONCE")
+        )
+    }
+
+    @Test
+    fun a_second_refusal_says_the_true_reason_and_never_the_false_claim() {
+        val inventoryUrl = SpriteCall.inventoryUrl(ACCOUNT)
+        val transport = answers(
+            answersTo(SpriteToken.DEFAULT_BASE_URL + SpriteToken.TOKEN_PATH, PartyResponse(200, TOKEN_ANSWER)),
+            answersTo(inventoryUrl, PartyResponse(401, "{}"))
+        )
+        try {
+            service(transport).read("eg1~abc", ACCOUNT)
+            fail("expected a SpriteException")
+        } catch (e: SpriteException) {
+            assertEquals(SpritesText.TOKEN_REFUSED, e.spoken)
+            assertFalse(
+                "no false claim about his account: " + e.spoken,
+                e.spoken.contains("cannot", ignoreCase = true)
+            )
+            assertFalse(
+                "no false claim about his account: " + e.spoken,
+                e.spoken.contains("not publish", ignoreCase = true)
+            )
+        }
+        // Two inventory reads: the retry after the fresh mint.
+        assertEquals(2, transport.requests.count { it.url == inventoryUrl })
+    }
+
+    @Test
+    fun every_failure_sentence_is_a_full_sentence_about_the_service() {
+        for (line in listOf(
+            SpritesText.FAILED,
+            SpritesText.TOKEN_REFUSED,
+            SpritesText.TOKEN_UNANSWERED,
+            SpritesText.NO_TOKEN,
+            SpritesText.SERVICE_UNANSWERED
+        )) {
+            assertTrue(line, line.endsWith("."))
+            assertFalse(line, line.contains("cannot", ignoreCase = true))
+            assertFalse(line, line.contains("_") )
+        }
     }
 }

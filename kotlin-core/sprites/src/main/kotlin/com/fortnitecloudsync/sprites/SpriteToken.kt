@@ -4,6 +4,7 @@ import com.fortnitecloudsync.eosparties.EpicUserAgent
 import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyTransport
 import java.util.Base64
+import java.util.UUID
 
 // The EOS token the Magpie inventory accepts, as proved live at 13:33 on
 // 2026-12-12.
@@ -16,17 +17,19 @@ import java.util.Base64
 //        &external_auth_type=epicgames_access_token
 //        &external_auth_token=<eg1, URL-encoded>
 //        &deployment_id=62a9473a2dca46b29ccf17577fcf42d7
-//        &nonce=<unix seconds>
+//        &nonce=<a uuid>
 //
 // The reply carries `product_id` `prod-fn`, `sandbox_id` `fn` and the same
 // deployment id, which is how the proved call was checked.
 //
 // The eg1 token is URL-encoded in the body, because it is a form value. The
-// nonce is the unix time in seconds, so the proved call is reproducible.
+// nonce is a random uuid: the service checks it, and a number in its place is
+// what made this call fail on the phone while the same call worked from a
+// server.
 class SpriteToken(
     private val transport: PartyTransport,
     private val baseUrl: String = DEFAULT_BASE_URL,
-    private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1_000L },
+    private val newNonce: () -> String = { UUID.randomUUID().toString() },
     private val userAgent: String = EpicUserAgent.VALUE
 ) {
 
@@ -53,7 +56,7 @@ class SpriteToken(
     /** The one token request. The tests compare this request byte for byte. */
     fun mint(epicAccessToken: String): String {
         if (epicAccessToken.isBlank()) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
-        val nonce = nowSeconds().toString()
+        val nonce = newNonce()
         val response = try {
             transport.send(
                 PartyRequest(
@@ -69,12 +72,14 @@ class SpriteToken(
                 )
             )
         } catch (e: Exception) {
-            throw SpriteException(null, SpritesText.FAILED)
+            throw SpriteException(null, SpritesText.TOKEN_UNANSWERED)
         }
-        if (!response.isSuccess) throw SpriteException(response.status, SpritesText.FAILED)
+        if (!response.isSuccess) {
+            throw SpriteException(response.status, SpritesText.refused(response.status))
+        }
 
         val token = field(response.body, "access_token")
-            ?: throw SpriteException(response.status, SpritesText.FAILED)
+            ?: throw SpriteException(response.status, SpritesText.NO_TOKEN)
         accessToken = token
         val seconds = field(response.body, "expires_in")?.toLongOrNull()
         expiresAtMs = System.currentTimeMillis() + (seconds?.times(1_000L) ?: DEFAULT_TWO_HOURS_MS)

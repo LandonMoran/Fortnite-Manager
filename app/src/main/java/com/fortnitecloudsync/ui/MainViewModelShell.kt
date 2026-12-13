@@ -39,6 +39,7 @@ import com.fortnitecloudsync.data.PartyStatusLine
 import com.fortnitecloudsync.data.ResultDetail
 import com.fortnitecloudsync.data.SharedPreferencesAppSettingsStore
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.service.LinkService
 import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.StatusCache
@@ -103,6 +104,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             Session.retryParty()
             loadFriends()
             refreshParty()
+            // The link is kept by the foreground service, so it stays up when the
+            // app is not in front. A phone without a saved sign-in starts nothing.
+            LinkService.start(getApplication())
         }
     }
 

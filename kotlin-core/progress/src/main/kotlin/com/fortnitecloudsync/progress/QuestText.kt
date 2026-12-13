@@ -47,7 +47,19 @@ class QuestTextApi(
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val userAgent: String = EpicUserAgent.VALUE,
     /** One line per failed read, with the status and Epic's own code. */
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    /**
+     * The transport for the whole list: the one call that asks for gzip and
+     * waits longer than the rest. It is a separate transport because the shared
+     * one must keep its short timeout for every other call.
+     */
+    private val listTransport: PartyTransport = QuestTransport(),
+    /** Where the joined text waits between launches. None means no cache. */
+    private val store: QuestTextStore = NoQuestTextStore,
+    /** How many quest ids one fallback read asks for. */
+    private val batchSize: Int = DEFAULT_BATCH_SIZE,
+    /** A short wait between fallback batches, so the service is not crowded. */
+    private val batchPauseMs: Long = 0L
 ) {
 
     /** template id, in any case and with or without `Quest:`, -> its words. */
@@ -56,14 +68,40 @@ class QuestTextApi(
     private var listLoaded = false
     private var listFailed = false
 
+    /** The saved words are read once, on first use. */
+    private var storeRead = false
+
     fun url(templateId: String): String =
         baseUrl.trimEnd('/') + "/v1/quests/" + templateId + "?lang=en"
 
     /** The one route for every quest at once. */
     fun listUrl(): String = baseUrl.trimEnd('/') + "/v1/quests?lang=en"
 
-    /** The text already read, without a call. */
-    fun cached(templateId: String): QuestText? = cache[key(templateId)]
+    /** The text already read, without a call. The saved words are read first. */
+    fun cached(templateId: String): QuestText? {
+        loadSaved()
+        return cache[key(templateId)]
+    }
+
+    /** True when the words came from the phone, not from this session's calls. */
+    fun fromStore(templateId: String): Boolean {
+        loadSaved()
+        return savedKeys.contains(key(templateId))
+    }
+
+    /** Read the saved words once, and only once. */
+    private fun loadSaved() {
+        if (storeRead) return
+        storeRead = true
+        val saved = runCatching { store.read() }.getOrDefault(emptyMap())
+        if (saved.isEmpty()) return
+        for ((key, text) in saved) {
+            cache.putIfAbsent(key, text)
+            savedKeys.add(key)
+        }
+    }
+
+    private val savedKeys = HashSet<String>()
 
     /**
      * Read the whole list once. True when the list was read; a failed list is
@@ -71,17 +109,15 @@ class QuestTextApi(
      * minute.
      */
     fun fetchAll(): Boolean {
+        loadSaved()
         if (listLoaded) return true
         if (listFailed) return false
         val response = try {
-            transport.send(
+            listTransport.send(
                 PartyRequest(
                     method = "GET",
                     url = listUrl(),
-                    headers = mapOf(
-                        "Accept" to "application/json",
-                        "User-Agent" to userAgent
-                    ),
+                    headers = listHeaders(),
                     body = null
                 )
             )
@@ -103,9 +139,54 @@ class QuestTextApi(
             return false
         }
         cache.putAll(parsed)
+        savedKeys.clear()
         listLoaded = true
+        // Kept on the phone, so the next start has real rows at once.
+        runCatching { store.write(cache) }
+        log("Quest text: the list carried ${parsed.size} quests.")
         return true
     }
+
+    /**
+     * The fallback when the whole list fails: ask for the words of the quests he
+     * owns, in small batches, and keep every answer that arrives.
+     *
+     * Nothing is asked for a quest whose words are already known. One failed id
+     * is remembered, so a long list never repeats a failed read.
+     */
+    fun fetchMissing(templateIds: List<String>): Int {
+        loadSaved()
+        val wanted = LinkedHashMap<String, String>()
+        for (id in templateIds) {
+            val key = key(id)
+            if (cache.containsKey(key) || key in failed) continue
+            wanted.putIfAbsent(key, id)
+        }
+        if (wanted.isEmpty()) return 0
+        val size = batchSize.coerceAtLeast(1)
+        var read = 0
+        var first = true
+        for (batch in wanted.values.chunked(size)) {
+            if (!first && batchPauseMs > 0) runCatching { Thread.sleep(batchPauseMs) }
+            first = false
+            for (id in batch) {
+                if (fetch(id) != null) read += 1
+            }
+        }
+        if (read > 0) {
+            savedKeys.clear()
+            runCatching { store.write(cache) }
+        }
+        log("Quest text: $read of ${wanted.size} quests were read one at a time.")
+        return read
+    }
+
+    /** The whole-list headers: gzip is asked for, because the answer is big. */
+    fun listHeaders(): Map<String, String> = mapOf(
+        "Accept" to "application/json",
+        "User-Agent" to userAgent,
+        "Accept-Encoding" to "gzip"
+    )
 
     /** The text, or null when the read failed or the quest has none. */
     fun fetch(templateId: String): QuestText? {
@@ -142,6 +223,9 @@ class QuestTextApi(
 
     companion object {
         const val DEFAULT_BASE_URL = "https://prod.fn-api.cc"
+
+        /** Twenty ids one request: small enough for a phone, big enough to finish. */
+        const val DEFAULT_BATCH_SIZE = 20
 
         /** `Quest:quest_s44_bp_br_c1_04` and `quest_s44_bp_br_c1_04` are one key. */
         fun key(templateId: String): String =
