@@ -91,7 +91,7 @@ class QuestProgressLineTest {
         val quest = quest("quest_s44_bp_br_c1_04")
 
         assertEquals(1351, quest.completed)
-        assertEquals("1351 of 2000", quest.progressLine(text(TEXT_C1_04)))
+        assertEquals("1,351 of 2,000 done, 68 percent", quest.progressLine(text(TEXT_C1_04)))
     }
 
     @Test
@@ -107,7 +107,7 @@ class QuestProgressLineTest {
         val quest = quest("quest_s44_bp_br_c1_05")
 
         assertTrue(quest.ownCompletions().isEmpty())
-        assertEquals("0 of 2000", quest.progressLine(text(TEXT_C1_04)))
+        assertEquals("0 of 2,000 done, 0 percent", quest.progressLine(text(TEXT_C1_04)))
     }
 
     @Test
@@ -138,7 +138,7 @@ class QuestProgressLineTest {
     fun a_daily_quest_reads_the_number_epic_stored() {
         val quest = quest("quest_daily_noncombat_31")
 
-        assertEquals("2 of 5", quest.progressLine(text(TEXT_DAILY_31)))
+        assertEquals("2 of 5 done, 40 percent", quest.progressLine(text(TEXT_DAILY_31)))
     }
 
     @Test
@@ -146,7 +146,7 @@ class QuestProgressLineTest {
         val quest = progress.quests.first { it.templateId == "Quest:quest_over_target" }
         val over = text("""{"name":"Over","objectives":{"quest_over_target_obj0":{"count":10}}}""")
 
-        assertEquals("10 of 10", quest.progressLine(over))
+        assertEquals("10 of 10 done, 100 percent", quest.progressLine(over))
     }
 
     @Test
@@ -158,14 +158,14 @@ class QuestProgressLineTest {
             "quest_blastberry_discover_pleasantpark":{"count":1},
             "quest_blastberry_discover_pool":{"count":1}}}"""
 
-        assertEquals("2 of 3", quest.progressLine(text(body)))
+        assertEquals("2 of 3 done, 67 percent", quest.progressLine(text(body)))
     }
 
     @Test
     fun a_multi_stage_daily_quest_reads_the_live_number() {
         val quest = quest("quest_s40_ff_ev_search_q02")
 
-        assertEquals("2 of 7", quest.progressLine(text(TEXT_SEARCH_Q02)))
+        assertEquals("2 of 7 done, 29 percent", quest.progressLine(text(TEXT_SEARCH_Q02)))
     }
 
     @Test
