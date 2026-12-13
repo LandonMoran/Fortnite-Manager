@@ -65,7 +65,8 @@ fun SettingsScreen(
     onDiscard: () -> Unit,
     onSave: () -> Unit,
     onPickFile: (String) -> Unit,
-    onRetryFiles: () -> Unit
+    onRetryFiles: () -> Unit,
+    onSayBackup: () -> Unit
 ) {
     // Nothing is opened until he picks a file: the list comes first.
     if (!state.settingsLoaded) {
@@ -190,6 +191,16 @@ fun SettingsScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(4.dp))
+                    // Where his backup is, on its own line, so the three buttons never
+                    // squeeze each other on a phone.
+                    TextButton(
+                        onClick = onSayBackup,
+                        enabled = !state.isLoading,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Say where your newest settings backup is. " +
+                                "The last 10 are kept."
+                        }
+                    ) { Text("Where is my backup?") }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -283,7 +294,7 @@ fun SettingsScreen(
                 } else if (results.isEmpty()) {
                     item {
                         Text(
-                            "No setting matches \"$query\". Clear the search box to list " +
+                            "No setting matches \\\"$query\\\". Clear the search box to list " +
                                 "all settings.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 24.dp)
