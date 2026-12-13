@@ -1,0 +1,39 @@
+name: Quest rows
+
+# One-off job for 1.0.36. It rewrites the quest row sentences on this branch
+# with the scripts in .ci, then removes itself and the scripts in the same
+# commit, so main gets only the real change.
+#
+# Deleted after it runs.
+
+on:
+  push:
+    branches: [ "fix/quest-xp-on-completion" ]
+
+permissions:
+  contents: write
+
+jobs:
+  rewrite:
+    name: Rewrite the quest rows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: fix/quest-xp-on-completion
+          fetch-depth: 0
+
+      - name: Rewrite
+        run: |
+          set -e
+          python3 .ci/a.py
+          python3 .ci/b.py
+          python3 .ci/c.py
+          rm -f .ci/a.py .ci/b.py .ci/c.py .github/workflows/quest-rows.yml
+          rmdir .ci 2>/dev/null || true
+          git config user.name "Buffy"
+          git config user.email "buffly@users.noreply.github.com"
+          git add -A
+          git commit -m "Quests: XP is paid on completion, so no row says claimed (1.0.36)"
+          git push origin HEAD:fix/quest-xp-on-completion
