@@ -98,6 +98,8 @@ data class ShellActions(
     val promoteMember: (String, String) -> Unit = { _, _ -> },
     val kickMember: (String, String) -> Unit = { _, _ -> },
     val friendQuery: (String) -> Unit = {},
+    /** Read the whole friends list again. The search field never sends. */
+    val loadFriends: () -> Unit = {},
     val inviteFriend: (Friend) -> Unit = {},
     val openPartyChat: () -> Unit = {},
     val openWhisper: (Friend) -> Unit = {},

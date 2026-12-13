@@ -3,6 +3,7 @@ package com.fortnitecloudsync.data
 import com.fortnitecloudsync.eosparties.PartyInfo
 import com.fortnitecloudsync.eosparties.PartyMember
 import com.fortnitecloudsync.eosparties.PartyState
+import java.util.Locale
 
 /**
  * The mode he last picked, kept so the status line still has a mode when the party
@@ -53,12 +54,12 @@ object PartyStatusLine {
 
         val code = playlistCode(party, selfAccountId)
         val named = code?.let { describe(it) }
-        val modeName = named?.first ?: usual.modeName
         val size = party.members.size.takeIf { it > 0 }
             ?: party.memberIds.size.takeIf { it > 0 }
             ?: 1
-        val teamWord = named?.second
-            ?: if (code != null) teamFromSize(size) else usual.teamWord
+        // The mode comes from the party's playlist and from nowhere else. A party
+        // that names no known playlist says so, instead of a remembered mode.
+        val teamWord = named?.second ?: if (named != null) teamFromSize(size) else ""
         val fill = fillSetting(party, selfAccountId) ?: usual.fill
         val leader = if (party.leaderId.isNotBlank() && party.leaderId == selfAccountId) {
             "You are the leader."
@@ -66,22 +67,40 @@ object PartyStatusLine {
             "You are not the leader."
         }
 
+        val mode = modeLabel(named?.first, teamWord)
         return when (wording) {
             Wording.SHORT ->
-                "$modeName, $teamWord, ${fillWord(fill)}. ${partyWord(size)}. $leader"
+                "$mode ${fillWord(fill)}. ${partyWord(size)}. $leader"
             Wording.FRIENDLY ->
-                "You are in $modeName, $teamWord, ${fillWord(fill)}. " +
+                "You are in a party. $mode ${fillWord(fill)}. " +
                     "${partyWord(size)}. $leader"
         }
     }
 
-    /** The line when there is no party. */
-    fun noParty(usual: UsualMode, wording: Wording = Wording.SHORT): String = when (wording) {
-        Wording.SHORT ->
-            "No party. Your usual mode is ${usual.modeName}, ${usual.teamWord}, ${fillWord(usual.fill)}."
-        Wording.FRIENDLY ->
-            "You are not in a party. Your usual mode is " +
-                "${usual.modeName}, ${usual.teamWord}, ${fillWord(usual.fill)}."
+    /**
+     * The line when there is no party. No mode is said, because the party is the
+     * only place a mode comes from.
+     */
+    fun noParty(usual: UsualMode, wording: Wording = Wording.SHORT): String =
+        "Mode, not in a party."
+
+    /** `Mode, Zero Build Solos.` A party that names no known playlist says so. */
+    fun modeLabel(modeName: String?, teamWord: String?): String {
+        val team = teamPlural(teamWord)
+        return when {
+            modeName.isNullOrBlank() -> "Mode, not known from the party."
+            team.isNullOrBlank() -> "Mode, $modeName."
+            else -> "Mode, $modeName $team."
+        }
+    }
+
+    /** `solo` -> `Solos`, for the plain label the screen says. */
+    fun teamPlural(teamKey: String?): String? = when (teamKey.orEmpty().lowercase(Locale.US)) {
+        "solo" -> "Solos"
+        "duo" -> "Duos"
+        "trio" -> "Trios"
+        "squad" -> "Squads"
+        else -> null
     }
 
     /** The playlist code the party record carries, if it carries one. */

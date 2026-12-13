@@ -309,6 +309,16 @@ class SessionKeeper(
      * away once, mint a fresh one through the proven chain, and answer it. The
      * caller retries its call one time; nothing here loops.
      */
+    /**
+     * A fresh Epic `eg1` token now, for a service that refused the saved one.
+     * The device key renews it first, so no browser and no code are needed.
+     */
+    fun freshEpicToken(): String? = synchronized(partyLock) {
+        val saved = store.read() ?: return null
+        store.write(saved.copy(epicExpiresAtMs = 0L))
+        epicToken()
+    }
+
     fun renewPartyToken(): String? = synchronized(partyLock) {
         party.discard()
         log("Party token: the party service refused the party token. Minting a fresh one.")
@@ -405,7 +415,7 @@ class SessionKeeper(
             "Epic could not confirm your saved sign-in. Check your connection, then sign in again."
 
         /** The party token failed. The Epic sign-in is still good, and saying so matters. */
-        const val PARTY_REFUSED = PartyException.PARTY_LINK_REFUSED
+        const val PARTY_REFUSED = PartyException.PARTY_UNAVAILABLE
 
         /** A party failure is forgotten after this long, so a later call tries again. */
         const val PARTY_RETRY_AFTER_MS = 10_000L

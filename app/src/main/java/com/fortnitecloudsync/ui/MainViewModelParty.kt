@@ -252,6 +252,54 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         if (settings.announceJoinLeave) sayPartyChanges(changes)
     }
 
+    /**
+     * Read the whole friends list once, on the Epic `eg1` token.
+     *
+     * The list is read from `/friends/api/v1/{me}/friends`, the route the game
+     * reads, and the summary is the fallback. A failed read gets one more try
+     * with a freshly minted `eg1` token; only then does the screen say it failed.
+     */
+    fun loadFriends() {
+        if (_state.value.friendsBusy) return
+        val account = Session.accountId() ?: return
+        _state.value = _state.value.copy(friendsBusy = true)
+        viewModelScope.launch {
+            var list = withContext(Dispatchers.IO) {
+                readFriends(account) { Session.epicToken() }
+            }
+            if (list == null) {
+                list = withContext(Dispatchers.IO) {
+                    readFriends(account) { Session.freshEpicToken() }
+                }
+            }
+            if (list == null) {
+                _state.value = _state.value.copy(friendsBusy = false, friendsLoaded = true)
+                speak(Friends.READ_FAILED)
+                return@launch
+            }
+            _state.value = _state.value.copy(
+                friendsBusy = false,
+                friendsLoaded = true,
+                friends = list,
+                friendResults = filterFriends(list, _state.value.friendQuery)
+            )
+        }
+    }
+
+    private fun readFriends(account: String, token: () -> String?): List<Friend>? {
+        val reader = Friends(
+            transport = UrlConnectionTransport(),
+            accessToken = token,
+            accountId = account,
+            log = StatusLog::add
+        )
+        return runCatching { reader.all().takeIf { !reader.lastReadFailed } }.getOrNull()
+    }
+
+    /** Filter the list already read: name order, and every friend when blank. */
+    internal fun filterFriends(all: List<Friend>, query: String): List<Friend> =
+        FriendFilter.of(all, query)
+
     /** The party read's token, with no sentence when it is missing. */
     private fun watchApi(): EosPartyApi? {
         val account = Session.accountId() ?: return null

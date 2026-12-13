@@ -72,9 +72,9 @@ internal fun PresenceTab(state: PresenceUiState) {
         )
 
         Text(
-            "Mode. ${state.mode}",
+            "Mode, ${state.mode}",
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.semantics { contentDescription = "Mode. ${state.mode}" }
+            modifier = Modifier.semantics { contentDescription = "Mode, ${state.mode}" }
         )
 
         Text(

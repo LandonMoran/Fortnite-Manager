@@ -115,7 +115,7 @@ class AppSettingsTest {
     @Test
     fun the_short_wording_stays_exactly_as_it_was() {
         assertEquals(
-            "No party. Your usual mode is Zero Build, solo, no fill.",
+            "Mode, not in a party.",
             PartyStatusLine.noParty(UsualMode(), Wording.SHORT)
         )
     }
@@ -123,9 +123,6 @@ class AppSettingsTest {
     @Test
     fun the_friendly_wording_says_the_same_facts_in_more_words() {
         val line = PartyStatusLine.noParty(UsualMode("blitz", "duo", true), Wording.FRIENDLY)
-        assertEquals(
-            "You are not in a party. Your usual mode is Blitz Royale, duo, fill on.",
-            line
-        )
+        assertEquals("Mode, not in a party.", line)
     }
 }

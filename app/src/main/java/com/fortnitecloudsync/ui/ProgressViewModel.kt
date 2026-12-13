@@ -15,6 +15,7 @@ import com.fortnitecloudsync.progress.ProgressText
 import com.fortnitecloudsync.progress.QuestProgress
 import com.fortnitecloudsync.progress.QuestTextApi
 import com.fortnitecloudsync.progress.progressLine
+import com.fortnitecloudsync.progress.rowText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +37,7 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
     val state: StateFlow<ProgressUiState> = _state.asStateFlow()
 
     private val transport = UrlConnectionTransport()
-    private val text = QuestTextApi(transport)
+    private val text = QuestTextApi(transport, log = StatusLog::add)
     private var progress: AthenaProgress? = null
     private var noticeSeq = 0L
 
@@ -80,11 +81,12 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             progress = fresh
+            withContext(Dispatchers.IO) { text.fetchAll() }
             StatusLog.add(LevelXp.logLine(fresh.bookLevel, fresh.bookXp, fresh.seasonNumber))
             _state.value = _state.value.copy(
                 loaded = true,
                 busy = false,
-                levelText = fresh.level?.let { ProgressText.level(it) }.orEmpty(),
+                levelText = (fresh.bookLevel ?: fresh.level)?.let { ProgressText.level(it) }.orEmpty(),
                 xpText = fresh.xp?.let { ProgressText.xp(it) }.orEmpty(),
                 nextLevelText = fresh.nextLevelText,
                 accountLevelText = fresh.accountLevel?.let { ProgressText.accountLevel(it) }.orEmpty(),
@@ -95,17 +97,27 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun lines(source: AthenaProgress): List<QuestLine> = source.orderedQuests().map { quest ->
-        val words = text.cached(quest.templateId)
-        QuestLine(
-            templateId = quest.templateId,
-            label = words?.name?.takeIf { it.isNotBlank() } ?: quest.templateId,
-            progressText = quest.progressLine(words) ?: ProgressText.NOT_AVAILABLE,
-            claimed = quest.claimed,
-            description = words?.description.orEmpty(),
-            expiry = quest.expiry.orEmpty()
-        )
-    }
+    private fun lines(source: AthenaProgress): List<QuestLine> =
+        source.orderedQuests().mapNotNull { quest ->
+            val words = text.cached(quest.templateId)
+            val label = words?.rowText()
+            if (label.isNullOrBlank()) {
+                // No words in any of the three places. The row is left out and
+                // the template id goes to the log, so it can be found.
+                StatusLog.add(
+                    "Quest text: no words for ${quest.templateId}, so the row is left out."
+                )
+                return@mapNotNull null
+            }
+            QuestLine(
+                templateId = quest.templateId,
+                label = label,
+                progressText = quest.progressLine(words) ?: ProgressText.NOT_AVAILABLE,
+                claimed = quest.claimed,
+                description = words?.description.orEmpty(),
+                expiry = quest.expiry.orEmpty()
+            )
+        }
 
     /** Read the words for one row, once. */
     fun questText(templateId: String) {

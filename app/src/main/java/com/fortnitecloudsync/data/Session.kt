@@ -113,6 +113,9 @@ object Session {
         launcher ?: LaunchToken(savedToken = { epicToken() }, log = StatusLog::add)
             .also { launcher = it }
 
+    /** A fresh `eg1` token now, for a service that refused the saved one. */
+    fun freshEpicToken(): String? = keeper?.freshEpicToken()
+
     /** The EAS token the party and chat services accept. */
     fun partyToken(): String? = keeper?.partyToken()
 

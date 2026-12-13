@@ -15,9 +15,9 @@ class FetchPartyState(private val api: EosPartyApi) {
         if (!response.isSuccess) {
             // A refusal is the party link, not the Epic sign-in.
             val sentence = if (response.status == 401 || response.status == 403) {
-                PartyException.PARTY_LINK_REFUSED
+                PartyException.PARTY_UNAVAILABLE
             } else {
-                "I could not load your party."
+                PartyException.PARTY_UNAVAILABLE
             }
             throw PartyException.fromMessage("reading your party", response.status, sentence)
         }
@@ -29,9 +29,9 @@ class FetchPartyState(private val api: EosPartyApi) {
         if (response.status == 404) return null
         if (!response.isSuccess) {
             val sentence = if (response.status == 401 || response.status == 403) {
-                PartyException.PARTY_LINK_REFUSED
+                PartyException.PARTY_UNAVAILABLE
             } else {
-                "I could not load that party."
+                PartyException.PARTY_UNAVAILABLE
             }
             throw PartyException.fromMessage("reading the party", response.status, sentence)
         }

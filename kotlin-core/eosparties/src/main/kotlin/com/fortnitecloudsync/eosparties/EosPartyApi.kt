@@ -53,16 +53,17 @@ class EosPartyApi(
             val renewed = runCatching { renewToken?.invoke() }.getOrNull()
             if (!renewed.isNullOrBlank() && renewed != token) {
                 log(
-                    "Party call: $operation was refused (HTTP ${response.status})" +
-                        epicCode(response) + ". Trying once more with a fresh party token."
+                    "Party call: $operation ($method $path) was refused " +
+                        "(HTTP ${response.status})" + epicCode(response) +
+                        ". Trying once more with a fresh party token."
                 )
                 response = send(renewed, method, path, body, operation)
             }
         }
         if (response.refused) {
             log(
-                "Party call: $operation failed (HTTP ${response.status})" +
-                    epicCode(response) + "."
+                "Party call: $operation ($method $path) failed " +
+                    "(HTTP ${response.status})" + epicCode(response) + "."
             )
         }
         return response

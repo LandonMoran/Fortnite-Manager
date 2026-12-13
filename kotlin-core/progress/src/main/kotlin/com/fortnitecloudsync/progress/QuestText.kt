@@ -2,6 +2,7 @@ package com.fortnitecloudsync.progress
 
 import com.fortnitecloudsync.eosparties.EpicUserAgent
 import com.fortnitecloudsync.eosparties.Json
+import com.fortnitecloudsync.eosparties.PartyException
 import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyTransport
 import java.util.Locale
@@ -44,7 +45,9 @@ data class ObjectiveProgress(val id: String, val value: Int, val needed: Int)
 class QuestTextApi(
     private val transport: PartyTransport,
     private val baseUrl: String = DEFAULT_BASE_URL,
-    private val userAgent: String = EpicUserAgent.VALUE
+    private val userAgent: String = EpicUserAgent.VALUE,
+    /** One line per failed read, with the status and Epic's own code. */
+    private val log: (String) -> Unit = {}
 ) {
 
     /** template id, in any case and with or without `Quest:`, -> its words. */
@@ -83,14 +86,19 @@ class QuestTextApi(
                 )
             )
         } catch (e: Exception) {
+            log("Quest text: the list did not answer.")
             listFailed = true
             return false
         }
         if (!response.isSuccess) {
+            val code = PartyException.epicErrorCode(response.body)
+            val codePart = if (code.isNullOrBlank()) "" else " [$code]"
+            log("Quest text: the list failed (HTTP ${response.status})$codePart.")
             listFailed = true
             return false
         }
         val parsed = parseAll(response.body) ?: run {
+            log("Quest text: the list answer carried no quests.")
             listFailed = true
             return false
         }

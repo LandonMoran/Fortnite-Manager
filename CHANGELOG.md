@@ -2,6 +2,49 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.39] - 2026-12-13
+
+### Fixed - five faults he hit on the phone
+- **The friends list loads, and the invite window shows it.** The list is read
+  from `/friends/api/v1/{me}/friends` on the Epic `eg1` token, with the summary
+  as the fallback: the same summary URL answers 401 with the party token, proved
+  live today. The search field filters the list he already has as he types. It
+  never sends a request and never says no friend while the list is loading.
+  Each row says the name, then presence when Epic sent one.
+- **A failed friends read says so plainly.**
+  `The friends list did not load. It will try again.`
+  It retries once with a freshly minted `eg1` token, and every failure writes one
+  log line with the HTTP status and Epic's own code.
+- **The party line tells the truth after a real failure.**
+  `The party service is not answering. Friends and quests still work.`
+  The party calls keep their own token, the friends and quest calls keep the
+  `eg1` token, and the log names the step, the method, the path, the status and
+  Epic's `errorCode` for the token chain and for each party call.
+- **The mode comes from the party, and nowhere else.** The status line reads the
+  party's playlist and says a plain label: `Mode, Zero Build Solos.` A party that
+  names no known playlist says `Mode, not known from the party.`, and no party
+  says `Mode, not in a party.` The words usual mode are gone from every spoken
+  line.
+- **A quest row says real quest text.** The objective description comes first,
+  then the quest description, then a word-like name. A template id, an internal
+  name, an empty string or null is never a row. A quest with none of the three
+  is left out, and one log line names its template id.
+- **The level is the number the profile holds.** Level, XP and the XP to the next
+  level come from `book_level`, `book_xp` and `season_num` in the athena profile.
+  A missing level states no level. A fixture profile pins the arithmetic:
+  level 23 with 40,602 XP says `39,398 XP to level 24.`
+
+### Tests
+- `FriendsListRouteTest`: the list route with the `eg1` token, presence, the
+  summary fallback, and the failed list.
+- `FriendsListTest`: the filter as he types, name order, presence, the heading,
+  and the exact failure line.
+- `QuestTextFallbackTest`: the three text places in order, a template name
+  rejected, a wordless quest left out and logged, and a real quest kept.
+- `LevelFixtureTest`: a profile fixture pins the level, the XP and the next-level
+  arithmetic, and a profile with no level states none.
+- `StatusLineTest`, `AppSettingsTest`, `BuildFeaturesTest`: the new mode labels.
+
 ## [1.0.38] - 2026-12-13
 
 ### Fixed — a party failure is not permanent
