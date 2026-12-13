@@ -58,7 +58,13 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
         partyFailure != null -> partyFailure
         state.partyBusy -> "Reading the party now."
         !state.partyLoaded -> "The party is not read yet. Choose Refresh the party."
-        else -> PartySpeechTruth.partyLine(memberCount, state.leaderKnown, state.isLeader)
+        // No party at all is not "no players in the party": the tab says which.
+        else -> PartySpeechTruth.partyLine(
+            memberCount,
+            state.leaderKnown,
+            state.isLeader,
+            hasParty = state.partyId.isNotBlank()
+        )
     }
 
     kickTarget?.let { member ->
