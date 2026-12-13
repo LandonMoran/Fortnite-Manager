@@ -100,8 +100,14 @@ class PartySpeechTruthTest {
         val broken = PartySpeechTruth.readFailureLine(
             com.fortnitecloudsync.eosparties.PartyException.sentenceFor("reading your party", 500)
         )
-        assertTrue("the reason is not drawn", busy != null && busy.isNotBlank())
-        assertTrue("the line is not one full sentence", busy!!.endsWith("."))
+        assertEquals(
+            "The party service is busy for reading your party. Wait a moment and try again.",
+            busy
+        )
+        assertEquals(
+            "The party service had a problem with reading your party. Try again in a moment.",
+            broken
+        )
         assertTrue("a busy service and a broken one read the same", busy != broken)
         assertNull("a blank reason is drawn", PartySpeechTruth.readFailureLine("  "))
         assertNull("an old reason is kept after a good read", PartySpeechTruth.readFailureLine(null))
