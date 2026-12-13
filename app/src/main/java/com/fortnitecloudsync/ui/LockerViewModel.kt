@@ -286,7 +286,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                         choice.copy(selected = choice.tag == tag)
                     }
                 )
-                speak("Equipped $name with the $tag style. It is on your character now.")
+                speak("Equipped $name with the ${styleWord(tag)} style. It is on your character now.")
             } catch (e: LockerException) {
                 speak(e.speakable)
             } catch (e: Exception) {
