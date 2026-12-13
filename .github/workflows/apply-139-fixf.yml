@@ -1,0 +1,26 @@
+name: Apply 1.0.39 fix f
+
+on:
+  push:
+    branches: [ "fix/1.0.39" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply
+        run: |
+          set -euo pipefail
+          python3 ci/fix139f.py
+          rm -f ci/fix139f.py .github/workflows/apply-139-fixf.yml
+          git config user.name "Fortnite Cloud Sync"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Full sentences for the mode line, and the friends order, for 1.0.39"
+          git push
