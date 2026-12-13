@@ -217,28 +217,26 @@ class QuestListTest {
     }
 
     @Test
-    fun one_row_says_the_count_the_percent_and_the_xp() {
+    fun one_row_says_the_count_then_the_xp() {
         val rows = QuestFilters.sections(entries(), QuestFilter.CLOSEST_TO_DONE, NOW)
         val sentence = rows.first().rows.first().sentence
 
         assertEquals(
-            "Damage opponents beyond 50 meters. 1,358 of 2,000 done, 68 percent. " +
-                "10,000 XP.",
+            "Damage opponents beyond 50 meters. 1,358 of 2,000. 10,000 XP.",
             sentence
         )
     }
 
     @Test
-    fun a_finished_quest_says_done_and_its_xp_and_never_claimed() {
+    fun a_finished_quest_keeps_its_fraction_says_completed_then_its_xp() {
         val done = entries().first { it.templateId == "Quest:quest_s44_bp_br_c1_06" }
         val sentence = done.sentence()
 
-        // The profile marks a finished quest Claimed, and Epic pays the XP then.
-        assertEquals("Search chests. Done. 10,000 XP. XP paid.", sentence)
+        // A done quest keeps its 5 of 5, and the word comes after the fraction.
+        assertEquals("Search chests. 3 of 3. Completed. 10,000 XP.", sentence)
         assertFalse(sentence, sentence.contains("claim", ignoreCase = true))
 
-        // A quest at its target that the profile still calls Active is done, and
-        // the app does not yet say the XP is paid.
+        // A quest at its target that the profile still calls Active is complete too.
         val atTarget = QuestEntry(
             quest = quest(
                 "Quest:quest_at_target",
@@ -249,24 +247,28 @@ class QuestListTest {
             category = QuestCategory.OTHER,
             place = QuestPlace.OTHER
         )
-        assertEquals("Eliminate opponents. Done. 5,000 XP.", atTarget.sentence())
-        assertFalse(atTarget.xpPaid)
+        assertEquals("Eliminate opponents. 5 of 5. Completed. 5,000 XP.", atTarget.sentence())
+        assertTrue(atTarget.complete)
     }
 
     @Test
-    fun no_row_of_any_filter_says_claimed() {
+    fun no_row_of_any_filter_says_claimed_done_percent_or_xp_paid() {
         QuestFilter.values().forEach { filter ->
             QuestFilters.sections(entries(), filter, NOW)
                 .flatMap { it.rows }
                 .forEach { row ->
-                    assertFalse(row.sentence, row.sentence.contains("claim", ignoreCase = true))
+                    val words = row.sentence
+                    assertFalse(filter.spoken, words.contains("claim", ignoreCase = true))
+                    assertFalse(filter.spoken, words.contains("done", ignoreCase = true))
+                    assertFalse(filter.spoken, words.contains("percent", ignoreCase = true))
+                    assertFalse(filter.spoken, words.contains("XP paid", ignoreCase = true))
                 }
         }
     }
 
     @Test
     fun the_four_of_five_example_reads_exactly_as_he_wrote_it() {
-        assertEquals("4 of 5 done, 80 percent", QuestTarget(4, 5).line())
+        assertEquals("4 of 5", QuestTarget(4, 5).line())
     }
 
     @Test
@@ -404,13 +406,14 @@ class QuestListTest {
     }
 
     @Test
-    fun a_quest_with_no_target_says_progress_is_not_available_and_never_a_percent() {
+    fun a_quest_with_no_target_says_no_fraction_and_no_guess() {
         val entry = entries().first { it.templateId == "Quest:quest_unknown_target" }
         val sentence = entry.sentence()
 
         assertNull(entry.target())
-        assertTrue(sentence, sentence.contains("Progress not available"))
-        assertFalse(sentence, sentence.contains("percent"))
+        // The quest text, and nothing that could be mistaken for a count.
+        assertEquals("Unknown Quest.", sentence)
+        assertFalse(sentence, sentence.contains(" of "))
         assertEquals("Other", entry.category.label)
     }
 
@@ -420,8 +423,8 @@ class QuestListTest {
         val sentence = entry.sentence()
 
         assertNull(entry.xp)
+        assertEquals("Talk to Aria. 0 of 1.", sentence)
         assertFalse(sentence, sentence.contains("XP"))
-        assertTrue(sentence, sentence.contains("0 of 1 done, 0 percent"))
         assertFalse(sentence, sentence.contains("claim", ignoreCase = true))
     }
 
@@ -473,8 +476,7 @@ class QuestListTest {
             .flatMap { it.rows }
             .first { it.templateId == "Quest:quest_s44_bp_br_c1_04" }
         assertEquals(
-            "Damage opponents beyond 50 meters. 1,358 of 2,000 done, 68 percent. " +
-                "10,000 XP.",
+            "Damage opponents beyond 50 meters. 1,358 of 2,000. 10,000 XP.",
             row.sentence
         )
 

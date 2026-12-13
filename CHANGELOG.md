@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.37] - 2026-12-13
+
+### Changed — a quest row reads like a progress bar
+- **A row says four things in this order:** the quest text, the count as a plain
+  fraction, `Completed` once it is done, then the XP. For example
+  `Damage opponents beyond 50 meters. 1,358 of 2,000. 10,000 XP.`
+- **A done quest keeps its fraction**, for example
+  `Eliminate opponents in a single match. 5 of 5. Completed. 10,000 XP.`
+- **No row says `done`, `Done`, a percent or `XP paid.`** The fraction is the
+  whole count.
+- **A quest with no known target says no count**, for example
+  `Talk to Aria. 10,000 XP.` Nothing is guessed.
+- **Nothing else moved:** the seven filters, `Closest to done` as the default,
+  the same fraction for the count filters, `Quests, 298 quests`, the sixty-second
+  read, `Updated 1 minute ago.`, and the words `claimed` and `not claimed` only
+  on Battle Pass tier reward rows.
+
 ## [1.0.36] - 2026-12-13
 
 ### Fixed — a quest has no claim step

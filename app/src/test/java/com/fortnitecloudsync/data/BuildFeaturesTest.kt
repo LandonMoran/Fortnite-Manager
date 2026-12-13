@@ -123,7 +123,7 @@ class BuildFeaturesTest {
         val groups = QuestFilters.sections(listOf(entry), QuestFilter.CLOSEST_TO_DONE, 0L)
 
         val sentence = groups.single().rows.single().sentence
-        assertTrue(sentence, sentence.contains("3 of 10 done, 30 percent"))
+        assertTrue(sentence, sentence.contains("3 of 10"))
         assertTrue(sentence, sentence.contains("10,000 XP"))
         assertEquals("Closest to done. 1 quest.", QuestFilters.resultLine(QuestFilter.CLOSEST_TO_DONE, 1))
     }

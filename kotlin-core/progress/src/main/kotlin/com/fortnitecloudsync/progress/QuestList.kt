@@ -76,17 +76,13 @@ enum class QuestRhythm { DAILY, WEEKLY, NONE }
  */
 data class QuestTarget(val done: Int, val target: Int) {
 
-    val percent: Int
-        get() = if (target <= 0) 0 else Math.round(filled * 100f / target)
-
     val complete: Boolean get() = target > 0 && done >= target
 
     val fraction: Double get() = if (target <= 0) 0.0 else filled.toDouble() / target
 
-    /** `1,358 of 2,000 done, 68 percent` */
+    /** `1,358 of 2,000`. A plain fraction, the way a progress bar reads. */
     fun line(): String =
-        ProgressText.grouped(filled) + " of " + ProgressText.grouped(target) +
-            " done, " + percent + " percent"
+        ProgressText.grouped(filled) + " of " + ProgressText.grouped(target)
 
     private val filled: Int get() = done.coerceIn(0, target)
 }
@@ -130,16 +126,6 @@ data class QuestEntry(
     /** True when the quest is done: claimed by him, or at its target. */
     val complete: Boolean get() = claimed || target()?.complete == true
 
-    /**
-     * True when the profile says the XP is already in the account.
-     *
-     * Epic pays quest XP when the quest is finished, so there is no claim step.
-     * The profile marks a paid quest `Claimed`, and that mark is the only proof
-     * the app has. A quest at its target that is still `Active` is done, and the
-     * app does not yet know the XP has arrived.
-     */
-    val xpPaid: Boolean get() = claimed && xp != null
-
     /** The share of the target filled, or null when the target is not known. */
     val fraction: Double? get() = target()?.fraction
 
@@ -164,7 +150,7 @@ data class QuestEntry(
         }
 
     /** The one sentence the row says. */
-    fun sentence(): String = QuestSentence.of(description, target(), xp, claimed, xpPaid)
+    fun sentence(): String = QuestSentence.of(description, target(), xp, claimed)
 
     /** Every word the group, place and reset rules may read, in lower case. */
     fun searchText(): String {
@@ -400,13 +386,15 @@ data class QuestGroupRows(val name: String, val rows: List<QuestRow>)
 data class QuestRow(val templateId: String, val sentence: String)
 
 /**
- * The one sentence a quest row says. It never holds a bare number: the progress
- * part is the two numbers and the percent, "Done", or "Progress not available".
- * A quest with no XP says nothing about XP. No id or template name is read.
+ * The one sentence a quest row says, in the order he asked for: the quest text,
+ * then its progress as a plain fraction such as `3 of 5`, then `Completed` once
+ * it is done, then the XP. A done quest keeps its fraction, `5 of 5`.
  *
- * A quest has no claim step: Epic pays the XP when the quest is finished. So a
- * row never says claimed or not claimed. A finished quest says "Done", and when
- * the profile shows the XP is already paid the row adds "XP paid".
+ * A quest whose target is not known says no fraction and no guess. A quest that
+ * pays no XP says nothing about XP. No id or template name is read.
+ *
+ * A quest has no claim step: Epic pays the XP when the quest is finished, so a
+ * row never says claimed or not claimed.
  */
 object QuestSentence {
 
@@ -422,29 +410,20 @@ object QuestSentence {
         description: String?,
         target: QuestTarget?,
         xp: Int?,
-        claimed: Boolean,
-        xpPaid: Boolean = false
+        claimed: Boolean
     ): String {
         val parts = ArrayList<String>(4)
         parts.add(description?.takeIf { it.isNotBlank() } ?: NO_TEXT)
-        val complete = claimed || target?.complete == true
-        parts.add(
-            when {
-                complete -> "Done"
-                target == null -> "Progress not available"
-                else -> target.line()
-            }
-        )
+        // The count as a progress bar reads it. A done quest keeps its 5 of 5.
+        if (target != null) parts.add(target.line())
+        if (claimed || target?.complete == true) parts.add("Completed")
         // A quest that pays no XP says nothing about XP, and 0 is never said.
-        val amount = xp?.takeIf { it > 0 }
-        if (amount != null) parts.add(SeasonXpText.amount(amount))
-        // One short sentence, only when the profile shows the XP was paid.
-        if (xpPaid && complete && amount != null) parts.add("XP paid")
+        xp?.takeIf { it > 0 }?.let { parts.add(SeasonXpText.amount(it)) }
         return parts.joinToString(". ") + "."
     }
 
     fun of(entry: QuestEntry): String =
-        of(entry.description, entry.target(), entry.xp, entry.claimed, entry.xpPaid)
+        of(entry.description, entry.target(), entry.xp, entry.claimed)
 
     /** `Damage opponents beyond 50 meters is complete.` Said once, on a live read. */
     fun completion(description: String?): String =

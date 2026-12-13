@@ -106,7 +106,7 @@ class QuestTextTest {
             expiry = null
         )
 
-        assertEquals("1 of 1 done, 100 percent", quest.progressLine(text))
+        assertEquals("1 of 1", quest.progressLine(text))
         assertNull("the target is not in the profile", quest.progressLine(null))
     }
 

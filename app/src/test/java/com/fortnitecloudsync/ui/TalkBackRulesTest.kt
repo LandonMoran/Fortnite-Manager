@@ -44,18 +44,20 @@ class TalkBackRulesTest {
 
     // Rule 2: each row is one node that reads as one sentence.
     @Test
-    fun a_quest_row_is_one_sentence_with_its_count_and_percent() {
+    fun a_quest_row_is_one_sentence_with_its_count_and_xp() {
         val row = QuestRowLine(
             "Quest_S44_BP_BR_C1_04",
-            "Damage opponents beyond 50 meters. 1,358 of 2,000 done, 68 percent. " +
-                "10,000 XP."
+            "Damage opponents beyond 50 meters. 1,358 of 2,000. 10,000 XP."
         )
-        assertTrue(row.sentence, row.sentence.contains("1,358 of 2,000 done, 68 percent"))
+        assertTrue(row.sentence, row.sentence.contains("1,358 of 2,000. 10,000 XP"))
         assertFalse(row.sentence, row.sentence.contains("  "))
         assertFalse(row.sentence, row.sentence.contains("Quest_S44"))
         assertFalse(row.sentence, row.sentence.contains("_"))
         // Epic pays quest XP on completion, so no quest row has a claim step.
         assertFalse(row.sentence, row.sentence.contains("claim", ignoreCase = true))
+        // The count is a plain fraction, with no word and no percent.
+        assertFalse(row.sentence, row.sentence.contains("done", ignoreCase = true))
+        assertFalse(row.sentence, row.sentence.contains("percent"))
     }
 
     private fun reward(claimed: Boolean = false) = RewardRowLine(
@@ -208,35 +210,42 @@ class TalkBackRulesTest {
 
     // Rule 8: numbers read naturally, and no id or template name is read as words.
     @Test
-    fun progress_is_two_numbers_a_percent_and_a_finished_quest_says_done() {
+    fun progress_is_a_plain_fraction_and_a_done_quest_says_completed() {
         val open = QuestRowLine(
             "q",
-            "Damage opponents beyond 50 meters. 1,358 of 2,000 done, 68 percent. 10,000 XP."
+            "Damage opponents beyond 50 meters. 1,358 of 2,000. 10,000 XP."
         ).sentence
-        assertTrue(open.contains("1,358 of 2,000 done, 68 percent"))
-        assertTrue(open.contains("10,000 XP"))
+        assertTrue(open.contains("1,358 of 2,000. 10,000 XP"))
         assertFalse(open.contains("quest_", ignoreCase = true))
 
+        // The order he asked for: the text, the count, Completed, then the XP.
         val done = QuestRowLine(
             "q",
-            "Damage opponents beyond 50 meters. Done. 10,000 XP. XP paid."
+            "Eliminate opponents in a single match. 5 of 5. Completed. 10,000 XP."
         ).sentence
-        assertTrue(done.contains("Damage opponents beyond 50 meters. Done."))
-        assertTrue(done.contains("10,000 XP. XP paid."))
-        assertFalse(done.contains("claim", ignoreCase = true))
+        val count = done.indexOf("5 of 5")
+        val completed = done.indexOf("Completed")
+        val xp = done.indexOf("10,000 XP")
+        assertTrue(done, count in 0 until completed)
+        assertTrue(done, completed < xp)
+        assertFalse(done.contains("percent"))
     }
 
     // The words claimed and not claimed stay on a reward row, never a quest row.
     @Test
-    fun a_quest_row_never_says_claimed() {
+    fun a_quest_row_never_says_claimed_done_or_percent() {
         val rows = listOf(
-            "Damage opponents beyond 50 meters. 1,358 of 2,000 done, 68 percent. 10,000 XP.",
-            "Search chests. Done. 10,000 XP. XP paid.",
-            "Win a match. Done.",
-            "Talk to Aria. Progress not available."
+            "Damage opponents beyond 50 meters. 1,358 of 2,000. 10,000 XP.",
+            "Eliminate opponents in a single match. 5 of 5. Completed. 10,000 XP.",
+            "Win a match. 1 of 1. Completed.",
+            "Talk to Aria. 10,000 XP.",
+            "Talk to Aria."
         )
         rows.forEach { line ->
             assertFalse(line, line.contains("claim", ignoreCase = true))
+            assertFalse(line, line.contains("done", ignoreCase = true))
+            assertFalse(line, line.contains("percent", ignoreCase = true))
+            assertFalse(line, line.contains("XP paid", ignoreCase = true))
         }
         // A reward row still says its own state, because a tier reward is claimed.
         assertTrue(rewardSentence(reward()).endsWith("not claimed."))
