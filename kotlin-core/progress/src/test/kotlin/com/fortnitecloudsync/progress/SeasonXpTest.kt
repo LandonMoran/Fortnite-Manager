@@ -39,10 +39,12 @@ class SeasonXpTest {
     }
 
     @Test
-    fun the_join_ignores_case() {
+    fun the_join_ignores_case_and_the_quest_prefix() {
         assertEquals(10000, SeasonXpApi.of(xp, "Quest_S44_BP_BR_C1_04"))
         assertEquals(10000, SeasonXpApi.of(xp, "quest_s44_bp_br_c1_04"))
         assertEquals(10000, SeasonXpApi.of(xp, "QUEST_S44_BP_BR_C1_04"))
+        // The profile's own template id carries the prefix; the XP service does not.
+        assertEquals(10000, SeasonXpApi.of(xp, "Quest:quest_s44_bp_br_c1_04"))
     }
 
     @Test
@@ -55,12 +57,13 @@ class SeasonXpTest {
     @Test
     fun the_quest_sentence_carries_the_xp_before_its_state() {
         assertEquals(
-            "Quest. Damage opponents beyond 50 meters. 1351 of 2000. 10000 season XP. Not claimed.",
+            "Damage opponents beyond 50 meters. 1,351 of 2,000 done, 68 percent. " +
+                "10,000 XP. Not claimed.",
             QuestSentence.of(
                 description = "Damage opponents beyond 50 meters",
-                progress = "1351 of 2000",
-                claimed = false,
-                seasonXp = 10000
+                target = QuestTarget(1351, 2000),
+                xp = 10_000,
+                claimed = false
             )
         )
     }
@@ -68,13 +71,22 @@ class SeasonXpTest {
     @Test
     fun a_quest_without_xp_keeps_its_old_sentence() {
         assertEquals(
-            "Quest. Win a match. 0 of 1. Claimed.",
+            "Win a match. 0 of 1 done, 0 percent. Not claimed.",
             QuestSentence.of(
                 description = "Win a match",
-                progress = "0 of 1",
-                claimed = true,
-                seasonXp = null
+                target = QuestTarget(0, 1),
+                xp = null,
+                claimed = false
             )
+        )
+        // A claimed quest says the target is reached, whether or not a number is known.
+        assertEquals(
+            "Win a match. 1 of 1 done, 100 percent. Claimed.",
+            QuestSentence.of("Win a match", QuestTarget(0, 1), null, claimed = true)
+        )
+        assertEquals(
+            "Win a match. Done. Claimed.",
+            QuestSentence.of("Win a match", null, null, claimed = true)
         )
     }
 
