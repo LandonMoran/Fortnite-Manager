@@ -42,6 +42,19 @@ internal fun pyTruthy(value: Any?): Boolean = when (value) {
     else -> true
 }
 
+/**
+ * A number read from a settings value, or null when the value is not a number.
+ *
+ * Python's table modules check `isinstance(value, (int, float))` before they use a value as a
+ * number. A value of another type is not a number: the row readers show its raw text instead of
+ * throwing, so one odd entry cannot take a whole tab away.
+ */
+internal fun pyNumber(value: Any?): Number? = when (value) {
+    is Number -> value
+    is String -> pyFloat(value.trim())
+    else -> null
+}
+
 /** Python `float(text)`, or null when Python would raise ValueError. */
 internal fun pyFloat(text: String): Double? = when (text.lowercase()) {
     "inf", "+inf", "infinity", "+infinity" -> Double.POSITIVE_INFINITY
