@@ -1,12 +1,20 @@
 package com.fortnitecloudsync.eosparties
 
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.zip.GZIPInputStream
 
 // The production transport. It uses the JDK client so the module has no
 // dependencies and can run on Android without extra libraries. Calls are
 // blocking: the caller runs them off the main thread.
+//
+// Compression is asked for here, once, for every call: the quest list, the shop
+// catalog and the sprite catalog are the big reads (the quest list is 9,456,958
+// bytes plain and 486,244 bytes compressed, measured 2026-12-13), and the decode
+// lives in the same place so no caller has to know. A caller that sets its own
+// Accept-Encoding keeps it.
 class UrlConnectionTransport(
     private val connectTimeoutMs: Int = 15_000,
     private val readTimeoutMs: Int = 20_000
@@ -18,6 +26,9 @@ class UrlConnectionTransport(
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
             for ((name, value) in request.headers) setRequestProperty(name, value)
+            if (request.headers.keys.none { it.equals(ACCEPT_ENCODING, ignoreCase = true) }) {
+                setRequestProperty(ACCEPT_ENCODING, GZIP)
+            }
             if (request.body != null) {
                 doOutput = true
                 setFixedLengthStreamingMode(request.body.toByteArray(Charsets.UTF_8).size)
@@ -34,7 +45,8 @@ class UrlConnectionTransport(
             } else {
                 connection.errorStream
             }
-            val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+            // A gzip reply is decoded here, so every reader gets plain JSON.
+            val text = stream?.use { readBody(it, connection.contentEncoding) } ?: ""
             // The chat service sends Retry-After with a 429, so keep the
             // response headers as well.
             val headers = connection.headerFields.orEmpty()
@@ -44,5 +56,28 @@ class UrlConnectionTransport(
         } finally {
             connection.disconnect()
         }
+    }
+
+    /**
+     * The body as text. A reply that says gzip is unzipped; anything else is
+     * read as it arrived. A truncated gzip stream answers an IOException, so the
+     * caller says the service did not answer instead of reading half a reply.
+     */
+    private fun readBody(stream: InputStream, encoding: String?): String {
+        val compressed = encoding?.contains(GZIP_TERM, ignoreCase = true) == true
+        if (!compressed) return stream.readBytes().toString(Charsets.UTF_8)
+        return try {
+            GZIPInputStream(stream).use { it.readBytes().toString(Charsets.UTF_8) }
+        } catch (e: IOException) {
+            throw IOException("The reply said gzip but could not be unzipped.", e)
+        }
+    }
+
+    companion object {
+        const val ACCEPT_ENCODING = "Accept-Encoding"
+        const val GZIP = "gzip"
+
+        /** The word a Content-Encoding header uses for gzip. */
+        const val GZIP_TERM = "gzip"
     }
 }

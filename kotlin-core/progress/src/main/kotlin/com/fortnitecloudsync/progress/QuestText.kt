@@ -104,9 +104,22 @@ class QuestTextApi(
     private val savedKeys = HashSet<String>()
 
     /**
+     * A Refresh he asked for: the memos that stop a repeated read are cleared,
+     * so the whole list and every quest whose read failed are tried again.
+     *
+     * Words already read are kept, so a Refresh never throws good text away.
+     * The automatic path does not call this: a read that failed on its own is
+     * still not repeated on every tick.
+     */
+    fun retryFailed() {
+        listFailed = false
+        failed.clear()
+    }
+
+    /**
      * Read the whole list once. True when the list was read; a failed list is
-     * not asked again, so a live screen does not send the same failed read every
-     * minute.
+     * not asked again until [retryFailed], so a live screen does not send the
+     * same failed read every minute.
      */
     fun fetchAll(): Boolean {
         loadSaved()
@@ -369,6 +382,14 @@ fun QuestProgress.objectives(text: QuestText?): List<ObjectiveProgress> {
     }
     return out
 }
+
+/**
+ * The label of one quest row: the words when they arrived, and the template id
+ * when they did not. A quest of his profile always keeps a row, so no quest can
+ * vanish from the list because one read failed.
+ */
+fun QuestProgress.rowLabel(text: QuestText?): String =
+    text?.rowText()?.takeIf { it.isNotBlank() } ?: templateId
 
 /** An objective with no count, or the hidden "impossible" one a quest carries. */
 private fun isSkip(objective: QuestObjective): Boolean =

@@ -7,7 +7,13 @@ package com.fortnitecloudsync.shop
  */
 class ConfirmedBuy internal constructor(val offer: ShopOffer) {
     val offerId: String get() = offer.offerId
-    val price: Int get() = offer.vbucks ?: 0
+
+    /**
+     * The price the question said. A confirmed buy always has one: [BuyGuard]
+     * never makes a buy for an offer whose price is not known, so a 0 can never
+     * stand in for a price that was not read.
+     */
+    val price: Int get() = offer.vbucks ?: error("A confirmed buy always has a price.")
 }
 
 /**
@@ -35,10 +41,11 @@ class BuyGuard {
         asking = null
     }
 
-    /** Second press: the buy may go now. */
+    /** Second press: the buy may go now. No known price means no buy. */
     fun confirm(): ConfirmedBuy? {
         val offer = asking ?: return null
         asking = null
+        if (offer.vbucks == null) return null
         return ConfirmedBuy(offer)
     }
 }
@@ -49,7 +56,8 @@ class BuyGuard {
  */
 object BuyQuestion {
     fun text(offer: ShopOffer): String {
-        val price = offer.vbucks?.let { ShopName.vbucks(it) } ?: ShopOffer.NO_PRICE
-        return "Buy ${offer.name} for $price?"
+        val price = offer.vbucks ?: return "${offer.name}. " + ShopOffer.NO_PRICE +
+            ", so it cannot be bought."
+        return "Buy ${offer.name} for ${ShopName.vbucks(price)}?"
     }
 }

@@ -17,10 +17,19 @@ data class PassReward(
     val setName: String,
     val templateId: String,
     /** True when the profile's purchased_offers holds this offer id. */
-    val claimed: Boolean
+    val claimed: Boolean,
+    /**
+     * False when the catalogue sent no cost for a paid reward.
+     *
+     * A missing cost is not a zero: a made-up zero made a paid tier look free,
+     * and a claim on it either spent currency he had not agreed to or was
+     * refused by Epic after the app had said it was free. Such a reward is never
+     * free and never claimable.
+     */
+    val costKnown: Boolean = true
 ) {
-    /** A free reward, or one priced at nothing, costs no Battle Star. */
-    val freeForPlayer: Boolean get() = isFree || cost <= 0
+    /** A free reward, or one the catalogue priced at nothing, costs nothing. */
+    val freeForPlayer: Boolean get() = isFree || (costKnown && cost <= 0)
 }
 
 // One group of rewards. The catalogue groups its rewards by set, and each
@@ -114,17 +123,19 @@ object SeasonPassCatalogue {
             ?: emptyMap()
         val itemType = Json.mapOrNull(item["type"]).orEmpty()
         val set = Json.mapOrNull(item["set"]).orEmpty()
+        val cost = Numbers.int(offer["cost"])
         return PassReward(
             offerId = offerId,
             currency = Json.text(offer["currency"]).orEmpty(),
-            cost = Numbers.int(offer["cost"]) ?: 0,
+            cost = cost ?: 0,
             isFree = offer["isFreeReward"] == true,
             itemName = Json.text(item["name"]).orEmpty(),
             itemDescription = Json.text(item["description"]).orEmpty(),
             itemType = Json.text(itemType["name"]).orEmpty(),
             setName = Json.text(set["name"]).orEmpty(),
             templateId = Json.text(itemType["template"]).orEmpty(),
-            claimed = false
+            claimed = false,
+            costKnown = cost != null
         )
     }
 }

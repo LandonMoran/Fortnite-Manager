@@ -54,7 +54,9 @@ data class RewardRowLine(
     val description: String,
     val claimLabel: String,
     /** True only on a pass whose claim is proved. A plain row sends nothing. */
-    val canClaim: Boolean = true
+    val canClaim: Boolean = true,
+    /** False when the catalogue sent no cost for a paid tier: it is never claimable. */
+    val costKnown: Boolean = true
 ) {
     /** `Outfit, free reward, not claimed`. */
     val rowLine: String

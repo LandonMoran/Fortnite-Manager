@@ -269,13 +269,19 @@ class PassesViewModel(
                         offerId = reward.offerId,
                         name = name,
                         typeName = reward.itemType,
-                        priceText = PassesText.price(reward.cost, reward.currency, reward.isFree),
+                        priceText = PassesText.price(
+                            reward.cost,
+                            reward.currency,
+                            reward.isFree,
+                            reward.costKnown
+                        ),
                         isFree = reward.freeForPlayer,
                         cost = reward.cost,
                         claimed = reward.claimed,
                         description = PassesText.description(name, reward.itemDescription).orEmpty(),
                         claimLabel = ClaimText.label(name, reward, held),
-                        canClaim = kind.canClaim
+                        canClaim = kind.canClaim,
+                        costKnown = reward.costKnown
                     )
                 }
             )
@@ -518,6 +524,12 @@ class PassesViewModel(
         }
         if (row.claimed) {
             speak("${row.name} is already claimed.")
+            return
+        }
+        // A paid tier whose cost the catalogue did not send is not free and is
+        // never claimable: the app would be guessing at his money.
+        if (!row.isFree && !row.costKnown) {
+            speak(ClaimText.costUnknown(row.name))
             return
         }
         val cost = row.cost

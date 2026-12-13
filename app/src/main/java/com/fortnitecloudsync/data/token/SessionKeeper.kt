@@ -88,6 +88,14 @@ class SessionKeeper(
     /** One lock, so two callers never spend the same exchange code or refresh token twice. */
     private val partyLock = Any()
 
+    /**
+     * One lock around the Epic token, so two screens that open together never
+     * mint or renew at the same time. The second caller waits, then answers the
+     * token the first one got. A party call takes [partyLock] and then this lock,
+     * never the other way round, so the two can never deadlock.
+     */
+    private val renewLock = Any()
+
     private val device = DeviceKeySession(store, deviceKeyStore, epicTransport, now, log)
 
     private val party = PartyTokens(
@@ -105,6 +113,9 @@ class SessionKeeper(
 
     /** The Epic renewal failed, and when. It never asks for a new sign-in. */
     private var failedAtMs = 0L
+
+    /** True when the last renewal attempt used the saved key. */
+    private var keyTried = false
 
     /** The party token failed, and when. It must never close the Epic sign-in. */
     private var partyFailed = false
@@ -160,6 +171,7 @@ class SessionKeeper(
         )
         party.forget()
         renewalFailed = false
+        keyTried = false
         partyFailed = false
         partyFailedAtMs = 0L
         partyFailure = null
@@ -223,13 +235,9 @@ class SessionKeeper(
      * is no working token; [lastFailure] holds the sentence, or null when nothing
      * is saved at all.
      */
-    fun epicToken(): String? {
-        if (renewalFailed) {
-            // One blip must not close the session for the rest of the process: a
-            // renewal that failed is tried again after a short wait, silently.
-            if (now() - failedAtMs < RENEW_RETRY_AFTER_MS) return null
-            renewalFailed = false
-        }
+    fun epicToken(): String? = synchronized(renewLock) { epicTokenLocked() }
+
+    private fun epicTokenLocked(): String? {
         val saved = store.read()
         if (saved == null) return noSignIn()
         if (saved.epicRefreshToken.isNullOrBlank() || saved.accountId.isNullOrBlank()) {
@@ -237,15 +245,26 @@ class SessionKeeper(
         }
         val nowMs = now()
 
+        // A good saved token is answered at once, even right after a failed
+        // renewal. That failure was about the next token, never about this one,
+        // so the latch must not hide a token that still works.
         val current = saved.epicAccessToken
         if (!current.isNullOrBlank() && nowMs < saved.epicExpiresAtMs - EXPIRY_MARGIN_MS) {
             return current
         }
 
+        // The "do not spin" rule, for the renewal only: one failure stands for a
+        // short wait. The wait is counted forward only, so a clock that moves back
+        // cannot keep it open, and every later call tries again.
+        keyTried = false
+        if (renewalFailed && nowMs - failedAtMs in 0 until RENEW_RETRY_AFTER_MS) return null
+        renewalFailed = false
+
         // The saved key is tried before the saved refresh token.
         var triedKey = false
         if (device.hasKey(saved.accountId)) {
             triedKey = true
+            keyTried = true
             val renewed = device.renew(saved.accountId)
             if (renewed != null) {
                 lastFailure = null
@@ -377,6 +396,7 @@ class SessionKeeper(
         device.reset()
         party.forget()
         renewalFailed = false
+        keyTried = false
         partyFailed = false
         partyFailedAtMs = 0L
         partyFailure = null
@@ -389,16 +409,27 @@ class SessionKeeper(
         return null
     }
 
-    /** A saved sign-in failed. [dead] means Epic rejected it, not the connection. */
-    private fun fail(
-        dead: Boolean,
-        sentence: String = if (!dead) SIGN_IN_UNPROVED
-        else if (device.refused) SIGN_IN_DEVICE_DEAD else SIGN_IN_AGAIN
-    ): String? {
-        if (dead) device.clear()
+    /**
+     * A saved sign-in failed. [dead] means Epic rejected it, not the connection.
+     *
+     * The key is wiped only when Epic refused that key itself. A refresh token
+     * that ran out, or a call that got no answer, proves nothing about the key,
+     * so the key is kept and the next launch tries it before anything is thrown
+     * away. Such an answer also never asks for a new sign-in: it says it will try
+     * again, because a timeout is not a refusal.
+     */
+    private fun fail(dead: Boolean): String? {
+        val keyRefused = device.refused
+        val keyMayWork = keyTried && !keyRefused && device.hasKey()
+        if (dead && keyRefused) device.clear()
         renewalFailed = true
         failedAtMs = now()
-        lastFailure = sentence
+        lastFailure = when {
+            keyRefused -> SIGN_IN_DEVICE_DEAD
+            keyMayWork -> SIGN_IN_UNPROVED
+            !dead -> SIGN_IN_UNPROVED
+            else -> SIGN_IN_AGAIN
+        }
         return null
     }
 

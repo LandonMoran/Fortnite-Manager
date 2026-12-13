@@ -16,6 +16,7 @@ import com.fortnitecloudsync.progress.ProgressText
 import com.fortnitecloudsync.progress.QuestProgress
 import com.fortnitecloudsync.progress.QuestTextApi
 import com.fortnitecloudsync.progress.progressLine
+import com.fortnitecloudsync.progress.rowLabel
 import com.fortnitecloudsync.progress.rowText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +82,9 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                 _state.value = _state.value.copy(busy = false)
                 return@launch
             }
+            // A Refresh he asked for clears the memos that stop a repeated read,
+            // so a list that failed once is tried again on this Refresh.
+            text.retryFailed()
             val answer = withContext(Dispatchers.IO) { AthenaQuery.answer(transport, bearer, account) }
             val fresh = answer.progress
             if (fresh == null) {
@@ -114,17 +118,18 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun lines(source: AthenaProgress): List<QuestLine> =
-        source.orderedQuests().mapNotNull { quest ->
+        source.orderedQuests().map { quest ->
             val words = text.cached(quest.templateId)
-            val label = words?.rowText()
-            if (label.isNullOrBlank()) {
-                // No words in any of the three places. The row is left out and
-                // the template id goes to the log, so it can be found.
+            if (words?.rowText().isNullOrBlank()) {
+                // No words in any of the three places. The quest is still his,
+                // so the row stays under its template id, and that id goes to
+                // the log so it can be found.
                 StatusLog.add(
-                    "Quest text: no words for ${quest.templateId}, so the row is left out."
+                    "Quest text: no words for ${quest.templateId}, so the row says its template id."
                 )
-                return@mapNotNull null
             }
+            // The words when they arrived, else the template id: never a blank row.
+            val label = quest.rowLabel(words)
             QuestLine(
                 templateId = quest.templateId,
                 label = label,

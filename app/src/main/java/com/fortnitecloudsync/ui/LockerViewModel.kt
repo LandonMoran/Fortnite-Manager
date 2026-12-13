@@ -99,6 +99,13 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun slotLines(): List<LockerSlotLine> = lockerSlotLines(group)
 
+    /**
+     * True when the item list was read, so the account holds items. A write then
+     * refuses an empty loadout read: it would wipe his saved loadout.
+     */
+    private fun accountHasItems(): Boolean =
+        cosmetics?.isNotEmpty() == true || profile?.isNotEmpty() == true
+
     // One slot ----------------------------------------------------------------
 
     fun openSlot(key: String) {
@@ -204,7 +211,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
             try {
                 val updated = withContext(Dispatchers.IO) {
-                    LockerService(access.api(account, bearer)).equip(kind, row, templateId)
+                    LockerService(access.api(account, bearer))
+                        .equip(kind, row, templateId, accountHasItems())
                 }
                 group = updated
                 _state.value = _state.value.copy(
@@ -254,7 +262,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
             try {
                 val updated = withContext(Dispatchers.IO) {
-                    LockerService(access.api(account, bearer)).equipWithStyles(kind, row, templateId, variants)
+                    LockerService(access.api(account, bearer))
+                        .equipWithStyles(kind, row, templateId, variants, accountHasItems())
                 }
                 group = updated
                 _state.value = _state.value.copy(
@@ -285,7 +294,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
             try {
                 val updated = withContext(Dispatchers.IO) {
-                    LockerService(access.api(account, bearer)).applyPreset(preset)
+                    LockerService(access.api(account, bearer))
+                        .applyPreset(preset, accountHasItems())
                 }
                 group = updated
                 _state.value = _state.value.copy(slots = slotLines())

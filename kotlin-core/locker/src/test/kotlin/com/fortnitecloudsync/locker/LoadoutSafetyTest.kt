@@ -1,0 +1,135 @@
+package com.fortnitecloudsync.locker
+
+import com.fortnitecloudsync.eosparties.PartyRequest
+import com.fortnitecloudsync.eosparties.PartyResponse
+import com.fortnitecloudsync.eosparties.PartyTransport
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+private const val MY_ACCOUNT = "0123456789abcdef0123456789abcdef"
+private const val MY_TOKEN = "connect-token"
+
+/** The group as the live service sends it, with one item on the character. */
+private const val LOADED_GROUP = """
+{"loadouts":{
+ "CosmeticLoadout:LoadoutSchema_Character":{"loadoutSlots":[
+  {"slotTemplate":"LoadoutSlot_Character","equippedItemId":"AthenaCharacter:character_lethalpoison",
+   "itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Backpack","equippedItemId":"AthenaBackpack:backpack_banana",
+   "itemCustomizations":[]}],"shuffleType":"DISABLED"},
+ "CosmeticLoadout:LoadoutSchema_Emotes":{"loadoutSlots":[
+  {"slotTemplate":"LoadoutSlot_Emote_0","equippedItemId":"AthenaDance:eid_floss",
+   "itemCustomizations":[]}],"shuffleType":"DISABLED"}}}
+"""
+
+/** A read that carried no loadouts at all: the failed read. */
+private const val EMPTY_BODY = "{}"
+
+private class Scripted(vararg answers: PartyResponse) : PartyTransport {
+    private val queue = answers.toMutableList()
+    val requests = mutableListOf<PartyRequest>()
+
+    override fun send(request: PartyRequest): PartyResponse {
+        requests.add(request)
+        return if (queue.isEmpty()) PartyResponse(200, EMPTY_BODY) else queue.removeAt(0)
+    }
+
+    fun writes(): List<PartyRequest> = requests.filter { it.method != "GET" }
+}
+
+private fun service(transport: PartyTransport) = LockerService(
+    LockerApi(
+        transport = transport,
+        accessToken = { MY_TOKEN },
+        accountId = MY_ACCOUNT,
+        newCorrelationId = { "correlation-id-for-test" }
+    )
+)
+
+/**
+ * Data loss: a write replaces a whole schema, so an empty loadout read must
+ * never be written. Each test checks the PUT that would wipe his loadout is not
+ * sent.
+ */
+class LoadoutSafetyTest {
+
+    @Test
+    fun an_empty_loadout_read_on_an_account_with_items_sends_no_write() {
+        val transport = Scripted(PartyResponse(200, EMPTY_BODY))
+        try {
+            service(transport).equip(LockerSlots.byKey("skin")!!, 0, "AthenaCharacter:character_lethalpoison", accountHasItems = true)
+            fail("an empty loadout was written")
+        } catch (e: LockerException) {
+            assertEquals(LockerService.LOADOUT_NOT_LOADED, e.speakable)
+        }
+        assertTrue("a write went out over an empty loadout", transport.writes().isEmpty())
+    }
+
+    @Test
+    fun an_empty_preset_never_goes_over_the_saved_loadout() {
+        val transport = Scripted(PartyResponse(200, LOADED_GROUP))
+        val preset = LockerPreset(
+            loadoutType = "CosmeticLoadout:LoadoutSchema_Character",
+            presetIndex = 0,
+            displayName = "Preset 1",
+            slots = emptyList()
+        )
+        try {
+            service(transport).applyPreset(preset, accountHasItems = true)
+            fail("an empty preset was written")
+        } catch (e: LockerException) {
+            assertEquals(LockerService.PRESET_EMPTY, e.speakable)
+        }
+        assertTrue("a write went out for an empty preset", transport.writes().isEmpty())
+    }
+
+    @Test
+    fun a_preset_whose_slots_hold_no_item_is_not_a_preset() {
+        val transport = Scripted(PartyResponse(200, LOADED_GROUP))
+        val preset = LockerPreset(
+            loadoutType = "CosmeticLoadout:LoadoutSchema_Character",
+            presetIndex = 1,
+            displayName = "Preset 2",
+            slots = listOf(LockerSlot("LoadoutSlot_Character", "", emptyList()))
+        )
+        try {
+            service(transport).applyPreset(preset, accountHasItems = true)
+            fail("a preset with no item was written")
+        } catch (e: LockerException) {
+            assertEquals(LockerService.PRESET_EMPTY, e.speakable)
+        }
+        assertTrue(transport.writes().isEmpty())
+    }
+
+    @Test
+    fun a_loaded_group_is_written_as_before() {
+        val transport = Scripted(PartyResponse(200, LOADED_GROUP), PartyResponse(200, "{}"))
+        service(transport).equip(
+            LockerSlots.byKey("emotes")!!,
+            2,
+            "AthenaDance:eid_breakboy",
+            accountHasItems = true
+        )
+        assertEquals(1, transport.writes().size)
+        val body = transport.writes().first().body.orEmpty()
+        // The other slots of his real loadout are kept in the write.
+        assertTrue(body.contains("LoadoutSlot_Emote_0"))
+        assertTrue(body.contains("AthenaDance:eid_breakboy"))
+    }
+
+    @Test
+    fun an_empty_group_on_an_account_with_no_items_is_still_writable() {
+        // A brand new account can really have nothing equipped, and then one
+        // item is a real choice.
+        val transport = Scripted(PartyResponse(200, EMPTY_BODY), PartyResponse(200, "{}"))
+        service(transport).equip(
+            LockerSlots.byKey("skin")!!,
+            0,
+            "AthenaCharacter:character_lethalpoison",
+            accountHasItems = false
+        )
+        assertEquals(1, transport.writes().size)
+    }
+}

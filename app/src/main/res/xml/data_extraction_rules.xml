@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12 and later read this file instead of backup_rules.xml. The saved
+  sign-in and the device key are excluded from a cloud backup and from a
+  phone-to-phone transfer, so a copied profile can never carry them.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="epic-session.xml" />
+        <exclude domain="sharedpref" path="epic-device-key.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="epic-session.xml" />
+        <exclude domain="sharedpref" path="epic-device-key.xml" />
+    </device-transfer>
+</data-extraction-rules>

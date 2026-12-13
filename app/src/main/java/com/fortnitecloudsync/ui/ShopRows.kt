@@ -43,9 +43,15 @@ internal fun shopHeading(state: ShopUiState): String = when {
     }
 }
 
-/** The buy button says what it buys and for how much, then that it asks first. */
-internal fun buySentence(name: String, price: String): String =
-    "Buy $name for $price. Asks you to confirm first."
+/**
+ * The buy button says what it buys and for how much, then that it asks first.
+ *
+ * With no known price the button cannot buy anything, so its line says the
+ * price is not known instead of turning a missing price into a number.
+ */
+internal fun buySentence(name: String, price: String, known: Boolean = true): String =
+    if (!known) "Buy $name. ${price.trimEnd('.')}, so it cannot be bought."
+    else "Buy $name for $price. Asks you to confirm first."
 
 /** One shop row, said as one sentence: the name, the price, then the action. */
 internal fun shopLineSentence(line: ShopLine): String {

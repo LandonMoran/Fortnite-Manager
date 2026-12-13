@@ -11,6 +11,7 @@ import org.junit.Test
 // Fake ids and items only.
 private const val ME = "0123456789abcdef0123456789abcdef"
 private const val TOKEN = "eg1-token"
+private const val PROVEN = """{"profileChanges":[{"changeType":"itemAdded","profile":{"items":{}}}]}"""
 
 private class CallRecorder(vararg answers: PartyResponse) : PartyTransport {
     private val queue = answers.toMutableList()
@@ -61,7 +62,7 @@ class ShopGuardTest {
 
     @Test
     fun the_second_press_sends_one_buy_with_the_documented_body() {
-        val transport = CallRecorder(PartyResponse(200, "{}"))
+        val transport = CallRecorder(PartyResponse(200, PROVEN))
         val guard = BuyGuard()
         guard.ask(CAT)
 
@@ -136,7 +137,7 @@ class ShopGuardTest {
 
     @Test
     fun the_refund_body_is_the_documented_one() {
-        val transport = CallRecorder(PartyResponse(200, "{}"))
+        val transport = CallRecorder(PartyResponse(200, PROVEN))
         val purchase = ShopPurchase(
             purchaseId = "purchase-guid",
             purchaseDate = "2026-12-01T10:00:00.000Z",

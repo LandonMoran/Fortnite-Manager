@@ -1,5 +1,33 @@
 package com.fortnitecloudsync.shop
 
+/**
+ * The call went out, and the answer does not prove what happened.
+ *
+ * A timeout, no reply at all, a 5xx, a 409 or a 200 with no proof of the change
+ * all mean the same thing: the app does not know. It says so, names the item, and
+ * says what he must check. It never says the buy failed and never says it worked,
+ * because either sentence can be false and one of them costs him V-Bucks.
+ */
+class ShopOutcomeUnknown(
+    /** The item, in plain words, so the sentence names it. */
+    val itemName: String,
+    /** True for a refund, false for a buy. */
+    val refund: Boolean
+) : Exception(sentence(itemName, refund)) {
+
+    /** The one sentence, said as it is. */
+    val speakable: String get() = message.orEmpty()
+
+    companion object {
+        /** `I do not know if the buy of The Best Cat went through. ...` */
+        fun sentence(name: String, refund: Boolean): String {
+            val what = if (refund) "refund" else "buy"
+            return "I do not know if the $what of $name went through. " +
+                "Check your V-Bucks balance and your purchase history before you try again."
+        }
+    }
+}
+
 // One failure of the item shop, with a sentence a screen reader can say as it
 // is. The status and the service code stay for the log.
 class ShopException(
