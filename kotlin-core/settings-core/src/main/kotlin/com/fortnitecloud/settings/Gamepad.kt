@@ -84,68 +84,87 @@ object SettingsGamepad {
         if (value == null) return if (kind != "uint" && kind != "float") DEFAULT else ""
         return when {
             kind == "bool" -> if (pyTruthy(value)) "on" else "off"
+            // A value of another type is shown as the text it holds, not as a crash.
             kind == "float" -> {
-                val text = pyFixed((value as Number).toDouble(), 4).trimEnd('0').trimEnd('.')
+                val number = pyNumber(value) ?: return pyStr(value)
+                val text = pyFixed(number.toDouble(), 4).trimEnd('0').trimEnd('.')
                 text.ifEmpty { "0" }
             }
-            kind == "uint" -> (value as Number).toLong().toString()
+            kind == "uint" -> pyNumber(value)?.toLong()?.toString() ?: pyStr(value)
             else -> pyStr(value)
         }
     }
 
-    fun lookEntries(save: Save): List<Pair<String, List<LinkedHashMap<String, Any?>>>> {
+    fun lookEntries(
+        save: Save,
+        skipped: MutableList<String>? = null,
+    ): List<Pair<String, List<LinkedHashMap<String, Any?>>>> {
         val defaults = SettingsCatalog.loadDefaults()[USER_OPTIONS] as? Map<*, *> ?: emptyMap<String, Any?>()
         val groups = linkedMapOf<String, MutableList<LinkedHashMap<String, Any?>>>()
         for (option in LOOK_OPTIONS) {
-            val key = "${option.part}.${option.name}"
-            val value = display(option.kind, lookValue(save, key))
-            val known = defaults[key]
-            val entry = linkedMapOf<String, Any?>(
-                "id" to "$LOOK/$key",
-                "section" to LOOK,
-                "key" to key,
-                "label" to option.label,
-                "description" to option.description,
-                "show_description" to true,
-                "default" to null,
-            )
-            if (option.kind == "bool") {
-                val shown = if (known !is Boolean) "" else if (known) " (On)" else " (Off)"
-                entry.putAll(
-                    linkedMapOf(
-                        "kind" to "choice",
-                        "value" to value,
-                        "choices" to listOf(
-                            linkedMapOf("value" to DEFAULT, "label" to "Game default$shown"),
-                            linkedMapOf("value" to "on", "label" to "On"),
-                            linkedMapOf("value" to "off", "label" to "Off"),
-                        ),
-                    )
-                )
-            } else if (option.kind in ENUM_CHOICES) {
-                val kind = option.kind
-                fun choiceLabel(n: String): String {
-                    val text = SettingsCatalog.splitWords(n).replace(" plus", "+")
-                    if (kind == SENSITIVITY_ENUM) {
-                        // The menu counts the presets 1 to 10 (1 Slow ... 10 Insane).
-                        return "${SENSITIVITY_PRESETS.indexOf(n) + 1} $text"
-                    }
-                    return text
-                }
-                val shown = if (known is String) " (${choiceLabel(known.split("::").last())})" else ""
-                val choices = mutableListOf(linkedMapOf<String, Any?>("value" to DEFAULT, "label" to "Game default$shown"))
-                for (n in ENUM_CHOICES.getValue(kind)) {
-                    choices.add(linkedMapOf("value" to "$kind::$n", "label" to choiceLabel(n)))
-                }
-                entry.putAll(linkedMapOf("kind" to "choice", "value" to value, "choices" to choices))
-            } else {
-                if (known is Number && known !is Boolean) entry["default"] = display(option.kind, known)
-                entry.putAll(linkedMapOf("kind" to "text", "value" to value))
+            val entry = runCatching { lookEntry(save, option, defaults) }.getOrNull()
+            if (entry == null) {
+                skipped?.add(option.label)
+                continue
             }
             val heading = if (option.part == "Basic") "Look Sensitivity" else "Advanced Look Options"
             groups.getOrPut(heading) { mutableListOf() }.add(entry)
         }
         return groups.entries.map { it.key to it.value.toList() }
+    }
+
+    /** One look option's row, or a throw when the file holds something it cannot describe. */
+    private fun lookEntry(
+        save: Save,
+        option: LookOption,
+        defaults: Map<*, *>,
+    ): LinkedHashMap<String, Any?> {
+        val key = "${option.part}.${option.name}"
+        val value = display(option.kind, lookValue(save, key))
+        val known = defaults[key]
+        val entry = linkedMapOf<String, Any?>(
+            "id" to "$LOOK/$key",
+            "section" to LOOK,
+            "key" to key,
+            "label" to option.label,
+            "description" to option.description,
+            "show_description" to true,
+            "default" to null,
+        )
+        if (option.kind == "bool") {
+            val shown = if (known !is Boolean) "" else if (known) " (On)" else " (Off)"
+            entry.putAll(
+                linkedMapOf(
+                    "kind" to "choice",
+                    "value" to value,
+                    "choices" to listOf(
+                        linkedMapOf("value" to DEFAULT, "label" to "Game default$shown"),
+                        linkedMapOf("value" to "on", "label" to "On"),
+                        linkedMapOf("value" to "off", "label" to "Off"),
+                    ),
+                )
+            )
+        } else if (option.kind in ENUM_CHOICES) {
+            val kind = option.kind
+            fun choiceLabel(n: String): String {
+                val text = SettingsCatalog.splitWords(n).replace(" plus", "+")
+                if (kind == SENSITIVITY_ENUM) {
+                    // The menu counts the presets 1 to 10 (1 Slow ... 10 Insane).
+                    return "${SENSITIVITY_PRESETS.indexOf(n) + 1} $text"
+                }
+                return text
+            }
+            val shown = if (known is String) " (${choiceLabel(known.split("::").last())})" else ""
+            val choices = mutableListOf(linkedMapOf<String, Any?>("value" to DEFAULT, "label" to "Game default$shown"))
+            for (n in ENUM_CHOICES.getValue(kind)) {
+                choices.add(linkedMapOf("value" to "$kind::$n", "label" to choiceLabel(n)))
+            }
+            entry.putAll(linkedMapOf("kind" to "choice", "value" to value, "choices" to choices))
+        } else {
+            if (known is Number && known !is Boolean) entry["default"] = display(option.kind, known)
+            entry.putAll(linkedMapOf("kind" to "text", "value" to value))
+        }
+        return entry
     }
 
     private fun ensureInner(save: Save, holder: String, part: String): Struct {
@@ -186,8 +205,13 @@ object SettingsGamepad {
     private fun prune(save: Save, holder: String) {
         val prop = save.get(holder) ?: return
         val struct = prop.value as? Struct ?: return
-        val props = SettingsBinds.props(struct)
-        props.removeAll { p -> p.value is Struct && SettingsBinds.props(p.value as Struct).isEmpty() }
+        // Python checks the type before it touches the list: a struct kept as raw bytes is left
+        // alone, not a crash.
+        val props = struct.props as? MutableList<Prop> ?: return
+        props.removeAll { p ->
+            val value = p.value
+            value is Struct && value.props is List<*> && (value.props as List<*>).isEmpty()
+        }
         if (props.isEmpty()) save.remove(holder)
     }
 
@@ -285,6 +309,11 @@ object SettingsGamepad {
         val choices = PRESETS.mapTo(mutableListOf<LinkedHashMap<String, Any?>>()) {
             linkedMapOf("value" to it.first, "label" to it.second)
         }
+        if (current.isEmpty()) {
+            // The row shows "default" when the file has no preset, so the choice is offered too
+            // and the write below takes it.
+            choices.add(0, linkedMapOf("value" to DEFAULT, "label" to "Game default"))
+        }
         if (current.isNotEmpty() && current !in PRESETS.map { it.first }) {
             choices.add(linkedMapOf("value" to current, "label" to current))
         }
@@ -303,36 +332,63 @@ object SettingsGamepad {
         )
     }
 
-    /** Reset Camera first (under Camera), then the preset, then every button under the menu's headings. */
-    fun padGroups(save: Save): List<Pair<String, List<LinkedHashMap<String, Any?>>>> {
+    /**
+     * Reset Camera first (under Camera), then the preset, then every button under the menu's
+     * headings. One entry the file cannot describe is left out and named in [skipped].
+     */
+    fun padGroups(
+        save: Save,
+        skipped: MutableList<String>? = null,
+    ): List<Pair<String, List<LinkedHashMap<String, Any?>>>> {
         val groups = linkedMapOf<String, MutableList<LinkedHashMap<String, Any?>>>(
             SettingsBinds.CAMERA_HEADING to mutableListOf(),
             "Preset" to mutableListOf(presetEntry(save)),
         )
         val seen = mutableSetOf<Pair<String, Double>>()
         for (item in padItems(save)) {
-            val action = pyStr(SettingsBinds.field(item, "ActionName").value)
-            val scale = SettingsBinds.scaleOf(SettingsBinds.field(item, "InputScale").value)
-            if (action to scale in seen) continue
-            seen.add(action to scale)
-            val heading = if (action in SettingsBinds.CAMERA) SettingsBinds.CAMERA_HEADING
-            else SettingsBinds.groupHeading(pyStr(SettingsBinds.field(item, "ActionGroup").value).split("::").last())
-            val label = padLabel(action, scale)
-            val key = pyStr(SettingsBinds.field(SettingsBinds.field(item, "KeyBind1").value, "KeyName").value)
-            val note = PAD_NOTES[action] ?: ""
-            val row = linkedMapOf<String, Any?>(
-                "id" to "$PAD_BIND/${SettingsBinds.bindId(action, scale, 1)}",
-                "section" to PAD_BIND,
-                "key" to SettingsBinds.bindId(action, scale, 1),
-                "label" to label,
-                "description" to note,
-                "show_description" to note.isNotEmpty(),
-            )
-            row.putAll(padKeyFields(key))
-            row["default"] = null
-            groups.getOrPut(heading) { mutableListOf() }.add(row)
+            val read = runCatching { padRow(item, seen) }
+            if (read.isFailure) {
+                skipped?.add(padName(item))
+                continue
+            }
+            val row = read.getOrNull() ?: continue
+            groups.getOrPut(row.first) { mutableListOf() }.add(row.second)
         }
         return groups.entries.filter { it.value.isNotEmpty() }.map { it.key to it.value.toList() }
+    }
+
+    /** One button's heading and row, or null when the entry repeats one already read. */
+    private fun padRow(
+        item: Struct,
+        seen: MutableSet<Pair<String, Double>>,
+    ): Pair<String, LinkedHashMap<String, Any?>>? {
+        val action = pyStr(SettingsBinds.field(item, "ActionName").value)
+        val scale = SettingsBinds.scaleOf(SettingsBinds.field(item, "InputScale").value)
+        if (action to scale in seen) return null
+        seen.add(action to scale)
+        val heading = if (action in SettingsBinds.CAMERA) SettingsBinds.CAMERA_HEADING
+        else SettingsBinds.groupHeading(pyStr(SettingsBinds.field(item, "ActionGroup").value).split("::").last())
+        val label = padLabel(action, scale)
+        val key = pyStr(SettingsBinds.field(SettingsBinds.field(item, "KeyBind1").value, "KeyName").value)
+        val note = PAD_NOTES[action] ?: ""
+        val row = linkedMapOf<String, Any?>(
+            "id" to "$PAD_BIND/${SettingsBinds.bindId(action, scale, 1)}",
+            "section" to PAD_BIND,
+            "key" to SettingsBinds.bindId(action, scale, 1),
+            "label" to label,
+            "description" to note,
+            "show_description" to note.isNotEmpty(),
+        )
+        row.putAll(padKeyFields(key))
+        row["default"] = null
+        return heading to row
+    }
+
+    /** A plain name for a button entry the file cannot describe. */
+    private fun padName(item: Any?): String {
+        val struct = item as? Struct ?: return "A controller button"
+        val action = SettingsBinds.fieldOrNull(struct, "ActionName")?.value ?: return "A controller button"
+        return padLabel(pyStr(action), 1.0)
     }
 
     /** Set a controller button. Returns what to show and whether the preset was switched to Custom. */
@@ -362,6 +418,12 @@ object SettingsGamepad {
 
     fun applyPreset(save: Save, value: Any?): String {
         val text = pyStr(value ?: "").trim()
+        // The row offers "default" when the file has no preset, so the write must take it: it
+        // removes the setting, as every other Game default choice does.
+        if (text == DEFAULT) {
+            save.remove(PRESET)
+            return DEFAULT
+        }
         if (text !in PRESETS.map { it.first } && text != preset(save)) {
             throw SettingsValueError("That isn't one of the presets.")
         }
