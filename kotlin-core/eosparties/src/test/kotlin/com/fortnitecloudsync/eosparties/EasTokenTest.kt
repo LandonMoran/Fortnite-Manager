@@ -196,11 +196,7 @@ class EasTokenTest {
         } catch (e: PartyException) {
             assertEquals(401, e.status)
             // The Epic sign-in is fine, so the sentence must not send him back to it.
-            assertEquals(
-                "The party service would not take your Epic sign-in for reading the exchange code. " +
-                    "Try the Party tab again.",
-                e.speakable
-            )
+            assertEquals(PartyException.PARTY_LINK_REFUSED, e.speakable)
             // The log line carries Epic's own code.
             assertEquals("errors.com.epicgames.account.oauth.exchange_code_not_found", e.errorCode)
             assertTrue(e.logLine.contains("HTTP 401"))

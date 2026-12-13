@@ -42,6 +42,11 @@ enum class SignInProof {
  * failure never marks the Epic sign-in dead, and it never says "sign in again",
  * because a new sign-in would not mend a party token.
  *
+ * A party failure is never permanent either. It is forgotten when the Party tab
+ * opens, when the app comes back to the front, and after [PARTY_RETRY_AFTER_MS],
+ * so a boot-time call with no network yet cannot latch the Party tab shut. One
+ * call makes one try; nothing here loops.
+ *
  * There are two different states, and they are never mixed up:
  *
  * * no saved sign-in: nothing is saved, so nothing has ended. [lastFailure] stays
@@ -65,8 +70,15 @@ class SessionKeeper(
     private val log: (String) -> Unit = {}
 ) {
 
-    /** The last failure, as one sentence TalkBack can read. Null when there was none. */
+    /** The last Epic sign-in failure, as one sentence TalkBack can read. Null when there was none. */
     var lastFailure: String? = null
+        private set
+
+    /**
+     * The party failure, kept apart from [lastFailure] so a party refusal never
+     * reads as a sign-in failure on the other tabs.
+     */
+    var partyFailure: String? = null
         private set
 
     /** The sentence for a sign-in Epic ended, kept after the store is cleared. */
@@ -91,8 +103,9 @@ class SessionKeeper(
     /** The Epic sign-in failed. It must never be set by a party failure. */
     private var renewalFailed = false
 
-    /** The party token failed. It must never close the Epic sign-in. */
+    /** The party token failed, and when. It must never close the Epic sign-in. */
     private var partyFailed = false
+    private var partyFailedAtMs = 0L
 
     /** True when a saved sign-in can be tried without the browser. */
     fun hasSignIn(): Boolean {
@@ -145,6 +158,8 @@ class SessionKeeper(
         party.forget()
         renewalFailed = false
         partyFailed = false
+        partyFailedAtMs = 0L
+        partyFailure = null
         lastFailure = null
         device.ensure(accessToken, accountId)
     }
@@ -276,27 +291,62 @@ class SessionKeeper(
      * the first one minted. A saved token that Epic refuses is replaced, once,
      * before anything bad is said.
      */
-    fun partyToken(): String? = synchronized(partyLock) {
-        // The "do not spin" rule, for the party part only.
-        if (partyFailed) return null
+    fun partyToken(): String? = synchronized(partyLock) { partyTokenLocked() }
+
+    /**
+     * The Party tab opened, or the app came back to the front: one fresh try is
+     * allowed. This clears the wait only; the next [partyToken] makes the try.
+     */
+    fun retryParty() {
+        synchronized(partyLock) {
+            partyFailed = false
+            partyFailure = null
+        }
+    }
+
+    /**
+     * The party service refused the token itself. Throw the saved party tokens
+     * away once, mint a fresh one through the proven chain, and answer it. The
+     * caller retries its call one time; nothing here loops.
+     */
+    fun renewPartyToken(): String? = synchronized(partyLock) {
+        party.discard()
+        log("Party token: the party service refused the party token. Minting a fresh one.")
+        partyFailed = false
+        partyTokenLocked()
+    }
+
+    private fun partyTokenLocked(): String? {
+        // The "do not spin" rule, for the party part only: a failure stands for a
+        // short wait, then one later call tries again instead of latching.
+        if (partyFailed) {
+            if (now() - partyFailedAtMs < PARTY_RETRY_AFTER_MS) return null
+            partyFailed = false
+        }
         // The Epic sign-in keeps its own flag and its own sentence.
         val epic = epicToken() ?: return null
-        try {
+        return try {
             val granted = party.mint(epic)
             lastFailure = null
+            partyFailure = null
             granted
         } catch (e: PartyException) {
             // One line, with the step, the status and Epic's own code.
             log("Party token: " + e.logLine)
-            partyFailed = true
-            lastFailure = PARTY_REFUSED
+            latchPartyFailure()
             null
         } catch (e: Exception) {
             log("Party token: " + (e.message ?: e::class.java.simpleName))
-            partyFailed = true
-            lastFailure = PARTY_REFUSED
+            latchPartyFailure()
             null
         }
+    }
+
+    /** Say the party part once, and keep the Epic sign-in sentence out of it. */
+    private fun latchPartyFailure() {
+        partyFailed = true
+        partyFailedAtMs = now()
+        partyFailure = PARTY_REFUSED
     }
 
     /** Forget everything, the device key too. The next sign-in writes a fresh key. */
@@ -307,6 +357,8 @@ class SessionKeeper(
         party.forget()
         renewalFailed = false
         partyFailed = false
+        partyFailedAtMs = 0L
+        partyFailure = null
         lastFailure = null
     }
 
@@ -353,8 +405,10 @@ class SessionKeeper(
             "Epic could not confirm your saved sign-in. Check your connection, then sign in again."
 
         /** The party token failed. The Epic sign-in is still good, and saying so matters. */
-        const val PARTY_REFUSED =
-            "Epic signed you in, but the party service would not take it. Try the Party tab again."
+        const val PARTY_REFUSED = PartyException.PARTY_LINK_REFUSED
+
+        /** A party failure is forgotten after this long, so a later call tries again. */
+        const val PARTY_RETRY_AFTER_MS = 10_000L
 
         /** Said once, the first time the saved key is used. */
         const val DEVICE_KEY_LINE = "Signed in with your saved key."

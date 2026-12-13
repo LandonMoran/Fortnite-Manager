@@ -250,18 +250,102 @@ class SessionKeeperPartyTest {
         val keeper = keeper(party = party)
 
         assertNull(keeper.partyToken())
-        assertEquals(SessionKeeper.PARTY_REFUSED, keeper.lastFailure)
+        assertEquals(SessionKeeper.PARTY_REFUSED, keeper.partyFailure)
+        // A party failure is not a sign-in failure, and the other tabs read only
+        // the sign-in sentence.
+        assertNull("a party failure must not read as a sign-in failure", keeper.lastFailure)
         assertFalse(
-            "a party failure must not tell him to sign in again: " + keeper.lastFailure,
-            keeper.lastFailure!!.contains("Sign in again")
+            "a party failure must not tell him to sign in again: " + keeper.partyFailure,
+            keeper.partyFailure!!.contains("sign in again", ignoreCase = true)
         )
-        assertTrue(keeper.lastFailure!!.contains("party"))
+        assertTrue(keeper.partyFailure!!.contains("party"))
         // The Epic sign-in is a separate thing, and it still answers without a request.
         assertEquals("eg1~old", keeper.epicToken())
+        // A failure saves no party token, so a spent one cannot be kept.
         assertNull(store.read()!!.easRefreshToken)
-        // Do not spin.
+        // Do not spin: the next call inside the wait sends nothing.
         assertNull(keeper.partyToken())
-        assertEquals(2, party.requests.size)
+        assertEquals(1, party.requests.size)
+    }
+
+    @Test
+    fun a_party_failure_is_tried_again_after_the_short_wait() {
+        signedIn()
+        val party = ScriptedParty(
+            500 to "{}",
+            200 to EXCHANGE_BODY,
+            200 to EAS_BODY
+        )
+        val keeper = keeper(party = party)
+
+        assertNull(keeper.partyToken())
+        assertEquals(1, party.requests.size)
+        // Inside the ten seconds nothing is sent again.
+        assertNull(keeper.partyToken())
+        assertEquals(1, party.requests.size)
+
+        clock += SessionKeeper.PARTY_RETRY_AFTER_MS
+        assertEquals("a later call mints again", "eas-1", keeper.partyToken())
+        assertNull(keeper.partyFailure)
+        assertEquals(3, party.requests.size)
+    }
+
+    @Test
+    fun opening_the_party_tab_forgets_the_failure_at_once() {
+        signedIn()
+        val party = ScriptedParty(
+            500 to "{}",
+            200 to EXCHANGE_BODY,
+            200 to EAS_BODY
+        )
+        val keeper = keeper(party = party)
+
+        assertNull(keeper.partyToken())
+        assertNull(keeper.partyToken())
+        assertEquals(1, party.requests.size)
+
+        keeper.retryParty()
+        assertEquals("eas-1", keeper.partyToken())
+        assertNull(keeper.partyFailure)
+        assertEquals(3, party.requests.size)
+    }
+
+    @Test
+    fun a_refused_party_call_mints_one_fresh_party_token() {
+        signedIn()
+        val second = EAS_BODY.replace("eas-1", "eas-2").replace("eas-rt-1", "eas-rt-2")
+        val party = ScriptedParty(
+            200 to EXCHANGE_BODY,
+            200 to EAS_BODY,
+            200 to EXCHANGE_BODY,
+            200 to second
+        )
+        val keeper = keeper(party = party)
+
+        assertEquals("eas-1", keeper.partyToken())
+        // What the party service refused is thrown away, and one fresh token is minted.
+        assertEquals("eas-2", keeper.renewPartyToken())
+        assertEquals(4, party.requests.size)
+        assertEquals("eas-2", store.read()!!.easAccessToken)
+        assertEquals("eas-rt-2", store.read()!!.easRefreshToken)
+    }
+
+    @Test
+    fun a_party_refusal_does_not_block_quests_profile_locker_and_shop() {
+        signedIn()
+        val party = ScriptedParty(401 to SPENT_CODE, 401 to SPENT_CODE)
+        val keeper = keeper(party = party, epic = ScriptedEpic(200 to REFRESHED_EPIC))
+
+        assertNull(keeper.partyToken())
+        assertEquals(SessionKeeper.PARTY_REFUSED, keeper.partyFailure)
+        // The sentence the other tabs show is the sign-in one, and it stays empty.
+        assertNull("the party refusal must not reach the other tabs", keeper.lastFailure)
+
+        // Quests, the profile, the locker and the shop each ask Epic for a token.
+        assertEquals("eg1~old", keeper.epicToken())
+        clock += 7_200_000L
+        assertEquals("the Epic renewal still works", "eg1~new", keeper.epicToken())
+        assertNull(keeper.lastFailure)
     }
 
     @Test

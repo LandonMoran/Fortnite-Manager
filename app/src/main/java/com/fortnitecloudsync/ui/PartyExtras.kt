@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.Friend
 import com.fortnitecloudsync.eosparties.FriendRequest
@@ -122,11 +123,19 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                         ?: throw PartyException.fromMessage(
                             "the request to join",
                             null,
-                            Session.lastFailureSentence()
+                            Session.partyFailureSentence()
+                                ?: Session.lastFailureSentence()
                                 ?: "Not signed in to Epic. Sign in to Epic first."
                         )
-                    RequestToJoinParty(EosPartyApi(transport, { token }, account))
-                        .send(friend.accountId)
+                    RequestToJoinParty(
+                        EosPartyApi(
+                            transport = transport,
+                            accessToken = { token },
+                            selfAccountId = account,
+                            renewToken = { Session.renewPartyToken() },
+                            log = StatusLog::add
+                        )
+                    ).send(friend.accountId)
                 }
             }
             _state.value = _state.value.copy(busy = false)

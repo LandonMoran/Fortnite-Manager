@@ -57,6 +57,9 @@ internal class PartyTokens(
         val granted = try {
             token.validToken(epicAccessToken)
         } catch (e: PartyException) {
+            // Only a refusal means the saved token is dead. A connection problem
+            // or a busy service keeps the tokens, so no exchange code is wasted.
+            if (e.status !in REFUSAL_STATUSES) throw e
             // One line for the log, then one fresh exchange code. The Epic sign-in
             // is still good, so nothing here touches it.
             log("Party token: " + e.logLine + ". Minting a fresh one.")
@@ -78,6 +81,16 @@ internal class PartyTokens(
         eas = null
     }
 
+    /**
+     * The party service refused the token itself. Throw the saved pair and the
+     * token held here away once, so the next mint spends a fresh exchange code.
+     */
+    fun discard() {
+        clearSaved()
+        eas?.forget()
+        eas = null
+    }
+
     private fun save(state: EasTokenState) {
         val latest = store.read() ?: SavedTokens()
         store.write(
@@ -88,6 +101,11 @@ internal class PartyTokens(
                 accountId = state.accountId ?: latest.accountId
             )
         )
+    }
+
+    private companion object {
+        /** Epic's statuses for a party token it will not take. */
+        val REFUSAL_STATUSES = setOf(400, 401, 403)
     }
 
     /** Forget the saved party tokens, so a spent code or a dead token cannot come back. */
