@@ -10,10 +10,10 @@ import java.net.InetSocketAddress
 import java.util.zip.GZIPOutputStream
 
 /**
- * The one transport asks for gzip and unzips it, so the quest list, the shop
- * catalog and the sprite catalog all arrive compressed. Without the fix the
- * header is missing (the service sends 9.4 MB instead of 486 KB) and a gzip
- * reply is read as bytes and breaks the parse.
+ * The one transport unzips a gzip reply for every call, and asks for gzip only
+ * for a call that opts in, so the big reads arrive compressed without changing
+ * the request bytes of any other call. Without the decode a gzip reply is read
+ * as bytes and breaks the parse.
  */
 class UrlConnectionTransportGzipTest {
 
@@ -37,7 +37,7 @@ class UrlConnectionTransportGzipTest {
         "http://127.0.0.1:" + server.address.port + "/v1/quests?lang=en"
 
     @Test
-    fun the_quest_list_is_asked_for_compressed_and_is_unzipped_here() {
+    fun a_call_that_opts_in_is_asked_for_compressed_and_is_unzipped_here() {
         var asked = ""
         val server = serve { exchange ->
             asked = exchange.requestHeaders.getFirst("Accept-Encoding").orEmpty()
@@ -52,7 +52,8 @@ class UrlConnectionTransportGzipTest {
                     method = "GET",
                     url = url(server),
                     headers = mapOf("Accept" to "application/json"),
-                    body = null
+                    body = null,
+                    gzip = true
                 )
             )
             assertEquals(200, response.status)

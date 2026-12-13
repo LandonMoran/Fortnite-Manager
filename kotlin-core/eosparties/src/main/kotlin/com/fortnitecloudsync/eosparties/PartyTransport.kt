@@ -7,7 +7,10 @@ data class PartyRequest(
     val method: String,
     val url: String,
     val headers: Map<String, String>,
-    val body: String?
+    val body: String?,
+    // True when this one call may take a gzip reply. Off by default, so every
+    // other call sends exactly the bytes the Python reference sends.
+    val gzip: Boolean = false
 )
 
 data class PartyResponse(
