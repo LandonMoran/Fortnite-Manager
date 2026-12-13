@@ -63,6 +63,7 @@ internal fun shellActions(
     announceJoinLeave = { on -> viewModel.setAnnounceJoinLeave(on) },
     vibrateOnSwitch = { on -> viewModel.setVibrateOnSwitch(on) },
     wording = { wording -> viewModel.setWording(wording) },
+    partyLink = { on -> viewModel.setPartyLink(on) },
     signOut = { viewModel.logout() },
     forgetDevice = { viewModel.forgetDevice() },
     addShortcut = onAddShortcut
