@@ -32,6 +32,7 @@ import com.fortnitecloudsync.data.ShopPart
 import com.fortnitecloudsync.data.ShopPurchaseLine
 import com.fortnitecloudsync.data.ShopUiState
 import com.fortnitecloudsync.data.ShopWording
+import com.fortnitecloudsync.data.refundQuestion
 
 /** The tab's first line: the shop, then its count. */
 internal fun shopHeading(state: ShopUiState): String = when {
@@ -152,8 +153,8 @@ internal fun PurchaseRow(purchase: ShopPurchaseLine, actions: ShopActions) {
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .semantics {
-                        contentDescription = "Refund ${purchase.name} for ${purchase.totalText}. " +
-                            "Asks you to confirm first."
+                        contentDescription = refundQuestion(purchase.name, purchase.totalText) +
+                            " Asks you to confirm first."
                     }
             ) { Text("Refund ${purchase.name}") }
         }
@@ -205,7 +206,7 @@ internal fun BuyConfirmDialog(state: ShopUiState, actions: ShopActions) {
 /** The one question a refund asks. */
 @Composable
 internal fun RefundDialog(purchase: ShopPurchaseLine, actions: ShopActions) {
-    val question = "Refund ${purchase.name} for ${purchase.totalText}?"
+    val question = refundQuestion(purchase.name, purchase.totalText)
     AlertDialog(
         onDismissRequest = actions.cancelRefund,
         title = {
