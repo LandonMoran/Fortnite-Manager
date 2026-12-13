@@ -3,13 +3,11 @@ package com.fortnitecloudsync.data
 import com.fortnitecloudsync.sprites.SpritesText
 
 /**
- * The one line said when a tab opens: the state that tab holds, and the status line
- * when he asked for it.
+ * The one line said when a tab opens: the tab's own name first, then the state it
+ * holds, then the status line when he asked for it.
  *
- * It does not say the tab's name. The tab control already says its plain name, its
- * role and whether it is selected when he picks it, so a sentence that began with
- * the name said the name twice. The new screen's first heading names the screen
- * again for anyone who wants it.
+ * He cannot see the tab bar, so the name is said here as well as on the tab
+ * control: that is what tells him which screen he is on.
  *
  * A count is said only when it was read. Nothing here invents a number: a tab
  * whose data has not arrived says so, and the count comes later.
@@ -17,8 +15,8 @@ import com.fortnitecloudsync.sprites.SpritesText
 object TabSpeech {
 
     /**
-     * The one utterance for a tab that just opened. Empty when the tab has nothing
-     * to add and no status line was asked for, so nothing is said at all.
+     * The one utterance for a tab that just opened. Never empty: the tab's name is
+     * always said, so no tab is a silent screen.
      */
     fun announcement(
         tab: ShellTab,
@@ -32,18 +30,17 @@ object TabSpeech {
         /** His own Sprites, or null before they are read. */
         sprites: OwnedSpritesUiState? = null,
         /** The status line, when the app setting asks for it. Otherwise null. */
-        statusLine: String? = null
+        statusLine: String? = null,
+        /** The mode the live party names, for the tabs that depend on it. */
+        mode: PlayMode = PlayMode.BATTLE_ROYALE
     ): String {
-        val state = state(tab, presence, locker, shop, partyPlayers, isLeader, sprites)
-        return listOf(state, statusLine.orEmpty())
+        val state = state(tab, presence, locker, shop, partyPlayers, isLeader, sprites, mode)
+        return listOf(tab.spoken + ".", state, statusLine.orEmpty())
             .filter { it.isNotBlank() }
             .joinToString(" ")
     }
 
-    /**
-     * The line said when a tab opens. Same as [state]: it holds no tab name, so
-     * the tab is not said twice.
-     */
+    /** The same line, for a caller that only needs the state under the name. */
     fun opening(
         tab: ShellTab,
         presence: PresenceUiState? = null,
@@ -51,8 +48,31 @@ object TabSpeech {
         shop: ShopUiState? = null,
         partyPlayers: Int? = null,
         isLeader: Boolean? = null,
-        sprites: OwnedSpritesUiState? = null
-    ): String = state(tab, presence, locker, shop, partyPlayers, isLeader, sprites)
+        sprites: OwnedSpritesUiState? = null,
+        mode: PlayMode = PlayMode.BATTLE_ROYALE
+    ): String = announcement(
+        tab = tab,
+        presence = presence,
+        locker = locker,
+        shop = shop,
+        partyPlayers = partyPlayers,
+        isLeader = isLeader,
+        sprites = sprites,
+        mode = mode
+    )
+
+    /**
+     * Why a tab cannot be used right now, in one full sentence, or null when it can.
+     *
+     * Sprites is the one tab that depends on the mode. It is not in the bar outside
+     * Battle Royale and Reload, so the router asks this before it opens it: a tab he
+     * cannot use says why and never opens to an empty screen.
+     */
+    fun unusable(tab: ShellTab, mode: PlayMode): String? = when {
+        tab == ShellTab.SPRITES && !mode.hasSprites ->
+            "Sprites. Sprites are only in Battle Royale and Reload, and this mode has none."
+        else -> null
+    }
 
     /** The tab's own state, with no tab name in it. Empty when there is none. */
     fun state(
@@ -62,18 +82,19 @@ object TabSpeech {
         shop: ShopUiState? = null,
         partyPlayers: Int? = null,
         isLeader: Boolean? = null,
-        sprites: OwnedSpritesUiState? = null
+        sprites: OwnedSpritesUiState? = null,
+        mode: PlayMode = PlayMode.BATTLE_ROYALE
     ): String = when (tab) {
-        // These three have no count of their own. Their first heading says what
+        // These four have no count of their own. Their first heading says what
         // they hold, so the tab adds nothing.
         ShellTab.SETTINGS -> ""
-        ShellTab.PROGRESS -> ""
+        ShellTab.HOME -> ""
+        ShellTab.QUESTS -> ""
         ShellTab.BATTLE_PASS -> ""
         ShellTab.SPRITES -> spritesSpeech(sprites)
         ShellTab.LOCKER -> lockerSpeech(locker)
         ShellTab.SHOP -> shopSpeech(shop)
         ShellTab.PARTY -> partySpeech(partyPlayers, isLeader)
-        ShellTab.PRESENCE -> presence(presence)
     }
 
     /**

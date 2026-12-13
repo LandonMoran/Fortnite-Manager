@@ -49,7 +49,10 @@ class StatusLineTest {
         val state = party(
             members = listOf(member(ME, "Owner", "CAPTAIN")),
             leader = ME,
-            meta = mapOf("Default:PlaylistName_s" to "playlist_nobuildbr_solo")
+            meta = mapOf(
+                "Default:PlaylistName_s" to "playlist_nobuildbr_solo",
+                "Default:PreferredPrivacy_s" to "NoFill"
+            )
         )
         val line = PartyStatusLine.text(
             state = state,
@@ -57,6 +60,18 @@ class StatusLineTest {
             usual = UsualMode("zero-build", "solo", false)
         )
         assertEquals("Mode, Zero Build Solos. No fill. Party of one. You are the leader.", line)
+    }
+
+    @Test
+    fun a_party_that_does_not_say_fill_says_it_is_not_known() {
+        // The record carries no fill key, so the line must not invent `No fill`.
+        val state = party(
+            members = listOf(member(ME, "Owner", "CAPTAIN")),
+            leader = ME,
+            meta = mapOf("Default:PlaylistName_s" to "playlist_nobuildbr_solo")
+        )
+        val line = PartyStatusLine.text(state, ME, UsualMode("zero-build", "solo", false))
+        assertTrue(line, line.startsWith("Mode, Zero Build Solos. Fill not known."))
     }
 
     @Test
@@ -86,7 +101,10 @@ class StatusLineTest {
                 member("c", "Three")
             ),
             leader = ME,
-            meta = mapOf("Default:PlaylistName_s" to "playlist_nobuildbr_squad")
+            meta = mapOf(
+                "Default:PlaylistName_s" to "playlist_nobuildbr_squad",
+                "Default:PreferredPrivacy_s" to "NoFill"
+            )
         )
         val line = PartyStatusLine.text(state, ME, UsualMode())
         assertTrue(line.startsWith("Mode, Zero Build Squads. No fill."))
@@ -94,7 +112,7 @@ class StatusLineTest {
     }
 
     @Test
-    fun no_party_says_so_and_keeps_his_usual_mode() {
+    fun no_party_says_so_and_never_names_a_mode() {
         val line = PartyStatusLine.text(PartyState.NONE, ME, UsualMode("blitz", "squad", true))
         assertEquals("Mode, not in a party.", line)
     }
@@ -103,7 +121,15 @@ class StatusLineTest {
     fun a_mode_named_only_on_his_own_member_record_is_still_read() {
         val state = party(
             members = listOf(
-                member(ME, "Owner", "CAPTAIN", meta = mapOf("Default:PlaylistName_s" to "playlist_forbiddenfruitnobuildbrduo"))
+                member(
+                    ME,
+                    "Owner",
+                    "CAPTAIN",
+                    meta = mapOf(
+                        "Default:PlaylistName_s" to "playlist_forbiddenfruitnobuildbrduo",
+                        "Default:PreferredPrivacy_s" to "NoFill"
+                    )
+                )
             ),
             leader = ME
         )
@@ -116,7 +142,10 @@ class StatusLineTest {
         val state = party(
             members = listOf(member(ME, "Owner", "CAPTAIN"), member(FRIEND, "Friend")),
             leader = ME,
-            meta = mapOf("Default:PlaylistName_s" to "experience_br")
+            meta = mapOf(
+                "Default:PlaylistName_s" to "experience_br",
+                "Default:PreferredPrivacy_s" to "NoFill"
+            )
         )
         assertTrue(PartyStatusLine.text(state, ME, UsualMode()).startsWith("Mode, Battle Royale Duos. No fill."))
     }

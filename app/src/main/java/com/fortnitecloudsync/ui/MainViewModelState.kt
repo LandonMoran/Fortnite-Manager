@@ -88,6 +88,28 @@ data class PartyMemberLine(
     val platform: String
 )
 
+/** The words a team size is said with, and the party facts Home reads. */
+object PartyWords {
+
+    /** `Solo` reads as `Solo`, and every other size takes its plural, as in `Solos`. */
+    fun teamPlural(team: String): String = when (team.trim().lowercase(Locale.US)) {
+        "solo" -> "Solo"
+        "duo" -> "Duos"
+        "trio" -> "Trios"
+        "squad", "squads" -> "Squads"
+        else -> team.trim()
+    }
+
+    /** One team size, as a full word he can hear, never a letter. */
+    fun teamWord(team: String): String = when (team.trim().lowercase(Locale.US)) {
+        "solo" -> "Solo"
+        "duo" -> "Duo"
+        "trio" -> "Trio"
+        "squad", "squads" -> "Squads"
+        else -> team.trim()
+    }
+}
+
 /** The two groups at the top of the Settings tab. */
 enum class SettingsPane { CHOICE, FORTNITE, APP, LOG }
 
@@ -182,7 +204,58 @@ data class AppState(
     val discoverLoaded: Boolean = false,
     val discoverNote: String = "",
 
+    // Home. The level and the XP come from the athena profile, and the mode line
+    // comes from the live party and from nothing else.
+    /** His level, as a plain number with no cap. Null until the profile is read. */
+    val homeLevel: Int? = null,
+    /** His XP, from the same read. Null until the profile is read. */
+    val homeXp: Int? = null,
+    /** True once the profile read answered, so a missing number is a real answer. */
+    val homeLevelRead: Boolean = false,
+    /** True while the Home read is out. */
+    val homeBusy: Boolean = false,
+    /** One plain sentence about the last Home read, or empty. */
+    val homeNote: String = "",
+    /** The playlist the live party names, such as `Zero Build`. Null when it names none. */
+    val partyPlaylist: String? = null,
+    /** The team size the live party names, as one full word: Solo, Duo, Trio or Squad. */
+    val partyTeam: String? = null,
+    /** True when the party record named both a playlist and a team size. */
+    val partyModeKnown: Boolean = false,
+
     // The last sentence to speak, and a number so the screen says each one once.
     val notice: String = "",
     val noticeId: Long = 0L
-)
+) {
+
+    /**
+     * The live mode line, in full words: `Mode, Zero Build Solos, fill.`
+     *
+     * It is built from the party record alone. No saved value stands in for it:
+     * when he is in no party it says so, and when the party names no mode it says
+     * that instead of guessing. Fill is left out of a Solo match, where it means
+     * nothing.
+     */
+    val modeLine: String
+        get() {
+            if (partyId.isBlank()) return MODE_NOT_IN_PARTY
+            if (!partyModeKnown || partyPlaylist.isNullOrBlank() || partyTeam.isNullOrBlank()) {
+                return "Mode, the party does not name a mode yet. Say Refresh the party to read it again."
+            }
+            val team = PartyWords.teamPlural(partyTeam)
+            val head = "Mode, ${partyPlaylist.trim()} $team"
+            val solo = partyTeam.equals("Solo", ignoreCase = true)
+            val fill = when {
+                solo -> ""
+                partyFill == Fill.ON -> ", fill"
+                partyFill == Fill.OFF -> ", no fill"
+                else -> ", the fill setting is not read yet"
+            }
+            return "$head$fill."
+        }
+
+    companion object {
+        /** Said on Home when he is in no party at all. */
+        const val MODE_NOT_IN_PARTY = "Mode, not in a party."
+    }
+}

@@ -47,12 +47,39 @@ class ChangeStepsTest {
     }
 
     /**
-     * The shell builds the request with no fill for a solo target, so the runner
-     * has no fill step to send: no fill PATCH, and no word about fill.
+     * Fill is part of the request now, not a follow-up: a change with no Fill
+     * choice is refused before anything is sent.
      */
     @Test
-    fun a_solo_change_sends_no_fill_patch_and_says_nothing_about_fill() {
+    fun a_change_without_fill_is_refused_and_sends_nothing() {
+        val calls = mutableListOf<String>()
+        val runner = ModeChange(
+            launch = { _, _ -> calls += "launch"; SwitchReport(true, "sent", "code") },
+            setFill = { calls += "fill"; FillReport(true, "kept", "fill") },
+            setPrivacy = { calls += "privacy"; PrivacyReport(true, "kept", "privacy") },
+            readBack = { calls += "read-back"; PartyNow("Zero Build", "Solo") }
+        )
+        val outcome = runner.run(
+            ChangeRequest(
+                modeKey = zeroBuild.key,
+                modeName = zeroBuild.name,
+                teamKey = "solo",
+                fill = null,
+                privacy = Joinability.INVITE_ONLY
+            ),
+            PartyNow("Zero Build", "Solo")
+        )
+
+        assertEquals(emptyList<String>(), calls)
+        assertFalse(outcome.ok)
+        assertEquals(listOf(ModeChange.FILL_REQUIRED), outcome.sentences)
+    }
+
+    /** A solo match has no fill step, but the change still carries the value. */
+    @Test
+    fun a_solo_change_still_carries_fill_and_says_it_before_it_sends() {
         val pending = chooseTeam("solo")
+        assertFalse("solo still has no fill step of its own", pending.hasFillStep)
         val calls = mutableListOf<String>()
         val runner = ModeChange(
             launch = { _, _ ->
@@ -61,27 +88,29 @@ class ChangeStepsTest {
             },
             setFill = { calls += "fill"; FillReport(true, "The party kept fill on.", "fill") },
             setPrivacy = { calls += "privacy"; PrivacyReport(true, "kept", "privacy") },
-            readBack = { calls += "read-back"; PartyNow("Zero Build", "Solo", null, Joinability.INVITE_ONLY) }
+            readBack = {
+                calls += "read-back"
+                PartyNow("Zero Build", "Solo", Fill.ON, Joinability.INVITE_ONLY)
+            }
         )
-        val now = PartyNow("Zero Build", "Solo")
         val outcome = runner.run(
             ChangeRequest(
                 modeKey = zeroBuild.key,
                 modeName = zeroBuild.name,
                 teamKey = "solo",
-                fill = if (pending.hasFillStep) pending.fill else null,
+                fill = Fill.ON,
                 privacy = Joinability.INVITE_ONLY
             ),
-            now
+            PartyNow("Zero Build", "Solo")
         )
 
-        assertEquals(listOf("launch", "privacy", "read-back"), calls)
+        assertEquals(listOf("launch", "fill", "privacy", "read-back"), calls)
         assertTrue(outcome.ok)
-        outcome.sentences.forEach { sentence ->
-            assertFalse(sentence, sentence.contains("fill", ignoreCase = true))
-        }
-        assertEquals("Now: Zero Build, Solo.", outcome.sentences.first())
-        assertEquals("Zero Build, Solo.", outcome.sentences.last())
+        assertTrue(
+            "the change is named before it is sent: ${outcome.sentences}",
+            outcome.sentences.any { it.contains("Zero Build, Solo, Fill on. Sending that now.") }
+        )
+        assertEquals("Zero Build, Solo, fill on.", outcome.sentences.last())
     }
 
     @Test
@@ -115,13 +144,21 @@ class ChangeStepsTest {
     }
 
     @Test
-    fun the_state_line_leaves_fill_out_when_there_is_none() {
-        assertEquals("Now: Zero Build, Solo.", ChangeVoice.now(PartyNow("Zero Build", "Solo")))
-        assertEquals("Zero Build, Solo.", ChangeVoice.after(PartyNow("Zero Build", "Solo")))
+    fun the_state_line_says_fill_not_known_rather_than_inventing_none() {
+        assertEquals(
+            "Now: Zero Build, Solo, fill not known.",
+            ChangeVoice.now(PartyNow("Zero Build", "Solo"))
+        )
+        assertEquals(
+            "Zero Build, Solo, fill not known.",
+            ChangeVoice.after(PartyNow("Zero Build", "Solo"))
+        )
         assertEquals(
             "Now: Zero Build, Squad, fill on.",
             ChangeVoice.now(PartyNow("Zero Build", "Squad", Fill.ON))
         )
+        // Fill is left out only where it has no meaning at all: no team size.
+        assertEquals("Now: Zero Build.", ChangeVoice.now(PartyNow("Zero Build", "")))
     }
 
     @Test
@@ -130,8 +167,8 @@ class ChangeStepsTest {
         assertTrue(battleRoyale.teams.contains(TeamSize.TRIO))
         assertEquals("experience_br", battleRoyale.codeFor(TeamSize.TRIO))
         assertEquals(
-            "Battle Royale. Team sizes: solo, 1 player, duo, 2 players, " +
-                "trio, 3 players, squad, 4 players.",
+            "Battle Royale. Team sizes: Solo, one player, Duo, two players, " +
+                "Trio, three players, Squads, four players.",
             battleRoyale.spoken
         )
 

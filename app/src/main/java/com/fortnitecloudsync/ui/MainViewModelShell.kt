@@ -238,6 +238,21 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 )
                 // A solo target has no fill, so the state line does not speak one.
                 if (!pending.hasFillStep) now = now.copy(fill = null)
+                // A team change always carries Fill. His answer wins, then the live
+                // party, then the value he chose to save. Without one, nothing is
+                // sent: a party PATCH with no fill would reset the setting.
+                val chosenFill = if (pending.hasFillStep) {
+                    FillForChange.of(pending.fill, _state.value.partyFill, usual.fill)
+                } else {
+                    null
+                }
+                if (pending.hasFillStep) {
+                    if (chosenFill == null) {
+                        speak(FillForChange.MISSING)
+                        return@launchWithLoading
+                    }
+                    now = now.copy(fill = chosenFill)
+                }
                 speak(ChangeVoice.now(now))
                 // Let the sentence be read before the first request starts.
                 delay(1_200)
@@ -269,7 +284,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                             modeKey = target.modeKey ?: target.code.orEmpty(),
                             modeName = target.name,
                             teamKey = team.key,
-                            fill = if (pending.hasFillStep) pending.fill else null,
+                            fill = chosenFill,
                             privacy = privacy
                         ),
                         now
@@ -512,5 +527,127 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         if (target.teams.isEmpty()) {
             _state.value = _state.value.copy(shell = _state.value.shell.startChange(null))
         }
+    }
+
+    // Home ----------------------------------------------------------------------
+
+    /**
+     * Read what Home shows: his level and XP from the athena profile, then the
+     * live party.
+     *
+     * The level is a plain number with no cap. A failed read says so and keeps no
+     * number, so Home never shows an old level as if it were read now.
+     */
+    fun refreshHome() {
+        if (_state.value.homeBusy) return
+        _state.value = _state.value.copy(homeBusy = true)
+        viewModelScope.launch {
+            val account = Session.accountId()
+            if (account == null) {
+                _state.value = _state.value.copy(
+                    homeBusy = false,
+                    homeNote = "Not signed in. Sign in to Epic to read your level."
+                )
+                return@launch
+            }
+            val bearer = withContext(Dispatchers.IO) { Session.epicToken() }
+            if (bearer.isNullOrBlank()) {
+                _state.value = _state.value.copy(
+                    homeBusy = false,
+                    homeNote = Session.lastFailureSentence()
+                        ?: "Your Epic sign-in is not working, so your level was not read."
+                )
+                return@launch
+            }
+            val fresh = withContext(Dispatchers.IO) {
+                AthenaQuery.read(UrlConnectionTransport(), bearer, account)
+            }
+            _state.value = if (fresh == null) {
+                _state.value.copy(
+                    homeBusy = false,
+                    homeLevelRead = true,
+                    homeNote = "Your level did not load. Stay on Home to try again."
+                )
+            } else {
+                _state.value.copy(
+                    homeBusy = false,
+                    homeLevelRead = true,
+                    homeLevel = fresh.bookLevel ?: fresh.level,
+                    homeXp = fresh.xp,
+                    homeNote = ""
+                )
+            }
+        }
+    }
+
+    /**
+     * Keep the party facts Home reads. The mode line is built from these alone,
+     * so a saved value can never stand in for the live party.
+     */
+    /** The party was read: Home's mode line is filled from this read alone. */
+    override fun onPartyRead(party: PartyState) {
+        notePartyFacts(party)
+    }
+
+    internal fun notePartyFacts(party: PartyState?) {
+        val facts = PartyFactsReader.of(party, Session.accountId().orEmpty())
+        if (facts == null) {
+            _state.value = _state.value.copy(
+                partyPlaylist = null,
+                partyTeam = null,
+                partyModeKnown = false
+            )
+            return
+        }
+        _state.value = _state.value.copy(
+            partyPlaylist = facts.playlist,
+            partyTeam = facts.team,
+            partyModeKnown = true,
+            partyFill = facts.fill ?: _state.value.partyFill
+        )
+    }
+}
+
+/**
+ * The Fill value a team change is sent with.
+ *
+ * His answer comes first, then the live party, then the value he chose to save.
+ * A change with no Fill at all is not sent: the party PATCH would reset the
+ * setting with a guessed value.
+ */
+internal object FillForChange {
+
+    const val MISSING =
+        "Fill is not known for this party, so nothing was sent. Turn Fill on or off on the Party tab first."
+
+    fun of(chosen: Fill?, live: Fill?, saved: Boolean?): Fill? =
+        chosen ?: live ?: saved?.let { if (it) Fill.ON else Fill.OFF }
+}
+
+/** The live party facts Home reads: the playlist, the team size and Fill. */
+data class LivePartyFacts(val playlist: String, val team: String, val fill: Fill?)
+
+/** Reads the three facts from the party record, and nothing from a saved value. */
+object PartyFactsReader {
+
+    fun of(state: PartyState?, accountId: String): LivePartyFacts? {
+        val party = state?.party ?: return null
+        val code = PartyStatusLine.playlistCode(party, accountId) ?: return null
+        val named = PartyStatusLine.describe(code) ?: return null
+        val team = named.second?.let { PartyWords.teamWord(it) }
+            ?: PartyWords.teamWord(fromSize(party.memberIds.size))
+        return LivePartyFacts(
+            playlist = named.first,
+            team = team,
+            fill = PartyStatusLine.fillSetting(party, accountId)?.let { if (it) Fill.ON else Fill.OFF }
+        )
+    }
+
+    /** A party of one is Solo. Battle Royale sends one code for every team size. */
+    private fun fromSize(size: Int): String = when {
+        size <= 1 -> "solo"
+        size == 2 -> "duo"
+        size == 3 -> "trio"
+        else -> "squad"
     }
 }

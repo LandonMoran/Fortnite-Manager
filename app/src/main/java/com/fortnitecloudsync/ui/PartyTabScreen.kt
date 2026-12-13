@@ -126,6 +126,12 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
 
         item { Notice(state.notice) }
 
+        // Friends and the invitations to him come first: that is what he opens
+        // this tab for. The search field sits under the friend rows, so the list
+        // is heard before the box that filters it.
+        partyFriendSection(state, actions)
+        partyInvitesSection(state, actions)
+
         // How many players are left in his own match. The number comes from the one
         // prop Epic sends (`Event_PlayersAlive`) and from nowhere else: no party size
         // and no total player count stand in for it.
@@ -169,86 +175,8 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
             }
         }
 
-        // Fill is a party setting, like privacy. One node per choice.
-        item {
-            Text(
-                "Fill your squad",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            val fillLine = when (state.partyFill) {
-                Fill.ON -> "Fill is on."
-                Fill.OFF -> "No fill."
-                null -> "Fill: not known yet."
-            }
-            Text(
-                fillLine,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { contentDescription = fillLine }
-            )
-        }
-        item {
-            val fillOn = state.partyFill == Fill.ON
-            val noFill = state.partyFill == Fill.OFF
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceButton(
-                    text = "Fill on",
-                    selected = fillOn,
-                    spoken = "Fill on. Other players can join your squad" +
-                        if (fillOn) ", selected" else "",
-                    onClick = { actions.fill(Fill.ON) }
-                )
-                ChoiceButton(
-                    text = "No fill",
-                    selected = noFill,
-                    spoken = "No fill. Only your party plays" +
-                        if (noFill) ", selected" else "",
-                    onClick = { actions.fill(Fill.OFF) }
-                )
-            }
-        }
-
-        // An island has no fill and only two privacy states. Both buttons write
-        // the proved party joinability and read it back.
-        item {
-            Text(
-                "Creative island privacy",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            val islandLine = when (state.joinability?.wire) {
-                "INVITE_ONLY" -> ChangeVoice.islandPrivate()
-                "OPEN" -> ChangeVoice.islandPublic()
-                else -> "Island privacy: not known yet."
-            }
-            Text(
-                islandLine,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { contentDescription = islandLine }
-            )
-        }
-        item {
-            val private = state.joinability?.wire == "INVITE_ONLY"
-            val public = state.joinability?.wire == "OPEN"
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceButton(
-                    text = "Island private",
-                    selected = private,
-                    spoken = "Island private. Only your party can join" +
-                        if (private) ", selected" else "",
-                    onClick = { actions.islandPrivate(true) }
-                )
-                ChoiceButton(
-                    text = "Island public",
-                    selected = public,
-                    spoken = "Island public. Anyone can join your party" +
-                        if (public) ", selected" else "",
-                    onClick = { actions.islandPrivate(false) }
-                )
-            }
-        }
+        // Fill and the island privacy are not on this screen any more: fill is
+        // the one switch on Home, and it is the only fill control in the app.
 
         if (state.partyId.isNotBlank()) {
             item {
@@ -262,10 +190,9 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
             }
         }
 
+        // The rest of the party, after the people and the invitations.
         partyMembersSection(state, actions, onKick = { kickTarget = it })
-        partyInvitesSection(state, actions)
         partyJoinRequestsSection(state, actions)
-        partyFriendSection(state, actions)
         partyChatSection(state, actions)
     }
 }

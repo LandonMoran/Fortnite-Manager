@@ -20,19 +20,58 @@ object ChangeVoice {
     /**
      * The state before anything is sent: `Now: Zero Build, Solo, no fill.`
      *
-     * A target with no fill says none: `Now: Zero Build, Solo.`
+     * A target with no fill says none: `Now: Zero Build, Solo.` A party whose
+     * record names no mode says so: no remembered mode stands in for it.
      */
-    fun now(state: PartyNow): String = sentence(
-        "Now: ${state.modeName}, ${state.teamWord}" + fillPart(state.fill)
+    fun now(state: PartyNow): String {
+        val mode = if (state.modeName.isBlank()) {
+            "the party does not name a mode"
+        } else {
+            state.modeName + state.teamWord.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
+        }
+        return sentence("Now: $mode${if (state.teamWord.isBlank()) "" else fillPart(state.fill)}")
+    }
+
+    /**
+     * What the tap will change, said before anything is sent:
+     * `Zero Build, Squads, No fill. Sending that now.`
+     *
+     * The mode, the team size and Fill or No Fill are all named here, so he hears
+     * the whole change before it goes.
+     */
+    fun willChange(request: ChangeRequest): String = sentence(
+        "${request.modeName}, ${teamWord(request.teamKey)}, ${fillWord(request.fill)}. Sending that now"
     )
+
+    /** A team key in the word he hears: `solo` -> `Solo`, `squad` -> `Squads`. */
+    fun teamWord(teamKey: String?): String = when (teamKey?.trim()?.lowercase()) {
+        "solo" -> "Solo"
+        "duo" -> "Duo"
+        "trio" -> "Trio"
+        "squad" -> "Squads"
+        null, "" -> "a team size the party did not say"
+        else -> teamKey.trim().replaceFirstChar { it.uppercase() }
+    }
+
+    /** `Fill on` or `No fill`; `Fill not known` when nothing was read. */
+    fun fillWord(fill: Fill?): String = when (fill) {
+        Fill.ON -> "Fill on"
+        Fill.OFF -> "No fill"
+        null -> "Fill not known"
+    }
 
     /**
      * What the party holds after the change: `Zero Build, Squad, fill on.` A
      * target with no fill is written the same way, without the fill words.
      */
-    fun after(state: PartyNow): String = sentence(
-        "${state.modeName}, ${state.teamWord}" + fillPart(state.fill)
-    )
+    fun after(state: PartyNow): String {
+        val mode = if (state.modeName.isBlank()) {
+            "the party does not name a mode"
+        } else {
+            state.modeName + state.teamWord.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
+        }
+        return sentence(mode.replaceFirstChar { it.uppercase() } + fillPartFor(state))
+    }
 
     /**
      * A change where some parts held and some did not.
@@ -62,8 +101,19 @@ object ChangeVoice {
     /** An island made public. */
     fun islandPublic(): String = "Island public: anyone can join your party."
 
-    /** `, fill on` or `, no fill`; nothing at all when fill has no meaning here. */
-    private fun fillPart(fill: Fill?): String = fill?.let { ", ${it.spoken}" } ?: ""
+    /**
+     * `, fill on`, `, no fill`, or `, fill not known`. Nothing at all only when the
+     * caller says fill has no meaning here: a null from a read is not "no fill”.
+     */
+    private fun fillPart(fill: Fill?): String = when (fill) {
+        Fill.ON -> ", fill on"
+        Fill.OFF -> ", no fill"
+        null -> ", fill not known"
+    }
+
+    /** Fill is left out only where it has no meaning: a target with no team size. */
+    private fun fillPartFor(state: PartyNow): String =
+        if (state.teamWord.isBlank()) "" else fillPart(state.fill)
 
     /** One tidy sentence, with a capital letter and a full stop. */
     fun sentence(text: String): String {

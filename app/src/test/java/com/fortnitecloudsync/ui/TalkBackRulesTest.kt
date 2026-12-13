@@ -34,10 +34,15 @@ class TalkBackRulesTest {
     }
 
     @Test
-    fun a_tab_selection_never_repeats_the_tab_name() {
+    fun a_tab_selection_says_the_tab_name_once_and_first() {
+        // He cannot see the bar, so the tab announces its own name on first focus.
         ShellTabs.all.forEach { tab ->
             val line = TabSpeech.announcement(tab)
-            assertFalse(line, line.startsWith(tab.spoken))
+            assertTrue(line, line.startsWith(tab.spoken + "."))
+            assertTrue(
+                "the name is said once: $line",
+                Regex(Regex.escape(tab.spoken), RegexOption.IGNORE_CASE).findAll(line).count() == 1
+            )
             assertFalse(line, line.lowercase().contains(" tab"))
         }
     }

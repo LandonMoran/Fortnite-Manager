@@ -68,11 +68,11 @@ class ModeSwitchTest {
         assertTrue(ModeCatalog.modes.size >= 4)
         val blitz = ModeCatalog.byKey("blitz")!!
         assertEquals(
-            "Blitz Royale. Team sizes: solo, 1 player, duo, 2 players, squad, 4 players.",
+            "Blitz Royale. Team sizes: Solo, one player, Duo, two players, Squads, four players.",
             blitz.spoken
         )
         assertEquals("playlist_forbiddenfruitnobuildbrsquad", blitz.codeFor(TeamSize.SQUAD))
-        assertEquals("Reload. Team sizes: solo, 1 player.", ModeCatalog.byKey("reload")!!.spoken)
+        assertEquals("Reload. Team sizes: Solo, one player.", ModeCatalog.byKey("reload")!!.spoken)
     }
 
     @Test

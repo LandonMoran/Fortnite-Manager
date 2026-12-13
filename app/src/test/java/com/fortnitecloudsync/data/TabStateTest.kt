@@ -8,44 +8,47 @@ import org.junit.Test
 class TabStateTest {
 
     @Test
-    fun there_are_exactly_eight_tabs_in_the_order_he_asked_for() {
+    fun the_bar_holds_seven_tabs_in_the_order_he_asked_for() {
         assertEquals(
-            listOf(
-                "Settings", "Locker", "Shop", "Progress",
-                "Battle Pass", "Sprites", "Party", "Presence"
-            ),
-            ShellTabs.all.map { it.label }
+            listOf("Home", "Quests", "Battle Pass", "Locker", "Party", "Settings", "Sprites"),
+            ShellTabs.bar(PlayMode.BATTLE_ROYALE).map { it.label }
         )
-        assertEquals(8, ShellTabs.all.size)
     }
 
     @Test
-    fun the_quests_are_not_a_tab_of_their_own() {
-        assertTrue(ShellTabs.all.none { it.label == "Quests" })
+    fun there_is_no_presence_tab_and_no_shop_tab_in_the_bar() {
+        assertTrue(ShellTabs.all.none { it.label == "Presence" })
+        assertTrue(ShellTabs.bar(PlayMode.RELOAD).none { it == ShellTab.SHOP })
+        // The Shop screen is not deleted: Home carries one row that opens it.
+        assertTrue(ShellTabs.all.contains(ShellTab.SHOP))
+    }
+
+    @Test
+    fun the_quests_are_a_tab_of_their_own() {
+        assertEquals(ShellTab.QUESTS.label, "Quests")
+    }
+
+    @Test
+    fun sprites_is_in_the_bar_only_in_battle_royale_and_reload() {
+        assertTrue(ShellTabs.bar(PlayMode.BATTLE_ROYALE).contains(ShellTab.SPRITES))
+        assertTrue(ShellTabs.bar(PlayMode.RELOAD).contains(ShellTab.SPRITES))
+        assertTrue(!ShellTabs.bar(PlayMode.OTHER).contains(ShellTab.SPRITES))
+        assertEquals(6, ShellTabs.bar(PlayMode.OTHER).size)
     }
 
     @Test
     fun every_tab_is_named_by_its_plain_label_for_talkback() {
         ShellTabs.all.forEach { tab -> assertEquals(tab.label, tab.spoken) }
-        assertEquals("Presence", ShellTab.PRESENCE.spoken)
+        assertEquals("Home", ShellTab.HOME.spoken)
+        assertEquals("Quests", ShellTab.QUESTS.spoken)
         assertEquals("Battle Pass", ShellTab.BATTLE_PASS.spoken)
         assertEquals("Sprites", ShellTab.SPRITES.spoken)
     }
 
     @Test
-    fun locker_shop_progress_and_the_pass_are_their_own_tabs() {
-        assertEquals(ShellTab.LOCKER.ordinal + 1, ShellTab.SHOP.ordinal)
-        assertEquals(ShellTab.SHOP.ordinal + 1, ShellTab.PROGRESS.ordinal)
-        assertEquals(ShellTab.PROGRESS.ordinal + 1, ShellTab.BATTLE_PASS.ordinal)
-        assertEquals(ShellTab.BATTLE_PASS.ordinal + 1, ShellTab.SPRITES.ordinal)
-        assertEquals(ShellTab.SPRITES.ordinal + 1, ShellTab.PARTY.ordinal)
-        assertEquals(ShellTab.PARTY.ordinal + 1, ShellTab.PRESENCE.ordinal)
-    }
-
-    @Test
-    fun the_app_opens_on_settings() {
-        assertEquals(ShellTab.SETTINGS, ShellTabs.default)
-        assertEquals(ShellTab.SETTINGS, ShellState().tab)
+    fun the_app_opens_on_home() {
+        assertEquals(ShellTab.HOME, ShellTabs.default)
+        assertEquals(ShellTab.HOME, ShellState().tab)
     }
 
     @Test
@@ -73,18 +76,26 @@ class TabStateTest {
     }
 
     @Test
-    fun no_tab_line_says_the_tab_name_again() {
+    fun every_tab_line_says_its_own_name_first_and_only_once() {
+        // He cannot see the tab bar, so the name is said when the tab opens.
         ShellTabs.all.forEach { tab ->
             val line = TabSpeech.opening(tab)
+            assertTrue(line, line.startsWith(tab.spoken + "."))
+            assertTrue(
+                "the name is said once: $line",
+                Regex(Regex.escape(tab.spoken), RegexOption.IGNORE_CASE).findAll(line).count() == 1
+            )
             assertTrue(line, !line.contains(" tab"))
         }
-        assertEquals("", TabSpeech.opening(ShellTab.SETTINGS))
-        assertEquals("", TabSpeech.opening(ShellTab.BATTLE_PASS))
+        assertEquals("Settings.", TabSpeech.opening(ShellTab.SETTINGS))
+        assertEquals("Battle Pass.", TabSpeech.opening(ShellTab.BATTLE_PASS))
+        assertEquals("Home.", TabSpeech.opening(ShellTab.HOME))
+        assertEquals("Quests.", TabSpeech.opening(ShellTab.QUESTS))
     }
 
     @Test
     fun the_sprites_tab_says_its_count_only_after_they_are_read() {
-        assertEquals("Not read yet.", TabSpeech.opening(ShellTab.SPRITES))
+        assertEquals("Sprites. Not read yet.", TabSpeech.opening(ShellTab.SPRITES))
 
         // The season view on open: the count line the screen says under its heading.
         val read = OwnedSpritesUiState(
@@ -96,13 +107,13 @@ class TabStateTest {
             totalCount = 2,
             groupCount = 1
         )
-        assertEquals("0 of the season's 10.", TabSpeech.opening(ShellTab.SPRITES, sprites = read))
+        assertEquals("Sprites. 0 of the season's 10.", TabSpeech.opening(ShellTab.SPRITES, sprites = read))
         assertEquals(
-            "No Sprites yet.",
+            "Sprites. No Sprites yet.",
             TabSpeech.opening(ShellTab.SPRITES, sprites = OwnedSpritesUiState(loaded = true))
         )
         assertEquals(
-            "1 Sprite.",
+            "Sprites. 1 Sprite.",
             TabSpeech.opening(
                 ShellTab.SPRITES,
                 sprites = OwnedSpritesUiState(
@@ -123,16 +134,16 @@ class TabStateTest {
             totalCount = 2,
             groupCount = 1
         )
-        assertEquals("2 Sprites in 1 group.", TabSpeech.opening(ShellTab.SPRITES, sprites = all))
+        assertEquals("Sprites. 2 Sprites in 1 group.", TabSpeech.opening(ShellTab.SPRITES, sprites = all))
         assertEquals(
-            "No Sprites yet.",
+            "Sprites. No Sprites yet.",
             TabSpeech.opening(ShellTab.SPRITES, sprites = all.copy(totalCount = 0, groupCount = 0))
         )
     }
 
     @Test
     fun the_locker_tab_says_its_counts_only_after_they_are_read() {
-        assertEquals("Not read yet.", TabSpeech.opening(ShellTab.LOCKER))
+        assertEquals("Locker. Not read yet.", TabSpeech.opening(ShellTab.LOCKER))
 
         val read = LockerUiState(
             loaded = true,
@@ -144,14 +155,14 @@ class TabStateTest {
             archivedCount = 4
         )
         assertEquals(
-            "2 slots, 1 preset, 4 archived items.",
+            "Locker. 2 slots, 1 preset, 4 archived items.",
             TabSpeech.opening(ShellTab.LOCKER, locker = read)
         )
     }
 
     @Test
     fun the_shop_tab_says_the_count_and_the_part_that_was_read() {
-        assertEquals("Not read yet.", TabSpeech.opening(ShellTab.SHOP))
+        assertEquals("Shop. Not read yet.", TabSpeech.opening(ShellTab.SHOP))
 
         val read = ShopUiState(
             loaded = true,
@@ -162,17 +173,17 @@ class TabStateTest {
             )
         )
         assertEquals(
-            "2 offers in the Daily part.",
+            "Shop. 2 offers in the Daily part.",
             TabSpeech.opening(ShellTab.SHOP, shop = read)
         )
     }
 
     @Test
     fun the_party_tab_says_how_many_players_or_that_there_is_no_party() {
-        assertEquals("Not read yet.", TabSpeech.opening(ShellTab.PARTY))
-        assertEquals("No party.", TabSpeech.opening(ShellTab.PARTY, partyPlayers = 0))
-        assertEquals("1 player.", TabSpeech.opening(ShellTab.PARTY, partyPlayers = 1))
-        assertEquals("2 players.", TabSpeech.opening(ShellTab.PARTY, partyPlayers = 2))
+        assertEquals("Party. Not read yet.", TabSpeech.opening(ShellTab.PARTY))
+        assertEquals("Party. No party.", TabSpeech.opening(ShellTab.PARTY, partyPlayers = 0))
+        assertEquals("Party. 1 player.", TabSpeech.opening(ShellTab.PARTY, partyPlayers = 1))
+        assertEquals("Party. 2 players.", TabSpeech.opening(ShellTab.PARTY, partyPlayers = 2))
     }
 
     @Test

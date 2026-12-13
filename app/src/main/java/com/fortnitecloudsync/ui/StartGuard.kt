@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fortnitecloudsync.data.ShellTab
+import com.fortnitecloudsync.data.PlayMode
 import com.fortnitecloudsync.data.ShellTabs
 
 /**
@@ -62,7 +63,7 @@ fun StartGuard(safeMode: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun StartFallback() {
     val view = LocalView.current
-    var open by remember { mutableStateOf(ShellTab.PROGRESS) }
+    var open by remember { mutableStateOf(ShellTab.HOME) }
 
     LaunchedEffect(Unit) {
         view.announceForAccessibility(START_FAILED)
@@ -86,7 +87,7 @@ private fun StartFallback() {
             edgePadding = 8.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            ShellTabs.all.forEach { tab ->
+            ShellTabs.bar(PlayMode.OTHER).forEach { tab ->
                 Tab(
                     selected = open == tab,
                     onClick = { open = tab },

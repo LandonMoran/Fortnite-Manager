@@ -91,10 +91,19 @@ data class GameMode(
  * own data has a code for; a target with no team size offers none.
  */
 enum class TeamSize(val key: String, val players: Int, val spoken: String) {
-    SOLO("solo", 1, "solo, 1 player"),
-    DUO("duo", 2, "duo, 2 players"),
-    TRIO("trio", 3, "trio, 3 players"),
-    SQUAD("squad", 4, "squad, 4 players");
+    SOLO("solo", 1, "Solo, one player"),
+    DUO("duo", 2, "Duo, two players"),
+    TRIO("trio", 3, "Trio, three players"),
+    SQUAD("squad", 4, "Squads, four players");
+
+    /** The word on the button: `Solo`, `Duo`, `Trio`, `Squads`. Never a letter. */
+    val label: String
+        get() = when (this) {
+            SOLO -> "Solo"
+            DUO -> "Duo"
+            TRIO -> "Trio"
+            SQUAD -> "Squads"
+        }
 
     companion object {
         fun byKey(key: String): TeamSize? = values().firstOrNull { it.key == key }

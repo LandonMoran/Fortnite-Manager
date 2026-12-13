@@ -57,18 +57,32 @@ class ModeChangeTest {
         )
         assertEquals(listOf("launch"), calls)
         assertFalse(outcome.ok)
-        assertEquals(2, outcome.sentences.size)
+        // The state, what will change, then the launch's own sentence.
+        assertEquals(3, outcome.sentences.size)
     }
 
     @Test
-    fun fill_is_not_written_when_he_kept_his_own() {
+    fun a_change_with_no_fill_is_refused_and_sends_nothing() {
         val calls = mutableListOf<String>()
         val outcome = runner(calls).run(
             ChangeRequest("zero-build", "Zero Build", "squad", fill = null, privacy = null),
             nowState()
         )
-        assertEquals(listOf("launch", "read-back"), calls)
-        assertTrue(outcome.ok)
+        assertTrue("a change without fill was sent", calls.isEmpty())
+        assertFalse(outcome.ok)
+        assertEquals(listOf(ModeChange.FILL_REQUIRED), outcome.sentences)
+    }
+
+    @Test
+    fun the_change_is_named_before_it_is_sent() {
+        val calls = mutableListOf<String>()
+        val outcome = runner(calls).run(
+            ChangeRequest("zero-build", "Zero Build", "squad", Fill.ON, null),
+            nowState()
+        )
+        // The mode, the team size and fill, before the first request.
+        assertEquals("Zero Build, Squads, Fill on. Sending that now.", outcome.sentences[1])
+        assertEquals(1, calls.count { it == "launch" })
     }
 
     @Test
