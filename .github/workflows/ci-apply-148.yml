@@ -17,7 +17,7 @@ jobs:
       - name: Apply the patch
         run: |
           set -e
-          curl -sSfL -o /tmp/p.patch "https://tmpfiles.org/dl/wAAaS71rR8M4/p48.patch"
+          curl -sSfL -o /tmp/p.patch "https://tmpfiles.org/dl/1797184375.4a45e1ffb7528397/wAAaS71rR8M4/p48.patch"
           echo "30d59b4202de9dfcafa46f06d2b308df0c96c3f6e2e3838c3b381121f4e2a7f6  /tmp/p.patch" | sha256sum -c -
           git apply --index /tmp/p.patch
           git config user.name "Fortnite Manager"
