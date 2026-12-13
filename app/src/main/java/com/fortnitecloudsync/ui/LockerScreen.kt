@@ -189,11 +189,22 @@ private fun LockerRoot(state: LockerUiState, actions: LockerActions) {
             }
             itemsIndexed(state.presets, key = { position, preset -> "preset-$position-" + preset.key }) { _, preset ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        preset.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            preset.name,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        // The type the list already says, drawn on the row. TalkBack
+                        // gets it from the list's own line, so it is not said twice.
+                        if (preset.group.isNotBlank()) {
+                            Text(
+                                preset.group,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.clearAndSetSemantics {}
+                            )
+                        }
+                    }
                     OutlinedButton(
                         onClick = { actions.usePreset(preset.index) },
                         modifier = Modifier

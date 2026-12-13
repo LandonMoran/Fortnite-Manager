@@ -204,7 +204,7 @@ class SessionKeeperTest {
     }
 
     @Test
-    fun an_expired_refresh_token_asks_for_a_sign_in_without_a_request() {
+    fun an_expired_refresh_token_is_still_sent_and_only_epic_ends_the_sign_in() {
         SessionKeeper(store, now = { clock }).saveSignIn(
             accessToken = "eg1~old",
             refreshToken = "rt-1",
@@ -212,12 +212,13 @@ class SessionKeeperTest {
             expiresInSeconds = 10,
             refreshExpiresInSeconds = 10
         )
-        val epic = FakeEpicTransport()
+        // Epic's own refusal is what ends a sign-in, so the token is sent first.
+        val epic = FakeEpicTransport(401 to """{"errorCode":"invalid_grant"}""")
         clock += 60_000L
         val keeper = keeper(epic = epic)
         assertNull(keeper.epicToken())
+        assertEquals("the saved date does not decide; Epic does", 1, epic.requests.size)
         assertEquals(SessionKeeper.SIGN_IN_AGAIN, keeper.lastFailure)
-        assertTrue(epic.requests.isEmpty())
     }
 
     // The party-token tests live in SessionKeeperPartyTest, next to the tests for a

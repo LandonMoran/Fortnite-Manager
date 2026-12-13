@@ -167,18 +167,24 @@ internal class DeviceKeySession(
             return null
         }
 
-        tokens.write(
-            latest.copy(
-                accountId = key.accountId,
-                epicAccessToken = traded.token,
-                epicRefreshToken = latest.epicRefreshToken,
-                epicExpiresAtMs = now() + traded.seconds * 1000L,
-                androidAccessToken = bearer,
-                androidRefreshToken = refreshToken,
-                androidExpiresAtMs = bearerExpiresAtMs,
-                androidRefreshExpiresAtMs = refreshExpiresAtMs
+        // A store that cannot write must never close the app. The token in hand is
+        // still good for this launch, and the next start renews again.
+        runCatching {
+            tokens.write(
+                latest.copy(
+                    accountId = key.accountId,
+                    epicAccessToken = traded.token,
+                    epicRefreshToken = latest.epicRefreshToken,
+                    epicExpiresAtMs = now() + traded.seconds * 1000L,
+                    androidAccessToken = bearer,
+                    androidRefreshToken = refreshToken,
+                    androidExpiresAtMs = bearerExpiresAtMs,
+                    androidRefreshExpiresAtMs = refreshExpiresAtMs
+                )
             )
-        )
+        }.onFailure {
+            log("Device key: the renewed token could not be saved. This launch still uses it.")
+        }
         refused = false
         // Said once, the first time the key is used. A normal launch says nothing.
         if (line == null && !said) {
@@ -202,7 +208,12 @@ internal class DeviceKeySession(
         if (response.status == 401 || response.status == 403) {
             // He changed his password, or revoked the key. Only a new sign-in helps.
             refused = true
-            log("Device key: Epic refused the key with HTTP ${response.status}.")
+            // A refused key is dead. Keeping it would make the app say it will not
+            // ask again while every renewal spends a call on a dead key. Clearing
+            // it makes that sentence true, and the next good renewal makes a fresh
+            // key through [ensure].
+            keys?.clear()
+            log("Device key: Epic refused the key with HTTP ${response.status}. It is cleared.")
             return null
         }
         if (response.status != 200) {

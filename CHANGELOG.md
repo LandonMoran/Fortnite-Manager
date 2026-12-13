@@ -2,6 +2,45 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.48] - 2026-12-13
+
+### Fixed - the sign-in is kept unless Epic refuses it
+- **The launch check tries the saved key before it clears anything.** A rejected
+  `verify` call used to sign him out and delete a working key at once. Now the
+  saved key gets one renewal first, and the sign-in is cleared only when that
+  renewal fails too. Each step writes one line to the log.
+- **One network error no longer stops renewals.** A timeout, a `500` or a wrong
+  clock sets the unproved sentence, not the dead one, so the next call asks Epic
+  again. Only a refusal from Epic stops the renewal.
+- **A refresh token whose stored date has passed is sent anyway.** The date is
+  the phone's guess, not Epic's answer, so a wrong clock or a long gap cannot end
+  the sign-in or delete a key that still works.
+- **A refused device key is cleared at once.** A `401` or `403` from the key now
+  deletes it, so the app no longer says it will not ask again while a dead key
+  stays on the phone. The next good renewal makes a fresh key.
+- **A store that cannot write cannot close the app.** The renewed token and the
+  device key are written inside a guard. A failed write keeps the token for this
+  launch and says so, and the next start renews again.
+- **Two screens cannot renew at the same moment.** One lock already covered the
+  Epic token and the party token; a test now starts two renewals together and
+  proves Epic is called once.
+
+### Fixed - the locker preset rows
+- **Each preset row draws its type.** The type label was spoken and never drawn.
+  The row now shows it under the preset's name, and TalkBack still hears the type
+  once, from the list's own line.
+- **A refused preset leaves the spoken list too.** The rows and the groups are
+  now rebuilt together, so a preset that was taken off the list is not said again.
+
+### Kept as they were
+- **Backups stay off.** `allowBackup` is `false`, and both rule files also leave
+  out the token store and the device key. Off is the safer choice: a backup that
+  moves to a second phone would use one sign-in in two places, and Epic would
+  refuse one of them.
+- **The Gradle wrapper is in the repo.** `gradlew`, `gradlew.bat` and
+  `gradle/wrapper/gradle-wrapper.jar` are tracked, and `./gradlew test` runs from
+  a clean clone.
+
 ## [1.0.47] - 2026-12-13
 
 ### Fixed - presets from the game
