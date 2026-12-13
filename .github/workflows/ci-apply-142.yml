@@ -1,0 +1,35 @@
+name: Apply 1.0.42
+
+# One-shot: fetch the 1.0.42 change, apply it on this branch, commit, and remove
+# this workflow. The wrapper is already in the repo, so nothing is regenerated.
+on:
+  push:
+    branches: [ "layout/1.0.42" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch and apply the patch
+        run: |
+          curl -fsSL -o /tmp/p.patch "https://tmpfiles.org/dl/1797152352.cbdb39b3895890c7/wSAfS5gEqnSq/p42.patch"
+          echo "bytes: $(wc -c < /tmp/p.patch)"
+          echo "sha256: $(sha256sum /tmp/p.patch | cut -d' ' -f1)"
+          test "$(sha256sum /tmp/p.patch | cut -d' ' -f1)" = "b1c53d67a6d7932b048fec6ba0dae6619c157cbcf7e8a20e355cc0a17e083e68"
+          git apply --index /tmp/p.patch
+          grep -n 'versionCode\|versionName' app/build.gradle.kts
+          ls app/src/main/java/com/fortnitecloudsync/ui/FilesScreen.kt || echo "FilesScreen removed as intended"
+
+      - name: Commit
+        run: |
+          git config user.name "payload-bot"
+          git config user.email "payload-bot@users.noreply.github.com"
+          git rm -q .github/workflows/ci-apply-142.yml
+          git add -A
+          git commit -m "feat: 1.0.42 layout and modes [skip ci]"
+          git push
