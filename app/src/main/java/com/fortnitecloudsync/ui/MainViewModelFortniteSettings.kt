@@ -93,18 +93,21 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 log("Not signed in to Epic. Sign in to Epic, then open the editor again.")
                 return@launchWithLoading
             }
+            // One file, and only one. A console keeps its own copy under another
+            // name, and writing that one instead is how a save lands in the wrong
+            // place, so any other name is refused before anything is read.
+            if (fileName != null && !com.fortnitecloudsync.data.SettingsEditorWords.isTheFile(fileName)) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.ONLY_THIS_FILE)
+                return@launchWithLoading
+            }
+            speak(com.fortnitecloudsync.data.SettingsEditorWords.LOOKING_FOR)
             val settingsFiles = _state.value.cloudFiles
                 .filter { isSettingsFileName(it.uniqueFilename) && cloudRepository.isFileAllowed(it.uniqueFilename) }
-            val file = when {
-                fileName != null -> settingsFiles.firstOrNull {
-                    it.uniqueFilename.equals(fileName, ignoreCase = true)
-                }
-                else -> settingsFiles.firstOrNull {
-                    it.uniqueFilename.equals(SETTINGS_FILE_NAME_VALUE, ignoreCase = true)
-                } ?: settingsFiles.firstOrNull()
+            val file = settingsFiles.firstOrNull {
+                com.fortnitecloudsync.data.SettingsEditorWords.isTheFile(it.uniqueFilename)
             }
             if (file == null) {
-                log("No $SETTINGS_FILE_NAME_VALUE in your Epic cloud storage yet. Open Fortnite once, then open the editor again.")
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.NOT_FOUND)
                 return@launchWithLoading
             }
             log("Downloading ${file.uniqueFilename} to edit.")
@@ -122,12 +125,16 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 return@launchWithLoading
             }
             if (!result.ok) {
-                log("${file.uniqueFilename} ($size) could not be read: ${result.error}")
+                // A bad header or an unknown version stops here. A partial file is
+                // never written back over a good one.
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.WRONG_FILE)
+                val reason = result.error
+                if (!reason.isNullOrBlank()) log("The reader said: $reason")
                 return@launchWithLoading
             }
             baseSettingsBytes = bytes
             val count = result.tabs.sumOf { tab -> tab.groups.sumOf { it.settings.size } }
-            log("Your Fortnite settings are ready from ${file.uniqueFilename}: $count settings in ${result.tabs.size} tabs.")
+            log("Your Fortnite settings are ready from ${file.uniqueFilename}: $count settings in ${result.tabs.size} tabs, $size.")
             _state.value = _state.value.copy(
                 settingsLoaded = true,
                 settingsTabs = result.tabs,
@@ -141,6 +148,11 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     /** Change one setting in the draft. Nothing is uploaded until saveSettings(). */
     fun applySetting(settingId: String, value: String) {
         launchWithLoading {
+            // The old value, read before the change, so the sentence can hold both.
+            val before = _state.value.settingsTabs
+                .flatMap { tab -> tab.groups }
+                .flatMap { group -> group.settings }
+                .firstOrNull { it.id == settingId }
             val delta = try {
                 withContext(Dispatchers.IO) { AppBackend.applyFortniteSetting(settingId, value) }
             } catch (e: Exception) {
@@ -183,6 +195,20 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 settingsTabs = tabs,
                 settingsChanges = delta.changes,
                 settingsStatus = delta.status
+            )
+            // This change needs to be said when he changes it, and only when he
+            // changes it: the name in full words, the old value and the new one.
+            val after = updates[settingId]
+                ?: _state.value.settingsTabs
+                    .flatMap { tab -> tab.groups }
+                    .flatMap { group -> group.settings }
+                    .firstOrNull { it.id == settingId }
+            speak(
+                com.fortnitecloudsync.data.SettingsEditorWords.change(
+                    name = after?.label ?: before?.label.orEmpty(),
+                    was = before?.value.orEmpty(),
+                    now = after?.value.orEmpty()
+                )
             )
             if (delta.ms > 120.0) {
                 log("The settings change took ${delta.ms} milliseconds.")
@@ -232,15 +258,8 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             log("No changes to save.")
             return
         }
-        log("Saving your Fortnite settings now. Close Fortnite first, or it uploads its own settings over yours.")
+        speak(com.fortnitecloudsync.data.SettingsEditorWords.beforeSave())
         launchWithLoading {
-            val base = baseSettingsBytes
-            if (base != null) {
-                val backupName = _state.value.settingsFileName.ifBlank { SETTINGS_FILE_NAME_VALUE } + ".bak"
-                DownloadSaver.save(context, backupName, base)
-                    .onSuccess { log("Your previous settings are backed up at: $it") }
-                    .onFailure { e -> log("The backup was not written: ${e.message}") }
-            }
             val bytes = try {
                 withContext(Dispatchers.IO) { AppBackend.buildFortniteSettingsFile() }
             } catch (e: Exception) {
@@ -249,10 +268,32 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             }
             val upload = cloudRepository.uploadFile(_state.value.settingsFileName.ifBlank { SETTINGS_FILE_NAME_VALUE }, bytes)
             if (upload.isFailure) {
-                log("The save failed: ${upload.exceptionOrNull()?.message}. Check your connection, then save again.")
+                // Nothing was replaced: his account still holds the old file and the
+                // editor keeps his changes, so he can try again.
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.SAVE_FAILED)
+                val reason = upload.exceptionOrNull()?.message
+                if (!reason.isNullOrBlank()) log("The service said: $reason")
                 return@launchWithLoading
             }
-            log("Saved to your Epic account. Fortnite uses these settings the next time it starts.")
+            // A write is not a result. Read the file again and compare it to the
+            // bytes that were built, and say saved only when they are the same.
+            val readBack = cloudRepository.downloadFile(
+                _state.value.settingsFileName.ifBlank { SETTINGS_FILE_NAME_VALUE }
+            )
+            if (readBack.getOrNull()?.contentEquals(bytes) != true) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.notProven())
+                return@launchWithLoading
+            }
+            // All or nothing: the only file written on this phone is the backup,
+            // and it is written after the save is proved, never before it.
+            val base = baseSettingsBytes
+            if (base != null) {
+                val backupName = _state.value.settingsFileName.ifBlank { SETTINGS_FILE_NAME_VALUE } + ".bak"
+                DownloadSaver.save(context, backupName, base)
+                    .onSuccess { log("Your previous settings are backed up at: $it") }
+                    .onFailure { e -> log("The backup was not written: ${e.message}") }
+            }
+            speak(com.fortnitecloudsync.data.SettingsEditorWords.saved(bytes.size))
             closeSettingsEditor()
             refreshFilesInternal()
         }
