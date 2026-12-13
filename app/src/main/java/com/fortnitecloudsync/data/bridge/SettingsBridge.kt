@@ -29,7 +29,7 @@ object SettingsBridge {
         val raw: ByteArray,
         var draft: com.fortnitecloud.settings.SettingsFile,
         val view: SettingsView,
-        var entries: List<String, Any?>>,
+        var entries: List<LinkedHashMap<String, Any?>>,
         var values: Map<String, Any?>,
         val initial: Map<String, Any?>,
         /** True when the file stopped partway and the rest could not be read. */
