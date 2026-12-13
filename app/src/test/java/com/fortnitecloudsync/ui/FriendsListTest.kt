@@ -24,8 +24,8 @@ class FriendsListTest {
 
     @Test
     fun a_blank_query_keeps_every_friend_in_name_order() {
-        val all = listOf(kit, sam)
-        assertEquals(listOf(sam, kit), FriendFilter.of(all, ""))
+        val all = listOf(sam, kit)
+        assertEquals("Kit comes first by name", listOf(kit, sam), FriendFilter.of(all, ""))
     }
 
     @Test

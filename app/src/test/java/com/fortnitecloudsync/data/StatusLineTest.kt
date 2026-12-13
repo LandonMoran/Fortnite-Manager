@@ -56,7 +56,7 @@ class StatusLineTest {
             selfAccountId = ME,
             usual = UsualMode("zero-build", "solo", false)
         )
-        assertEquals("Mode, Zero Build Solos no fill. Party of one. You are the leader.", line)
+        assertEquals("Mode, Zero Build Solos. No fill. Party of one. You are the leader.", line)
     }
 
     @Test
@@ -73,7 +73,7 @@ class StatusLineTest {
             )
         )
         val line = PartyStatusLine.text(state, ME, UsualMode())
-        assertEquals("Mode, Zero Build Duos fill on. Party of two. You are not the leader.", line)
+        assertEquals("Mode, Zero Build Duos. Fill on. Party of two. You are not the leader.", line)
     }
 
     @Test
@@ -89,7 +89,7 @@ class StatusLineTest {
             meta = mapOf("Default:PlaylistName_s" to "playlist_nobuildbr_squad")
         )
         val line = PartyStatusLine.text(state, ME, UsualMode())
-        assertTrue(line.startsWith("Mode, Zero Build Squads no fill."))
+        assertTrue(line.startsWith("Mode, Zero Build Squads. No fill."))
         assertTrue(line.contains("Party of four. You are the leader."))
     }
 
@@ -108,7 +108,7 @@ class StatusLineTest {
             leader = ME
         )
         val line = PartyStatusLine.text(state, ME, UsualMode())
-        assertTrue(line.startsWith("Mode, Blitz Royale Duos no fill."))
+        assertTrue(line.startsWith("Mode, Blitz Royale Duos. No fill."))
     }
 
     @Test
@@ -118,7 +118,7 @@ class StatusLineTest {
             leader = ME,
             meta = mapOf("Default:PlaylistName_s" to "experience_br")
         )
-        assertTrue(PartyStatusLine.text(state, ME, UsualMode()).startsWith("Mode, Battle Royale Duos no fill."))
+        assertTrue(PartyStatusLine.text(state, ME, UsualMode()).startsWith("Mode, Battle Royale Duos. No fill."))
     }
 
     @Test

@@ -70,9 +70,9 @@ object PartyStatusLine {
         val mode = modeLabel(named?.first, teamWord)
         return when (wording) {
             Wording.SHORT ->
-                "$mode ${fillWord(fill)}. ${partyWord(size)}. $leader"
+                "$mode ${fillSentence(fill)}. ${partyWord(size)}. $leader"
             Wording.FRIENDLY ->
-                "You are in a party. $mode ${fillWord(fill)}. " +
+                "You are in a party. $mode ${fillSentence(fill)}. " +
                     "${partyWord(size)}. $leader"
         }
     }
@@ -148,6 +148,10 @@ object PartyStatusLine {
     }
 
     private fun fillWord(fill: Boolean): String = if (fill) "fill on" else "no fill"
+
+    /** `No fill` and `Fill on`: the start of a sentence. */
+    private fun fillSentence(fill: Boolean): String =
+        fillWord(fill).replaceFirstChar { it.uppercase(Locale.US) }
 
     /** `2` -> `Party of two`; a larger party keeps its number. */
     private fun partyWord(size: Int): String = when (size) {
