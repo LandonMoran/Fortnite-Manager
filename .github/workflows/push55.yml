@@ -22,7 +22,7 @@ jobs:
           git bundle verify ./job.bundle
           git fetch ./job.bundle fix/signin-hang-55
           git log --oneline -1 FETCH_HEAD
-          git push --force origin FETCH_HEAD:refs/heads/fix/signin-hang-55
+          git push origin FETCH_HEAD:refs/heads/fix/signin-hang-55c
       - name: Remove the payload
         if: always()
         run: rm -f job.gz job.bundle
