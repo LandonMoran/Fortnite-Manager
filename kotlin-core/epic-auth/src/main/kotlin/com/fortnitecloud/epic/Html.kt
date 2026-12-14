@@ -71,7 +71,7 @@ internal object Html {
         } ?: emptyMap()
         val codepoints = (first["invalid_codepoints"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
             ?: emptyList()
-        Tables(entities, invalid, codepoints)
+        return Tables(entities, invalid, codepoints)
     }
 
     private fun load(name: String): Map<String, Any?> {
