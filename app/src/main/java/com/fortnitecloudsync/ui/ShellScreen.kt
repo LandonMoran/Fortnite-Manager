@@ -38,6 +38,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fortnitecloud.discovery.ModeResult
+import com.fortnitecloudsync.data.BattleRoyalePair
 import com.fortnitecloudsync.data.ChangeStep
 import com.fortnitecloudsync.data.CountdownSetting
 import com.fortnitecloudsync.data.Fill
@@ -89,6 +90,8 @@ data class ShellActions(
     val loadDiscover: () -> Unit = {},
     val refreshDiscover: () -> Unit = {},
     val switchDiscover: (DiscoverRow) -> Unit = {},
+    /** One tap on a Battle Royale team size: start that pair's own code. */
+    val startPair: (BattleRoyalePair) -> Unit = {},
     val acceptInvite: (PartyInvite) -> Unit = {},
     val declineInvite: (PartyInvite) -> Unit = {},
     val acceptRequest: (PartyJoinRequest) -> Unit = {},

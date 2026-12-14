@@ -276,10 +276,25 @@ class ModeSwitch(
             )
         }
 
+        // A Battle Royale pair code carries its own team size, and Epic's links
+        // service holds no record of these playlist codes (proved live on
+        // 2026-12-14: the mnemonic read answers 404 and link-entries answers null).
+        // The pair's own table fixes the size, so the size is checked there and the
+        // links read is skipped. A code that is not one of the eight keeps the read.
+        val pair = if (island) null else BattleRoyale.pairOf(code)
+        if (pair != null && team != null && team != pair.team) {
+            return SwitchReport(
+                false,
+                "That code starts ${BattleRoyale.teamLabel(pair.team)}, not " +
+                    "${BattleRoyale.teamLabel(team)}. Nothing was sent.",
+                "pair=${pair.code} pairTeam=${pair.team.key} team=${team.key}"
+            )
+        }
+
         // An island sets its own team size, and Epic refuses a code it does not
         // know, so the links check is for a playlist only. The island path is the
         // one POST that was proved live on 2026-12-12, byte for byte.
-        if (!island) {
+        if (!island && pair == null) {
             // The live maximum team size, not a hard-coded guess. A missing value
             // means the team cannot be checked, so nothing is sent.
             val maximum = try {

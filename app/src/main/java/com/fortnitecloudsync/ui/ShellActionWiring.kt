@@ -33,6 +33,7 @@ internal fun shellActions(
     loadDiscover = { viewModel.loadDiscover() },
     refreshDiscover = { viewModel.refreshDiscover() },
     switchDiscover = { row -> viewModel.switchToDiscover(row) },
+    startPair = { pair -> viewModel.startBattleRoyale(pair) },
     acceptInvite = { invite -> viewModel.acceptInvite(invite) },
     declineInvite = { invite -> viewModel.declineInvite(invite) },
     acceptRequest = { request -> viewModel.acceptJoinRequest(request) },
