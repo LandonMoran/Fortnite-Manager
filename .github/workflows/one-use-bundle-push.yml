@@ -19,7 +19,11 @@ jobs:
           fetch-depth: 0
       - name: Take the bundle and check it
         run: |
-          curl -sSL -o job.bundle.gz "https://tmpfiles.org/dl/1797287612.b4600cff4b3d014d/wkA8CW8TRKER/job.bundle.gz"
+          set -e
+          curl -sSL -A "Mozilla/5.0" -o page.html "https://tmpfiles.org/dl/wkA8CW8TRKER/job.bundle.gz"
+          LINK=$(grep -o 'https://tmpfiles.org/dl/[^\"]*job.bundle.gz' page.html | head -1)
+          echo "link: $LINK"
+          curl -sSL -o job.bundle.gz "$LINK"
           echo "1e786e1dab0b8a30af751b8b9ca9f00102407fc911200e084c66da79a05e099a  job.bundle.gz" | sha256sum -c -
           gunzip -f job.bundle.gz
       - name: Push the branch
