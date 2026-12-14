@@ -1,16 +1,6 @@
 name: one-use-apply
 on:
   workflow_dispatch:
-    inputs:
-      a:
-        required: true
-        type: string
-      b:
-        required: true
-        type: string
-      cb:
-        required: true
-        type: string
 jobs:
   apply:
     runs-on: ubuntu-latest
@@ -22,22 +12,19 @@ jobs:
           ref: main
           fetch-depth: 0
       - name: Apply the patch on a new branch
-        env:
-          PA: ${{ inputs.a }}
-          PB: ${{ inputs.b }}
-          CB: ${{ inputs.cb }}
         run: |
           set -euo pipefail
           git config user.name "Freebuff"
           git config user.email "noreply@codebuff.com"
           git checkout -b fix/signin-screen
-          printf '%s%s' "$PA" "$PB" | base64 -d | gunzip > /tmp/p.patch
+          cat payload/pA.txt payload/pB.txt > /tmp/p.gz
+          gunzip -c /tmp/p.gz > /tmp/p.patch
           git apply --binary /tmp/p.patch
           python3 -m pip install --quiet requests
           python3 kotlin-core/epic-auth/tools/generate_fixtures.py > /dev/null
           git checkout -- kotlin-core/epic-auth/src/main/resources/com/fortnitecloud/epic/html_entities_1.json.gz kotlin-core/epic-auth/src/main/resources/com/fortnitecloud/epic/html_entities_2.json.gz kotlin-core/epic-auth/src/test/resources/fixtures/epic/failure_cases.json.gz kotlin-core/epic-auth/src/test/resources/fixtures/epic/html_cases.json.gz kotlin-core/epic-auth/src/test/resources/fixtures/epic/http_cases.json.gz kotlin-core/epic-auth/src/test/resources/fixtures/epic/parse_cases.json.gz kotlin-core/epic-auth/src/test/resources/fixtures/epic/url_cases.json.gz kotlin-core/epic-auth/src/test/resources/fixtures/epic/token_cases.json.gz
-          python3 -c "import pathlib,base64; b=base64.b64decode('$CB').decode(); p=pathlib.Path('CHANGELOG.md'); t=p.read_text(encoding='utf-8'); m='## [1.0.50] - 2026-12-14'; p.write_text(t.replace(m, b+m, 1), encoding='utf-8')"
-          rm -f .github/workflows/one-use-apply.yml
+          python3 -c "import pathlib; b=pathlib.Path('payload/block.md').read_text(encoding='utf-8'); p=pathlib.Path('CHANGELOG.md'); t=p.read_text(encoding='utf-8'); m='## [1.0.50] - 2026-12-14'; p.write_text(t.replace(m, b+m, 1), encoding='utf-8')"
+          rm -rf payload .github/workflows/one-use-apply.yml
           git add -A
           git commit -m "1.0.51: show Epic's page again and take the steps log off the screen"
           git push origin fix/signin-screen
