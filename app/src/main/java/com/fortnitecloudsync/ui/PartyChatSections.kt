@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,14 +12,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -26,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fortnitecloudsync.eosparties.Friend
 import com.fortnitecloudsync.eosparties.Friends
+import java.util.Locale
 
 // The friend list and the chat of the Party tab, kept as LazyListScope
 // extensions so PartyTab stays short.
@@ -86,36 +93,7 @@ internal fun LazyListScope.partyFriendSection(state: AppState, actions: ShellAct
         }
     }
     items(state.friendResults, key = { "friend-" + it.accountId }) { friend ->
-        val spoken = friendLine(friend)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                spoken,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = spoken }
-            )
-            OutlinedButton(
-                onClick = { actions.inviteFriend(friend) },
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .semantics {
-                        contentDescription = "Invite ${friend.displayName} to your party"
-                    }
-            ) { Text("Invite") }
-            Spacer(Modifier.size(8.dp))
-            OutlinedButton(
-                onClick = { actions.openWhisper(friend) },
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .semantics {
-                        contentDescription = "Open a direct message to ${friend.displayName}"
-                    }
-            ) { Text("Message") }
-        }
+        FriendRow(friend, actions)
     }
     // The search box sits under the list, so the names are heard before the
     // filter. It shortens the list already read and never sends a call.
@@ -172,8 +150,93 @@ internal fun unreadShort(unread: Int?): String = when {
 
 /** The name, then presence when the friends list said one. */
 internal fun friendLine(friend: Friend): String =
-    if (friend.presence.isBlank()) friend.displayName
-    else "${friend.displayName}, ${friend.presence}"
+    if (friend.presence.isBlank()) friendName(friend)
+    else "${friendName(friend)}, ${friend.presence.trim()}"
+
+/** Said in place of a name the friends list did not carry. Never an id or a hash. */
+internal const val FRIEND_WITHOUT_NAME = "Friend with no name"
+
+/** The friend's name, or the one sentence for a friend the list did not name. */
+internal fun friendName(friend: Friend): String =
+    friend.displayName.trim().ifBlank { FRIEND_WITHOUT_NAME }
+
+/**
+ * The status in plain words. Only what the friends list said, never a code: a
+ * record with no status says the status is not known.
+ */
+internal fun friendStatus(friend: Friend): String =
+    when (friend.presence.trim().lowercase(Locale.US)) {
+        "online" -> "Online."
+        "away" -> "Away."
+        "offline" -> "Offline."
+        else -> "The status is not known."
+    }
+
+/**
+ * The one label a friend's row carries: the name, the status in plain words,
+ * then what a tap does. No role word and no id: every word is one he reads.
+ */
+internal fun friendRowLabel(friend: Friend): String =
+    "${friendName(friend)}. ${friendStatus(friend)} " +
+        "Choose this to hear ${friendName(friend)} again, with Invite and Message."
+
+/**
+ * The one line a tap on the friend's row speaks. It repeats the name and the
+ * status, then the two actions that send a call, so a tap always answers him.
+ */
+internal fun friendTapLine(friend: Friend): String =
+    "${friendName(friend)}. ${friendStatus(friend)} " +
+        "Invite asks ${friendName(friend)} to your party. " +
+        "Message opens a direct message with ${friendName(friend)}."
+
+/**
+ * One friend of the Party tab as one tile.
+ *
+ * The whole tile is one node with one label, so TalkBack never lands on a button
+ * that says only "button". A tap on the tile speaks [friendTapLine] in one line.
+ * The two calls keep their own named controls, so the tap on the tile sends
+ * nothing by itself.
+ */
+@Composable
+private fun FriendRow(friend: Friend, actions: ShellActions) {
+    val view = LocalView.current
+    val spoken = friendRowLabel(friend)
+    val name = friendName(friend)
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable { view.announceForAccessibility(friendTapLine(friend)) }
+            .semantics { contentDescription = spoken },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            // The label lives on the tile, so the drawn words are not said twice.
+            Text(
+                friendLine(friend),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
+            Spacer(Modifier.size(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { actions.inviteFriend(friend) },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .semantics { contentDescription = "Invite $name to your party" }
+                ) { Text("Invite", modifier = Modifier.clearAndSetSemantics {}) }
+                OutlinedButton(
+                    onClick = { actions.openWhisper(friend) },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .semantics { contentDescription = "Open a direct message with $name" }
+                ) { Text("Message", modifier = Modifier.clearAndSetSemantics {}) }
+            }
+        }
+    }
+}
 
 internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActions) {
     item {

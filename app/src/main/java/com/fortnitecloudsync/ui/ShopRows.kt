@@ -41,6 +41,9 @@ import com.fortnitecloudsync.data.refundQuestion
  */
 internal fun shopHeading(state: ShopUiState): String = when {
     state.busy -> "Item shop. Reading the offers from your Epic account."
+    // A failed read is said as failed. It is never drawn as an empty part, and
+    // never as "not read yet", because the app did try to read it.
+    state.loadFailed -> "Item shop. ${ShopWording.READ_FAILED}"
     !state.loaded -> "Item shop. Not read yet."
     state.part == ShopPart.PURCHASES -> "Item shop. Purchases."
     else -> {
@@ -60,6 +63,37 @@ internal fun shopHeading(state: ShopUiState): String = when {
 internal fun buySentence(name: String, price: String, known: Boolean = true): String =
     if (!known) "Buy $name. ${price.trimEnd('.')}, so it cannot be bought."
     else "Buy $name for $price. Asks you to confirm first."
+
+/**
+ * One part control's one label: the part, then that it is the part on screen.
+ * It names the part in full, so a short word like "Daily" is never the only thing
+ * he hears when he lands on it.
+ */
+internal fun shopPartSentence(part: ShopPart, selected: Boolean): String =
+    part.spoken + if (selected) ", selected" else ""
+
+/**
+ * One part of the shop as one control, as wide as the screen.
+ *
+ * Three of these in one row ran past the right edge, so the last part could not
+ * be reached. Each one now takes the whole width of its own line.
+ */
+@Composable
+internal fun ShopPartButton(part: ShopPart, selected: Boolean, onClick: () -> Unit) {
+    val modifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 56.dp)
+        .semantics { contentDescription = shopPartSentence(part, selected) }
+    if (selected) {
+        Button(onClick = onClick, modifier = modifier) {
+            Text(part.label, modifier = Modifier.clearAndSetSemantics {})
+        }
+    } else {
+        OutlinedButton(onClick = onClick, modifier = modifier) {
+            Text(part.label, modifier = Modifier.clearAndSetSemantics {})
+        }
+    }
+}
 
 /** One shop row, said as one sentence: the name, the price, then the action. */
 internal fun shopLineSentence(line: ShopLine): String {
