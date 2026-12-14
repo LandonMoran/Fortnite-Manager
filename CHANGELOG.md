@@ -2,6 +2,72 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.49] - 2026-12-13
+
+One release for the whole repair run. Every open branch is in this version, and
+nothing from an earlier build was dropped.
+
+### Install this one by hand
+- **Remove the old app first, then install this APK.** This release is signed with
+a new private key that only the build machines hold, so Android sees a different
+signer and will not install over the old copy. Uninstall the old app, then
+install this one.
+- **Your saved sign-in stays.** Uninstalling removes the app's own saved sign-in,
+so sign in once with your Epic account after the install. Nothing else on the
+phone is touched.
+
+### The party link stays open in the background
+- **The link keeps running while you use other apps.** A small background service
+holds the party, the friends and the chat, and one notice in the shade says what
+it is doing. It stops when you turn the switch off, when you sign out, or when
+there is no saved sign-in.
+- **The notice always tells the truth.** It is updated after every read and every
+failure, so it can no longer say "connected" after the link has failed.
+- **The switch is in Settings**, under the switch vibration: "Keep the party link
+on when the app is away".
+
+### The settings editor saves exactly like FA11y
+- **You pick the settings file.** The editor lists the settings files in your Epic
+cloud storage, you pick one, and only that file is read and written. The file you
+used last is first.
+- **The save runs the five guards, in FA11y's order.** Fortnite must be closed,
+the hash of the file you loaded must still match Epic's copy, a backup is written
+first, only one upload goes out, and the stored copy is read back and compared.
+Each refusal is one plain sentence.
+- **A backup is kept.** The last ten are in the app's own storage, and "Where is
+my backup?" says the newest one.
+
+### Quest text loads on mobile data
+- **The quest list is asked for in compressed form.** It is 9.4 MB plain and about
+0.5 MB compressed, so it now arrives on a phone connection instead of timing out.
+The Sprite list is compressed too: 1.4 MB plain, about 58 KB compressed.
+- **A failed list clears after two minutes**, as well as on Refresh, and the
+single-quest fallback reads the real answer.
+
+### The Sprites tab shows every Sprite you own
+- **Every owned Sprite is on the screen**, in Chapter and Season groups, with no
+season filter to hide them. A Sprite the catalogue does not name is put in its
+own group and is never called a Sprite Epic dropped.
+
+### The sentences say only what is true
+- **The party, the shop, the locker, the quests and the screens** now say only
+what Epic's own answer supports. An unknown mode says "mode, not known", a
+failed read is never said as "not in a match", one account is one player, and a
+blank or unknown value is never shown as a number or a name.
+
+### 28 more audited faults are fixed
+- **Twenty-eight more faults from the audit are fixed**, with the faults found
+on the way: a write is never built from a locker answer that could not be read, an item
+is unarchived by the id the game gave it, and the settings save writes the hidden
+settings to the log instead of the rows.
+
+### The build
+- **Releases are signed with a private key that is held only in GitHub Actions
+secrets.** No key is in the repository, the workflow stops when a secret is
+missing, and it fails when the APK is signed with the old key or a debug key.
+- **The APKs are built from the tagged commit**, and the tests run before any
+release is made.
+
 ## [1.0.48] - 2026-12-13
 
 ### Fixed - the sign-in is kept unless Epic refuses it

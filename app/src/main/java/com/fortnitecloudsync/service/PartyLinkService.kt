@@ -58,6 +58,12 @@ class PartyLinkService : Service() {
 
     private lateinit var session: PartyLinkSession
 
+    /** True once the one notification has been raised. */
+    private var inForeground = false
+
+    /** The sentence the one notification carries now. */
+    private var noticeWord: String? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -79,11 +85,15 @@ class PartyLinkService : Service() {
         if (!linkEnabled()) {
             // The switch is off, so nothing may keep reading.
             SessionLog.add("Party link is off in Settings, so the service stopped.")
-            stopSelf()
+            stopAndClear()
             return START_NOT_STICKY
         }
-        // The notification is raised before any work, as Android 14 and 15 require.
-        startInForeground()
+        // One notification, raised once and re-posted in place when its words
+        // change. A second start never raises a second notice.
+        if (!inForeground) {
+            startInForeground()
+            if (!inForeground) return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_RESUME && session.running()) {
             // The app came back: read at once, so a dead session is rebuilt.
             scope.launch { session.resume() }
@@ -98,6 +108,13 @@ class PartyLinkService : Service() {
     override fun onDestroy() {
         session.stop()
         scope.cancel()
+        // The notice never outlives the service that raised it.
+        runCatching {
+            (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+                ?.cancel(NOTIFICATION_ID)
+        }
+        inForeground = false
+        noticeWord = null
         SessionLog.add("Connection service stopped.")
         super.onDestroy()
     }
@@ -124,7 +141,7 @@ class PartyLinkService : Service() {
         try {
             if (!Session.hasSignIn()) {
                 // Signed out: there is nothing to keep, so the service ends itself.
-                stopSelf()
+                stopAndClear()
                 return@withContext LinkRead.Failed(
                     "You are signed out, so the party link stopped.",
                     "no saved sign-in"
@@ -182,9 +199,15 @@ class PartyLinkService : Service() {
         runCatching { if (lock.isHeld) lock.release() }
     }
 
-    /** Raise the visible, ongoing notification. */
+    /**
+     * Raise the one visible, ongoing notification.
+     *
+     * The type is `dataSync` and the manifest declares the same type and the same
+     * two permissions, so the system accepts the call.
+     */
     private fun startInForeground() {
-        val notification = buildNotification(LinkNotice.text(PartyLink.party.value))
+        val word = LinkNotice.text(PartyLink.party.value)
+        val notification = buildNotification(word)
         val raised = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -199,8 +222,28 @@ class PartyLinkService : Service() {
         if (raised.isFailure) {
             val reason = raised.exceptionOrNull()?.message ?: "the system refused it"
             SessionLog.add("The connection service did not start in the foreground.", reason)
+            // No notice was raised, so there is none to remove before the stop.
             stopSelf()
+        } else {
+            inForeground = true
+            noticeWord = word
         }
+    }
+
+    /**
+     * Take the notice out of the shade, then stop.
+     *
+     * A service that stops while its notice stands leaves an old sentence in the
+     * shade, so the notice goes first and `stopSelf` comes last.
+     */
+    private fun stopAndClear() {
+        runCatching {
+            (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+                ?.cancel(NOTIFICATION_ID)
+        }
+        inForeground = false
+        noticeWord = null
+        stopSelf()
     }
 
     /**
@@ -211,9 +254,13 @@ class PartyLinkService : Service() {
      * the line about it is already in the log.
      */
     private fun showNotice(text: String) {
+        // The same notice is re-posted only when its words change, so the shade is
+        // never given a second notice for one link state.
+        if (text == noticeWord) return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
         runCatching { manager.notify(NOTIFICATION_ID, buildNotification(text)) }
+            .onSuccess { noticeWord = text }
             .onFailure { error ->
                 SessionLog.add(
                     "The connection notice could not be updated.",

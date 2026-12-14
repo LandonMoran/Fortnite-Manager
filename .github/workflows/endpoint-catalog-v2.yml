@@ -6,9 +6,14 @@ name: endpoint-catalog-v2
 # new-entry files and the merge tool.
 
 on:
-  # Manual only. The branch this used to watch does not exist, so a push trigger
-  # could never start it.
   workflow_dispatch:
+  push:
+    branches: [endpoint-catalog-v2]
+    paths:
+      - 'endpoint-catalog-v2/new_endpoints.json'
+      - 'endpoint-catalog-v2/new_endpoints_2.json'
+      - 'endpoint-catalog-v2/tools/merge_catalog_v2.py'
+      - '.github/workflows/endpoint-catalog-v2.yml'
 
 permissions:
   contents: write
@@ -20,6 +25,7 @@ jobs:
       - name: Check out the branch
         uses: actions/checkout@v4
         with:
+          ref: endpoint-catalog-v2
           fetch-depth: 0
 
       - name: Set up Python
@@ -30,8 +36,8 @@ jobs:
       - name: Read the v1 catalogue from its own branch
         run: |
           set -e
-          git fetch --depth 1 origin main
-          git show origin/main:endpoint-intelligence/endpoint_catalog.json > /tmp/v1.json
+          git fetch --depth 1 origin endpoint-intelligence
+          git show origin/endpoint-intelligence:endpoint-intelligence/endpoint_catalog.json > /tmp/v1.json
 
       - name: Build the catalogue
         run: |
@@ -65,4 +71,4 @@ jobs:
             exit 0
           fi
           git commit -m 'Rebuild the endpoint catalogue v2'
-          git push origin HEAD:main
+          git push origin HEAD:endpoint-catalog-v2

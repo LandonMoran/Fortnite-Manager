@@ -413,6 +413,15 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
             )
         }
 
+        item { SettingLabel("Keep the party link on when the app is away", onOff(settings.partyLinkOn)) }
+        item {
+            OnOffRow(
+                name = "the party link",
+                on = settings.partyLinkOn,
+                onClick = { actions.partyLink(!settings.partyLinkOn) }
+            )
+        }
+
         item { SettingLabel("Wording", settings.wording.label) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

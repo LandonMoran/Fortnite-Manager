@@ -36,6 +36,8 @@ class SettingsRowVoiceTest {
                     "Turn it on or off with the switch below.",
                 "Confirm a switch with a short vibration. Off. " +
                     "Turn it on or off with the switch below.",
+                "Keep the party link on when the app is away. On. " +
+                    "Turn it on or off with the switch below.",
                 "Wording. Short lines. Choose one of the choices below to change it.",
                 "TalkBack voice and speed. Changed in Android's TalkBack settings, " +
                     "not in this app. Read only."
