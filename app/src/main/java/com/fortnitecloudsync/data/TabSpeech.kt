@@ -99,23 +99,15 @@ object TabSpeech {
 
     /**
      * The Sprites tab: the count the screen says under its heading, and nothing
-     * before the read. This season it is `0 of the season's 10.`; with every
-     * season on screen it is `2 Sprites in 1 group.` The heading itself names the
-     * season, so this line never says it a second time. The season's free list
-     * under them needs no line of its own: its heading says it.
+     * before the read. Every Sprite he owns is on the screen, in groups by Chapter
+     * and Season, so this line is `2 Sprites in 1 group.` and never a season's
+     * share of them. The season's free list under them needs no line of its own:
+     * its heading says it.
      */
     private fun spritesSpeech(state: OwnedSpritesUiState?): String {
         if (state == null || !state.loaded) return "Not read yet."
-        if (state.showAll) {
-            if (state.totalCount == 0) return "No Sprites yet."
-            return SpritesText.allCount(state.totalCount, state.groupCount)
-        }
-        if (state.countLine.isNotBlank()) return state.countLine
-        return when (state.lines.size) {
-            0 -> "No Sprites yet."
-            1 -> "1 Sprite."
-            else -> "${state.lines.size} Sprites."
-        }
+        if (state.totalCount == 0) return "No Sprites yet."
+        return SpritesText.allCount(state.totalCount, state.groupCount)
     }
 
     /** The party: how many players, then whether he leads it. */
