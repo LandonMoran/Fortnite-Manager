@@ -23,6 +23,13 @@ package com.fortnitecloud.epic
 // every public tool uses it. It is not Landon's key, not a secret, and never a
 // user credential: it only identifies the game client to Epic's sign-in service.
 const val EPIC_CLIENT_ID = "ec684b8c687f479fadea3cb2ad83f5c6"
+
+// The Epic Games Store launcher client. This is the Basic credential the EOS
+// token routes accept: the live call for the party and the locker answered 200
+// with it, and 401 with the game client. It is published inside the launcher,
+// not a user secret.
+const val EPIC_LAUNCHER_CLIENT_ID = "34a02cf8f4414e29b15921876da36f9a"
+const val EPIC_LAUNCHER_CLIENT_SECRET = "daafbccc737745039dfe53949c76ccf"
 const val EPIC_LOGIN_URL = "https://www.epicgames.com/id/login"
 const val EPIC_ACCOUNT_URL = "https://www.epicgames.com/account/personal"
 const val EPIC_REDIRECT_URL =

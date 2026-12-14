@@ -44,9 +44,17 @@ class DiscoveryHttpException(
 ) : Exception(sentence(response.status)) {
     companion object {
         fun sentence(status: Int): String = when {
-            status == 401 || status == 403 ->
-                "Fortnite refused the mode list read. Please sign in again."
-            status == 404 -> "Fortnite could not find that mode."
+            // A 401 is the saved sign-in. A 403 on this route is a game version
+            // Epic will not give a mode list for, and signing in again cannot mend
+            // it, so the two never share a sentence.
+            status == 401 ->
+                "Epic refused your sign-in for the mode list. Sign in again, then try once more."
+            status == 403 ->
+                "Fortnite will not give the mode list for this game version. " +
+                    "Try again after Fortnite updates."
+            status == 404 ->
+                "Fortnite does not have that mode list any more. " +
+                    "Try again after Fortnite updates."
             status == 429 -> "Fortnite is busy with the mode list. Wait a moment and try again."
             status in 500..599 ->
                 "Fortnite had a problem with the mode list. Try again in a moment."

@@ -274,7 +274,10 @@ class LockerCatalog(
         fun parsePage(text: String): CosmeticPage {
             val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull()
                 ?: return CosmeticPage(emptyList(), null)
-            val items = Json.listOrNull(root["items"]).orEmpty().mapNotNull { entry ->
+            // The service answers `cosmeticItems` for an owned page. `items` is
+            // read too, so an older reply shape still parses.
+            val items = Json.listOrNull(root["cosmeticItems"] ?: root["items"])
+                .orEmpty().mapNotNull { entry ->
                 val item = Json.mapOrNull(entry) ?: return@mapNotNull null
                 val templateId = Json.text(item["templateId"]).orEmpty()
                 if (templateId.isBlank()) return@mapNotNull null

@@ -509,20 +509,29 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 tokenProvider = { Session.epicToken() },
                 accountId = { Session.accountId() }
             )
-            val panels = withContext(Dispatchers.IO) {
-                runCatching { feed.load() }.getOrNull()
-            }.orEmpty()
+            val attempt = withContext(Dispatchers.IO) {
+                runCatching { feed.load() }
+            }
+            val panels = attempt.getOrNull().orEmpty()
             if (panels.isEmpty()) {
                 // A failed refresh keeps the good list from before, and the
                 // sentence says which of the two it is. With no list at all the
                 // screen shows no row and offers Try again.
                 val kept = afterFailedRefresh(_state.value.discoverPanels)
+                // What stopped the read, in one sentence he can act on: a refused
+                // sign-in, a refused game version, a missing list, or no answer.
+                val reason = when (val error = attempt.exceptionOrNull()) {
+                    is com.fortnitecloud.discovery.DiscoveryHttpException -> error.message
+                    is com.fortnitecloud.discovery.DiscoveryFailure -> error.message
+                    is com.fortnitecloudsync.data.token.TokenRepair.StillRefused -> error.message
+                    else -> null
+                }
                 log(kept.note)
                 _state.value = _state.value.copy(
                     discoverPanels = kept.panels,
                     discoverLoading = false,
                     discoverLoaded = true,
-                    discoverNote = kept.note
+                    discoverNote = if (kept.panels.isEmpty()) reason ?: kept.note else kept.note
                 )
             } else {
                 // Keep each code with the name Epic gave it, so the party line can

@@ -31,11 +31,22 @@ class DiscoveryErrorSentenceTest {
     }
 
     @Test
-    fun `a refused discovery call asks him to sign in again`() {
+    fun `a refused sign-in asks him to sign in again`() {
         assertEquals(
-            "Fortnite refused the mode list read. Please sign in again.",
+            "Epic refused your sign-in for the mode list. Sign in again, then try once more.",
             DiscoveryHttpException(request, DiscoveryResponse(401, "")).message.orEmpty()
         )
+    }
+
+    @Test
+    fun `a refused game version does not send him to sign in`() {
+        // A 403 on the discovery route is a build branch Epic will not give a
+        // token for. Signing in again cannot mend it, so the sentence must not ask.
+        val said = DiscoveryHttpException(request, DiscoveryResponse(403, "")).message.orEmpty()
+
+        assertFalse(said.contains("Sign in", ignoreCase = true))
+        assertTrue(said.contains("game version"), "the reason was not named: $said")
+        assertTrue(said.endsWith("."))
     }
 
     @Test

@@ -35,6 +35,21 @@ class CloudStorageRepository(private val auth: AuthRepository) {
     // request with a blank bearer token; it says "Authentication required" instead.
     private fun token(): String? = auth.accessToken?.takeIf { it.isNotBlank() }
 
+    /**
+     * One sentence for a failed cloud call.
+     *
+     * A refused sign-in is said as a refused sign-in, never as a network fault:
+     * the old wording sent him to check his connection when the token was the
+     * problem, so nothing he could do would mend it.
+     */
+    private fun failureText(e: Exception): String {
+        val message = e.message.orEmpty()
+        if (message.contains("401") || message.contains("403")) {
+            return "Epic refused your saved sign-in. Sign in again, then try once more."
+        }
+        return "Network error: ${e.message ?: "Unknown error"}"
+    }
+
     private fun account(): String? = auth.accountId?.takeIf { it.isNotBlank() }
 
     suspend fun listFiles(filterRestricted: Boolean = true): Result<Pair<List<CloudFile>, Int>> =
@@ -54,7 +69,7 @@ class CloudStorageRepository(private val auth: AuthRepository) {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Exception during listFiles", e)
-                Result.failure(Exception("Network error: ${e.message ?: "Unknown error"}"))
+                Result.failure(Exception(failureText(e)))
             }
         }
 
@@ -73,7 +88,7 @@ class CloudStorageRepository(private val auth: AuthRepository) {
             Result.success(AppBackend.downloadFile(token, account, filename))
         } catch (e: Exception) {
             Log.e(TAG, "Download exception", e)
-            Result.failure(Exception("Network error: ${e.message ?: "Unknown error"}"))
+            Result.failure(Exception(failureText(e)))
         }
     }
 
@@ -93,7 +108,7 @@ class CloudStorageRepository(private val auth: AuthRepository) {
                 Result.success(AppBackend.uploadFile(token, account, filename, data))
             } catch (e: Exception) {
                 Log.e(TAG, "Upload exception", e)
-                Result.failure(Exception("Network error: ${e.message ?: "Unknown error"}"))
+                Result.failure(Exception(failureText(e)))
             }
         }
 
@@ -112,7 +127,7 @@ class CloudStorageRepository(private val auth: AuthRepository) {
             Result.success(AppBackend.deleteFile(token, account, filename))
         } catch (e: Exception) {
             Log.e(TAG, "Delete exception", e)
-            Result.failure(Exception("Network error: ${e.message ?: "Unknown error"}"))
+            Result.failure(Exception(failureText(e)))
         }
     }
 

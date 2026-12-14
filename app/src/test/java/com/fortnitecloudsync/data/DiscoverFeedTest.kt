@@ -123,6 +123,42 @@ private class FakeDiscovery(
     }
 }
 
+/** A discovery read that refuses the token once, then answers like the live service. */
+private class RefuseOnceDiscovery : DiscoveryTransport {
+    val requests: MutableList<DiscoveryRequest> = Collections.synchronizedList(mutableListOf())
+    private var refused = false
+
+    override fun send(request: DiscoveryRequest): DiscoveryResponse {
+        requests.add(request)
+        if (request.url.contains("/discovery/accessToken/") && !refused) {
+            refused = true
+            return DiscoveryResponse(401, """{"errorCode":"errors.com.epicgames.unauthorized"}""")
+        }
+        return FakeDiscovery().send(request).let { response ->
+            if (request.url.contains("/discovery/accessToken/")) {
+                DiscoveryResponse(200, """{"token":"discovery-token"}""")
+            } else {
+                response
+            }
+        }
+    }
+}
+
+/** A discovery read whose token is refused every time. */
+private class AlwaysRefusedDiscovery : DiscoveryTransport {
+    val requests: MutableList<DiscoveryRequest> = Collections.synchronizedList(mutableListOf())
+
+    override fun send(request: DiscoveryRequest): DiscoveryResponse {
+        requests.add(request)
+        return when {
+            request.url == LauncherClient.TOKEN_URL -> DiscoveryResponse(500, "{}")
+            request.url.contains("/discovery/accessToken/") ->
+                DiscoveryResponse(401, """{"errorCode":"errors.com.epicgames.unauthorized"}""")
+            else -> DiscoveryResponse(401, "{}")
+        }
+    }
+}
+
 /**
  * The version rule he set: the version that worked last time is tried first, and
  * only when it fails does the app read the newest version from the Epic Games
@@ -139,12 +175,14 @@ class DiscoverFeedTest {
     private fun feed(
         transport: DiscoveryTransport,
         store: VersionStore = MemoryVersionStore(),
-        token: String? = TOKEN
+        token: String? = TOKEN,
+        renew: () -> Boolean = { true }
     ) = DiscoverFeed(
         tokenProvider = { token },
         accountId = { ACCOUNT },
         transport = transport,
-        store = store
+        store = store,
+        renewSignIn = renew
     )
 
     private fun tokenCalls(transport: FakeDiscovery) =
@@ -169,7 +207,7 @@ class DiscoverFeedTest {
         assertEquals(
             "the access token is asked for with the build branch the version names",
             "https://fngw-mcp-gc-livefn.ol.epicgames.com/fortnite/api/discovery/accessToken/" +
-                encode("++Fortnite+Release-37.30"),
+                encode(DiscoverVersion.PROVEN),
             tokenCalls(transport)[0].url
         )
     }
@@ -192,8 +230,9 @@ class DiscoverFeedTest {
 
     @Test
     fun a_refused_kept_version_asks_the_launcher_once_and_keeps_the_new_one() {
-        val transport = FakeDiscovery(refusedVersions = setOf(DiscoverVersion.PROVEN))
-        val store = MemoryVersionStore()
+        // What an old build kept: a branch Epic refuses now.
+        val transport = FakeDiscovery(refusedVersions = setOf("++Fortnite+Release-43.00"))
+        val store = MemoryVersionStore(mutableMapOf("version" to "++Fortnite+Release-43.00"))
         val feed = feed(transport, store)
 
         feed.load()
@@ -210,8 +249,8 @@ class DiscoverFeedTest {
 
     @Test
     fun the_new_version_is_kept_and_used_next_time_with_no_launcher_call() {
-        val shared = mutableMapOf<String, String?>()
-        val first = FakeDiscovery(refusedVersions = setOf(DiscoverVersion.PROVEN))
+        val shared = mutableMapOf<String, String?>("version" to "++Fortnite+Release-43.00")
+        val first = FakeDiscovery(refusedVersions = setOf("++Fortnite+Release-43.00"))
         feed(first, MemoryVersionStore(shared)).load()
         assertEquals("++Fortnite+Release-44.00", shared["version"])
 
@@ -253,7 +292,7 @@ class DiscoverFeedTest {
         assertEquals("the launcher is asked once", 2, launcherCalls(transport).size)
         assertEquals(
             listOf(
-                encode("++Fortnite+Release-37.30"),
+                encode(DiscoverVersion.PROVEN),
                 encode("++Fortnite+Release-43.00")
             ),
             tokenCalls(transport).map { it.url.substringAfterLast("/") }
@@ -352,15 +391,72 @@ class DiscoverFeedTest {
     @Test
     fun an_empty_surface_is_a_failed_read_and_is_not_filled_in() {
         val transport = FakeDiscovery(
-            emptyVersions = setOf(DiscoverVersion.PROVEN, "++Fortnite+Release-44.00")
+            emptyVersions = setOf("++Fortnite+Release-43.00", "++Fortnite+Release-44.00")
         )
-        val feed = feed(transport)
+        val feed = feed(
+            transport,
+            MemoryVersionStore(mutableMapOf("version" to "++Fortnite+Release-43.00"))
+        )
 
         val result = runCatching { feed.load() }
 
         assertTrue("an empty list is a failed read", result.isFailure)
         assertEquals(BranchSource.NONE, feed.branchSource)
         assertEquals("the kept version and the live one, and no more", 2, tokenCalls(transport).size)
+    }
+
+    @Test
+    fun the_surface_stream_is_the_build_branch_not_the_version_string() {
+        val transport = FakeDiscovery()
+        feed(transport).load()
+
+        val surface = transport.requests.first { it.url.contains("/discovery/surface/") }
+        assertTrue(
+            "the stream is the branch Epic proved live",
+            surface.url.endsWith("&stream=" + encode(DiscoverVersions.tokenBranchOf(DiscoverVersion.PROVEN)))
+        )
+        assertFalse(surface.url.contains("&stream=" + encode("37.30.1-Release")))
+    }
+
+    @Test
+    fun a_refused_token_is_renewed_once_and_the_read_runs_again() {
+        val transport = RefuseOnceDiscovery()
+        var renewals = 0
+
+        val panels = feed(transport, renew = { renewals++; true }).load()
+
+        assertEquals("one renewal", 1, renewals)
+        assertTrue("the list arrived after the repair", panels.isNotEmpty())
+        assertEquals(
+            "the token was read twice: refused, then repaired",
+            2,
+            transport.requests.count { it.url.contains("/discovery/accessToken/") }
+        )
+    }
+
+    @Test
+    fun a_second_refusal_is_one_sentence_not_an_empty_list() {
+        val transport = AlwaysRefusedDiscovery()
+        var renewals = 0
+
+        val result = runCatching { feed(transport, renew = { renewals++; true }).load() }
+
+        assertEquals("one repair, then the sentence", 1, renewals)
+        assertEquals(
+            com.fortnitecloudsync.data.token.TokenRepair.REFUSED_AGAIN,
+            result.exceptionOrNull()?.message
+        )
+    }
+
+    @Test
+    fun a_surface_with_nothing_to_start_says_epic_sent_none() {
+        val transport = FakeDiscovery(
+            emptyVersions = setOf(DiscoverVersion.PROVEN, "++Fortnite+Release-44.00")
+        )
+
+        val result = runCatching { feed(transport).load() }
+
+        assertEquals(DiscoverList.NO_ROWS_SENTENCE, result.exceptionOrNull()?.message)
     }
 
     @Test

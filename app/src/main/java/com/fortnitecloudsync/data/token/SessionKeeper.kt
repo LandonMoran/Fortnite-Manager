@@ -2,6 +2,8 @@ package com.fortnitecloudsync.data.token
 
 import com.fortnitecloud.epic.EPIC_CLIENT_ID
 import com.fortnitecloud.epic.EPIC_CLIENT_SECRET
+import com.fortnitecloud.epic.EPIC_LAUNCHER_CLIENT_ID
+import com.fortnitecloud.epic.EPIC_LAUNCHER_CLIENT_SECRET
 import com.fortnitecloudsync.data.EpicTransport
 import com.fortnitecloudsync.data.HttpUrlConnectionTransport
 import com.fortnitecloudsync.data.SignInWords
@@ -69,6 +71,13 @@ class SessionKeeper(
     private val partyTransport: PartyTransport = UrlConnectionTransport(),
     private val clientId: String = EPIC_CLIENT_ID,
     private val clientSecret: String = EPIC_CLIENT_SECRET,
+    /**
+     * The client that signs the party token. It is the launcher client, which is
+     * the one the EOS token route accepted live. The Epic sign-in refresh above
+     * keeps the game client, because its refresh token belongs to it.
+     */
+    private val partyClientId: String = EPIC_LAUNCHER_CLIENT_ID,
+    private val partyClientSecret: String = EPIC_LAUNCHER_CLIENT_SECRET,
     private val deploymentId: String = EosPartyApi.FORTNITE_DEPLOYMENT_ID,
     private val now: () -> Long = System::currentTimeMillis,
     private val log: (String) -> Unit = {},
@@ -107,8 +116,8 @@ class SessionKeeper(
     private val party = PartyTokens(
         store = store,
         transport = partyTransport,
-        clientId = clientId,
-        clientSecret = clientSecret,
+        clientId = partyClientId,
+        clientSecret = partyClientSecret,
         deploymentId = deploymentId,
         now = now,
         log = log

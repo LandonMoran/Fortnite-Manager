@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.62] - 2026-12-14
+
+The mode list can be read again, and the party token uses the one route Epic accepts.
+
+- **The mode list loads again.** The app asked Epic for the game version it was built
+on, and Epic now refuses that version, so nothing was read. It asks for the build
+branch that works, and it sends that same branch as the stream.
+- **The party signs in the way Epic accepts.** The party token is made at the route
+that works, signed with the launcher client, and it is used for 59 minutes instead
+of two hours.
+- **A refused token is repaired once, then said plainly.** When Epic says no, the app
+renews the sign-in silently and tries once more. If Epic still says no, you hear one
+sentence you can act on, never an empty list.
+- **The locker reads the items Epic sends.** The item page is read from the field name
+Epic uses, so the list is no longer empty.
+- **Quest XP comes back after a bad start.** One failed read no longer silences every
+row for the rest of the session.
+- **A refused cloud read says so.** It no longer tells you to check your connection
+when Epic refused the sign-in.
+
 ## [1.0.60] - 2026-12-14
 
 The Mode tab now starts the way Discover does: Battle Royale is the top row, one

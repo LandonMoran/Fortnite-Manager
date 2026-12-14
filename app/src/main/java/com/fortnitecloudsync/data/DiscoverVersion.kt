@@ -49,11 +49,13 @@ class PrefsVersionStore(context: Context) : VersionStore {
 object DiscoverVersion : VersionStore {
 
     /**
-     * The version that worked live on his own account when the list was proved:
-     * the Browse surface answered for it. Only a version listed here is tried
+     * The build branch that answered live for the Browse surface on his account.
+     * The discovery access token and the `stream` value both take this one form.
+     * An older branch such as `++Fortnite+Release-37.30` answers 403 "not allowed
+     * to obtain an access token for branch", so this is the only branch tried
      * before the launcher is asked.
      */
-    const val PROVEN = "37.30.1-Release"
+    const val PROVEN = "++Fortnite+Release-44.00"
 
     @Volatile
     private var cached: String? = null
