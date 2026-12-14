@@ -72,12 +72,13 @@ class SessionKeeper(
     private val clientId: String = EPIC_CLIENT_ID,
     private val clientSecret: String = EPIC_CLIENT_SECRET,
     /**
-     * The client that signs the party token. It is the launcher client, which is
-     * the one the EOS token route accepted live. The Epic sign-in refresh above
-     * keeps the game client, because its refresh token belongs to it.
+     * The client that signs the party token: the PC game client, `ec684b8c...`.
+     * That is the one the `/epic/oauth/v2/token` exchange accepts live. The
+     * launcher client is for the locker, the shop, the sprites and the discovery
+     * access token, not for the party.
      */
-    private val partyClientId: String = EPIC_LAUNCHER_CLIENT_ID,
-    private val partyClientSecret: String = EPIC_LAUNCHER_CLIENT_SECRET,
+    private val partyClientId: String = EPIC_CLIENT_ID,
+    private val partyClientSecret: String = EPIC_CLIENT_SECRET,
     private val deploymentId: String = EosPartyApi.FORTNITE_DEPLOYMENT_ID,
     private val now: () -> Long = System::currentTimeMillis,
     private val log: (String) -> Unit = {},
@@ -486,7 +487,12 @@ class SessionKeeper(
     private fun latchPartyFailure() {
         partyFailed = true
         partyFailedAtMs = now()
-        partyFailure = PARTY_REFUSED
+        // The Epic token in hand is good; only the party link failed. If there is
+        // no Epic token at all, the sign-in sentence is the one that fits.
+        partyFailure = when {
+            lastFailure != null -> PARTY_REFUSED
+            else -> PARTY_NOT_THE_SIGN_IN
+        }
     }
 
     /** Forget everything, the device key too. The next sign-in writes a fresh key. */
@@ -565,6 +571,13 @@ class SessionKeeper(
 
         /** The party token failed. The Epic sign-in is still good, and saying so matters. */
         const val PARTY_REFUSED = PartyException.PARTY_UNAVAILABLE
+
+        /**
+         * Said when the Epic token is fine and only the party link failed. It names
+         * the real cause, so a party fault is never heard as a failed sign-in.
+         */
+        const val PARTY_NOT_THE_SIGN_IN =
+            "Your Epic sign-in is fine. The party link was refused, so the party was not read."
 
         /** A party failure is forgotten after this long, so a later call tries again. */
         const val PARTY_RETRY_AFTER_MS = 10_000L

@@ -1,6 +1,8 @@
 package com.fortnitecloudsync.eosparties
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -8,10 +10,10 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 // Fake ids and a fake clock. Nothing here is a real account or a real token.
-// The launcher client the live call used. It is published inside the launcher,
-// and is not a user secret. Kept so the request bytes match the real `Basic`
-// header.
-private const val CLIENT = "34a02cf8f4414e29b15921876da36f9a"
+// The same public Fortnite game client credential the app uses in production. It is
+// published inside the game client and is not a user secret. Kept so the request
+// bytes in these tests match the real `Basic` header.
+private const val CLIENT = "ec684b8c687f479fadea3cb2ad83f5c6"
 private const val SECRET = "secret-for-test"
 private const val DEPLOYMENT = "62a9473a2dca46b29ccf17577fcf42d7"
 private const val EG1 = "eg1~epic-access-token"
@@ -33,9 +35,13 @@ private class ScriptedTransport(
     }
 }
 
-private const val EOS_BODY =
-    """{"token_type":"bearer","access_token":"eos-1",""" +
-        """"account_id":"0123456789abcdef0123456789abcdef","expires_in":3599}"""
+private const val EXCHANGE_BODY =
+    """{"expiresInSeconds":299,"code":"exchange-code-1","creatingClientId":"$CLIENT"}"""
+
+private const val EAS_BODY =
+    """{"scope":"basic_profile friends_list openid offline_access presence",""" +
+        """"token_type":"bearer","access_token":"eas-1","refresh_token":"rt-1",""" +
+        """"account_id":"0123456789abcdef0123456789abcdef","expires_in":7200}"""
 
 class EasTokenTest {
 
@@ -50,90 +56,143 @@ class EasTokenTest {
     )
 
     @Test
-    fun thePartyTokenPostIsTheProvedExternalAuthRequest() {
-        val transport = ScriptedTransport(PartyResponse(200, EOS_BODY))
+    fun exchangeCodeIsTheExactAccountRequest() {
+        val transport = ScriptedTransport(PartyResponse(200, EXCHANGE_BODY), PartyResponse(200, EAS_BODY))
         token(transport).exchange(EG1)
 
-        val request = transport.only()
-        assertEquals("POST", request.method)
-        assertEquals("https://api.epicgames.dev/auth/v1/oauth/token", request.url)
+        val request = transport.requests.first()
+        assertEquals("GET", request.method)
         assertEquals(
-            "Basic " + java.util.Base64.getEncoder()
-                .encodeToString("$CLIENT:$SECRET".toByteArray()),
-            request.headers["Authorization"]
+            "https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/exchange",
+            request.url
         )
+        assertEquals(mapOf("Authorization" to "Bearer $EG1"), request.headers)
+        assertNull(request.body)
+    }
+
+    @Test
+    fun easTokenPostIsTheExactRequest() {
+        val transport = ScriptedTransport(PartyResponse(200, EXCHANGE_BODY), PartyResponse(200, EAS_BODY))
+        token(transport).exchange(EG1)
+
+        val request = transport.requests[1]
+        assertEquals("POST", request.method)
+        assertEquals("https://api.epicgames.dev/epic/oauth/v2/token", request.url)
+        assertEquals("Basic " + java.util.Base64.getEncoder().encodeToString("$CLIENT:$SECRET".toByteArray()), request.headers["Authorization"])
         assertEquals("application/x-www-form-urlencoded", request.headers["Content-Type"])
         assertEquals(
-            "grant_type=external_auth" +
-                "&external_auth_type=epicgames_access_token" +
-                "&external_auth_token=$EG1" +
+            "grant_type=exchange_code" +
+                "&exchange_code=exchange-code-1" +
                 "&deployment_id=62a9473a2dca46b29ccf17577fcf42d7" +
-                "&nonce=_",
+                "&scope=basic_profile friends_list presence openid",
             request.body
         )
     }
 
     @Test
-    fun aTokenIsReusedUntilOneMinuteBeforeItsProvedLife() {
-        val transport = ScriptedTransport(PartyResponse(200, EOS_BODY))
-        val eas = token(transport)
-
-        assertEquals("eos-1", eas.validToken(EG1))
-        clock += 3_500_000L
-        assertEquals("eos-1", eas.validToken(EG1))
-        assertEquals("one request only", 1, transport.requests.size)
-    }
-
-    @Test
-    fun aTokenPastItsProvedLifeIsMintedAgain() {
-        val transport = ScriptedTransport(
-            PartyResponse(200, EOS_BODY),
-            PartyResponse(200, EOS_BODY.replace("eos-1", "eos-2"))
-        )
-        val eas = token(transport)
-        eas.validToken(EG1)
-
-        // 3,599 seconds is the proved life, so two hours later it is long dead.
-        clock += 3_600_000L
-        assertEquals("eos-2", eas.validToken(EG1))
-
-        val second = transport.requests[1]
-        assertEquals("https://api.epicgames.dev/auth/v1/oauth/token", second.url)
-        assertTrue(second.body!!.startsWith("grant_type=external_auth"))
-    }
-
-    @Test
-    fun aMissingExpiresInUsesTheProvedLifeNotTwoHours() {
-        val noExpiry = EOS_BODY.replace(",\"expires_in\":3599", "")
-        val transport = ScriptedTransport(
-            PartyResponse(200, noExpiry),
-            PartyResponse(200, noExpiry.replace("eos-1", "eos-2"))
-        )
-        val eas = token(transport)
-        eas.validToken(EG1)
-
-        // One hour later the token must be dead. The old two-hour fallback kept
-        // it, and every party call then failed with the token the service refused.
-        clock += 3_600_000L
-        assertEquals("eos-2", eas.validToken(EG1))
-    }
-
-    @Test
     fun replyFieldsAreKept() {
-        val eas = token(ScriptedTransport(PartyResponse(200, EOS_BODY))).exchange(EG1)
+        val transport = ScriptedTransport(PartyResponse(200, EXCHANGE_BODY), PartyResponse(200, EAS_BODY))
+        val eas = token(transport).exchange(EG1)
 
-        assertEquals("eos-1", eas.accessToken)
+        assertEquals("eas-1", eas.accessToken)
+        assertEquals("rt-1", eas.refreshToken)
         assertEquals("0123456789abcdef0123456789abcdef", eas.accountId)
-        // This route sends no refresh token.
-        assertNull(eas.refreshToken)
+        assertEquals("basic_profile friends_list openid offline_access presence", eas.grantedScope)
     }
 
     @Test
-    fun aRefusedTokenBlamesThePartyTokenAndKeepsTheErrorCode() {
+    fun validTokenIsReusedWhileItLasts() {
+        val transport = ScriptedTransport(PartyResponse(200, EXCHANGE_BODY), PartyResponse(200, EAS_BODY))
+        val eas = token(transport)
+
+        assertEquals("eas-1", eas.validToken(EG1))
+        clock += 3_600_000L
+        assertEquals("eas-1", eas.validToken(EG1))
+        assertEquals("two requests only: exchange then token", 2, transport.requests.size)
+    }
+
+    @Test
+    fun anExpiredTokenIsRefreshedNotExchangedAgain() {
+        val transport = ScriptedTransport(
+            PartyResponse(200, EXCHANGE_BODY),
+            PartyResponse(200, EAS_BODY),
+            PartyResponse(200, EAS_BODY.replace("eas-1", "eas-2").replace("rt-1", "rt-2"))
+        )
+        val eas = token(transport)
+        eas.validToken(EG1)
+
+        clock += 7_200_000L
+        assertEquals("eas-2", eas.validToken(EG1))
+
+        val refresh = transport.requests[2]
+        assertEquals("POST", refresh.method)
+        assertEquals("https://api.epicgames.dev/epic/oauth/v2/token", refresh.url)
+        assertEquals(
+            "grant_type=refresh_token" +
+                "&refresh_token=rt-1" +
+                "&deployment_id=62a9473a2dca46b29ccf17577fcf42d7" +
+                "&scope=basic_profile friends_list presence openid",
+            refresh.body
+        )
+        assertEquals("rt-2", eas.refreshToken)
+    }
+
+    @Test
+    fun aFailedExchangeKeepsTheCodeForTheNextTry() {
+        val transport = ScriptedTransport(
+            PartyResponse(200, EXCHANGE_BODY),
+            PartyResponse(500, "{}"),
+            PartyResponse(200, EAS_BODY)
+        )
+        val eas = token(transport)
+
+        try {
+            eas.exchange(EG1)
+            fail("expected a PartyException")
+        } catch (_: PartyException) {
+            // The code is still good for about five minutes: retry without a
+            // second account-service call.
+        }
+        assertEquals("eas-1", eas.exchange(EG1).accessToken)
+        assertEquals("three requests: code, failed post, good post", 3, transport.requests.size)
+        assertEquals("no second code request", 1, transport.requests.count { it.method == "GET" })
+    }
+
+    @Test
+    fun aSpentCodeIsNotReused() {
+        val transport = ScriptedTransport(
+            PartyResponse(200, EXCHANGE_BODY),
+            PartyResponse(200, EAS_BODY.replace("rt-1", "")),
+            PartyResponse(200, EXCHANGE_BODY.replace("exchange-code-1", "exchange-code-2")),
+            PartyResponse(200, EAS_BODY.replace("eas-1", "eas-2"))
+        )
+        val eas = token(transport)
+        eas.exchange(EG1)
+
+        // No refresh token in the first reply and the access token has expired,
+        // so the only way forward is a fresh code.
+        clock += 7_200_000L
+        assertEquals("eas-2", eas.validToken(EG1))
+        assertTrue(transport.requests[2].url.endsWith("/account/api/oauth/exchange"))
+    }
+
+    @Test
+    fun anEmptyReplyIsASpeakableFailure() {
+        val transport = ScriptedTransport(PartyResponse(200, EXCHANGE_BODY), PartyResponse(200, "{}"))
+        try {
+            token(transport).exchange(EG1)
+            fail("expected a PartyException")
+        } catch (e: PartyException) {
+            assertEquals("Epic did not return a party token. Try the Party tab again.", e.speakable)
+        }
+    }
+
+    @Test
+    fun aRefusedExchangeBlamesThePartyTokenAndKeepsTheErrorCode() {
         val transport = ScriptedTransport(
             PartyResponse(
                 401,
-                """{"errorCode":"errors.com.epicgames.eos.auth.external.invalid_token"}"""
+                """{"errorCode":"errors.com.epicgames.account.oauth.exchange_code_not_found"}"""
             )
         )
         try {
@@ -143,36 +202,88 @@ class EasTokenTest {
             assertEquals(401, e.status)
             // The Epic sign-in is fine, so the sentence must not send him back to it.
             assertEquals(PartyException.PARTY_LINK_REFUSED, e.speakable)
-            assertEquals("errors.com.epicgames.eos.auth.external.invalid_token", e.errorCode)
+            // The log line carries Epic's own code.
+            assertEquals("errors.com.epicgames.account.oauth.exchange_code_not_found", e.errorCode)
             assertTrue(e.logLine.contains("HTTP 401"))
-            assertTrue(e.logLine.contains("invalid_token"))
+            assertTrue(e.logLine.contains("exchange_code_not_found"))
         }
     }
 
     @Test
-    fun forgetDropsTheToken() {
+    fun forgetDropsTheTokensAndTheUnspentCode() {
         val transport = ScriptedTransport(
-            PartyResponse(200, EOS_BODY),
-            PartyResponse(200, EOS_BODY.replace("eos-1", "eos-2"))
+            PartyResponse(200, EXCHANGE_BODY),
+            PartyResponse(200, EAS_BODY),
+            PartyResponse(200, EXCHANGE_BODY),
+            PartyResponse(200, EAS_BODY.replace("eas-1", "eas-2"))
         )
         val eas = token(transport)
         eas.validToken(EG1)
 
         eas.forget()
         assertNull(eas.accessToken)
-        assertEquals("eos-2", eas.validToken(EG1))
-        assertEquals("token, token", 2, transport.requests.size)
+        assertNull(eas.refreshToken)
+        // A forgotten code means the next call asks for a new one.
+        assertEquals("eas-2", eas.exchange(EG1).accessToken)
+        assertEquals("code, token, fresh code, token", 4, transport.requests.size)
+        assertTrue(transport.requests[2].url.endsWith("/account/api/oauth/exchange"))
     }
 
     @Test
     fun anEmptyEpicTokenStopsBeforeTheNetwork() {
-        val transport = ScriptedTransport(PartyResponse(200, EOS_BODY))
+        val transport = ScriptedTransport(PartyResponse(200, EXCHANGE_BODY))
         try {
             token(transport).exchange("")
             fail("expected a PartyException")
         } catch (e: PartyException) {
             assertTrue(e.speakable.contains("not signed in"))
             assertTrue(transport.requests.isEmpty())
+        }
+    }
+
+    @Test
+    fun thePartyPostIsAV2ExchangeCodeRequestAndNeverAnExternalAuthOne() {
+        val transport = ScriptedTransport(PartyResponse(200, EXCHANGE_BODY), PartyResponse(200, EAS_BODY))
+        token(transport).exchange(EG1)
+
+        val post = transport.requests[1]
+        assertEquals("POST", post.method)
+        assertEquals(TokenRoutes.PARTY_TOKEN_URL, post.url)
+        assertEquals("https://api.epicgames.dev/epic/oauth/v2/token", post.url)
+        assertTrue(
+            "the party token is traded from a one-time code",
+            post.body!!.startsWith("grant_type=exchange_code")
+        )
+        assertTrue(post.body!!.contains("deployment_id=62a9473a2dca46b29ccf17577fcf42d7"))
+        assertTrue(post.body!!.contains("scope=basic_profile friends_list presence openid"))
+        assertFalse(
+            "the party is never minted with the locker's grant",
+            post.body!!.contains("external_auth")
+        )
+        assertNotEquals(TokenRoutes.EOS_TOKEN_URL, post.url)
+        // The first request is the one-time code, and it carries the Epic token.
+        assertEquals("GET", transport.requests[0].method)
+        assertTrue(transport.requests[0].url.endsWith("/account/api/oauth/exchange"))
+    }
+
+    @Test
+    fun aRefusedPartyTokenNeverSaysSignInAgain() {
+        val transport = ScriptedTransport(
+            PartyResponse(200, EXCHANGE_BODY),
+            PartyResponse(401, """{"errorCode":"errors.com.epicgames.unauthorized"}""")
+        )
+        try {
+            token(transport).exchange(EG1)
+            fail("expected a PartyException")
+        } catch (e: PartyException) {
+            assertEquals(401, e.status)
+            // The Epic token was brand new and the sign-in is good.
+            assertEquals(PartyException.PARTY_LINK_REFUSED, e.speakable)
+            assertFalse(
+                "a fresh Epic token must not be answered with sign in again",
+                e.speakable.contains("sign in again", ignoreCase = true)
+            )
+            assertTrue(e.logLine.contains("401"))
         }
     }
 

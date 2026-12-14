@@ -61,16 +61,22 @@ private class HoldingParty(vararg answers: Pair<Int, String>) : PartyTransport {
 private const val ACCOUNT = "0123456789abcdef0123456789abcdef"
 private const val DEPLOYMENT = "62a9473a2dca46b29ccf17577fcf42d7"
 
-private const val EOS_BODY =
-    """{"access_token":"eas-1","account_id":"$ACCOUNT","expires_in":3599}"""
+private const val EXCHANGE_BODY =
+    """{"expiresInSeconds":299,"code":"exchange-code-1","creatingClientId":"id"}"""
+
+private const val EAS_BODY =
+    """{"scope":"basic_profile friends_list openid","access_token":"eas-1",""" +
+        """"refresh_token":"eas-rt-1","account_id":"$ACCOUNT","expires_in":7200}"""
 
 private const val REFRESHED_EPIC =
     """{"access_token":"eg1~new","refresh_token":"rt-2","account_id":"$ACCOUNT",""" +
         """"expires_in":7200,"refresh_expires_in":86400}"""
 
-private const val REFUSED =
-    """{"errorCode":"errors.com.epicgames.eos.auth.external.invalid_token",""" +
-        """"errorMessage":"Could not parse JWT token"}"""
+private const val DEAD_REFRESH =
+    """{"errorCode":"errors.com.epicgames.account.oauth.invalid_grant","errorMessage":"dead"}"""
+
+private const val SPENT_CODE =
+    """{"errorCode":"errors.com.epicgames.account.oauth.exchange_code_not_found","errorMessage":"spent"}"""
 
 class SessionKeeperPartyTest {
 
@@ -103,56 +109,50 @@ class SessionKeeperPartyTest {
     }
 
     @Test
-    fun the_party_token_is_minted_with_one_external_auth_request() {
+    fun the_party_token_is_minted_once_and_kept() {
         signedIn()
-        val party = ScriptedParty(200 to EOS_BODY)
+        val party = ScriptedParty(200 to EXCHANGE_BODY, 200 to EAS_BODY)
         val keeper = keeper(party = party)
 
         assertEquals("eas-1", keeper.partyToken())
         assertEquals("eas-1", keeper.partyToken())
-        assertEquals("one request, kept for its life", 1, party.requests.size)
-
-        val request = party.requests[0]
-        assertEquals("POST", request.method)
-        assertEquals("https://api.epicgames.dev/auth/v1/oauth/token", request.url)
-        assertEquals(
-            "grant_type=external_auth" +
-                "&external_auth_type=epicgames_access_token" +
-                "&external_auth_token=eg1~old" +
-                "&deployment_id=$DEPLOYMENT" +
-                "&nonce=_",
-            request.body
-        )
-        // The launcher client signs this call: the game client was refused live.
-        val basic = java.util.Base64.getEncoder().encodeToString(
-            "34a02cf8f4414e29b15921876da36f9a:daafbccc737745039dfe53949c76ccf".toByteArray()
-        )
-        assertEquals("Basic $basic", request.headers["Authorization"])
+        assertEquals(2, party.requests.size)
+        assertEquals("eas-rt-1", store.read()!!.easRefreshToken)
         assertEquals("eas-1", store.read()!!.easAccessToken)
-        // This route sends no refresh token.
-        assertNull(store.read()!!.easRefreshToken)
+        assertEquals(
+            "https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/exchange",
+            party.requests[0].url
+        )
+        assertEquals("https://api.epicgames.dev/epic/oauth/v2/token", party.requests[1].url)
+        assertTrue(party.requests[1].body!!.contains("grant_type=exchange_code"))
+        assertTrue(party.requests[1].body!!.contains("deployment_id=$DEPLOYMENT"))
     }
 
     @Test
-    fun an_expired_party_token_is_minted_again_not_refreshed() {
+    fun an_expired_party_token_is_renewed_with_its_own_refresh_token() {
         signedIn()
-        val second = EOS_BODY.replace("eas-1", "eas-2")
-        val party = ScriptedParty(200 to EOS_BODY, 200 to second)
+        val refreshed = EAS_BODY.replace("eas-1", "eas-2").replace("eas-rt-1", "eas-rt-2")
+        val party = ScriptedParty(200 to EXCHANGE_BODY, 200 to EAS_BODY, 200 to refreshed)
+        // A day later the Epic token is renewed first, then the party token.
         val keeper = keeper(party = party, epic = ScriptedEpic(200 to REFRESHED_EPIC))
         assertEquals("eas-1", keeper.partyToken())
 
-        clock += 3_600_000L
+        clock += 7_200_000L
         assertEquals("eas-2", keeper.partyToken())
 
-        val renewal = party.requests[1]
-        assertTrue(renewal.body!!.startsWith("grant_type=external_auth"))
-        assertEquals("eas-2", store.read()!!.easAccessToken)
+        val renewal = party.requests[2]
+        assertEquals(
+            "grant_type=refresh_token&refresh_token=eas-rt-1" +
+                "&deployment_id=$DEPLOYMENT&scope=basic_profile friends_list presence openid",
+            renewal.body!!
+        )
+        assertEquals("eas-rt-2", store.read()!!.easRefreshToken)
     }
 
     @Test
     fun a_saved_party_token_is_reused_after_a_new_launch() {
         signedIn()
-        keeper(party = ScriptedParty(200 to EOS_BODY)).partyToken()
+        keeper(party = ScriptedParty(200 to EXCHANGE_BODY, 200 to EAS_BODY)).partyToken()
 
         val second = ScriptedParty()
         assertEquals("eas-1", keeper(party = second).partyToken())
@@ -161,7 +161,7 @@ class SessionKeeperPartyTest {
 
     @Test
     fun a_dead_saved_party_token_still_mints_a_fresh_one() {
-        // What the phone had: a party token from an earlier build, already spent.
+        // What the phone had: party tokens from an earlier build, already spent.
         store.write(
             SavedTokens(
                 accountId = ACCOUNT,
@@ -174,15 +174,23 @@ class SessionKeeperPartyTest {
                 easExpiresAtMs = clock - 1
             )
         )
-        val party = ScriptedParty(200 to EOS_BODY)
+        val party = ScriptedParty(400 to DEAD_REFRESH, 200 to EXCHANGE_BODY, 200 to EAS_BODY)
         val keeper = keeper(party = party)
 
+        // The refresh fails, so the saved pair is thrown away and a fresh code is used.
         assertEquals("eas-1", keeper.partyToken())
         assertNull(keeper.lastFailure)
-        assertEquals("one fresh request, with no spent refresh", 1, party.requests.size)
-        assertTrue(party.requests[0].body!!.startsWith("grant_type=external_auth"))
+        assertEquals("dead refresh, code, token", 3, party.requests.size)
+        assertTrue(
+            party.requests[0].body!!.contains("grant_type=refresh_token&refresh_token=eas-rt-dead")
+        )
         assertEquals("eas-1", store.read()!!.easAccessToken)
-        assertNull(store.read()!!.easRefreshToken)
+        assertEquals("eas-rt-1", store.read()!!.easRefreshToken)
+        assertTrue(
+            "the log keeps the step that failed: " + logs,
+            logs.single().contains("refreshing the party token")
+        )
+        assertTrue("the log keeps the status: " + logs, logs.single().contains("HTTP 400"))
     }
 
     @Test
@@ -215,7 +223,7 @@ class SessionKeeperPartyTest {
     @Test
     fun two_callers_mint_one_party_token() {
         signedIn()
-        val party = HoldingParty(200 to EOS_BODY)
+        val party = HoldingParty(200 to EXCHANGE_BODY, 200 to EAS_BODY)
         val keeper = keeper(party = party)
         val answers = arrayOfNulls<String>(2)
 
@@ -230,7 +238,7 @@ class SessionKeeperPartyTest {
         first.join(5000)
         second.join(5000)
 
-        assertEquals("one token, not two", 1, party.requests.size)
+        assertEquals("one code and one token, not four", 2, party.requests.size)
         assertEquals("eas-1", answers[0])
         assertEquals("eas-1", answers[1])
     }
@@ -238,12 +246,13 @@ class SessionKeeperPartyTest {
     @Test
     fun a_party_mint_failure_says_the_party_part_and_keeps_the_sign_in() {
         signedIn()
-        val party = ScriptedParty(500 to "{}")
+        val party = ScriptedParty(500 to "{}", 500 to "{}")
         val keeper = keeper(party = party)
 
         assertNull(keeper.partyToken())
-        assertEquals(SessionKeeper.PARTY_REFUSED, keeper.partyFailure)
-        // A party failure is not a sign-in failure.
+        assertEquals(SessionKeeper.PARTY_NOT_THE_SIGN_IN, keeper.partyFailure)
+        // A party failure is not a sign-in failure, and the other tabs read only
+        // the sign-in sentence.
         assertNull("a party failure must not read as a sign-in failure", keeper.lastFailure)
         assertFalse(
             "a party failure must not tell him to sign in again: " + keeper.partyFailure,
@@ -252,7 +261,8 @@ class SessionKeeperPartyTest {
         assertTrue(keeper.partyFailure!!.contains("party"))
         // The Epic sign-in is a separate thing, and it still answers without a request.
         assertEquals("eg1~old", keeper.epicToken())
-        assertNull(store.read()!!.easAccessToken)
+        // A failure saves no party token, so a spent one cannot be kept.
+        assertNull(store.read()!!.easRefreshToken)
         // Do not spin: the next call inside the wait sends nothing.
         assertNull(keeper.partyToken())
         assertEquals(1, party.requests.size)
@@ -261,24 +271,33 @@ class SessionKeeperPartyTest {
     @Test
     fun a_party_failure_is_tried_again_after_the_short_wait() {
         signedIn()
-        val party = ScriptedParty(500 to "{}", 200 to EOS_BODY)
+        val party = ScriptedParty(
+            500 to "{}",
+            200 to EXCHANGE_BODY,
+            200 to EAS_BODY
+        )
         val keeper = keeper(party = party)
 
         assertNull(keeper.partyToken())
         assertEquals(1, party.requests.size)
+        // Inside the ten seconds nothing is sent again.
         assertNull(keeper.partyToken())
         assertEquals(1, party.requests.size)
 
         clock += SessionKeeper.PARTY_RETRY_AFTER_MS
         assertEquals("a later call mints again", "eas-1", keeper.partyToken())
         assertNull(keeper.partyFailure)
-        assertEquals(2, party.requests.size)
+        assertEquals(3, party.requests.size)
     }
 
     @Test
     fun opening_the_party_tab_forgets_the_failure_at_once() {
         signedIn()
-        val party = ScriptedParty(500 to "{}", 200 to EOS_BODY)
+        val party = ScriptedParty(
+            500 to "{}",
+            200 to EXCHANGE_BODY,
+            200 to EAS_BODY
+        )
         val keeper = keeper(party = party)
 
         assertNull(keeper.partyToken())
@@ -288,32 +307,41 @@ class SessionKeeperPartyTest {
         keeper.retryParty()
         assertEquals("eas-1", keeper.partyToken())
         assertNull(keeper.partyFailure)
-        assertEquals(2, party.requests.size)
+        assertEquals(3, party.requests.size)
     }
 
     @Test
     fun a_refused_party_call_mints_one_fresh_party_token() {
         signedIn()
-        val second = EOS_BODY.replace("eas-1", "eas-2")
-        val party = ScriptedParty(200 to EOS_BODY, 200 to second)
+        val second = EAS_BODY.replace("eas-1", "eas-2").replace("eas-rt-1", "eas-rt-2")
+        val party = ScriptedParty(
+            200 to EXCHANGE_BODY,
+            200 to EAS_BODY,
+            200 to EXCHANGE_BODY,
+            200 to second
+        )
         val keeper = keeper(party = party)
 
         assertEquals("eas-1", keeper.partyToken())
+        // What the party service refused is thrown away, and one fresh token is minted.
         assertEquals("eas-2", keeper.renewPartyToken())
-        assertEquals(2, party.requests.size)
+        assertEquals(4, party.requests.size)
         assertEquals("eas-2", store.read()!!.easAccessToken)
+        assertEquals("eas-rt-2", store.read()!!.easRefreshToken)
     }
 
     @Test
     fun a_party_refusal_does_not_block_quests_profile_locker_and_shop() {
         signedIn()
-        val party = ScriptedParty(401 to REFUSED)
+        val party = ScriptedParty(401 to SPENT_CODE, 401 to SPENT_CODE)
         val keeper = keeper(party = party, epic = ScriptedEpic(200 to REFRESHED_EPIC))
 
         assertNull(keeper.partyToken())
-        assertEquals(SessionKeeper.PARTY_REFUSED, keeper.partyFailure)
+        assertEquals(SessionKeeper.PARTY_NOT_THE_SIGN_IN, keeper.partyFailure)
+        // The sentence the other tabs show is the sign-in one, and it stays empty.
         assertNull("the party refusal must not reach the other tabs", keeper.lastFailure)
 
+        // Quests, the profile, the locker and the shop each ask Epic for a token.
         assertEquals("eg1~old", keeper.epicToken())
         clock += 7_200_000L
         assertEquals("the Epic renewal still works", "eg1~new", keeper.epicToken())
@@ -323,16 +351,16 @@ class SessionKeeperPartyTest {
     @Test
     fun the_log_line_names_the_step_the_status_and_epic_code() {
         signedIn()
-        val party = ScriptedParty(403 to REFUSED)
+        val party = ScriptedParty(200 to EXCHANGE_BODY, 403 to SPENT_CODE)
         val keeper = keeper(party = party)
 
         assertNull(keeper.partyToken())
 
-        val line = logs.first { it.contains("the party token") }
+        val line = logs.first { it.contains("the token exchange") }
         assertTrue("the status: $line", line.contains("HTTP 403"))
         assertTrue(
             "Epic's own code: $line",
-            line.contains("errors.com.epicgames.eos.auth.external.invalid_token")
+            line.contains("errors.com.epicgames.account.oauth.exchange_code_not_found")
         )
     }
 }

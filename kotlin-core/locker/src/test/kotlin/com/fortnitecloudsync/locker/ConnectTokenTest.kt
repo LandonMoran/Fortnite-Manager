@@ -49,6 +49,8 @@ class ConnectTokenTest {
         val request = transport.requests.single()
         assertEquals("POST", request.method)
         assertEquals("https://api.epicgames.dev/auth/v1/oauth/token", request.url)
+        // The locker token is the auth/v1 one, from the one route table.
+        assertEquals(com.fortnitecloudsync.eosparties.TokenRoutes.EOS_TOKEN_URL, request.url)
         assertEquals(
             "grant_type=external_auth" +
                 "&external_auth_type=epicgames_access_token" +
