@@ -192,14 +192,14 @@ class PartyFill(
                 ?.groupValues?.get(1)
         }
 
-        /** Your own member record says CAPTAIN, not somebody else's. */
-        fun isCaptain(json: String, accountId: String): Boolean {
-            val at = json.indexOf(accountId)
-            if (at < 0) return false
-            val next = json.indexOf("\"account_id\"", at + accountId.length)
-            val segment = json.substring(at, if (next > at) next else json.length)
-            return Regex("\"role\"\\s*:\\s*\"CAPTAIN\"").containsMatchIn(segment)
-        }
+        /**
+         * Your own member record says CAPTAIN, not somebody else's.
+         *
+         * The members are split first, and the record whose `account_id` is
+         * exactly his is the one read.
+         */
+        fun isCaptain(json: String, accountId: String): Boolean =
+            PartyMembers.of(json).firstOrNull { it.accountId == accountId }?.role == "CAPTAIN"
 
         /** The state a party record holds: its id, revision, role and fill. */
         fun stateOf(partyId: String, json: String, accountId: String): PartyFillState =

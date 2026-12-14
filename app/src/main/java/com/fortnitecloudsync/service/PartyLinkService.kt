@@ -10,22 +10,21 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import com.fortnitecloudsync.MainActivity
 import com.fortnitecloudsync.R
-import com.fortnitecloudsync.data.ConnectionLine
+import com.fortnitecloudsync.data.PresenceController
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.SessionLog
+import com.fortnitecloudsync.data.SharedPreferencesAppSettingsStore
 import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.FetchPartyState
 import com.fortnitecloudsync.eosparties.PartyException
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -37,129 +36,190 @@ import kotlinx.coroutines.withContext
  * nothing holding the link and everything looked dead.
  *
  * This service runs in the foreground, with a notification he can see, and asks
- * Epic about his party on a heartbeat. Each answer:
+ * Epic about his party on a heartbeat. The heartbeat is [PartyLinkSession]: one
+ * loop, 15 seconds with the screen open and 60 seconds without it, and a growing
+ * wait after a failure. Each answer:
  *
  * * updates the connection line, which is only "connected" after a real answer;
  * * writes the party to [PartyLink] for the Party tab;
- * * writes one log line with the step, the status and Epic's own error code.
+ * * writes one log line with the step, the status and Epic's own error code;
+ * * pushes the new sentence to the notification shade.
  *
- * A failed heartbeat waits before the next try, and the wait grows: five seconds,
- * ten, twenty, and so on up to two minutes. That is the reconnect, with backoff,
- * and it never spins.
+ * The notification is updated after every read and every failure. It used to be
+ * built once, so away from the app it kept saying "Connected" after the link
+ * failed.
  *
- * It stops when he signs out, and it stops itself when there is no saved sign-in.
+ * It stops when he signs out, when he turns the switch off in Settings, and when
+ * there is no saved sign-in.
  */
 class PartyLinkService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var loop: Job? = null
+
+    private lateinit var session: PartyLinkSession
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         createChannel(this)
+        session = PartyLinkSession(
+            read = { readLink() },
+            notice = { text -> showNotice(text) },
+            screenOn = { isScreenOn() },
+            log = { plain, detail -> SessionLog.add(plain, detail) }
+        )
         SessionLog.add("Connection service started.")
+        if (!LinkService.notificationsAllowed(this)) {
+            SessionLog.add(LinkService.NOTIFICATIONS_OFF)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!linkEnabled()) {
+            // The switch is off, so nothing may keep reading.
+            SessionLog.add("Party link is off in Settings, so the service stopped.")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         // The notification is raised before any work, as Android 14 and 15 require.
         startInForeground()
-        if (loop?.isActive != true) loop = scope.launch { keepAlive() }
+        if (intent?.action == ACTION_RESUME && session.running()) {
+            // The app came back: read at once, so a dead session is rebuilt.
+            scope.launch { session.resume() }
+        } else {
+            // A second start reuses the one loop and starts nothing.
+            session.start(scope)
+        }
         // A killed service comes back, because the link is the point of the app.
         return START_STICKY
     }
 
     override fun onDestroy() {
-        loop?.cancel()
+        session.stop()
         scope.cancel()
         SessionLog.add("Connection service stopped.")
         super.onDestroy()
     }
 
-    /** One heartbeat, then a wait. A failure waits longer each time. */
-    private suspend fun keepAlive() {
-        var waitMs = FIRST_WAIT_MS
-        while (scope.isActive) {
-            val answered = withContext(Dispatchers.IO) { heartbeat() }
-            if (answered) {
-                waitMs = FIRST_WAIT_MS
-                delay(HEARTBEAT_MS)
-            } else {
-                delay(waitMs)
-                waitMs = (waitMs * 2).coerceAtMost(MAX_WAIT_MS)
-            }
-        }
+    /** True when the switch in Settings is on. */
+    private fun linkEnabled(): Boolean =
+        SharedPreferencesAppSettingsStore(this).read().partyLinkOn
+
+    /** The screen is on, so the fast interval applies. */
+    private fun isScreenOn(): Boolean {
+        val power = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return power.isInteractive
     }
 
     /**
-     * Ask Epic about the party once. True means a real answer arrived.
+     * Ask Epic about the party once. The token call renews by itself when it must,
+     * so a heartbeat also keeps the session warm.
      *
-     * The token call renews by itself when it must, so a heartbeat also keeps the
-     * session warm: the refresh token first, the saved device key when that fails.
+     * With the screen off, a partial wake lock is held for the read, so a renewal
+     * is not cut off when the phone sleeps. It is released at once.
      */
-    private fun heartbeat(): Boolean {
-        if (!Session.hasSignIn()) {
-            // Signed out: there is nothing to keep, so the service ends itself.
-            ConnectionLine.notConnected()
-            PartyLink.clear()
-            stopSelf()
-            return false
-        }
-        val account = Session.accountId()
-        if (account.isNullOrBlank()) {
-            ConnectionLine.notConnected()
-            SessionLog.add("Connection: the saved sign-in has no account id, so no call was made.")
-            return false
-        }
-        val token = Session.partyToken()
-        if (token.isNullOrBlank()) {
-            ConnectionLine.notConnected()
-            val sentence = Session.partyFailureSentence()
-            if (!sentence.isNullOrBlank()) PartyLink.fail(sentence)
-            SessionLog.add("Connection: the party token did not arrive, so the party was not read.")
-            return false
-        }
-        val api = EosPartyApi(
-            transport = UrlConnectionTransport(),
-            accessToken = { token },
-            selfAccountId = account,
-            renewToken = { Session.renewPartyToken() },
-            log = { line -> SessionLog.add(line) }
-        )
-        return try {
-            val state = FetchPartyState(api).state()
-            PartyLink.publish(state)
-            ConnectionLine.connected()
-            true
-        } catch (e: PartyException) {
-            ConnectionLine.notConnected()
-            PartyLink.fail(e.speakable)
-            SessionLog.add("Connection: the party did not answer.", e.logLine)
-            false
-        } catch (e: Exception) {
-            ConnectionLine.notConnected()
-            PartyLink.fail(PartyException.PARTY_UNAVAILABLE)
-            SessionLog.add(
-                "Connection: the party did not answer.",
-                e.message ?: e::class.java.simpleName
+    private suspend fun readLink(): LinkRead = withContext(Dispatchers.IO) {
+        val lock = if (isScreenOn()) null else acquireWakeLock()
+        try {
+            if (!Session.hasSignIn()) {
+                // Signed out: there is nothing to keep, so the service ends itself.
+                stopSelf()
+                return@withContext LinkRead.Failed(
+                    "You are signed out, so the party link stopped.",
+                    "no saved sign-in"
+                )
+            }
+            val account = Session.accountId()
+            if (account.isNullOrBlank()) {
+                return@withContext LinkRead.Failed(
+                    "The saved sign-in has no account id, so no call was made.",
+                    "no account id"
+                )
+            }
+            val token = Session.partyToken()
+            if (token.isNullOrBlank()) {
+                val sentence = Session.partyFailureSentence()
+                    ?: "The party token did not arrive, so the party was not read."
+                return@withContext LinkRead.Failed(sentence, "the party token did not arrive")
+            }
+            val api = EosPartyApi(
+                transport = UrlConnectionTransport(),
+                accessToken = { token },
+                selfAccountId = account,
+                renewToken = { Session.renewPartyToken() },
+                log = { line -> SessionLog.add(line) }
             )
-            false
+            try {
+                val state = FetchPartyState(api).state()
+                // One presence read per heartbeat, on its own thread, so the count
+                // is fresh away from the app. It is guarded, so it never stacks.
+                PresenceController.refresh()
+                LinkRead.Party(state)
+            } catch (e: PartyException) {
+                LinkRead.Failed(e.speakable, e.logLine)
+            } catch (e: Exception) {
+                LinkRead.Failed(
+                    PartyException.PARTY_UNAVAILABLE,
+                    e.message ?: e::class.java.simpleName
+                )
+            }
+        } finally {
+            releaseWakeLock(lock)
         }
+    }
+
+    private fun acquireWakeLock(): PowerManager.WakeLock? = runCatching {
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).apply {
+            setReferenceCounted(false)
+            acquire(WAKE_LOCK_MS)
+        }
+    }.getOrNull()
+
+    private fun releaseWakeLock(lock: PowerManager.WakeLock?) {
+        if (lock == null) return
+        runCatching { if (lock.isHeld) lock.release() }
     }
 
     /** Raise the visible, ongoing notification. */
     private fun startInForeground() {
-        val notification = buildNotification(ConnectionLine.sentence())
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        val notification = buildNotification(LinkNotice.text(PartyLink.party.value))
+        val raised = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
         }
+        if (raised.isFailure) {
+            val reason = raised.exceptionOrNull()?.message ?: "the system refused it"
+            SessionLog.add("The connection service did not start in the foreground.", reason)
+            stopSelf()
+        }
+    }
+
+    /**
+     * Push the new sentence to the shade.
+     *
+     * This is called after every read and every failure, so the notice never
+     * stands as an old answer. A refused notification permission is not an error:
+     * the line about it is already in the log.
+     */
+    private fun showNotice(text: String) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return
+        runCatching { manager.notify(NOTIFICATION_ID, buildNotification(text)) }
+            .onFailure { error ->
+                SessionLog.add(
+                    "The connection notice could not be updated.",
+                    error.message ?: error::class.java.simpleName
+                )
+            }
     }
 
     private fun buildNotification(line: String): Notification {
@@ -188,16 +248,15 @@ class PartyLinkService : Service() {
     companion object {
         const val CHANNEL_ID = "party-link"
 
-        /** A heartbeat every half minute: often enough to notice, cheap on the battery. */
-        const val HEARTBEAT_MS = 30_000L
-
-        /** The first wait after a failed heartbeat. */
-        const val FIRST_WAIT_MS = 5_000L
-
-        /** The longest wait between tries. Never a tight loop. */
-        const val MAX_WAIT_MS = 120_000L
+        /** The app came back to the front: rebuild a dead session. */
+        const val ACTION_RESUME = "com.fortnitecloudsync.action.PARTY_LINK_RESUME"
 
         private const val NOTIFICATION_ID = 4_102
+
+        /** The wake lock is held for one read, never longer. */
+        private const val WAKE_LOCK_MS = 30_000L
+
+        private const val WAKE_LOCK_TAG = "FortniteManager:party-link"
 
         /** The channel is made once; a second call is harmless. */
         fun createChannel(context: Context) {

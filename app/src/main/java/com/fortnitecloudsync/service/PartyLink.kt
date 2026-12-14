@@ -40,8 +40,14 @@ object PartyLink {
         updated.value = nowMs
     }
 
-    /** A call that did not answer, with the one sentence to say. */
+    /**
+     * A call that did not answer, with the one sentence to say.
+     *
+     * The old party is dropped: a failed read is not the current party, and
+     * showing it as one is the fault this prevents.
+     */
     fun fail(sentence: String, nowMs: Long = System.currentTimeMillis()) {
+        partyState.value = null
         failureState.value = sentence
         updated.value = nowMs
     }

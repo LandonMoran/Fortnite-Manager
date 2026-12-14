@@ -50,12 +50,17 @@ internal fun SettingRow(
         "choice" -> setting.choices.firstOrNull { it.value == setting.value }?.label ?: setting.value
         else -> if (setting.value.isBlank()) "Game default" else setting.value
     }
+    // Only a choice or a number opens a control that changes the value. Any other
+    // kind opens a dialog that only shows the text, so its row must not promise a
+    // change it cannot make.
+    val editable = setting.kind == "choice" || setting.kind == "number"
     val spoken = settingSentence(
         label = setting.label,
         value = valueText,
         changed = setting.changed,
         description = if (setting.showDescription) setting.description else "",
-        tabName = tabName
+        tabName = tabName,
+        editable = editable
     )
     Card(
         modifier = Modifier
@@ -106,13 +111,16 @@ internal fun SettingRow(
 /**
  * One setting as one sentence: its name, its value, whether the draft changed it,
  * which tab holds it, and what choosing it does.
+ *
+ * A row that cannot be changed says `Read only.` instead of promising a change.
  */
 internal fun settingSentence(
     label: String,
     value: String,
     changed: Boolean,
     description: String,
-    tabName: String?
+    tabName: String?,
+    editable: Boolean = true
 ): String = buildString {
     append(label)
     append(". ")
@@ -128,5 +136,5 @@ internal fun settingSentence(
         append(tabName)
         append(" tab.")
     }
-    append(" Choose this setting to change it.")
+    append(if (editable) " Choose this setting to change it." else " Read only.")
 }

@@ -256,6 +256,18 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     }
                     now = now.copy(fill = chosenFill)
                 }
+                // A privacy write carries the invite permission. It is never
+                // guessed: when the app has not read it, one read is made first,
+                // and an unknown value sends nothing.
+                val invite = if (privacy != null) {
+                    invitePermission ?: readInvitePermission(account.orEmpty())
+                } else {
+                    null
+                }
+                if (privacy != null && invite == null) {
+                    speak(PartyPrivacy.INVITE_NOT_READ)
+                    return@launchWithLoading
+                }
                 speak(ChangeVoice.now(now))
                 // Let the sentence be read before the first request starts.
                 delay(1_200)
@@ -275,7 +287,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     },
                     setPrivacy = { joinability ->
                         PartyPrivacy({ Session.epicToken() }, { account })
-                            .set(joinability, invitePermission ?: InvitePermission.ANY_MEMBER)
+                            .set(joinability, invite ?: InvitePermission.ANY_MEMBER)
                     },
                     readBack = {
                         readBackNow(target.name, team.key, pending.fill, privacy)
@@ -329,6 +341,13 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         launchWithLoading {
             try {
                 val account = Session.accountId() ?: return@launchWithLoading
+                // The invite permission is read before anything is sent, so a
+                // missing value stops the change instead of overwriting it.
+                val invite = invitePermission ?: readInvitePermission(account)
+                if (invite == null) {
+                    speak(PartyPrivacy.INVITE_NOT_READ)
+                    return@launchWithLoading
+                }
                 val report = withContext(Dispatchers.IO) {
                     ModeSwitch(
                         tokenProvider = { Session.launchToken() },
@@ -341,7 +360,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 val join = if (private) Joinability.INVITE_ONLY else Joinability.OPEN
                 val privacy = withContext(Dispatchers.IO) {
                     PartyPrivacy({ Session.epicToken() }, { account })
-                        .set(join, invitePermission ?: InvitePermission.ANY_MEMBER)
+                        .set(join, invite)
                 }
                 speak(
                     if (privacy.ok) {

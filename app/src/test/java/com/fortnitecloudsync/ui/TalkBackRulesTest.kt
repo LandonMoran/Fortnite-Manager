@@ -134,6 +134,21 @@ class TalkBackRulesTest {
         )
     }
 
+    // A row that cannot be changed says so, and never promises a change.
+    @Test
+    fun a_read_only_setting_row_does_not_promise_a_change() {
+        val sentence = settingSentence(
+            label = "Motion blur",
+            value = "Off",
+            changed = false,
+            description = "",
+            tabName = null,
+            editable = false
+        )
+        assertEquals("Motion blur. Off. Read only.", sentence)
+        assertFalse(sentence, sentence.contains("Choose this setting"))
+    }
+
     // Rule 3: headings are headings, with their count.
     @Test
     fun a_quest_group_heading_carries_its_count() {

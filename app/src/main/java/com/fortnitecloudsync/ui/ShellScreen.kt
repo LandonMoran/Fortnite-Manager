@@ -126,6 +126,8 @@ data class ShellActions(
     val announceJoinLeave: (Boolean) -> Unit = {},
     val vibrateOnSwitch: (Boolean) -> Unit = {},
     val wording: (Wording) -> Unit = {},
+    /** The party link switch. Off stops the foreground service. */
+    val partyLink: (Boolean) -> Unit = {},
     val signOut: () -> Unit = {},
     /** Forget this phone's key and the sign-in that depends on it. */
     val forgetDevice: () -> Unit = {},

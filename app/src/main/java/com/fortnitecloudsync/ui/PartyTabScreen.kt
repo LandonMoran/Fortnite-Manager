@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -146,6 +147,44 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
         // and no total player count stand in for it.
         item { PlayersLeftSection() }
 
+        // The party link switch. Off stops the foreground service, so the notice
+        // leaves the shade and nothing keeps reading while the app is away.
+        item {
+            val on = state.appSettings.partyLinkOn
+            Text(
+                "Party link",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() }
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    if (on) {
+                        "Party link, on. The connection notice stays in the notification shade."
+                    } else {
+                        "Party link, off. The connection notice is gone."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = on,
+                    onCheckedChange = { next -> actions.partyLink(next) },
+                    modifier = Modifier.semantics {
+                        contentDescription = if (on) {
+                            "Party link, on. Turn it off to stop the connection notice."
+                        } else {
+                            "Party link, off. Turn it on to keep the connection notice."
+                        }
+                    }
+                )
+            }
+        }
+
         item {
             Text(
                 "Who can join your party",
@@ -167,19 +206,24 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
             val open = state.joinability?.wire == "OPEN"
             val inviteOnly = state.joinability?.wire == "INVITE_ONLY"
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // The buttons wait for a real read: a press before the party is
+                // read could overwrite an invite permission the app never saw.
+                val read = state.joinability != null
                 ChoiceButton(
                     text = "Open",
                     selected = open,
                     spoken = "Let anyone join your party" +
                         if (open) ", selected" else "",
-                    onClick = { actions.joinability(true) }
+                    onClick = { actions.joinability(true) },
+                    enabled = read
                 )
                 ChoiceButton(
                     text = "Invite only",
                     selected = inviteOnly,
                     spoken = "Let only people you invite join your party" +
                         if (inviteOnly) ", selected" else "",
-                    onClick = { actions.joinability(false) }
+                    onClick = { actions.joinability(false) },
+                    enabled = read
                 )
             }
         }

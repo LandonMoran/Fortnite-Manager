@@ -1,13 +1,9 @@
 name: endpoint-catalog
 
 on:
+  # Manual only. The branch this used to watch does not exist, so a push trigger
+  # could never start it.
   workflow_dispatch:
-  push:
-    branches: [endpoint-intelligence]
-    paths:
-      - 'endpoint-intelligence/tools/**'
-      - 'endpoint-intelligence/sources.txt'
-      - '.github/workflows/endpoint-catalog.yml'
 
 permissions:
   contents: write
@@ -19,7 +15,6 @@ jobs:
       - name: Check out the branch
         uses: actions/checkout@v4
         with:
-          ref: endpoint-intelligence
           fetch-depth: 0
 
       - name: Set up Python
@@ -64,4 +59,4 @@ jobs:
             exit 0
           fi
           git commit -m 'Rebuild endpoint catalog from sources'
-          git push origin HEAD:endpoint-intelligence
+          git push origin HEAD:main

@@ -253,6 +253,35 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
+     * The app came back to the front.
+     *
+     * A link that died while he was in another app is rebuilt here: the party
+     * failure is forgotten and the service reads at once, so no stale party is
+     * shown as the current one.
+     */
+    override fun onResume() {
+        super.onResume()
+        if (Session.hasSignIn()) {
+            Session.retryParty()
+            LinkService.resume(this)
+        }
+    }
+
+    /** His answer to the notification prompt: a refusal writes one log line. */
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == LinkService.NOTIFICATION_REQUEST) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+            LinkService.onNotificationAnswer(granted)
+        }
+    }
+
+    /**
      * The start-up crash guard.
      *
      * If the app throws while it builds or draws its first screen, the handler

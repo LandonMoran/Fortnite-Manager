@@ -398,18 +398,20 @@ internal fun ChoiceButton(
     text: String,
     selected: Boolean,
     spoken: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    /** False while the value it would change has not been read yet. */
+    enabled: Boolean = true
 ) {
     val modifier = Modifier
         .heightIn(min = 56.dp)
         .semantics { contentDescription = spoken }
     // The control speaks one sentence; its own label adds nothing a second time.
     if (selected) {
-        Button(onClick = onClick, modifier = modifier) {
+        Button(onClick = onClick, enabled = enabled, modifier = modifier) {
             Text(text, modifier = Modifier.clearAndSetSemantics {})
         }
     } else {
-        OutlinedButton(onClick = onClick, modifier = modifier) {
+        OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier) {
             Text(text, modifier = Modifier.clearAndSetSemantics {})
         }
     }

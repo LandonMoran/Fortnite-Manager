@@ -3,6 +3,7 @@ package com.fortnitecloudsync.ui
 import com.fortnitecloudsync.data.AppSettings
 import com.fortnitecloudsync.data.ResultDetail
 import com.fortnitecloudsync.data.Wording
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,19 +24,29 @@ class SettingsRowVoiceTest {
     @Test
     fun every_row_says_what_changes_it_or_that_it_is_read_only() {
         val rows = SettingsVoice.rows(AppSettings())
-        assertFalse("no rows", rows.isEmpty())
+        assertEquals(
+            listOf(
+                "Say the status line when the app opens. On. " +
+                    "Turn it on or off with the switch below.",
+                "Search result detail. Name, team size and players. " +
+                    "Choose one of the choices below to change it.",
+                "Results per page. 10. Choose one of the choices below to change it.",
+                "Ask before switching mode. Off. Turn it on or off with the switch below.",
+                "Tell me when someone joins, leaves or gets ready in my party. On. " +
+                    "Turn it on or off with the switch below.",
+                "Confirm a switch with a short vibration. Off. " +
+                    "Turn it on or off with the switch below.",
+                "Wording. Short lines. Choose one of the choices below to change it.",
+                "TalkBack voice and speed. Changed in Android's TalkBack settings, " +
+                    "not in this app. Read only."
+            ),
+            rows.map { it.spoken }
+        )
         for (row in rows) {
-            assertTrue("a row has no name", row.name.isNotBlank())
-            val spoken = row.spoken
-            assertTrue("a row is silent: '${row.name}'", spoken.isNotBlank())
-            val saysChange = changes.any { spoken.contains(it) }
-            val saysReadOnly = spoken.endsWith(SettingsVoice.READ_ONLY)
-            assertTrue(
-                "a row neither changes nor says read only: '$spoken'",
-                saysChange || saysReadOnly
-            )
+            val saysChange = changes.any { row.spoken.contains(it) }
+            val saysReadOnly = row.spoken.endsWith(SettingsVoice.READ_ONLY)
             assertFalse(
-                "a row claims to change and is read only: '$spoken'",
+                "a row claims to change and is read only: '${row.spoken}'",
                 saysChange && saysReadOnly
             )
         }

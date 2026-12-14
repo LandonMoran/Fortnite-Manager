@@ -70,8 +70,7 @@ class LockerShapesTest {
 
         val row = rows.single()
         assertEquals("an unnamed item", row.name)
-        assertTrue("a row always has words", row.name.isNotBlank())
-        assertFalse("no double space", equipSentence(row.name).contains("  "))
+        assertEquals("Equip an unnamed item now", equipSentence(row.name))
     }
 
     @Test
@@ -180,7 +179,6 @@ class LockerShapesTest {
     fun aPresetLineFromTheOldShapeStillHasAKey() {
         val old = LockerPresetLine(0, "Main")
 
-        assertTrue(old.key.isNotBlank())
-        assertTrue(old.key.contains("0"))
+        assertEquals("preset-0-Main", old.key)
     }
 }

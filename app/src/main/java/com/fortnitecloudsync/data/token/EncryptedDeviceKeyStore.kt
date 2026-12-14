@@ -22,7 +22,14 @@ import javax.crypto.spec.GCMParameterSpec
  * failure to read means no key, so the app falls back to the saved refresh token
  * instead of guessing.
  */
-class EncryptedDeviceKeyStore(context: Context) : DeviceKeyStore {
+class EncryptedDeviceKeyStore(
+    context: Context,
+    /**
+     * A test key, so the store can be tested without the Android keystore. The
+     * app passes nothing and uses the keystore key.
+     */
+    private val keyForTest: (() -> SecretKey)? = null
+) : DeviceKeyStore {
 
     private val prefs = context.applicationContext
         .getSharedPreferences("epic-device-key", Context.MODE_PRIVATE)
@@ -92,7 +99,9 @@ class EncryptedDeviceKeyStore(context: Context) : DeviceKeyStore {
         .put("secret", key.secret)
         .toString()
 
-    private fun secretKey(): SecretKey {
+    private fun secretKey(): SecretKey = keyForTest?.invoke() ?: androidSecretKey()
+
+    private fun androidSecretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         (keyStore.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
