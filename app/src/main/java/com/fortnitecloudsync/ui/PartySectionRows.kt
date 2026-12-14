@@ -25,12 +25,14 @@ import com.fortnitecloudsync.data.PartySpeechTruth
 // The three list sections of the Party tab. Each one is a LazyListScope
 // extension, so the rows stay lazy and PartyTab keeps the dialogs.
 
-/** `Players in your party, 3 players`, with the count in words a person reads. */
-internal fun playersHeading(count: Int): String = when (count) {
-    0 -> "Players in your party, none"
-    1 -> "Players in your party, 1 player"
-    else -> "Players in your party, $count players"
-}
+/**
+ * `Players in your party, 3 players`, with the count in words a person reads.
+ *
+ * A count is said only from a read that finished. Before that the heading says
+ * it was not read: `none` is a fact about the party, and the app had none.
+ */
+internal fun playersHeading(count: Int, loaded: Boolean = true): String =
+    PartySpeechTruth.membersHeading(count, loaded)
 
 /**
  * One member, said as one sentence: the name, the role and the platform.
@@ -51,7 +53,7 @@ internal fun LazyListScope.partyMembersSection(
 ) {
     item {
         Divider(modifier = Modifier.padding(vertical = 4.dp))
-        val line = playersHeading(state.partyMembers.size)
+        val line = playersHeading(state.partyMembers.size, state.partyLoaded)
         Text(
             line,
             style = MaterialTheme.typography.titleSmall,

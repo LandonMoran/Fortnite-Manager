@@ -157,6 +157,14 @@ internal object LockerWords {
     /** Said when the item read starts, so the wait is never silent. */
     const val ITEMS_STARTED = "Reading your items now."
 
+    /** Said when the read starts and then finds no locker token to use. */
+    const val NO_TOKEN =
+        "Your items were not read, because the locker sign-in was not ready. Open this slot again."
+
+    /** Said when the read starts and there is no account to read for. */
+    const val NOT_SIGNED_IN =
+        "Not signed in to Epic, so your items were not read. Sign in first."
+
     /** Said when the list on screen came from the cache. */
     const val FROM_CACHE = "Showing your locker from the last read."
 

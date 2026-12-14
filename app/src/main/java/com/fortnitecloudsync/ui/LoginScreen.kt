@@ -92,10 +92,14 @@ fun LoginScreen(
                     containerColor = MaterialTheme.colorScheme.errorContainer
                 )
             ) {
+                // The card already says this sentence as one node. The drawn
+                // copy is cleared, so TalkBack says it once, not twice.
                 Text(
                     text = signInError,
                     style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier
+                        .padding(16.dp)
+                        .clearAndSetSemantics { }
                 )
             }
         }

@@ -164,7 +164,13 @@ internal fun TeamSizeDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(question, style = MaterialTheme.typography.bodyLarge)
+                // The title node already says the question, as a live region.
+                // The drawn copy is cleared, so TalkBack says it once.
+                Text(
+                    question,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.clearAndSetSemantics { }
+                )
                 teams.forEach { team ->
                     Button(
                         onClick = { onPick(team.key) },
@@ -303,7 +309,13 @@ internal fun IslandPrivacyDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(question, style = MaterialTheme.typography.bodyLarge)
+                // The title node already says the question, as a live region.
+                // The drawn copy is cleared, so TalkBack says it once.
+                Text(
+                    question,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.clearAndSetSemantics { }
+                )
                 OutlinedButton(
                     onClick = { onPick(false) },
                     modifier = Modifier
@@ -353,7 +365,13 @@ internal fun PrivacyDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(question, style = MaterialTheme.typography.bodyLarge)
+                // The title node already says the question, as a live region.
+                // The drawn copy is cleared, so TalkBack says it once.
+                Text(
+                    question,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.clearAndSetSemantics { }
+                )
                 Button(
                     onClick = { onPick(true) },
                     modifier = Modifier

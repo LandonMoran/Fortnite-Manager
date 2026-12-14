@@ -31,6 +31,17 @@ object PartySpeechTruth {
     }
 
     /**
+     * The members heading. A count is said only from a read that finished: before
+     * that the heading says it was not read, and never `none`.
+     */
+    fun membersHeading(count: Int, loaded: Boolean): String = when {
+        !loaded -> "Players in your party, not read yet"
+        count == 0 -> "Players in your party, none"
+        count == 1 -> "Players in your party, 1 player"
+        else -> "Players in your party, $count players"
+    }
+
+    /**
      * The line under the members heading when no member is listed.
      *
      * A read that failed, a read that has not happened, no party at all and a party

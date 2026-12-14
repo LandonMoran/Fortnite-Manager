@@ -86,6 +86,10 @@ private object SignInWordsOnScreen {
     const val COPY = CopyLogWords.LABEL
     const val WAITING = "Finish signing in on Epic's page. The app carries on by itself."
     const val SIGNING_IN = "Signing in to Epic. Wait for the app."
+
+    /** Said when Epic's page did not load. The wait ends, and Retry appears. */
+    const val PAGE_FAILED =
+        "Epic's page did not load. Check your connection, then sign in again."
 }
 
 /**
@@ -261,6 +265,9 @@ fun WebLoginScreen(
                 private fun readPage(view: WebView, url: String, myToken: Int, codePage: Boolean) {
                     if (captured || myToken != token) return
                     if (SystemClock.elapsedRealtime() - startedAt > REDIRECT_WAIT_MS) {
+                        // The wait ends here as well as on a finished page, so the
+                        // progress bar can never run on with no word.
+                        loading = false
                         if (codePage && !captured) {
                             banner = "Epic's answer could not be read. Sign in again to get a new code."
                             showRetry = true
@@ -336,6 +343,12 @@ fun WebLoginScreen(
                     error: WebResourceError?
                 ) {
                     if (request?.isForMainFrame == true) {
+                        // A page that fails is said, and the wait ends: the loading
+                        // bar used to run for ever, because only a finished page
+                        // cleared it, and the failure reached the log alone.
+                        loading = false
+                        banner = SignInWordsOnScreen.PAGE_FAILED
+                        showRetry = true
                         step("Epic's page did not load: ${error?.description ?: "unknown reason"}")
                     }
                 }

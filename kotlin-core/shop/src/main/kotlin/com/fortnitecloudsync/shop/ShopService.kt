@@ -161,7 +161,14 @@ class ShopService(private val api: ShopApi) {
         val response = api.request(
             "GET", api.catalogUrl(), null, "reading the item shop", gzip = true
         )
-        return ShopCatalog.parse(response.body)
+        // A 200 whose body is not the catalogue is not a shop with no offers. It
+        // is said as a failed read, so the screen never says "no offers today"
+        // about an answer the app could not read.
+        return ShopCatalog.parseOrNull(response.body)
+            ?: throw ShopException.fromMessage(
+                null,
+                "The shop's answer could not be read, so no offers are shown. Refresh the shop."
+            )
     }
 
     /** The purchase history and the refunds used, from common_core. */
@@ -176,7 +183,7 @@ class ShopService(private val api: ShopApi) {
     fun purchase(buy: ConfirmedBuy): ShopPurchaseResult {
         val offer = buy.offer
         val price = offer.vbucks
-            ?: throw ShopException.fromMessage(null, "That item has no V-Bucks price, so I cannot buy it.")
+            ?: throw ShopNothingSent("That item has no V-Bucks price, so I cannot buy it.")
         try {
             write(
                 url = api.mcpUrl(ShopApi.PURCHASE),
@@ -232,8 +239,13 @@ class ShopService(private val api: ShopApi) {
     ): PartyResponse {
         val response = try {
             api.raw("POST", url, body, operation)
+        } catch (e: ShopNothingSent) {
+            // The call never left the app: no token, no price. The outcome is
+            // known, so it is never said as "I do not know if it went through".
+            throw e
         } catch (e: ShopException) {
-            // No answer at all: the request may still have arrived. Unknown.
+            // The call left and no answer came: the request may still have
+            // arrived. Unknown.
             if (e.status == null) throw ShopOutcomeUnknown(itemName, refund)
             throw e
         }

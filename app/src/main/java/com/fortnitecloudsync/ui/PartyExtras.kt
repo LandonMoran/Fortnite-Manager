@@ -404,10 +404,16 @@ private fun AskToJoinDialog(
 
 
                 if (state.notice.isNotBlank()) {
+                    // The result of the request is a live region, as it is in the
+                    // friend requests window. Without it the answer was drawn and
+                    // never spoken, so the press ended in silence.
                     Text(
                         state.notice,
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.semantics { contentDescription = state.notice }
+                        modifier = Modifier.semantics {
+                            contentDescription = state.notice
+                            liveRegion = LiveRegionMode.Assertive
+                        }
                     )
                 }
             }

@@ -3,6 +3,7 @@ package com.fortnitecloudsync.data
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.util.zip.GZIPInputStream
 
 /**
  * One request, in the shape the Python tool builds.
@@ -44,12 +45,25 @@ interface EpicTransport {
  */
 class HttpUrlConnectionTransport : EpicTransport {
 
+    companion object {
+        /**
+         * Python's own `(5, 10)` limit, in milliseconds.
+         *
+         * The launch request asks for `gzip, deflate`, and this transport is used
+         * by the sign-in and the launch calls, which are given up after 15
+         * seconds. A 30 second timeout outlived the check that abandons the call,
+         * so the abandoned call kept its thread for 30 more seconds.
+         */
+        const val CONNECT_TIMEOUT_MS = 5_000
+        const val READ_TIMEOUT_MS = 10_000
+    }
+
     override fun send(request: EpicRequest): EpicResponse {
         val connection = URL(request.url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = request.method
-            connection.connectTimeout = 30_000
-            connection.readTimeout = 30_000
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
             request.headers.forEach { (name, value) ->
                 if (!name.equals("Content-Length", ignoreCase = true)) {
                     connection.setRequestProperty(name, value)
@@ -62,7 +76,16 @@ class HttpUrlConnectionTransport : EpicTransport {
             }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            // The launch and sign-in requests ask for `gzip, deflate`, so Epic may
+            // answer compressed. The stream is unzipped here: read raw, the token
+            // fields were never found and the app said Epic could not confirm a
+            // sign-in that Epic had answered.
+            val compressed = connection.contentEncoding?.contains("gzip", ignoreCase = true) == true
+            val text = when {
+                stream == null -> ""
+                compressed -> GZIPInputStream(stream).bufferedReader().use { it.readText() }
+                else -> stream.bufferedReader().use { it.readText() }
+            }
             return EpicResponse(status, text)
         } finally {
             connection.disconnect()

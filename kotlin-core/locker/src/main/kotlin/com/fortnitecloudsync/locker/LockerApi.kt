@@ -111,7 +111,14 @@ data class CosmeticItem(
 class LockerCatalog(
     private val api: LockerApi,
     private val sleep: (Long) -> Unit = { Thread.sleep(it) },
-    private val maxRetries: Int = MAX_RETRIES
+    private val maxRetries: Int = MAX_RETRIES,
+    /**
+     * The most one page may wait in total for 429 retries.
+     *
+     * Without a total, five waits of 30 seconds on each of up to 200 pages could
+     * hold the item read for hours, and the screen had no way to stop it.
+     */
+    private val maxTotalWaitMs: Long = MAX_TOTAL_WAIT_MS
 ) {
 
     /**
@@ -211,6 +218,7 @@ class LockerCatalog(
             LockerApi.COSMETIC_PAGE + "&nextToken=" + encode(nextToken)
         }
         var attempt = 0
+        var waited = 0L
         while (true) {
             // A whole page of items is a big read, so it gets the long limit.
             val response = api.raw("GET", path, null, "reading what you own", big = true)
@@ -224,7 +232,14 @@ class LockerCatalog(
             if (attempt > maxRetries) {
                 throw LockerException.fromResponse("reading what you own", response.status, response.body)
             }
-            sleep(waitMs(response.header("Retry-After")))
+            val wait = waitMs(response.header("Retry-After"))
+            // The wait is bounded as a whole, not only per attempt, so a busy
+            // service ends the read with a sentence instead of holding it.
+            if (waited + wait > maxTotalWaitMs) {
+                throw LockerException.fromMessage(response.status, BUSY_SENTENCE)
+            }
+            waited += wait
+            sleep(wait)
         }
     }
 
@@ -248,6 +263,13 @@ class LockerCatalog(
         const val MAX_PAGES = 200
         const val DEFAULT_WAIT_MS = 2_000L
         const val MAX_WAIT_MS = 30_000L
+
+        /** The most one page waits for 429 retries, over every attempt. */
+        const val MAX_TOTAL_WAIT_MS = 60_000L
+
+        /** Said when the wait budget is spent: the read stops, and says why. */
+        const val BUSY_SENTENCE =
+            "Epic is busy with your locker, so the item list may be short. Try again in a moment."
 
         fun parsePage(text: String): CosmeticPage {
             val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull()

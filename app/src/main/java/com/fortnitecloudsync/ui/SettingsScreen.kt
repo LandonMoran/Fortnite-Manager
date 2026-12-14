@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -305,7 +306,15 @@ fun SettingsScreen(
                         )
                     }
                 } else {
-                    items(results, key = { it.second.id }) { result ->
+                    // The key carries the tab and the row's place as well as the
+                    // setting id: the search merges every tab's settings, and two
+                    // tabs can hold one id. Two equal keys close the app.
+                    itemsIndexed(
+                        results,
+                        key = { index, result ->
+                            "search-$index-" + result.first + "/" + result.second.id
+                        }
+                    ) { _, result ->
                         SettingRow(setting = result.second, tabName = result.first) { editing = result.second }
                     }
                 }
