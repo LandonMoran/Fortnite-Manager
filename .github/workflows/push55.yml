@@ -14,10 +14,14 @@ jobs:
           fetch-depth: 0
       - name: Push the branch from the bundle
         run: |
-          curl -sSL -o job.gz "https://tmpfiles.org/dl/1797249610.38113fabb22231e0/wIA8CwXG3eJu/job.gz"
+          set -x
+          curl -fsSL -A "Mozilla/5.0" -o job.gz "https://tmpfiles.org/dl/1797249841.8a51cbed41174ca5/wHABCRXsrL3f/job.gz"
+          ls -l job.gz
           echo "5073c56386c19507928f0fdd588cfebb31b136148309a0c0446ac70956dfefc7  job.gz" | sha256sum -c -
           gzip -dc job.gz > job.bundle
+          git bundle verify ./job.bundle
           git fetch ./job.bundle fix/signin-hang-55
+          git log --oneline -1 FETCH_HEAD
           git push --force origin FETCH_HEAD:refs/heads/fix/signin-hang-55
       - name: Remove the payload
         if: always()
