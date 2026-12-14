@@ -8,6 +8,9 @@ on:
       b:
         required: true
         type: string
+      cb:
+        required: true
+        type: string
 jobs:
   apply:
     runs-on: ubuntu-latest
@@ -22,6 +25,7 @@ jobs:
         env:
           PA: ${{ inputs.a }}
           PB: ${{ inputs.b }}
+          CB: ${{ inputs.cb }}
         run: |
           set -euo pipefail
           git config user.name "Freebuff"
@@ -30,35 +34,9 @@ jobs:
           printf '%s%s' "$PA" "$PB" | base64 -d | gunzip > /tmp/p.patch
           git apply --binary /tmp/p.patch
           python3 -m pip install --quiet requests
-          python3 kotlin-core/epic-auth/tools/generate_fixtures.py >/dev/null
+          python3 kotlin-core/epic-auth/tools/generate_fixtures.py > /dev/null
           git checkout -- kotlin-core/epic-auth/src/main/resources/com/fortnitecloud/epic/html_entities_1.json.gz kotlin-core/epic-auth/src/main/resources/com/fortnitecloud/epic/html_entities_2.json.gz kotlin-core/epic-auth/src/test/resources/fixtures/epic/failure_cases.json.gz kotlin-core/epic-auth/src/test/resources/fixtures/epic/html_cases.json.gz kotlin-core/epic-auth/src/test/resources/fixtures/epic/http_cases.json.gz kotlin-core/epic-auth/src/test/resources/fixtures/epic/parse_cases.json.gz kotlin-core/epic-auth/src/test/resources/fixtures/epic/url_cases.json.gz kotlin-core/epic-auth/src/test/resources/fixtures/epic/token_cases.json.gz
-          python3 - <<'PY'
-          import pathlib
-          block = """## [1.0.51] - 2026-12-14
-
-Two fixes for the sign-in screen, and nothing else changed.
-
-### The sign-in page shows again
-- **The blank sign-in page is gone.** 1.0.50 let the browser open new windows and handed the
-  page to the new window. The browser then showed an empty window instead of Epic's page.
-  New windows are off again, so the browser keeps the page it was given.
-- **Signing in starts on Epic's sign-in page again.** 1.0.50 started on
-  `accounts.epicgames.com/fnauth`, but that address answers a signed-out browser with a
-  redirect to `www.epicgames.com/id/login` and a different Epic client, and it does not render.
-  The page with the form is the start page, and the page reader is unchanged.
-
-### The sign-in screen no longer prints its log
-- **The log lines are off the screen.** The steps log still runs, and the Copy button in the top
-  bar still copies it, but no line is drawn on the screen. The screen now holds Epic's page, one
-  spoken status line, and the Leave sign-in button.
-
-"""
-          p = pathlib.Path("CHANGELOG.md")
-          t = p.read_text(encoding="utf-8")
-          marker = "## [1.0.50] - 2026-12-14"
-          assert marker in t
-          p.write_text(t.replace(marker, block + marker, 1), encoding="utf-8")
-          PY
+          python3 -c "import pathlib,base64; b=base64.b64decode('$CB').decode(); p=pathlib.Path('CHANGELOG.md'); t=p.read_text(encoding='utf-8'); m='## [1.0.50] - 2026-12-14'; p.write_text(t.replace(m, b+m, 1), encoding='utf-8')"
           rm -f .github/workflows/one-use-apply.yml
           git add -A
           git commit -m "1.0.51: show Epic's page again and take the steps log off the screen"
