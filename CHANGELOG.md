@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.55] - 2026-12-14
+
+Two fixes: the sign-in no longer hangs, and the log list is off the sign-in screen.
+
+- **The sign-in stops waiting after 15 seconds.** The check of the saved sign-in was
+  one call with no limit, so a stalled connection left "Signing in to Epic" on the
+  button for ever. It now gives up, keeps the sign-in, says "Epic did not answer
+  yet. Tap Sign in to try again.", and the Sign in button is never disabled by it.
+- **The log list is off the sign-in screen.** The sign-in screen now says one
+  thing: what it is, one state line and the button. The full log stays in Settings,
+  with its Copy control.
+
 ## [1.0.54] - 2026-12-14
 
 Sixteen truth fixes, one line each. Every number, name, size and state now comes
