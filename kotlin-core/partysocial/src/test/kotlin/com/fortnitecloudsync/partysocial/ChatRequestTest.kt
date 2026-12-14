@@ -5,6 +5,7 @@ import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.eosparties.PartyTransport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -83,6 +84,24 @@ class ChatRequestTest {
         )
         assertEquals("Bearer $EAS", transport.sent(0).headers["Authorization"])
         assertEquals("FortniteCloudSync/1.0 (EOS)", transport.sent(0).headers["User-Agent"])
+    }
+
+    /**
+     * A field the answer left out stays null. It used to become `dm`, `0` and
+     * `true`, which are facts the service never gave.
+     */
+    @Test
+    fun aConversationWithNoFieldsGivesNoValues() {
+        val transport = FakeTransport(
+            PartyResponse(200, """{"conversations":[{"conversationId":"$CONV",
+                "members":["$ME"]}]}""")
+        )
+        val found = chat(transport).conversations()
+
+        assertEquals(1, found.size)
+        assertNull("a missing type became a value", found[0].type)
+        assertNull("a missing unread count became a number", found[0].unread)
+        assertNull("a missing reportable flag became a value", found[0].reportable)
     }
 
     @Test

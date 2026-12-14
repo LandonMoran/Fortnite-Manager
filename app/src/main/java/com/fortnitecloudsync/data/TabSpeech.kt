@@ -130,10 +130,13 @@ object TabSpeech {
         // A failed read is said as a failure, never as `Not in a match`: the
         // match was not read, so the app does not know whether there is one.
         state.failure?.let { return it }
+        // A playlist the app does not know says the mode is not known, never
+        // `Unknown mode`, which names no mode at all.
+        val mode = state.mode?.takeIf { it.isNotBlank() } ?: "Mode, not known"
         val count = state.playersLeft
-            ?: return "Epic sent no number. ${state.mode}."
+            ?: return "Epic sent no number. $mode."
         val place = if (state.inMatch) "In a match." else "Not in a match."
-        return "$count players left. ${state.mode}. $place"
+        return "$count players left. $mode. $place"
     }
 
     /** The Locker tab: how many slots and presets were read, never more than that. */

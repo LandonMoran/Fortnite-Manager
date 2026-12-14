@@ -37,12 +37,14 @@ class EpicChat(
             val record = Json.mapOrNull(item) ?: return@mapNotNull null
             val id = Json.text(record["conversationId"]).orEmpty()
             if (id.isEmpty()) return@mapNotNull null
+            // A field the answer left out stays null. Nothing here fills a gap
+            // with a value the service did not send.
             Conversation(
                 id = id,
-                type = Json.text(record["type"]) ?: "dm",
+                type = Json.text(record["type"]),
                 members = Json.listOrNull(record["members"]).orEmpty().mapNotNull { Json.text(it) },
-                unread = (record["unreadCount"] as? Number)?.toInt() ?: 0,
-                reportable = record["isReportable"] as? Boolean ?: true
+                unread = (record["unreadCount"] as? Number)?.toInt(),
+                reportable = record["isReportable"] as? Boolean
             )
         }
     }

@@ -54,19 +54,21 @@ object PartyStatusLine {
 
         val code = playlistCode(party, selfAccountId)
         val named = code?.let { describe(it) }
-        val size = party.members.size.takeIf { it > 0 }
-            ?: party.memberIds.size.takeIf { it > 0 }
-            ?: 1
+        // One account is one player. A member record that comes twice never makes
+        // the party look bigger than it is.
+        val size = partySize(party)
         // The mode comes from the party's playlist and from nowhere else. A party
         // that names no known playlist says so, instead of a remembered mode.
         val teamWord = named?.second ?: if (named != null) teamFromSize(size) else ""
         // Fill comes from the live party and from nowhere else. A party that does
         // not say is said as not known, never as a saved value.
         val fill = fillSetting(party, selfAccountId)
-        val leader = if (party.leaderId.isNotBlank() && party.leaderId == selfAccountId) {
-            "You are the leader."
-        } else {
-            "You are not the leader."
+        // A record that names no leader is said as not known. It is never spoken as
+        // "you are not the leader", which is a fact the record did not give.
+        val leader = when {
+            party.leaderId.isBlank() -> "The party leader is not known."
+            party.leaderId == selfAccountId -> "You are the leader."
+            else -> "You are not the leader."
         }
 
         val mode = modeLabel(named?.first, teamWord)
@@ -105,25 +107,62 @@ object PartyStatusLine {
         else -> null
     }
 
-    /** The playlist code the party record carries, if it carries one. */
-    fun playlistCode(party: PartyInfo, selfAccountId: String): String? {
-        value(party.meta, playlistKeys)?.let { return it }
-        party.members.firstOrNull { it.accountId == selfAccountId }
-            ?.let { member -> value(member.meta, playlistKeys)?.let { return it } }
-        return null
+    /**
+     * The party size, counting each account once.
+     *
+     * The members list and the ids list are both read, because a record may hold a
+     * player in one and not the other. The union is distinct, so the count is never
+     * larger than the number of real players.
+     */
+    fun partySize(party: PartyInfo): Int {
+        val accounts = (party.memberIds + party.members.map { it.accountId })
+            .filter { it.isNotBlank() }
+            .distinct()
+        return accounts.size.takeIf { it > 0 } ?: 1
     }
 
-    /** The fill setting the party record carries, if it carries one. */
-    fun fillSetting(party: PartyInfo, selfAccountId: String): Boolean? {
-        val raw = value(party.meta, fillKeys)
-            ?: party.members.firstOrNull { it.accountId == selfAccountId }?.let { value(it.meta, fillKeys) }
-            ?: return null
-        return when (raw.trim().lowercase()) {
-            "fill", "true", "on", "yes" -> true
-            "nofill", "no fill", "false", "off", "no" -> false
-            else -> null
-        }
+    /**
+     * The playlist code the party record carries, if it carries one.
+     *
+     * The party's own meta is read first. After that, every member record is read,
+     * because the game may keep the playlist on the member who set the mode rather
+     * than on the party. Only a value that all the records that name one agree on
+     * is used: two records that disagree are said as not known, never guessed.
+     */
+    fun playlistCode(party: PartyInfo, selfAccountId: String): String? {
+        value(party.meta, playlistKeys)?.let { return it }
+        return agreed(party.members.map { value(it.meta, playlistKeys) })
     }
+
+    /**
+     * The fill setting the party record carries, if it carries one.
+     *
+     * Same rule as the playlist: the party's own meta first, then the one value
+     * every member record that names one agrees on. A disagreement, or no record
+     * that names fill, is null, so the line says `Fill not known`.
+     */
+    fun fillSetting(party: PartyInfo, selfAccountId: String): Boolean? {
+        value(party.meta, fillKeys)?.let { return fillWord(it) }
+        return party.members
+            .mapNotNull { value(it.meta, fillKeys) }
+            .map { fillWord(it) }
+            .distinct()
+            .singleOrNull()
+    }
+
+    private fun fillWord(raw: String): Boolean? = when (raw.trim().lowercase()) {
+        "fill", "true", "on", "yes" -> true
+        "nofill", "no fill", "false", "off", "no" -> false
+        else -> null
+    }
+
+    /** The one value every record that names one agrees on, or null. */
+    private fun agreed(values: List<String?>): String? = values
+        .filterNotNull()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .singleOrNull()
 
     /**
      * A mode name and team size from a link code. A code that covers every team

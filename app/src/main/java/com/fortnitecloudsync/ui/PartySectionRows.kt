@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fortnitecloudsync.data.PartySpeechTruth
 
 // The three list sections of the Party tab. Each one is a LazyListScope
 // extension, so the rows stay lazy and PartyTab keeps the dialogs.
@@ -31,9 +32,17 @@ internal fun playersHeading(count: Int): String = when (count) {
     else -> "Players in your party, $count players"
 }
 
-/** One member, said as one sentence: the name, the role and the platform. */
+/**
+ * One member, said as one sentence: the name, the role and the platform.
+ *
+ * A role the record did not give is left out, so a party whose leader is not known
+ * never calls a member "member" as if the leader were known.
+ */
 internal fun memberSentence(member: PartyMemberLine): String =
-    "${member.name}. ${member.role}. ${member.platform}."
+    listOf(member.name, member.role, member.platform)
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .joinToString(". ") + "."
 
 internal fun LazyListScope.partyMembersSection(
     state: AppState,
@@ -54,11 +63,20 @@ internal fun LazyListScope.partyMembersSection(
         )
     }
     if (state.partyMembers.isEmpty()) {
+        // Four different facts, four sentences: a failed read, no read yet, no
+        // party at all, and a party with nobody in it.
+        val empty = PartySpeechTruth.emptyMembersLine(
+            loaded = state.partyLoaded,
+            hasParty = state.partyId.isNotBlank(),
+            failure = state.partyFailure
+        )
         item {
             Text(
-                "No players in the party.",
+                empty,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp)
+                modifier = Modifier
+                    .padding(vertical = 8.dp)
+                    .semantics { contentDescription = empty }
             )
         }
     } else {

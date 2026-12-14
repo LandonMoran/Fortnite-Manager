@@ -207,7 +207,9 @@ fun ShellScreen(
             locker = locker,
             shop = shop,
             partyPlayers = if (state.partyLoaded) state.partyMembers.size else null,
-            isLeader = state.isLeader,
+            // A leader the record did not name is said as not known, never as
+            // "you are not the leader".
+            isLeader = if (state.partyLoaded && state.leaderKnown) state.isLeader else null,
             sprites = sprites,
             statusLine = state.statusLine.takeIf {
                 state.appSettings.announceStatusOnOpen && it.isNotBlank()

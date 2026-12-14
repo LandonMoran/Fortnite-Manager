@@ -13,11 +13,13 @@ class FetchPartyState(private val api: EosPartyApi) {
         val response = api.raw("GET", "/users/" + api.selfId(), operation = "reading your party")
         if (response.status == 404) return PartyState.NONE
         if (!response.isSuccess) {
-            // A refusal is the party link, not the Epic sign-in.
+            // A refused link keeps its own sentence: the token path retried once
+            // already. Every other status takes the table's sentence, so a busy
+            // service (429) and a broken one (5xx) are never both "not answering".
             val sentence = if (response.status == 401 || response.status == 403) {
                 PartyException.PARTY_UNAVAILABLE
             } else {
-                PartyException.PARTY_UNAVAILABLE
+                null
             }
             throw PartyException.fromMessage("reading your party", response.status, sentence)
         }
@@ -31,7 +33,7 @@ class FetchPartyState(private val api: EosPartyApi) {
             val sentence = if (response.status == 401 || response.status == 403) {
                 PartyException.PARTY_UNAVAILABLE
             } else {
-                PartyException.PARTY_UNAVAILABLE
+                null
             }
             throw PartyException.fromMessage("reading the party", response.status, sentence)
         }

@@ -77,10 +77,13 @@ internal fun PresenceTab(state: PresenceUiState) {
                 }
         )
 
+        // A playlist the app does not know is said as not known. It is never
+        // `Unknown mode`, which pretends the app read a mode and named it.
+        val modeLine = "Mode, ${state.mode?.takeIf { it.isNotBlank() } ?: "not known"}"
         Text(
-            "Mode, ${state.mode}",
+            modeLine,
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.semantics { contentDescription = "Mode, ${state.mode}" }
+            modifier = Modifier.semantics { contentDescription = modeLine }
         )
 
         Text(
