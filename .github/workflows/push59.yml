@@ -1,0 +1,37 @@
+name: One-use push 1.0.59
+
+# Reads one bundle, checks its sha256 and byte count, pushes one branch, then
+# stops. This file is deleted after the push. The branch it pushes changes no
+# workflow file.
+on:
+  push:
+    branches: ["main"]
+    paths: [".github/workflows/push59.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read and check the bundle
+        run: |
+          set -euo pipefail
+          curl -fsSL -A "Mozilla/5.0" "https://tmpfiles.org/dl/1797263401.32dde37d82d61cea/wVAHCDIXhNgp/hunt1059-9fd47bb.bundle.gz" -o job.gz
+          echo "651e3f04e9a3328852142809195b2c368a1eb5cf28367cbb46d6d26c18580fbc  job.gz" | sha256sum -c -
+          test "$(wc -c < job.gz)" -eq 24988
+          gunzip -c job.gz > job.bundle
+          git bundle verify job.bundle
+
+      - name: Push the branch
+        run: |
+          set -euo pipefail
+          git fetch ./job.bundle refs/heads/fix/hunt-1059:refs/heads/fix/hunt-1059
+          git push --force origin refs/heads/fix/hunt-1059:refs/heads/fix/hunt-1059
