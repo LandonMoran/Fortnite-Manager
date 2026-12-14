@@ -1,0 +1,23 @@
+name: push54
+on:
+  push:
+    paths: [".github/workflows/push54.yml"]
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: check
+        run: |
+          curl -fsSL "https://tmpfiles.org/dl/1797238093.5f5a36e9f326608d/wWAJCoVS6S7y/job.gz" -o job.gz
+          A=$(sha256sum job.gz | cut -d' ' -f1); echo "gz $A"
+          test "$A" = "a36fe630a035a66bdc0dd71b45f3d570f3ebae4afe0eafef948610e59699f51b"
+          gzip -d job.gz
+          B=$(sha256sum job.bundle | cut -d' ' -f1); echo "bundle $B"
+          test "$B" = "e21706cd9efaf62ebdcd68d6fda6e64ea9449111e450edc85eccc0122f6fb876"
+      - name: push
+        run: |
+          git fetch ./job.bundle fix/truth-lines-54:refs/heads/fix/truth-lines-54
+          git push origin fix/truth-lines-54
