@@ -36,11 +36,11 @@ internal fun PresenceTab(state: PresenceUiState) {
     // Epic" is only true after a read that answered without a number.
     val line = state.failure ?: state.sentence
         ?: if (state.busy) "Reading players left." else "No number from Epic"
-    val place = when {
-        state.failure != null -> "Not known, because the presence read failed."
-        state.inMatch -> "In a match"
-        else -> "Not in a match"
-    }
+    val place = presencePlaceLine(
+        checked = state.checked,
+        inMatch = state.inMatch,
+        failure = state.failure
+    )
     val checking = "Checking players left."
 
     Column(
@@ -129,3 +129,18 @@ internal fun PresenceTab(state: PresenceUiState) {
         )
     }
 }
+
+/**
+ * The match-state line, with three states.
+ *
+ * `Not in a match` is said only after a read said so. Before the first read the
+ * line says no match was read yet, so he never hears a match state the app did
+ * not read.
+ */
+internal fun presencePlaceLine(checked: Boolean, inMatch: Boolean, failure: String?): String =
+    when {
+        failure != null -> "Not known, because the presence read failed."
+        !checked -> "Not read yet."
+        inMatch -> "In a match"
+        else -> "Not in a match"
+    }

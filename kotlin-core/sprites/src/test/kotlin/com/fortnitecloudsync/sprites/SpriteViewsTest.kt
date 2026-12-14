@@ -38,8 +38,8 @@ class SpriteViewsTest {
         assertEquals(listOf("Chapter 7 Season 3, 2 Sprites"), groups.map { it.heading })
         assertEquals(
             listOf(
-                "Fire Sprite, level 1 of 5, not mastered.",
-                "Water Sprite, level 1 of 5, not mastered."
+                "Fire Sprite, level 1, not mastered.",
+                "Water Sprite, level 1, not mastered."
             ),
             groups[0].sprites.map { it.sentence }
         )
@@ -66,8 +66,8 @@ class SpriteViewsTest {
         )
         assertEquals(
             listOf(
-                "Mystery, level 1 of 5, not mastered.",
-                "Old Sock, level 5 of 5, mastered."
+                "Mystery, level 1, not mastered.",
+                "Old Sock, level 5, mastered."
             ),
             groups.last().sprites.map { it.sentence }
         )
@@ -95,8 +95,8 @@ class SpriteViewsTest {
         assertEquals(listOf("Sprites the catalogue did not name, 2 Sprites"), groups.map { it.heading })
         assertEquals(
             listOf(
-                "Spitfire, level 1 of 5, not mastered.",
-                "Water, level 1 of 5, not mastered."
+                "Spitfire, level 1, not mastered.",
+                "Water, level 1, not mastered."
             ),
             groups.single().sprites.map { it.sentence }
         )

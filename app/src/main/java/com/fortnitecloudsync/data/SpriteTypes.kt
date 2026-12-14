@@ -42,6 +42,11 @@ data class OwnedSpritesUiState(
     /** How many Sprites he owns, and how many groups they form. */
     val totalCount: Int = 0,
     val groupCount: Int = 0,
+    /**
+     * The level ceiling the read gave, or null when it gave none. Null means the
+     * tab says the ceiling is not known.
+     */
+    val levelCap: Int? = null,
     /** One sentence said once, such as a failure. */
     val notice: String = "",
     val noticeId: Long = 0L

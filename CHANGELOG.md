@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.53] - 2026-12-14
+
+Four faults fixed, one line each. The sign-in screen, the Epic code read, the
+settings editor and everything 1.0.52 changed are untouched.
+
+- **A failed friends read is said as a failure, not as an empty list.** The
+  Ask-to-join window emptied its list when the read failed, so the sentence he
+  heard was "Your friends list is empty. Epic sent no friends." It now says the
+  read failed, and the friends he saw last stay on the window.
+- **"Not in a match" is said only after a read said so.** The match-state line
+  said it before any presence read, so the first thing he heard was a match state
+  the app had not read. It now says "Not read yet." until a read answers, and a
+  failed read says it does not know.
+- **The Sprite level ceiling comes from the Sprite service, not from the app.**
+  The tab said "level 1 of 5" and "Every Sprite has 5 levels ... 2,100 Sprite
+  XP" from numbers typed into the app. The ceiling is now the top level the
+  catalogue's own perk data names, and when the reply names none the tab says the
+  ceiling is not known. No XP number is said, because no reply carries one.
+- **Developer dumps are out of the lines he hears.** The status list is drawn on
+  the Log screen and the sign-in screen and is spoken. It held the progress dump
+  (`Progress: book_level 21, book_xp 78,025, season 44.`), the island start line
+  with its code and detail, and a quest line with a raw template id. All three
+  now go to the copy log only.
+
 ## [1.0.52] - 2026-12-14
 
 Ten faults fixed, one line each. The sign-in screen, the Epic code read, the

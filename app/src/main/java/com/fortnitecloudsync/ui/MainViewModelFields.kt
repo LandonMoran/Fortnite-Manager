@@ -177,6 +177,17 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
     // the same status log the user can read and copy.
     fun appendLog(message: String) = log(message)
 
+    /**
+     * A detail line for the copy log only.
+     *
+     * The status list is drawn on the Log screen and the sign-in screen and is
+     * spoken, so a developer dump such as `Island 1234-5678: ...` never goes
+     * there. It goes to the copy log, where he can send it to someone.
+     */
+    internal fun logDetail(message: String) {
+        SessionLog.add(message)
+    }
+
     internal fun log(message: String) {
         // The Log screen keeps the same line, so its Copy button has everything.
         SessionLog.add(message)

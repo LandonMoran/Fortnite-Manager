@@ -131,8 +131,14 @@ class SpriteReferenceTest {
 
     @Test
     fun the_level_and_dust_lines_claim_no_number_for_him() {
-        assertTrue(SpritesText.LEVELS, SpritesText.LEVELS.contains("4,250 Sprite XP in total"))
-        assertTrue(SpritesText.LEVELS, SpritesText.LEVELS.contains("no number is said"))
+        val withCap = SpritesText.levels(5)
+        assertTrue(withCap, withCap.contains("Every Sprite has 5 levels"))
+        assertTrue(withCap, withCap.contains("no XP number is said"))
+        assertFalse("a typed-in XP step: $withCap", withCap.contains("2,100"))
+        val without = SpritesText.levels(null)
+        assertTrue(without, without.contains("did not say how many levels"))
+        assertFalse("a ceiling the read did not give: $without", without.contains("Every Sprite has"))
+        assertFalse(without, without.contains("of 5"))
         assertTrue(SpritesText.DUST, SpritesText.DUST.contains("half"))
         assertTrue(SpritesText.GIZMOS, SpritesText.GIZMOS.contains("expires"))
     }
@@ -143,7 +149,8 @@ class SpriteReferenceTest {
             SpritesText.UNREADABLE,
             SpritesText.FAILED,
             SpritesText.READING,
-            SpritesText.LEVELS,
+            SpritesText.levels(5),
+            SpritesText.levels(null),
             SpritesText.DUST,
             SpritesText.GIZMOS,
             SpritesText.countLine(10),

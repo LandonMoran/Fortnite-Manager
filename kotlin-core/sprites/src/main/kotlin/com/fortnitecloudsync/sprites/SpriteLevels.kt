@@ -19,8 +19,12 @@ package com.fortnitecloudsync.sprites
  *
  * The four numbers are the XP for each step up, because they add up to the total
  * the same table gives: 450 + 600 + 1,100 + 2,100 = 4,250. So the XP to reach a
- * level is the running sum. A Sprite at 0 XP is at level 1, which the table says
- * in words, so his two Sprites are read as `level 1 of 5` and not guessed.
+ * level is the running sum.
+ *
+ * This curve is the app's own arithmetic on the XP the inventory sends. It is not
+ * a ceiling and not a spoken number: no reply carries the top level or the XP a
+ * level costs, so the screen says the ceiling is not known and says no XP number.
+ * The level it names is the level of the XP he has, and that is all.
  */
 object SpriteLevels {
 
@@ -29,11 +33,6 @@ object SpriteLevels {
 
     /** The XP a Sprite holds at the start of each level, index 0 being level 1. */
     val XP_TO_REACH: List<Int> = runningTotal(XP_PER_LEVEL)
-
-    /** The total the wiki gives for levels 1 to 5. */
-    const val TOTAL_XP = 4_250
-
-    const val MAX_LEVEL = 5
 
     fun level(xp: Int): Int {
         val safe = if (xp < 0) 0 else xp

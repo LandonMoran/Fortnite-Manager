@@ -9,15 +9,14 @@ class SpriteLevelsTest {
     @Test
     fun the_curve_steps_add_up_to_the_total_the_wiki_gives() {
         assertEquals(4_250, SpriteLevels.XP_PER_LEVEL.sum())
-        assertEquals(SpriteLevels.TOTAL_XP, SpriteLevels.XP_PER_LEVEL.sum())
         assertEquals(listOf(450, 600, 1_100, 2_100), SpriteLevels.XP_PER_LEVEL)
     }
 
     @Test
     fun the_xp_to_reach_a_level_is_the_running_sum() {
         assertEquals(listOf(0, 450, 1_050, 2_150, 4_250), SpriteLevels.XP_TO_REACH)
+        // Five thresholds, and no constant in the app says that number to him.
         assertEquals(5, SpriteLevels.XP_TO_REACH.size)
-        assertEquals(SpriteLevels.MAX_LEVEL, SpriteLevels.XP_TO_REACH.size)
     }
 
     @Test
@@ -35,7 +34,10 @@ class SpriteLevelsTest {
     }
 
     @Test
-    fun a_his_sprite_at_zero_xp_is_level_one_of_five() {
-        assertEquals("Water Sprite, level 1 of 5, not mastered.", SpritesText.sprite("Water Sprite", 1, false))
+    fun a_his_sprite_at_zero_xp_is_level_one() {
+        // The ceiling is said only when the catalogue gave it. Without it the
+        // line says the level and no top level at all.
+        assertEquals("Water Sprite, level 1, not mastered.", SpritesText.sprite("Water Sprite", 1, false))
+        assertEquals("Water Sprite, level 1 of 4, not mastered.", SpritesText.sprite("Water Sprite", 1, false, 4))
     }
 }

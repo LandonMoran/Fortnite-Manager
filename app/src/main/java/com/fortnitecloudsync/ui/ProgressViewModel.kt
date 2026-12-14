@@ -106,7 +106,9 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                     text.fetchMissing(fresh.orderedQuests().map { it.templateId })
                 }
             }
-            StatusLog.add(LevelXp.logLine(fresh.bookLevel, fresh.bookXp, fresh.seasonNumber))
+            // The raw numbers are a detail line: they go to the copy log, never
+            // to the drawn and spoken status list.
+            StatusLog.detail(LevelXp.logLine(fresh.bookLevel, fresh.bookXp, fresh.seasonNumber))
             readAt = System.currentTimeMillis()
             _state.value = _state.value.copy(
                 loaded = true,
@@ -130,7 +132,7 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                 // No words in any of the three places. The quest is still his,
                 // so the row stays under its template id, and that id goes to
                 // the log so it can be found.
-                StatusLog.add(
+                StatusLog.detail(
                     "Quest text: no words for ${quest.templateId}, so the row says its template id."
                 )
             }

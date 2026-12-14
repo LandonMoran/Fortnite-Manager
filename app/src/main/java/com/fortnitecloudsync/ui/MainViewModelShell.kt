@@ -354,7 +354,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                         failure = { Session.launchFailureSentence() }
                     ).startCreativeIsland(target.code.orEmpty(), target.name)
                 }
-                log("Island ${target.code}: ${report.detail}")
+                logDetail("Island ${target.code}: ${report.detail}")
                 speak(report.spoken)
                 if (!report.ok) return@launchWithLoading
                 val join = if (private) Joinability.INVITE_ONLY else Joinability.OPEN

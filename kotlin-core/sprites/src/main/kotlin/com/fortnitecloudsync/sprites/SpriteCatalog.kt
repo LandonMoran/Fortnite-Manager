@@ -18,7 +18,13 @@ data class CatalogSprite(
     val name: String,
     val seasonCode: String?,
     val seasonLabel: String?,
-    val dexNumber: Int?
+    val dexNumber: Int?,
+    /**
+     * The top level the entry's own perk numbers reach, or null when it lists
+     * none. It is the catalogue's own level data, so a screen says a ceiling
+     * only when this answers and never a number typed into the app.
+     */
+    val levelCap: Int? = null
 )
 
 /**
@@ -131,7 +137,8 @@ class SpriteCatalog internal constructor(
                     name = name,
                     seasonCode = seasonCode,
                     seasonLabel = seasonLabel,
-                    dexNumber = number(sprite["dexNumber"])
+                    dexNumber = number(sprite["dexNumber"]),
+                    levelCap = perkLevelCap(sprite)
                 )
                 // A Sprite with no name of its own is not stored as a name, so
                 // the row falls back to the plain words of the key.
@@ -161,6 +168,25 @@ class SpriteCatalog internal constructor(
             // season, never the newest number guessed from the list.
             val current = currentVotes.maxByOrNull { it.value }?.key?.takeIf { it.isNotBlank() }
             return SpriteCatalog(names, sprites, current)
+        }
+
+        /**
+         * The top level the entry's perk numbers reach, or null when it lists
+         * none. `perks[].scaling[].levels[].level` is the reply's own data, so a
+         * ceiling of 1 (or no levels at all) claims no ceiling.
+         */
+        private fun perkLevelCap(entry: Map<String, Any?>): Int? {
+            val perk = Json.listOrNull(entry["perks"])?.firstOrNull()?.let { Json.mapOrNull(it) }
+                ?: return null
+            var top = 0
+            for (scaling in Json.listOrNull(perk["scaling"]).orEmpty()) {
+                val levels = Json.listOrNull(Json.mapOrNull(scaling)?.get("levels")).orEmpty()
+                for (level in levels) {
+                    val at = number(Json.mapOrNull(level)?.get("level")) ?: continue
+                    if (at > top) top = at
+                }
+            }
+            return top.takeIf { it > 1 }
         }
 
         /** A number arrives as a number. Anything else is no number at all. */
