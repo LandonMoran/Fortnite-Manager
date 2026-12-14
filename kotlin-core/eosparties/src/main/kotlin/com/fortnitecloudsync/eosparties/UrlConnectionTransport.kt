@@ -10,11 +10,10 @@ import java.util.zip.GZIPInputStream
 // dependencies and can run on Android without extra libraries. Calls are
 // blocking: the caller runs them off the main thread.
 //
-// Compression is asked for here, once, for every call: the quest list, the shop
-// catalog and the sprite catalog are the big reads (the quest list is 9,456,958
-// bytes plain and 486,244 bytes compressed, measured 2026-12-13), and the decode
-// lives in the same place so no caller has to know. A caller that sets its own
-// Accept-Encoding keeps it.
+// Compression is opt-in per call. A caller that wants the big answer compressed
+// sets `Accept-Encoding: gzip` in its own headers, and this transport decodes a
+// reply that says it is gzipped. The header is never added here, so every other
+// ported call keeps the exact request bytes of the Python original.
 class UrlConnectionTransport(
     private val connectTimeoutMs: Int = 15_000,
     private val readTimeoutMs: Int = 20_000
@@ -26,9 +25,6 @@ class UrlConnectionTransport(
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
             for ((name, value) in request.headers) setRequestProperty(name, value)
-            if (request.headers.keys.none { it.equals(ACCEPT_ENCODING, ignoreCase = true) }) {
-                setRequestProperty(ACCEPT_ENCODING, GZIP)
-            }
             if (request.body != null) {
                 doOutput = true
                 setFixedLengthStreamingMode(request.body.toByteArray(Charsets.UTF_8).size)
@@ -74,9 +70,6 @@ class UrlConnectionTransport(
     }
 
     companion object {
-        const val ACCEPT_ENCODING = "Accept-Encoding"
-        const val GZIP = "gzip"
-
         /** The word a Content-Encoding header uses for gzip. */
         const val GZIP_TERM = "gzip"
     }

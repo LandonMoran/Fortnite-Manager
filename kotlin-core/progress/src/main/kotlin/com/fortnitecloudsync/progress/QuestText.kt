@@ -69,7 +69,11 @@ class QuestTextApi(
     /** How many quest ids one fallback read asks for. */
     private val batchSize: Int = DEFAULT_BATCH_SIZE,
     /** A short wait between fallback batches, so the service is not crowded. */
-    private val batchPauseMs: Long = 0L
+    private val batchPauseMs: Long = 0L,
+    /** How long a failed list waits before it is tried again without a Refresh. */
+    private val listRetryMs: Long = DEFAULT_LIST_RETRY_MS,
+    /** The clock, so a test can move time forward. */
+    private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
 
     /** template id, in any case and with or without `Quest:`, -> its words. */
@@ -77,6 +81,8 @@ class QuestTextApi(
     private val failed = HashSet<String>()
     private var listLoaded = false
     private var listFailed = false
+    /** When the list last failed. 0 before the first failure. */
+    private var listFailedAt = 0L
 
     /** The saved words are read once, on first use. */
     private var storeRead = false
@@ -123,18 +129,25 @@ class QuestTextApi(
      */
     fun retryFailed() {
         listFailed = false
+        listFailedAt = 0L
         failed.clear()
     }
 
     /**
-     * Read the whole list once. True when the list was read; a failed list is
-     * not asked again until [retryFailed], so a live screen does not send the
-     * same failed read every minute.
+     * Read the whole list once. True when the list was read.
+     *
+     * A failed list is not sent again on every tick, so the service is not
+     * crowded. It is tried again on a Refresh, or on its own once
+     * [listRetryMs] has passed, so one failure never lasts the whole session.
      */
     fun fetchAll(): Boolean {
         loadSaved()
         if (listLoaded) return true
-        if (listFailed) return false
+        if (listFailed) {
+            if (clock() - listFailedAt < listRetryMs) return false
+            // The wait is over. Clear the memo and make one new try.
+            listFailed = false
+        }
         val response = try {
             listTransport.send(
                 PartyRequest(
@@ -146,19 +159,19 @@ class QuestTextApi(
             )
         } catch (e: Exception) {
             log("Quest text: the list did not answer.")
-            listFailed = true
+            markListFailed()
             return false
         }
         if (!response.isSuccess) {
             val code = PartyException.epicErrorCode(response.body)
             val codePart = if (code.isNullOrBlank()) "" else " [$code]"
             log("Quest text: the list failed (HTTP ${response.status})$codePart.")
-            listFailed = true
+            markListFailed()
             return false
         }
         val parsed = parseAll(response.body) ?: run {
             log("Quest text: the list answer carried no quests.")
-            listFailed = true
+            markListFailed()
             return false
         }
         cache.putAll(parsed)
@@ -168,6 +181,11 @@ class QuestTextApi(
         runCatching { store.write(cache) }
         log("Quest text: the list carried ${parsed.size} quests.")
         return true
+    }
+
+    private fun markListFailed() {
+        listFailed = true
+        listFailedAt = clock()
     }
 
     /**
@@ -250,6 +268,9 @@ class QuestTextApi(
         /** Twenty ids one request: small enough for a phone, big enough to finish. */
         const val DEFAULT_BATCH_SIZE = 20
 
+        /** Two minutes: long enough not to crowd the service, short enough to recover. */
+        const val DEFAULT_LIST_RETRY_MS = 120_000L
+
         /** `Quest:quest_s44_bp_br_c1_04` and `quest_s44_bp_br_c1_04` are one key. */
         fun key(templateId: String): String =
             templateId
@@ -287,7 +308,13 @@ class QuestTextApi(
          */
         fun parse(body: String): QuestText? {
             val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
-            return read(root)
+            // A whole-list entry is the quest itself. The single-quest route
+            // answers `{"status":200,"data":{...}}`, so the quest is unwrapped
+            // when the bare shape carries no words. Without this the fallback
+            // read every single-quest answer as no text.
+            read(root)?.let { return it }
+            val data = Json.mapOrNull(root["data"]) ?: return null
+            return read(data)
         }
 
         private fun read(root: Map<String, Any?>): QuestText? {
