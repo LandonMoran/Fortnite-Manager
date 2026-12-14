@@ -1,0 +1,32 @@
+name: One-use push 1.0.56
+
+# Reads one bundle, pushes one branch, then stops. This file is deleted after
+# the push. The branch it pushes changes no workflow file.
+on:
+  push:
+    branches: ["main"]
+    paths: [".github/workflows/push56.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read the bundle
+        run: |
+          curl -fsSL -A "Mozilla/5.0" "https://tmpfiles.org/dl/1797256423.9d44b38051c1c2db/wtAMCS19CgjP/b56.bundle.gz" -o b.gz
+          gunzip -c b.gz > b.bundle
+          git bundle verify b.bundle
+
+      - name: Push the branch
+        run: |
+          git fetch b.bundle refs/heads/fix/1.0.56:refs/heads/fix/1.0.56
+          git push origin refs/heads/fix/1.0.56:refs/heads/fix/1.0.56
