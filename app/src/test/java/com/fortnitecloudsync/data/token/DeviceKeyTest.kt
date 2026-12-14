@@ -311,19 +311,17 @@ class DeviceKeyTest {
         keys.write(DeviceKey(DEVICE, ACCOUNT, DEVICE_SECRET))
         savedSignIn()
         val epic = RecordingEpic(200 to RENEWED)
-        val party = RecordingParty(200 to EXCHANGE_BODY, 200 to EAS_BODY)
+        val party = RecordingParty(200 to EAS_BODY)
         val keeper = keeper(epic = epic, party = party)
 
         assertEquals("eas-1", keeper.partyToken())
 
-        val exchange = party.requests.first()
-        assertEquals(
-            "https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/exchange",
-            exchange.url
-        )
-        // The device-key login token is a normal token: the exchange takes it.
-        assertEquals("Bearer eg1~device", exchange.headers["Authorization"])
-        assertTrue(party.requests[1].body!!.contains("exchange_code"))
+        // One request: the proved external_auth call, signed with the launcher client.
+        val mint = party.requests.single()
+        assertEquals("https://api.epicgames.dev/auth/v1/oauth/token", mint.url)
+        assertTrue(mint.body!!.contains("grant_type=external_auth"))
+        // The renewed eg1 token is what the party token is minted from.
+        assertTrue(mint.body!!.contains("external_auth_token=eg1~device"))
         assertEquals(SessionKeeper.DEVICE_KEY_LINE, keeper.takeDeviceKeySentence())
     }
 

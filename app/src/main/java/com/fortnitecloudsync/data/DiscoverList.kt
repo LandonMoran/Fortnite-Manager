@@ -429,6 +429,14 @@ object DiscoverList {
     const val FAILED_SENTENCE =
         "Fortnite's live mode list could not be loaded. Tap Try again."
 
+    /** Said when Epic answered a good read but sent no mode he can start. */
+    const val NO_ROWS_SENTENCE =
+        "Fortnite sent no modes to start. Try again after Fortnite updates."
+
+    /** Said when there is no saved sign-in, so nothing was sent. */
+    const val NO_SIGN_IN_SENTENCE =
+        "Not signed in to Epic. Sign in to Epic, then try again."
+
     /** The control that asks Fortnite for the list once more. */
     const val TRY_AGAIN = "Try again"
 

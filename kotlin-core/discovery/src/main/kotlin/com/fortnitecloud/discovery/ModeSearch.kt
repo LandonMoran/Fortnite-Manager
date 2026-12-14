@@ -46,7 +46,12 @@ class ModeSearch(
             headers = listOf("Authorization" to "bearer $accessToken"),
         )
         val body = send(request)
-        return objectOf(body).get("token")?.takeIf { it.isJsonPrimitive }?.asString
+        // An empty string is not a token: the surface call would go out with an
+        // empty X-Epic-Access-Token and be refused. Only a real value is used.
+        return objectOf(body).get("token")
+            ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            ?.asString
+            ?.takeIf { it.isNotBlank() }
             ?: throw DiscoveryFailure(
                 "Fortnite sent no discovery token, so the live mode list was not read."
             )

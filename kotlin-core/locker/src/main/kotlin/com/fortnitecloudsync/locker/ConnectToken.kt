@@ -23,8 +23,10 @@ import java.util.Base64
 //        &nonce=_
 //
 // The answer holds access_token, expires_in and features. features names what
-// this token may use, LockerService among them. The token is reused until one
-// minute before expires_in, then minted again.
+// this token may use, LockerService among them. Epic sends expires_in 3599, and
+// that number is the life of the token. The token is reused until one minute
+// before it, then minted again. A two-hour default kept a dead token for an hour,
+// and every locker call in that hour was refused.
 class ConnectToken(
     private val transport: PartyTransport,
     private val clientId: String,
@@ -89,7 +91,9 @@ class ConnectToken(
             )
         accessToken = token
         val seconds = field(response.body, "expires_in")?.toLongOrNull()
-        expiresAtMs = nowMs() + (seconds?.times(1000L) ?: DEFAULT_TWO_HOURS_MS)
+        // Epic's own number is the life. When it is absent, the proved life of an
+        // EOS token is used: 3,599 seconds, never two hours.
+        expiresAtMs = nowMs() + (seconds?.times(1000L) ?: EOS_TOKEN_MS)
         features = featuresIn(response.body)
         return token
     }
@@ -124,7 +128,10 @@ class ConnectToken(
         const val FORTNITE_DEPLOYMENT_ID = "62a9473a2dca46b29ccf17577fcf42d7"
         const val EXPIRY_MARGIN_MS = 60_000L
         const val LOCKER_FEATURE = "LockerService"
-        private const val DEFAULT_TWO_HOURS_MS = 7_200_000L
+
+        /** The proved life of an EOS token: 3,599 seconds. */
+        const val EOS_TOKEN_SECONDS = 3_599L
+        private const val EOS_TOKEN_MS = EOS_TOKEN_SECONDS * 1000L
 
         /** One form value, UTF-8, as a browser sends it. */
         fun encode(value: String): String =

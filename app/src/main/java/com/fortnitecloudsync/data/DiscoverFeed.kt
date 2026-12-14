@@ -1,11 +1,14 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.discovery.DiscoveryFailure
+import com.fortnitecloud.discovery.DiscoveryHttpException
 import com.fortnitecloud.discovery.DiscoverySurface
 import com.fortnitecloud.discovery.DiscoveryTransport
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.ModeSearch
 import com.fortnitecloud.discovery.PlayerContext
 import com.fortnitecloud.discovery.UrlConnectionTransport
+import com.fortnitecloudsync.data.token.TokenRepair
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
@@ -48,7 +51,9 @@ class DiscoverFeed(
     private val transport: DiscoveryTransport = UrlConnectionTransport(),
     private val nameThreads: Int = 8,
     private val launcher: LauncherClient = LauncherClient(transport),
-    private val store: VersionStore = DiscoverVersion
+    private val store: VersionStore = DiscoverVersion,
+    /** Renews the saved Epic sign-in once when Epic refuses the token. */
+    private val renewSignIn: () -> Boolean = { Session.renewNow() }
 ) {
 
     /** The version that answered this read, or null when none did. For the log line. */
@@ -71,24 +76,25 @@ class DiscoverFeed(
             throw IllegalStateException("No Epic sign-in, so the live list was not asked for")
         }
 
-        // 1. The version that worked last time, or the one proved live. No
-        //    launcher call at all.
-        val saved = store.read()?.takeIf { it.isNotBlank() } ?: DiscoverVersion.PROVEN
+        // 1. The version that worked last time, when one is stored. There is no
+        //    seed: a version this app was built with is never tried first.
+        val saved = store.read()?.takeIf { it.isNotBlank() }
         var last: Exception? = null
-        val panels = attempt(saved, token, account) { last = it }
-        if (panels != null) {
-            store.write(saved)
-            versionUsed = saved
-            branchSource = BranchSource.SAVED
-            return panels
+        if (saved != null) {
+            val panels = attempt(saved, token, account) { last = it }
+            if (panels != null) {
+                versionUsed = saved
+                branchSource = BranchSource.SAVED
+                return panels
+            }
         }
 
-        // 2. The launcher, once, for the version Epic serves now.
+        // 2. The launcher, once, for the version Epic serves now. What it returns
+        //    is stored, and the old version is dropped.
         val live = launcher.liveVersion()
         if (live != null && live != saved) {
             val fresh = attempt(live, token, account) { last = it }
             if (fresh != null) {
-                // The new version worked: keep it and throw the old one away.
                 store.write(live)
                 versionUsed = live
                 branchSource = BranchSource.LIVE
@@ -97,7 +103,7 @@ class DiscoverFeed(
         }
 
         branchSource = BranchSource.NONE
-        throw last ?: IllegalStateException("No version answered")
+        throw last ?: DiscoveryFailure(DiscoverList.FAILED_SENTENCE)
     }
 
     /** One read on [version], or null when it fails or comes back with no rows. */
@@ -118,24 +124,36 @@ class DiscoverFeed(
     }
 
     private fun read(token: String, account: String, version: String): List<DiscoverPanel> {
-        // The access token is asked for with the build branch the version names;
-        // the surface is asked for with the version itself, as its stream.
+        // The access token and the surface both take the build branch: the version
+        // the launcher names maps to `++Fortnite+Release-44.00`, and that branch is
+        // the `stream` the discovery service proved live. Sending the version string
+        // there is what made the surface answer for the wrong build.
         val branch = DiscoverVersions.tokenBranchOf(version)
-        val cold = ModeSearch(transport, token, "", account)
-        val discoveryToken = cold.fetchDiscoveryAccessToken(branch)
-        val search = ModeSearch(transport, token, discoveryToken, account)
-        val entries = search.surface(
-            DiscoverySurface.BROWSE,
-            PlayerContext(playerId = account, branch = version)
-        )
-        val modes = entries.filter(DiscoverList::isMode)
-        if (modes.isEmpty()) return emptyList()
+        return TokenRepair.once(
+            statusOf = { error -> (error as? DiscoveryHttpException)?.response?.status },
+            renew = renewSignIn
+        ) {
+            // A repaired sign-in brings a new token, so every attempt reads it again.
+            val token = tokenProvider().orEmpty()
+            if (token.isBlank()) throw DiscoveryFailure(DiscoverList.NO_SIGN_IN_SENTENCE)
+            val cold = ModeSearch(transport, token, "", account)
+            val discoveryToken = cold.fetchDiscoveryAccessToken(branch)
+            val search = ModeSearch(transport, token, discoveryToken, account)
+            val modes = search.surface(
+                DiscoverySurface.BROWSE,
+                PlayerContext(playerId = account, branch = branch)
+            ).filter(DiscoverList::isMode)
+            // A 200 with no startable row is not a good list, and it is not the
+            // same as a refusal: he hears that Epic sent none, not that the read
+            // failed.
+            if (modes.isEmpty()) throw DiscoveryFailure(DiscoverList.NO_ROWS_SENTENCE)
 
-        // One links call per code, so a code that sits on two panels is read once.
-        // The player count already came from the surface reply, so only the name is
-        // asked for, and the link-entries call is not made again.
-        val records = names(search, modes.map { it.code }.distinct())
-        return DiscoverList.panels(modes, records)
+            // One links call per code, so a code that sits on two panels is read
+            // once. The player count already came from the surface reply, so only
+            // the name is asked for, and the link-entries call is not made again.
+            val records = names(search, modes.map { it.code }.distinct())
+            DiscoverList.panels(modes, records)
+        }
     }
 
     /**

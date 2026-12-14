@@ -19,18 +19,25 @@ import java.util.Locale
 class SeasonXpApi(
     private val transport: com.fortnitecloudsync.eosparties.PartyTransport,
     private val baseUrl: String = DEFAULT_BASE_URL,
-    private val userAgent: String = com.fortnitecloudsync.eosparties.EpicUserAgent.VALUE
+    private val userAgent: String = com.fortnitecloudsync.eosparties.EpicUserAgent.VALUE,
+    private val nowMs: () -> Long = { System.currentTimeMillis() }
 ) {
 
     private var cache: Map<String, Int>? = null
-    private var failed = false
+
+    /** When the last call failed, so a later call tries again. 0 means no failure. */
+    private var failedAtMs = 0L
 
     fun url(): String = baseUrl.trimEnd('/') + "/v1/quests?lang=en"
 
     /** template id in lower case -> season XP. Null when the call failed. */
     fun seasonXp(): Map<String, Int>? {
         cache?.let { return it }
-        if (failed) return null
+        // One failure is not for ever: after a short wait the next read tries
+        // again, so a lost connection at start does not silence every row.
+        if (failedAtMs != 0L && nowMs() - failedAtMs in 0 until RETRY_AFTER_MS) {
+            return null
+        }
         val response = try {
             transport.send(
                 com.fortnitecloudsync.eosparties.PartyRequest(
@@ -44,24 +51,28 @@ class SeasonXpApi(
                 )
             )
         } catch (e: Exception) {
-            failed = true
+            failedAtMs = nowMs()
             return null
         }
         if (!response.isSuccess) {
-            failed = true
+            failedAtMs = nowMs()
             return null
         }
         val parsed = parse(response.body)
         if (parsed == null) {
-            failed = true
+            failedAtMs = nowMs()
             return null
         }
         cache = parsed
+        failedAtMs = 0L
         return parsed
     }
 
     companion object {
         const val DEFAULT_BASE_URL = "https://fnapi.osirion.gg"
+
+        /** A failed XP read is tried again after this long. */
+        const val RETRY_AFTER_MS = 60_000L
 
         /** The template id of the season XP reward. */
         const val XP_TEMPLATE = "AccountResource:athenaseasonalxp"

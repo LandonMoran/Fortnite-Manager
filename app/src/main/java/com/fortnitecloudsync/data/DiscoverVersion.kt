@@ -48,13 +48,6 @@ class PrefsVersionStore(context: Context) : VersionStore {
  */
 object DiscoverVersion : VersionStore {
 
-    /**
-     * The version that worked live on his own account when the list was proved:
-     * the Browse surface answered for it. Only a version listed here is tried
-     * before the launcher is asked.
-     */
-    const val PROVEN = "37.30.1-Release"
-
     @Volatile
     private var cached: String? = null
 

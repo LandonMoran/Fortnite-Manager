@@ -123,7 +123,11 @@ class ModeSearchTest {
         assertEquals(403, error.response.status)
         // The request stays for the log. The message is what a screen reader says.
         assertTrue(error.request.url.contains("CreativeDiscoverySurface_Frontend"))
-        assertEquals("Fortnite refused the mode list read. Please sign in again.", error.message)
+        assertEquals(
+            "Fortnite will not give the mode list for this game version. " +
+                "Try again after Fortnite updates.",
+            error.message
+        )
     }
 
     @Test
