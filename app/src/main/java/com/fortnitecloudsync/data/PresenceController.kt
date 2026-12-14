@@ -123,17 +123,6 @@ internal class PollGate {
         running = false
         generation += 1
     }
-
-    /**
-     * Said when Epic sent his own record and that record holds no players-left
-     * number: he is in the lobby, in a menu, or the match has ended.
-     *
-     * That is a reading, not a failed read, so it is never said as a failure.
-     */
-    const val NOT_IN_MATCH = "You are not in a match."
-
-    /** Said when the record is in a match but carried no players-left number. */
-    const val NO_NUMBER_IN_MATCH = "You are in a match, but Epic sent no players left."
 }
 
 /**
