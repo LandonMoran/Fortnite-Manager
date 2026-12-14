@@ -144,7 +144,13 @@ class MainActivity : ComponentActivity() {
                             // once the state says the account is signed in.
                             WebLoginScreen(
                                 onCodeCaptured = { captured -> viewModel.authenticate(captured) },
-                                onCancel = { showWebLogin = false },
+                                // Leaving is always allowed, and it starts the next try clean.
+                                onCancel = {
+                                    viewModel.clearSignInError()
+                                    runCatching { AppBackend.resetSignIn() }
+                                    showWebLogin = false
+                                    viewModel.appendLog("Left Epic's sign-in page.")
+                                },
                                 onLog = { msg -> viewModel.appendLog(msg) },
                                 signInError = state.signInError,
                                 onRetry = { viewModel.clearSignInError() }

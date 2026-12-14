@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.50] - 2026-12-14
+
+One fix, because it blocks the sign-in: the app now reads Epic's sign-in code, and the
+sign-in screen can no longer hold you.
+
+### The sign-in code is read
+- **The app now reads the code where Epic sends it.** Every page address the sign-in
+browser passes is read, not only the address of a finished page, so the code in
+Fortnite's own redirect is taken even when Epic sends the browser through it on the way
+somewhere else. Epic's answer is read as page text and as page source.
+- **The code page gets eight seconds to answer**, and is read after four seconds even if
+the page never reports that it loaded.
+- **Signing in starts on Fortnite's own sign-in page.** Epic only fills in the code for a
+browser that is signed in there; a browser signed in on the web login page alone gets an
+empty answer. This is the reason the code page came back without a code.
+- **The sign-in pages can no longer use up the code page's read.** Asking for the code is
+now a once-per-page rule, so a page that looked signed in early does not stop the code
+page from being read.
+
+### The sign-in screen can no longer hold you
+- **Back always leaves the sign-in screen.**
+- **A Leave button is always on the screen**, and TalkBack says what it does.
+- **Copy the sign-in steps from the screen itself.** A short log of the pages the browser
+saw and what the reader said about each one is on the sign-in screen, with its own Copy
+button, so a failure can be reported without leaving it. The code itself is never written
+to any log.
+- **Epic's own reply is never the last thing on the screen.** When Epic says the browser
+is not signed in, the app says so and puts the sign-in page back.
+
 ## [1.0.49] - 2026-12-13
 
 One release for the whole repair run. Every open branch is in this version, and

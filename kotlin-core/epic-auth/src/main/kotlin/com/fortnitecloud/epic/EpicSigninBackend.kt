@@ -1,15 +1,20 @@
 /**
- * Epic Games sign-in for the app's in-app browser, ported from `epic_signin_backend.py`.
+ * Epic Games sign-in for the app's in-app browser, ported from FA11y's
+ * `lib/guis/epic_browser_login.py` (the `overhaul` branch).
  *
- * The browser starts on Epic's own sign-in page. Once the user is signed in there, the app asks
- * for a code with Epic's redirect page. Epic only fills the code in when the browser is signed
- * in to Fortnite's own sign-in (`accounts.epicgames.com/fnauth`). Without a code the app goes
- * back to the sign-in page and says why, exactly as FA11y does, and stops after two automatic
- * tries.
+ * The browser starts on Fortnite's own sign-in page
+ * (`https://accounts.epicgames.com/fnauth`). Epic only fills the code in for a browser that is
+ * signed in there; a browser signed in on `www.epicgames.com` only gets a null code. Once the
+ * user is signed in, the app asks Epic's redirect page for the code.
  *
- * The browser only loads URLs and hands each finished page here, so every decision is made in
- * this plain-JVM code. The answers are the same JSON text the Python module returns, so the
- * Compose screens can read them the same way.
+ * The ask is a once-per-page rule (FA11y's `_redirect_requested`), not a budget spent across the
+ * whole sign-in, so the sign-in pages can never use up the try the code page needs. The ask is
+ * armed again when a sign-in page loads, and FA11y's `MAX_AUTO_ATTEMPTS` still stops a loop.
+ * A reply with a null code and an Epic redirect is followed once (FA11y's `_followed`).
+ *
+ * The browser only loads URLs and hands each page here, so every decision is made in this
+ * plain-JVM code. The answers are the same JSON text the Python module returns, so the Compose
+ * screens read them the same way.
  */
 package com.fortnitecloud.epic
 
@@ -18,10 +23,17 @@ package com.fortnitecloud.epic
 // user credential: it only identifies the game client to Epic's sign-in service.
 const val EPIC_CLIENT_ID = "ec684b8c687f479fadea3cb2ad83f5c6"
 const val EPIC_LOGIN_URL = "https://www.epicgames.com/id/login"
+const val EPIC_ACCOUNT_URL = "https://www.epicgames.com/account/personal"
 const val EPIC_REDIRECT_URL =
     "https://www.epicgames.com/id/api/redirect?clientId=ec684b8c687f479fadea3cb2ad83f5c6&responseType=code"
 
-/** Epic's pages can look signed in before the sign in is done, so only this many tries are made. */
+/** How long the browser keeps reading Epic's reply after asking for a code. */
+const val REDIRECT_WAIT_SECONDS = 8.0
+
+/** How long it waits for the page to report that it loaded before reading it anyway. */
+const val REDIRECT_LOADED_GRACE = 4.0
+
+/** Epic's pages can look signed in before the sign in is done, so only this many ways back. */
 const val MAX_AUTO_ATTEMPTS = 2
 
 const val NOT_SIGNED_IN =
@@ -30,23 +42,52 @@ const val NOT_SIGNED_IN =
 /** Said when a page cannot be read, so sign-in never stops without a word. */
 const val PAGE_UNREADABLE = "Epic's page could not be read. Try again."
 
-object EpicSigninBackend {
-    private var asked = 0
+/** The pages FA11y treats as "signed in" (`_is_logged_in_url`). */
+private val LOGGED_IN_MARKERS = listOf(
+    "epicgames.com/account",
+    "epicgames.com/store",
+    "epicgames.com/id/logout",
+    "fortnite.com",
+    "store.epicgames.com",
+    "launcher.store.epicgames.com",
+)
 
-    /** Start a new sign-in: forget how many times the code was asked for. */
+/** True on a page that shows the browser is signed in (FA11y's `_is_logged_in_url`). */
+fun isLoggedInUrl(url: String?): Boolean {
+    if (isFnauthPage(url)) return true
+    val lowered = (url ?: "").lowercase()
+    if ("epicgames.com/id/login" in lowered) return false
+    return LOGGED_IN_MARKERS.any { it in lowered }
+}
+
+object EpicSigninBackend {
+    private var autoAttempts = 0
+    private var autoHold = false
+    private var redirectRequested = false
+    private val followed = LinkedHashSet<String>()
+
+    /** Start a new sign-in: forget the tries and the redirects already followed. */
     @Synchronized
     fun reset() {
-        asked = 0
+        autoAttempts = 0
+        autoHold = false
+        redirectRequested = false
+        followed.clear()
     }
 
-    /** Where to start, and the page that answers with the code. */
+    /**
+     * Where to start, and the page that answers with the code.
+     *
+     * FA11y starts on Fortnite's own sign-in page, because Epic only answers the redirect with a
+     * code for a browser that is signed in there as well.
+     */
     @Synchronized
     fun startUrls(): String {
         reset()
         return PyJson.dumps(
             linkedMapOf(
                 "ok" to true,
-                "login" to EPIC_LOGIN_URL,
+                "login" to FNAUTH_URL,
                 "redirect" to EPIC_REDIRECT_URL,
                 "fnauth" to FNAUTH_URL,
             )
@@ -87,65 +128,84 @@ object EpicSigninBackend {
     private fun reply(url: String, text: String, source: String): String {
         val page = safeUrl(url)
 
+        // 1. A code in Fortnite's own redirect is the sign-in itself.
         codeFromAuthUrl(url)?.let { code ->
             return PyJson.dumps(
                 linkedMapOf("ok" to true, "action" to "code", "code" to code, "page" to page)
             )
         }
 
+        // 2. Epic's redirect page: read the reply before deciding anything else.
         if (isRedirectEndpoint(url)) {
             val parsed = parseRedirectResponse(text, source)
-            val code = parsed?.code
+            if (parsed == null) {
+                // Nothing readable yet. The page may fill the answer in late, so the browser
+                // keeps reading it for REDIRECT_WAIT_SECONDS.
+                return wait(page)
+            }
+            val code = parsed.code
             if (!code.isNullOrEmpty()) {
                 return PyJson.dumps(
                     linkedMapOf("ok" to true, "action" to "code", "code" to code, "page" to page)
                 )
             }
-            val destination = parsed?.destination ?: ""
-            if (destination.isNotEmpty() && epicUrl(destination) && asked < MAX_AUTO_ATTEMPTS) {
-                asked += 1
-                return PyJson.dumps(
-                    linkedMapOf("ok" to true, "action" to "load", "url" to destination, "page" to page)
-                )
-            }
-            if (asked < MAX_AUTO_ATTEMPTS) {
-                asked += 1
+            val destination = PyText.strip(parsed.destination ?: "")
+            if (destination.isNotEmpty() && epicUrl(destination) && destination !in followed) {
+                // An intermediate redirect may still reuse the saved browser session, and a
+                // browser signed in on Epic's site alone is sent back to the sign-in page.
+                followed.add(destination)
                 return PyJson.dumps(
                     linkedMapOf(
                         "ok" to true,
                         "action" to "load",
-                        "url" to EPIC_LOGIN_URL,
+                        "url" to destination,
                         "message" to NOT_SIGNED_IN,
                         "page" to page,
                     )
                 )
             }
+            // Epic answered, and it named no usable code: the browser is not signed in to
+            // Fortnite. Say so, and put the sign-in page back so he is never left on Epic's
+            // reply. The ask is held until a sign-in page loads again.
+            autoHold = true
             return PyJson.dumps(
                 linkedMapOf(
                     "ok" to true,
                     "action" to "stop",
                     "message" to NOT_SIGNED_IN,
+                    "url" to FNAUTH_URL,
                     "page" to page,
                 )
             )
         }
 
-        if (asked < MAX_AUTO_ATTEMPTS &&
-            (isFnauthPage(url) || "epicgames.com/account" in url || "store.epicgames.com" in url)
-        ) {
-            // Signed in, or already signed in: ask Epic's redirect page for the code.
-            asked += 1
+        // 3. Back on a sign-in page: whatever signed-in page comes next is a real sign in,
+        // and the ask is armed again for it.
+        if (isLoginPage(url)) {
+            autoHold = false
+            autoAttempts = 0
+            redirectRequested = false
+            return wait(page)
+        }
+
+        // 4. A page that shows the browser is signed in: ask for the code, once for this page.
+        if (isLoggedInUrl(url)) {
+            if (autoHold || redirectRequested || autoAttempts >= MAX_AUTO_ATTEMPTS) {
+                return wait(page)
+            }
+            redirectRequested = true
+            autoAttempts += 1
             return PyJson.dumps(
                 linkedMapOf("ok" to true, "action" to "load", "url" to EPIC_REDIRECT_URL, "page" to page)
             )
         }
 
-        // The sign-in page, and every other page, waits for the user.
-        return wait(url)
+        // 5. Every other page, including the sign-in page, waits for the person.
+        return wait(page)
     }
 
-    private fun wait(url: String): String =
-        PyJson.dumps(linkedMapOf("ok" to true, "action" to "wait", "page" to safeUrl(url)))
+    private fun wait(page: String): String =
+        PyJson.dumps(linkedMapOf("ok" to true, "action" to "wait", "page" to page))
 
     /** The sentence to show when Epic refuses the code. */
     fun describeFailure(detail: String? = null): String {

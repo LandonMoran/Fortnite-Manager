@@ -39,7 +39,8 @@ import threading
 import time
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
-PYTHON = REPO / "app" / "src" / "main" / "python"
+# The Python reference the app was ported from. It lives with the fixtures now, not in the app.
+PYTHON = REPO / "kotlin-core" / "fixtures" / "python-reference"
 sys.path.insert(0, str(PYTHON))
 
 import epic_signin_backend as signin  # noqa: E402
@@ -173,6 +174,9 @@ def page_cases() -> list[dict]:
     entity_json = '<pre>{&quot;authorizationCode&quot;:&quot;CODE 456&quot;,&quot;redirectUrl&quot;:null}</pre>'
     plain_json = '{"authorizationCode":"CODE123","redirectUrl":null}'
     string_json = json.dumps(plain_json)
+    login_url = "https://www.epicgames.com/id/login"
+    accounts_login = "https://accounts.epicgames.com/auth/login"
+    account_url = "https://www.epicgames.com/account/personal"
     return [
         case("start_urls", [{"fn": "start_urls"}]),
         case("code_on_fnauth_url", [call(code_url)]),
@@ -194,17 +198,35 @@ def page_cases() -> list[dict]:
             call(redirect_url, '{"authorizationCode":null,"redirectUrl":null}'),
             call(redirect_url, '{"authorizationCode":null,"redirectUrl":null}'),
         ]),
+        case("redirect_unreadable_waits", [call(redirect_url, '{"weird":', "<html>")]),
         case("fnauth_page_asks_for_code", [call(fnauth)]),
-        case("account_page_asks_for_code", [call("https://www.epicgames.com/account/personal")]),
+        case("account_page_asks_for_code", [call(account_url)]),
         case("store_page_asks_for_code", [call("https://store.epicgames.com/en-US/")]),
-        case("login_page_waits", [call("https://www.epicgames.com/id/login")]),
-        case("accounts_login_page_waits", [call("https://accounts.epicgames.com/auth/login")]),
+        case("launcher_store_page_asks_for_code", [call("https://launcher.store.epicgames.com/x")]),
+        case("login_page_waits", [call(login_url)]),
+        case("accounts_login_page_waits", [call(accounts_login)]),
         case("unknown_page_waits", [call("https://example.com/x")]),
-        case("malformed_redirect_asks_again", [call(redirect_url, '{"weird":', "<html>")]),
         case("empty_inputs_wait", [call("")]),
         case("fnauth_twice_waits", [call(fnauth), call(fnauth)]),
-        case("after_stop_fnauth_waits", [
-            call(redirect_url, '{"authorizationCode":null,"redirectUrl":null}'),
+        case("the_code_page_is_read_after_the_sign_in_pages", [
+            call(account_url),                # ask for the code
+            call(account_url),                # the ask is spent: wait, not another ask
+            call(redirect_url, plain_json),   # the code page still gives the code
+        ]),
+        case("the_code_page_is_followed_after_the_ask_is_spent", [
+            call(fnauth),                     # ask for the code
+            call(redirect_url, '{"authorizationCode":null,"redirectUrl":"https://store.epicgames.com/x"}'),
+            call(redirect_url, '{"authorizationCode":null,"redirectUrl":"https://store.epicgames.com/x"}'),
+        ]),
+        case("a_sign_in_page_arms_the_ask_again", [
+            call(fnauth),
+            call(login_url),
+            call(fnauth),
+        ]),
+        case("after_stop_two_asks_still_work", [
+            call(fnauth),
+            call(login_url),
+            call(fnauth),
             call(redirect_url, '{"authorizationCode":null,"redirectUrl":null}'),
             call(fnauth),
         ]),

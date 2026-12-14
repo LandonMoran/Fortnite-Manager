@@ -2,7 +2,11 @@ package com.fortnitecloudsync.ui
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Message
+import android.os.SystemClock
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -14,9 +18,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,10 +46,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.fortnitecloud.epic.codeFromAuthUrl
+import com.fortnitecloud.epic.isRedirectEndpoint
 import com.fortnitecloudsync.data.AppBackend
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,24 +62,49 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.json.JSONTokener
 
-// Reads the finished page as text and as source. Epic's reply can arrive either way:
-// plain text, JSON inside <pre>, or JSON the browser has formatted.
+// FA11y's timings (lib/guis/epic_browser_login.py): the code page is read for eight seconds,
+// and it is read anyway after four seconds even if it never says it loaded.
+private const val REDIRECT_WAIT_MS = 8_000L
+private const val REDIRECT_LOADED_GRACE_MS = 4_000L
+private const val READ_EVERY_MS = 500L
+
+// Reads the finished page as text and as source, kept apart. Epic's reply can arrive either
+// way: plain text, JSON inside <pre>, or JSON the browser has formatted.
 private const val JS_READ_PAGE = "(function(){" +
     "var t=(document.body&&document.body.innerText)||'';" +
     "var s=(document.documentElement&&document.documentElement.outerHTML)||'';" +
     "return JSON.stringify({t:t,s:s});})();"
 
+/** What the page reader saw, in words that never hold a sign-in code. */
+private fun readWords(text: String, source: String): String =
+    "${text.length} characters of text and ${source.length} of source"
+
+/** The sentences of the sign-in screen, in one place. */
+private object SignInWordsOnScreen {
+    const val LEAVE = "Leave sign-in and go back to the app. This stops the Epic sign-in."
+    const val LEAVE_TEXT = "Leave sign-in"
+    const val COPY = "Copy the sign-in steps"
+    const val WAITING = "Finish signing in on Epic's page. The app carries on by itself."
+    const val SIGNING_IN = "Signing in to Epic. Wait for the app."
+}
+
 /**
- * In-app Epic Games sign-in, following FA11y's flow.
+ * In-app Epic Games sign-in, following FA11y's flow (the `overhaul` branch).
  *
- * The browser starts on Epic's own sign-in page. Once the user is signed in, the app asks
- * Epic's redirect page for the authorization code. Epic only fills that code in when the
- * browser is signed in to Fortnite's own sign-in; when it is not, the app goes back to the
- * sign-in page and says so.
+ * The browser starts on Fortnite's own sign-in page. Epic only answers the code page with a code
+ * for a browser that is signed in there. Once the user is signed in, the app asks Epic's redirect
+ * page for the authorization code and reads the reply as text and as source.
  *
- * All of the page reading is done by the `epic-auth` module (`EpicSigninBackend.readPage`,
- * which is FA11y's code), so this screen only loads URLs and passes page text along. The code
- * is never written to the log.
+ * Every URL change is inspected, not only the finished page: a server or script redirect can pass
+ * `accounts.epicgames.com/fnauth?code=...` through without a finished load of that address, and the
+ * code in that URL is the sign-in itself.
+ *
+ * All of the page reading is done by the `epic-auth` module (`EpicSigninBackend.readPage`, which is
+ * FA11y's code), so this screen only loads URLs and passes page text and source along. The code is
+ * never written to the log.
+ *
+ * Leaving is always possible: Back, the close button, and the Leave button under the page, which
+ * is on screen and spoken at all times.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -86,10 +123,28 @@ fun WebLoginScreen(
     var banner by remember { mutableStateOf<String?>(null) }
     var showRetry by remember { mutableStateOf(false) }
     var loginUrl by remember { mutableStateOf("") }
+    // The short sign-in steps log. It is copied from this screen, so a failure is reported
+    // without leaving it. It never holds a sign-in code.
+    val steps = remember { mutableStateListOf<String>() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    BackHandler(onBack = onCancel)
+    fun step(line: String) {
+        steps.add(line)
+        if (steps.size > 60) steps.removeAt(0)
+        onLog(line)
+    }
+
+    // Back must always leave the sign-in screen. Nothing on this screen may keep him here:
+    // the flag stops every pending page read, and the screen itself is removed by the caller.
+    fun leave() {
+        captured = true
+        finishing = false
+        step("Sign-in closed by the app user.")
+        onCancel()
+    }
+
+    BackHandler(enabled = true) { leave() }
 
     val webView = remember {
         CookieManager.getInstance().setAcceptCookie(true)
@@ -97,123 +152,199 @@ fun WebLoginScreen(
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.setSupportMultipleWindows(true)
+            settings.javaScriptCanOpenWindowsAutomatically = true
             // Present as a normal mobile Chrome browser (not an "; wv" WebView) so
             // Epic serves its standard mobile login page.
             settings.userAgentString =
                 "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/120.0.0.0 Mobile Safari/537.36"
+
+            webChromeClient = object : WebChromeClient() {
+                /**
+                 * A sign-in with Google, Apple or Facebook asks for a new window. FA11y loads
+                 * that page in the same window, because a new window here would go nowhere and
+                 * leave him on a page that does nothing.
+                 */
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean {
+                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                    transport.webView = view
+                    resultMsg.sendToTarget()
+                    return true
+                }
+            }
+
             webViewClient = object : WebViewClient() {
+                // The page currently being read. A new page load makes an older reader stop,
+                // so an answer from the previous page is never taken for this one.
+                private var token = 0
+                private var startedAt = 0L
+                private var finished = false
+
+                private fun newPage() {
+                    token += 1
+                    startedAt = SystemClock.elapsedRealtime()
+                    finished = false
+                }
+
+                /** Take a code that is in the URL itself, as `code_from_auth_url` does. */
+                private fun codeInUrl(url: String?): Boolean {
+                    val code = codeFromAuthUrl(url)
+                    if (code.isNullOrBlank()) return false
+                    takeCode(code)
+                    return true
+                }
+
+                private fun takeCode(code: String?) {
+                    if (captured || code.isNullOrBlank()) return
+                    captured = true
+                    finishing = true
+                    banner = SignInWordsOnScreen.SIGNING_IN
+                    showRetry = false
+                    step("Epic sent the sign-in code. The app is signing in now.")
+                    onCodeCaptured(code)
+                }
+
+                /**
+                 * Every URL change lands here: a tap, a server redirect, a script redirect, or a
+                 * history entry. FA11y inspects the navigated event, so this is what catches
+                 * Fortnite's own redirect when no finished load of that address happens.
+                 *
+                 * Only a code in the address is acted on here. Asking for the code belongs to a
+                 * page that has loaded: a sign-in page that is still redirecting must finish
+                 * first, or a fresh browser would skip the page he has to sign in on.
+                 */
+                private fun notice(url: String?) {
+                    if (captured || url.isNullOrBlank()) return
+                    // Only the page path goes to the log: a sign-in URL can carry a code.
+                    step("Epic page: ${pagePath(url)}")
+                    codeInUrl(url)
+                }
+
+                /** One load of the reader: carry out what FA11y's code says to do next. */
+                private fun ask(view: WebView, url: String, text: String, source: String) {
+                    if (captured) return
+                    scope.launch {
+                        val answer = try {
+                            withContext(Dispatchers.IO) {
+                                AppBackend.readSignInPage(url, text, source)
+                            }
+                        } catch (e: Exception) {
+                            step("The sign-in reader failed: ${e.message ?: "unknown reason"}")
+                            banner = "The sign-in reader failed. Sign in again."
+                            showRetry = true
+                            return@launch
+                        }
+                        if (captured) return@launch
+                        when (answer.action) {
+                            "code" -> takeCode(answer.code)
+                            "load" -> {
+                                answer.message?.let { message ->
+                                    banner = message
+                                    step("Epic says: $message")
+                                }
+                                answer.url?.let { next ->
+                                    step("Following Epic's next page: ${pagePath(next)}")
+                                    view.loadUrl(next)
+                                }
+                            }
+                            "stop" -> {
+                                // Never leave him on Epic's reply: say why, and put the sign-in
+                                // page back. The leave controls stay on screen.
+                                banner = answer.message ?: SignInWordsOnScreen.WAITING
+                                showRetry = true
+                                step("Epic says this browser is not signed in to Fortnite.")
+                                answer.url?.let { back ->
+                                    step("Back to Epic's sign-in page: ${pagePath(back)}")
+                                    view.loadUrl(back)
+                                }
+                            }
+                            else -> {
+                                if (banner == null) banner = SignInWordsOnScreen.WAITING
+                            }
+                        }
+                    }
+                }
+
+                /**
+                 * Read the finished page once, and on Epic's code page keep reading it for
+                 * FA11y's eight seconds: the reply can be filled in after the page loads.
+                 */
+                private fun readPage(view: WebView, url: String, myToken: Int, codePage: Boolean) {
+                    if (captured || myToken != token) return
+                    if (SystemClock.elapsedRealtime() - startedAt > REDIRECT_WAIT_MS) {
+                        if (codePage && !captured) {
+                            banner = "Epic's answer could not be read. Sign in again to get a new code."
+                            showRetry = true
+                            step("Epic's answer could not be read within eight seconds.")
+                        }
+                        return
+                    }
+                    view.evaluateJavascript(JS_READ_PAGE) { raw ->
+                        if (captured || myToken != token) return@evaluateJavascript
+                        val page = runCatching {
+                            val value = JSONTokener(raw).nextValue() as? String ?: return@runCatching null
+                            JSONObject(value)
+                        }.getOrNull()
+                        if (page == null) {
+                            if (codePage) step("Epic's page could not be read this time.")
+                        } else {
+                            val text = page.optString("t", "")
+                            val source = page.optString("s", "")
+                            step("Epic's page says: ${readWords(text, source)}.")
+                            ask(view, url, text, source)
+                        }
+                        if (codePage) {
+                            view.postDelayed(
+                                { readPage(view, url, myToken, codePage) },
+                                READ_EVERY_MS
+                            )
+                        }
+                    }
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    if (request?.isForMainFrame == true) notice(request.url?.toString())
+                    // The WebView still loads it: this only reads the address on the way past.
+                    return false
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                    notice(url)
+                }
+
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     loading = true
+                    newPage()
+                    notice(url)
+                    if (isRedirectEndpoint(url) && view != null) {
+                        // FA11y's grace: read Epic's reply even if the page never reports that
+                        // it finished loading.
+                        val myToken = token
+                        view.postDelayed({
+                            if (!finished) readPage(view, url ?: "", myToken, true)
+                        }, REDIRECT_LOADED_GRACE_MS)
+                    }
                 }
 
                 override fun onPageFinished(view: WebView, url: String?) {
                     loading = false
-                    // Only the page path goes to the log: a sign-in URL can carry a code.
-                    onLog("Epic page loaded: ${pagePath(url)}")
+                    finished = true
+                    step("Epic page loaded: ${pagePath(url)}")
                     if (captured) return
-                    // Epic's redirect page is the one that hands over the code.
-                    val codePage = (url ?: "").contains("/id/api/redirect")
-                    // Epic fills its answer in after the page load, and a slow answer
-                    // arrives late, so every page is read again a few times before the
-                    // URL alone is used.
-                    val maxReads = if (codePage) 4 else 3
-                    var reads = 0
-                    // The next read of this page. It is held in a variable because the
-                    // reader and the answer handler call each other.
-                    var read: () -> Unit = {}
-
-                    // Give one page to the reader and carry out what it says. A page the
-                    // browser cannot hand back is read as empty text, which is exactly
-                    // what Python is given then, and the URL alone still decides what to
-                    // do with the account page and Fortnite's own sign-in page.
-                    fun ask(text: String, source: String) {
-                        scope.launch {
-                            val step = try {
-                                withContext(Dispatchers.IO) {
-                                    AppBackend.readSignInPage(url ?: "", text, source)
-                                }
-                            } catch (e: Exception) {
-                                onLog("The sign-in reader failed: ${e.message ?: "unknown reason"}")
-                                banner = "The sign-in reader failed. Sign in again."
-                                showRetry = true
-                                return@launch
-                            }
-                            when (step.action) {
-                                "code" -> {
-                                    val code = step.code
-                                    if (!captured && !code.isNullOrBlank()) {
-                                        captured = true
-                                        finishing = true
-                                        banner = "Signing in to Epic. Wait for the app."
-                                        showRetry = false
-                                        onLog("Epic sent the sign-in code.")
-                                        onCodeCaptured(code)
-                                    }
-                                }
-                                "load" -> {
-                                    if (step.message != null) {
-                                        banner = step.message
-                                        onLog("Epic's page had no code yet.")
-                                    }
-                                    step.url?.let { next ->
-                                        onLog("Following Epic's next page.")
-                                        view.loadUrl(next)
-                                    }
-                                }
-                                "stop" -> {
-                                    banner = step.message
-                                    showRetry = true
-                                    onLog("Epic did not sign this browser in to Fortnite. Sign in again.")
-                                }
-                                else -> {
-                                    // Still working on the code page: read it again, then
-                                    // say what is happening so the screen is not frozen.
-                                    if (codePage && reads < maxReads) {
-                                        onLog("Epic's page had no code yet. Try $reads of $maxReads.")
-                                        view.postDelayed({ if (!captured) read() }, 1500)
-                                    } else if (banner == null) {
-                                        banner = "Finish signing in on Epic's page. " +
-                                            "The app carries on by itself."
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    read = {
-                        reads += 1
-                        view.evaluateJavascript(JS_READ_PAGE) { raw ->
-                            val value = runCatching { JSONTokener(raw).nextValue() as? String }
-                                .getOrNull()
-                            val page = value?.let { runCatching { JSONObject(it) }.getOrNull() }
-                            if (page == null) {
-                                onLog("Epic's page could not be read. Try $reads of $maxReads.")
-                                if (reads < maxReads) {
-                                    view.postDelayed({ if (!captured) read() }, 1500)
-                                    return@evaluateJavascript
-                                }
-                                if (codePage) {
-                                    // Without the answer there is no code to read, so he
-                                    // starts over instead of waiting on a silent page.
-                                    banner = "Epic's answer could not be read. " +
-                                        "Sign in again to get a new code."
-                                    showRetry = true
-                                } else {
-                                    ask("", "")
-                                }
-                                return@evaluateJavascript
-                            }
-                            ask(page.optString("t", ""), page.optString("s", ""))
-                        }
-                    }
-                    // Epic's redirect page fills its answer in after the page load, so
-                    // give it a moment before reading, or a fresh code is missed.
-                    if (codePage) {
-                        view.postDelayed({ if (!captured) read() }, 1200)
-                    } else {
-                        read()
-                    }
+                    notice(url)
+                    if (captured) return
+                    // A loaded page is handed to FA11y's reader as text and as source; that is
+                    // what asks for the code on a signed-in page and reads Epic's reply.
+                    readPage(view, url ?: "", token, isRedirectEndpoint(url))
                 }
 
                 override fun onReceivedError(
@@ -222,7 +353,7 @@ fun WebLoginScreen(
                     error: WebResourceError?
                 ) {
                     if (request?.isForMainFrame == true) {
-                        onLog("Epic's page did not load: ${error?.description ?: "unknown reason"}")
+                        step("Epic's page did not load: ${error?.description ?: "unknown reason"}")
                     }
                 }
             }
@@ -232,8 +363,7 @@ fun WebLoginScreen(
     // The code is traded for a token outside this screen: when that fails, say why here
     // instead of leaving "Signing in to Epic" on the screen. Only an answer to a code this
     // screen handed over counts: an older sentence, such as one from a launch that never
-    // had a session, must not stop the page reader, or the browser would sit on Epic's
-    // account page and the code would never be asked for.
+    // had a session, must not stop the page reader.
     LaunchedEffect(signInError) {
         if (signInError != null && finishing) {
             captured = true
@@ -244,11 +374,11 @@ fun WebLoginScreen(
     }
 
     LaunchedEffect(Unit) {
-        onLog("Sign-in opened. Epic's page is loading.")
+        step("Sign-in opened. Epic's page is loading.")
         val urls = try {
             withContext(Dispatchers.IO) { AppBackend.signInStart() }
         } catch (e: Exception) {
-            onLog("The sign-in reader failed: ${e.message ?: "unknown reason"}")
+            step("The sign-in reader failed: ${e.message ?: "unknown reason"}")
             banner = "The app could not start the sign-in reader. Reinstall the app."
             showRetry = true
             return@LaunchedEffect
@@ -266,8 +396,8 @@ fun WebLoginScreen(
             TopAppBar(
                 title = { Text("Sign in to Epic") },
                 navigationIcon = {
-                    IconButton(onClick = onCancel) {
-                        Icon(Icons.Default.Close, contentDescription = "Cancel sign-in and go back")
+                    IconButton(onClick = { leave() }) {
+                        Icon(Icons.Default.Close, contentDescription = SignInWordsOnScreen.LEAVE)
                     }
                 }
             )
@@ -304,6 +434,7 @@ fun WebLoginScreen(
                                 showRetry = false
                                 finishing = false
                                 captured = false
+                                step("Starting the sign-in again.")
                                 onRetry()
                                 scope.launch {
                                     runCatching {
@@ -316,13 +447,45 @@ fun WebLoginScreen(
                     }
                 }
             }
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { webView }
                 )
                 if (loading) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+            // The last step, so a helper can see it, and the two controls that never go away.
+            if (steps.isNotEmpty()) {
+                Text(
+                    text = steps.last(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CopyLogButton(messages = steps.toList())
+                Button(
+                    onClick = { leave() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 56.dp)
+                        .semantics { contentDescription = SignInWordsOnScreen.LEAVE }
+                ) {
+                    Text(SignInWordsOnScreen.LEAVE_TEXT)
                 }
             }
         }
