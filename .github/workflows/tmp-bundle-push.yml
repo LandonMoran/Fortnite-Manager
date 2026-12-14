@@ -33,7 +33,7 @@ jobs:
       - name: Fetch the branch
         run: |
           set -euo pipefail
-          gunzip -f job.gz
+          gunzip -c job.gz > job.bundle
           git bundle list-heads ./job.bundle
           git fetch ./job.bundle "refs/heads/fix/mode-br-first:refs/heads/fix/mode-br-first"
           git rev-parse refs/heads/fix/mode-br-first
