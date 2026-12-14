@@ -54,7 +54,26 @@ internal class LockerAccess(private val say: (String) -> Unit) {
     }
 
     fun api(account: String, bearer: String): LockerApi =
-        LockerApi(transport, { bearer }, account, bigTransport = bigTransport)
+        LockerApi(
+            transport = transport,
+            accessToken = { bearer },
+            accountId = account,
+            bigTransport = bigTransport,
+            renewToken = {
+                // A refused locker token is cleared, a fresh `eg1` token is minted
+                // (a JWT, not an opaque string), and one new locker token is made
+                // from it. Null means there is nothing to retry with.
+                val fresh = Session.freshEpicToken()
+                if (fresh.isNullOrBlank()) {
+                    null
+                } else {
+                    runCatching {
+                        connect.clear()
+                        connect.validToken(fresh)
+                    }.getOrNull()
+                }
+            }
+        )
 
     /** The connection the small locker calls use. */
     val connection: UrlConnectionTransport get() = transport

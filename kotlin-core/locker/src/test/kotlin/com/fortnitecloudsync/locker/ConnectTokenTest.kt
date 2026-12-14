@@ -17,7 +17,7 @@ private const val EG1 = "eg1.test.token"
 private const val DEPLOYMENT = "62a9473a2dca46b29ccf17577fcf42d7"
 
 private const val ANSWER = """{"access_token":"connect-token","token_type":"bearer",
-"expires_in":7199,"features":["LockerService","EcomService"],"scope":"basic_profile"}"""
+"expires_in":3599,"features":["LockerService","EcomService"],"scope":"basic_profile"}"""
 
 private class Recording(vararg answers: PartyResponse) : PartyTransport {
     private val queue = answers.toMutableList()
@@ -80,13 +80,39 @@ class ConnectTokenTest {
         assertEquals(listOf("LockerService", "EcomService"), token.features)
 
         // Still inside the window: no second call.
-        clock += 7_199_000L - ConnectToken.EXPIRY_MARGIN_MS - 1
+        clock += 3_599_000L - ConnectToken.EXPIRY_MARGIN_MS - 1
         assertEquals("connect-token", token.validToken(EG1))
         assertEquals(1, transport.requests.size)
 
         // Past the margin: one new call.
         clock += 2
         assertEquals("connect-token", token.validToken(EG1))
+        assertEquals(2, transport.requests.size)
+    }
+
+    @Test
+    fun a_token_with_epics_life_is_still_used_at_three_thousand_seconds() {
+        val transport = Recording()
+        val token = token(transport)
+        assertEquals("connect-token", token.validToken(EG1))
+
+        // 3,000 seconds is inside Epic's 3,599 second life, so the token is used.
+        clock += 3_000_000L
+        assertEquals("connect-token", token.validToken(EG1))
+        assertEquals("one request only", 1, transport.requests.size)
+    }
+
+    @Test
+    fun a_missing_expires_in_uses_epics_life_not_two_hours() {
+        val noExpiry = ANSWER.replace(",\n\"expires_in\":3599", "")
+        val transport = Recording(PartyResponse(200, noExpiry), PartyResponse(200, noExpiry))
+        val token = token(transport)
+        assertEquals("connect-token", token.validToken(EG1))
+
+        // One hour later the token must be dead. The old two-hour default kept it,
+        // and the locker refused every call in that hour.
+        clock += 3_600_000L
+        token.validToken(EG1)
         assertEquals(2, transport.requests.size)
     }
 

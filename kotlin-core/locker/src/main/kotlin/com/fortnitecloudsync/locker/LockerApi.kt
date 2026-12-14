@@ -31,7 +31,13 @@ class LockerApi(
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val deploymentId: String = DEFAULT_DEPLOYMENT_ID,
     private val newCorrelationId: () -> String = { UUID.randomUUID().toString() },
-    private val userAgent: String = EpicUserAgent.VALUE
+    private val userAgent: String = EpicUserAgent.VALUE,
+    /**
+     * Asked once when the locker refuses the token with 401. It clears the saved
+     * locker token, mints a fresh `eg1` token and one new locker token from it,
+     * and the same call is sent once more. Null means the caller cannot mint one.
+     */
+    private val renewToken: (() -> String?)? = null
 ) {
 
     /** The account's locker address, before the route. */
@@ -70,11 +76,36 @@ class LockerApi(
             body = body
         )
         val sender = if (big) bigTransport else transport
-        return try {
+        var response = try {
             sender.send(request)
         } catch (e: Exception) {
             throw LockerException.fromMessage(null, "I could not reach the locker service for $operation. Check your connection.")
         }
+
+        // A 401 means the locker token is not accepted any more. The token is
+        // cleared, one fresh one is minted, and the same call is sent once more.
+        // A second 401 is one plain sentence: there is no loop.
+        val renew = renewToken
+        if (response.status == 401 && renew != null) {
+            val renewed = runCatching { renew.invoke() }.getOrNull()
+            if (!renewed.isNullOrBlank() && renewed != token) {
+                val retry = PartyRequest(
+                    method = method,
+                    url = request.url,
+                    headers = request.headers + ("Authorization" to "Bearer $renewed"),
+                    body = body
+                )
+                response = try {
+                    sender.send(retry)
+                } catch (e: Exception) {
+                    throw LockerException.fromMessage(null, "I could not reach the locker service for $operation. Check your connection.")
+                }
+                if (response.status == 401) {
+                    throw LockerException.fromMessage(401, LOCKER_REFUSED_AGAIN)
+                }
+            }
+        }
+        return response
     }
 
     /** Send the call and treat any status outside 2xx as a failure. */
@@ -90,6 +121,11 @@ class LockerApi(
         const val ACTIVE_LOADOUT_GROUP = "/active-loadout-group"
         const val ITEMS = "/items"
         const val COSMETIC_PAGE = "/cosmetic-data?limit=100"
+
+        /** Said when the fresh locker token was refused too. One sentence, no loop. */
+        const val LOCKER_REFUSED_AGAIN =
+            "Epic refused your locker again after a fresh sign-in. " +
+                "Wait a moment, then try once more."
     }
 }
 

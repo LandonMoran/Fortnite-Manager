@@ -23,6 +23,10 @@ private const val ASSETS_BODY = """{"elements":[
 {"appName":"Fortnite","buildVersion":"++Fortnite+Release-44.00-CL-61384392-Windows"}]}"""
 
 // A build list whose live version is the one that is refused.
+// The build the launcher answers with today. The app keeps the branch part:
+// the launcher sends `++Fortnite+Release-44.00-CL-61384392-Windows`.
+private const val LIVE_VERSION = "++Fortnite+Release-44.00"
+
 private const val ASSETS_43 =
     """{"elements":[{"appName":"Fortnite","buildVersion":"++Fortnite+Release-43.00-CL-60000000-Windows"}]}"""
 
@@ -151,7 +155,9 @@ private class AlwaysRefusedDiscovery : DiscoveryTransport {
     override fun send(request: DiscoveryRequest): DiscoveryResponse {
         requests.add(request)
         return when {
-            request.url == LauncherClient.TOKEN_URL -> DiscoveryResponse(500, "{}")
+            // The launcher answers, so a version is tried and refused every time.
+            request.url == LauncherClient.TOKEN_URL -> DiscoveryResponse(200, LAUNCHER_TOKEN_BODY)
+            request.url == LauncherClient.ASSETS_URL -> DiscoveryResponse(200, ASSETS_BODY)
             request.url.contains("/discovery/accessToken/") ->
                 DiscoveryResponse(401, """{"errorCode":"errors.com.epicgames.unauthorized"}""")
             else -> DiscoveryResponse(401, "{}")
@@ -194,21 +200,27 @@ class DiscoverFeedTest {
         }
 
     @Test
-    fun a_first_start_tries_the_version_that_worked_live_and_asks_the_launcher_nothing() {
+    fun a_first_start_asks_the_launcher_and_keeps_what_it_returns() {
         val transport = FakeDiscovery()
-        val feed = feed(transport)
+        val store = MemoryVersionStore()
+        val feed = feed(transport, store)
 
         feed.load()
 
-        assertTrue("the launcher is never asked", launcherCalls(transport).isEmpty())
-        assertEquals(DiscoverVersion.PROVEN, feed.versionUsed)
-        assertEquals(BranchSource.SAVED, feed.branchSource)
+        assertEquals("one launcher token and one build list", 2, launcherCalls(transport).size)
+        assertEquals(LIVE_VERSION, feed.versionUsed)
+        assertEquals(BranchSource.LIVE, feed.branchSource)
+        assertEquals("the launcher's version is stored", LIVE_VERSION, store.read())
         assertEquals(1, tokenCalls(transport).size)
         assertEquals(
-            "the access token is asked for with the build branch the version names",
+            "the access token is asked for with the build branch the launcher named",
             "https://fngw-mcp-gc-livefn.ol.epicgames.com/fortnite/api/discovery/accessToken/" +
-                encode(DiscoverVersion.PROVEN),
+                encode(LIVE_VERSION),
             tokenCalls(transport)[0].url
+        )
+        assertFalse(
+            "no seed version is tried first",
+            tokenCalls(transport)[0].url.contains(encode("37.30.1-Release"))
         )
     }
 
@@ -266,7 +278,7 @@ class DiscoverFeedTest {
     @Test
     fun a_refused_version_and_no_launcher_is_a_failed_read_with_no_list() {
         val transport = FakeDiscovery(
-            refusedVersions = setOf(DiscoverVersion.PROVEN),
+            refusedVersions = setOf(LIVE_VERSION),
             launcherStatus = 403
         )
         val feed = feed(transport)
@@ -282,7 +294,7 @@ class DiscoverFeedTest {
     @Test
     fun a_live_version_that_also_fails_does_not_loop() {
         val transport = FakeDiscovery(
-            refusedVersions = setOf(DiscoverVersion.PROVEN, "++Fortnite+Release-43.00"),
+            refusedVersions = setOf("++Fortnite+Release-43.00"),
             assetsBody = ASSETS_43
         )
         val feed = feed(transport)
@@ -291,10 +303,7 @@ class DiscoverFeedTest {
 
         assertEquals("the launcher is asked once", 2, launcherCalls(transport).size)
         assertEquals(
-            listOf(
-                encode(DiscoverVersion.PROVEN),
-                encode("++Fortnite+Release-43.00")
-            ),
+            listOf(encode("++Fortnite+Release-43.00")),
             tokenCalls(transport).map { it.url.substringAfterLast("/") }
         )
         assertEquals(BranchSource.NONE, feed.branchSource)
@@ -310,7 +319,7 @@ class DiscoverFeedTest {
         assertEquals(
             "https://fn-service-discovery-live-public.ogs.live.on.epicgames.com" +
                 "/api/v2/discovery/surface/CreativeDiscoverySurface_Browse" +
-                "?appId=Fortnite&stream=" + encode(DiscoverVersion.PROVEN),
+                "?appId=Fortnite&stream=" + encode(LIVE_VERSION),
             surface.url
         )
         assertEquals(
@@ -413,7 +422,7 @@ class DiscoverFeedTest {
         val surface = transport.requests.first { it.url.contains("/discovery/surface/") }
         assertTrue(
             "the stream is the branch Epic proved live",
-            surface.url.endsWith("&stream=" + encode(DiscoverVersions.tokenBranchOf(DiscoverVersion.PROVEN)))
+            surface.url.endsWith("&stream=" + encode(DiscoverVersions.tokenBranchOf(LIVE_VERSION)))
         )
         assertFalse(surface.url.contains("&stream=" + encode("37.30.1-Release")))
     }
@@ -450,9 +459,7 @@ class DiscoverFeedTest {
 
     @Test
     fun a_surface_with_nothing_to_start_says_epic_sent_none() {
-        val transport = FakeDiscovery(
-            emptyVersions = setOf(DiscoverVersion.PROVEN, "++Fortnite+Release-44.00")
-        )
+        val transport = FakeDiscovery(emptyVersions = setOf(LIVE_VERSION))
 
         val result = runCatching { feed(transport).load() }
 

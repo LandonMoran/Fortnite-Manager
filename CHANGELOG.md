@@ -7,8 +7,10 @@ All notable changes to this project are documented here.
 The mode list can be read again, and the party token uses the one route Epic accepts.
 
 - **The mode list loads again.** The app asked Epic for the game version it was built
-on, and Epic now refuses that version, so nothing was read. It asks for the build
-branch that works, and it sends that same branch as the stream.
+on, and Epic now refuses that version, so nothing was read. Now it uses the version
+that worked last time, and when there is none it asks the launcher and keeps what
+comes back. No version is built into the app any more, and it sends that same
+branch as the stream.
 - **The party signs in the way Epic accepts.** The party token is made at the route
 that works, signed with the launcher client, and it is used for 59 minutes instead
 of two hours.
@@ -17,6 +19,11 @@ renews the sign-in silently and tries once more. If Epic still says no, you hear
 sentence you can act on, never an empty list.
 - **The locker reads the items Epic sends.** The item page is read from the field name
 Epic uses, so the list is no longer empty.
+- **The locker token lives as long as Epic says.** It is used for Epic's own 3,599
+seconds, not two hours, so the hour of refusals after the first hour is gone.
+- **A refused locker call is repaired once.** The saved locker token is cleared, a
+fresh sign-in is made, and the same call goes again. If it is refused again you hear
+one sentence and nothing loops.
 - **Quest XP comes back after a bad start.** One failed read no longer silences every
 row for the rest of the session.
 - **A refused cloud read says so.** It no longer tells you to check your connection

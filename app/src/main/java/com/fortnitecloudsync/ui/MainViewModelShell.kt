@@ -31,6 +31,7 @@ import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.DiscoverNames
 import com.fortnitecloudsync.data.DiscoverVersion
 import com.fortnitecloudsync.data.DiscoverVersions
+import com.fortnitecloudsync.data.LauncherClient
 import com.fortnitecloudsync.data.TargetKind
 import com.fortnitecloudsync.data.ModeChange
 import com.fortnitecloudsync.data.ModeSwitch
@@ -462,9 +463,17 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     // no auth; when Epic gives none, nothing is sent and one
                     // sentence says why.
                     val discoveryToken = if (ModeSearch.looksLikeCode(query)) {
-                        val version = DiscoverVersion.read() ?: DiscoverVersion.PROVEN
-                        val branch = DiscoverVersions.tokenBranchOf(version)
-                        ModeSearch(transport, token, "", account).fetchDiscoveryAccessToken(branch)
+                        // The stored version first, then the launcher. There is no
+                        // seed version inside the app.
+                        val version = DiscoverVersion.read()
+                            ?: LauncherClient(transport).liveVersion()
+                        val branch = version?.let { DiscoverVersions.tokenBranchOf(it) }
+                        if (branch == null) {
+                            ""
+                        } else {
+                            ModeSearch(transport, token, "", account)
+                                .fetchDiscoveryAccessToken(branch)
+                        }
                     } else {
                         ""
                     }

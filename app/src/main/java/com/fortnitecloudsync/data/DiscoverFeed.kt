@@ -76,24 +76,25 @@ class DiscoverFeed(
             throw IllegalStateException("No Epic sign-in, so the live list was not asked for")
         }
 
-        // 1. The version that worked last time, or the one proved live. No
-        //    launcher call at all.
-        val saved = store.read()?.takeIf { it.isNotBlank() } ?: DiscoverVersion.PROVEN
+        // 1. The version that worked last time, when one is stored. There is no
+        //    seed: a version this app was built with is never tried first.
+        val saved = store.read()?.takeIf { it.isNotBlank() }
         var last: Exception? = null
-        val panels = attempt(saved, token, account) { last = it }
-        if (panels != null) {
-            store.write(saved)
-            versionUsed = saved
-            branchSource = BranchSource.SAVED
-            return panels
+        if (saved != null) {
+            val panels = attempt(saved, token, account) { last = it }
+            if (panels != null) {
+                versionUsed = saved
+                branchSource = BranchSource.SAVED
+                return panels
+            }
         }
 
-        // 2. The launcher, once, for the version Epic serves now.
+        // 2. The launcher, once, for the version Epic serves now. What it returns
+        //    is stored, and the old version is dropped.
         val live = launcher.liveVersion()
         if (live != null && live != saved) {
             val fresh = attempt(live, token, account) { last = it }
             if (fresh != null) {
-                // The new version worked: keep it and throw the old one away.
                 store.write(live)
                 versionUsed = live
                 branchSource = BranchSource.LIVE
@@ -102,7 +103,7 @@ class DiscoverFeed(
         }
 
         branchSource = BranchSource.NONE
-        throw last ?: IllegalStateException("No version answered")
+        throw last ?: DiscoveryFailure(DiscoverList.FAILED_SENTENCE)
     }
 
     /** One read on [version], or null when it fails or comes back with no rows. */
