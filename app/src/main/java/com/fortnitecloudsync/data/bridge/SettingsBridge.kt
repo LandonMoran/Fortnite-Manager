@@ -208,7 +208,9 @@ object SettingsBridge {
     private fun full(state: Session): LinkedHashMap<String, Any?> {
         val changes = changedLabels(state.entries, state.values, state.initial)
         val stopped = stoppingSentenceOf(state)
-        val status = if (stopped.isEmpty()) status(changes) else stopped + " " + SettingsEditorWords.PARTIAL_SAVE_REFUSED
+        val skipped = skippedSentence(state.view.skippedRows)
+        val base = if (stopped.isEmpty()) status(changes) else stopped + " " + SettingsEditorWords.PARTIAL_SAVE_REFUSED
+        val status = if (skipped.isEmpty()) base else "$skipped $base"
         return linkedMapOf(
             "ok" to true,
             "tabs" to tabs(state.entries),
@@ -264,6 +266,20 @@ object SettingsBridge {
         val out = LinkedHashMap<String, Any?>()
         for (entry in entries) out[entry["id"] as String] = entry["value"]
         return out
+    }
+
+    /**
+     * One plain sentence naming the rows the file could not describe, or an empty string.
+     *
+     * A row that cannot be read is left out of its tab and named here, so he hears which one
+     * and still gets every other setting.
+     */
+    private fun skippedSentence(names: List<String>): String {
+        val distinct = names.distinct()
+        if (distinct.isEmpty()) return ""
+        val shown = distinct.take(3).joinToString(", ")
+        val more = if (distinct.size > 3) " and ${distinct.size - 3} more" else ""
+        return "Some settings could not be read and were left out: $shown$more."
     }
 
     private fun status(changes: List<String>): String {

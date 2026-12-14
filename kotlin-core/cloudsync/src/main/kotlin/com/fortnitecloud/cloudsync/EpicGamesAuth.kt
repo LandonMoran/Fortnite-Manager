@@ -33,10 +33,17 @@ class EpicGamesAuth(
     var accountId: String? = null
     var refreshToken: String? = null
 
+    // How long Epic said the two tokens last, as the epic-auth sign-in class keeps them. The
+    // app saves the refresh token and its expiry, so it can renew without a browser next time.
+    var accessExpiresInSeconds: Long = 0L
+    var refreshExpiresInSeconds: Long = 0L
+
     fun clearSession() {
         accessToken = null
         accountId = null
         refreshToken = null
+        accessExpiresInSeconds = 0L
+        refreshExpiresInSeconds = 0L
     }
 
     /** The basic credential Epic expects in the Authorization header. */
@@ -84,6 +91,9 @@ class EpicGamesAuth(
             } else {
                 null
             }
+            accessExpiresInSeconds = seconds(if (map.containsKey("expires_in")) map["expires_in"] else null)
+            refreshExpiresInSeconds =
+                seconds(if (map.containsKey("refresh_expires_in")) map["refresh_expires_in"] else null)
 
             // `if self.access_token and self.account_id:`: Python tests the value, not its text.
             if (PyCompat.isTruthy(rawAccess) && PyCompat.isTruthy(rawAccount)) {
@@ -108,6 +118,13 @@ class EpicGamesAuth(
             response.text
         }
         return false to "Authentication failed: ${response.status}\nError: $errorMessage"
+    }
+
+    /** A token lifetime from the reply, as whole seconds, or 0 when it is not a number. */
+    private fun seconds(value: Any?): Long = when (value) {
+        is Number -> value.toLong()
+        is String -> value.toLongOrNull() ?: 0L
+        else -> 0L
     }
 
     /** `verify_token`: a 200 is the only success, and a transport failure is only `false`. */

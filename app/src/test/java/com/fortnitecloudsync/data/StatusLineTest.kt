@@ -170,7 +170,7 @@ class StatusLineTest {
     }
 
     @Test
-    fun an_unknown_playlist_keeps_the_usual_mode() {
+    fun an_unknown_playlist_says_it_is_not_known_from_the_party() {
         val state = party(
             members = listOf(member(ME, "Owner", "CAPTAIN")),
             leader = ME,

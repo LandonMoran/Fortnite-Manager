@@ -64,11 +64,15 @@ object SettingsBinds {
 
     // Shared field helpers ---------------------------------------------------------------------
 
-    /** The property with this name, or a NoSuchElementException as Python's `next()` raises. */
-    internal fun field(struct: Any?, name: String): Prop {
-        val props = (struct as Struct).props as? List<*> ?: throw ClassCastException("struct has no property list")
-        return props.filterIsInstance<Prop>().first { it.name.text == name }
+    /** The property with this name, or null when the struct does not hold one. */
+    internal fun fieldOrNull(struct: Any?, name: String): Prop? {
+        val props = (struct as? Struct)?.props as? List<*> ?: return null
+        return props.filterIsInstance<Prop>().firstOrNull { it.name.text == name }
     }
+
+    /** The property with this name, or a NoSuchElementException as Python's `next()` raises. */
+    internal fun field(struct: Any?, name: String): Prop =
+        fieldOrNull(struct, name) ?: throw NoSuchElementException("no property named $name")
 
     /** The struct properties, as the mutable list the Python module edits in place. */
     @Suppress("UNCHECKED_CAST")
@@ -202,43 +206,74 @@ object SettingsBinds {
     /**
      * The menu list's actions, two key rows each, grouped under the menu's headings: Camera first,
      * Gyro Aiming last.
+     *
+     * One entry the file cannot describe is left out and named in [skipped], so it never takes
+     * the whole tab with it.
      */
-    fun bindGroups(save: Save): List<Pair<String, List<LinkedHashMap<String, Any?>>>> {
+    fun bindGroups(
+        save: Save,
+        skipped: MutableList<String>? = null,
+    ): List<Pair<String, List<LinkedHashMap<String, Any?>>>> {
         val groups = linkedMapOf<String, MutableList<LinkedHashMap<String, Any?>>>()
         val seen = mutableSetOf<Pair<String, Double>>()
         for (item in lists(save)[MENU_LIST] ?: emptyList<Any?>()) {
-            val struct = item as Struct
-            val action = pyStr(field(struct, "ActionName").value)
-            val scale = scaleOf(field(struct, "InputScale").value)
-            if (action to scale in seen || action in LEFT_OUT) continue
-            seen.add(action to scale)
-            val heading = when {
-                action in CAMERA -> CAMERA_HEADING
-                action in GYRO -> GYRO_HEADING
-                else -> groupHeading(pyStr(field(struct, "ActionGroup").value).split("::").last())
+            val struct = item as? Struct
+            if (struct == null) {
+                skipped?.add("A keyboard binding")
+                continue
             }
-            val label = actionLabel(action, scale)
-            val note = if (action in GYRO) GYRO_NOTE else NOTES[action] ?: ""
-            for (slot in listOf(1, 2)) {
-                val key = pyStr(keyProp(struct, slot).value)
-                val row = linkedMapOf<String, Any?>(
-                    "id" to "$BIND/${bindId(action, scale, slot)}",
-                    "section" to BIND,
-                    "key" to bindId(action, scale, slot),
-                    "label" to if (slot == 1) label else "$label, second key",
-                    "description" to if (slot == 1) note else "",
-                    "show_description" to (note.isNotEmpty() && slot == 1),
-                )
-                row.putAll(keyFields(key))
-                row["default"] = null
-                groups.getOrPut(heading) { mutableListOf() }.add(row)
+            val rows = runCatching { bindRows(struct, seen) }.getOrNull()
+            if (rows == null) {
+                skipped?.add(bindName(struct))
+                continue
             }
+            for ((heading, row) in rows) groups.getOrPut(heading) { mutableListOf() }.add(row)
         }
         val camera = groups.remove(CAMERA_HEADING)
         val gyro = groups.remove(GYRO_HEADING)
         return (if (camera != null) listOf(CAMERA_HEADING to camera) else emptyList()) +
             groups.entries.map { it.key to it.value.toList() } +
             (if (gyro != null) listOf(GYRO_HEADING to gyro) else emptyList())
+    }
+
+    /** The two rows one binding entry makes, or none when it is a repeat or left out. */
+    private fun bindRows(
+        struct: Struct,
+        seen: MutableSet<Pair<String, Double>>,
+    ): List<Pair<String, LinkedHashMap<String, Any?>>> {
+        val action = pyStr(field(struct, "ActionName").value)
+        val scale = scaleOf(field(struct, "InputScale").value)
+        if (action to scale in seen || action in LEFT_OUT) return emptyList()
+        seen.add(action to scale)
+        val heading = when {
+            action in CAMERA -> CAMERA_HEADING
+            action in GYRO -> GYRO_HEADING
+            else -> groupHeading(pyStr(field(struct, "ActionGroup").value).split("::").last())
+        }
+        val label = actionLabel(action, scale)
+        val note = if (action in GYRO) GYRO_NOTE else NOTES[action] ?: ""
+        val rows = mutableListOf<Pair<String, LinkedHashMap<String, Any?>>>()
+        for (slot in listOf(1, 2)) {
+            val key = pyStr(keyProp(struct, slot).value)
+            val row = linkedMapOf<String, Any?>(
+                "id" to "$BIND/${bindId(action, scale, slot)}",
+                "section" to BIND,
+                "key" to bindId(action, scale, slot),
+                "label" to if (slot == 1) label else "$label, second key",
+                "description" to if (slot == 1) note else "",
+                "show_description" to (note.isNotEmpty() && slot == 1),
+            )
+            row.putAll(keyFields(key))
+            row["default"] = null
+            rows.add(heading to row)
+        }
+        return rows
+    }
+
+    /** A plain name for a binding entry the file cannot describe. */
+    private fun bindName(struct: Struct): String {
+        val action = fieldOrNull(struct, "ActionName")?.value ?: return "A keyboard binding"
+        return actionLabel(pyStr(action), 1.0)
     }
 
     fun bindLabel(key: String): String {
@@ -290,10 +325,16 @@ object SettingsBinds {
         return pyRound(value * spec.factor, 3)
     }
 
-    fun sensEntries(save: Save): List<LinkedHashMap<String, Any?>> {
+    fun sensEntries(save: Save, skipped: MutableList<String>? = null): List<LinkedHashMap<String, Any?>> {
         val entries = mutableListOf<LinkedHashMap<String, Any?>>()
         for (spec in SENSITIVITY) {
-            val value = sensValue(save, spec.key) ?: continue
+            val read = runCatching { sensValue(save, spec.key) }
+            if (read.isFailure) {
+                skipped?.add(spec.label)
+                continue
+            }
+            // A setting the file does not have is simply not shown, as in the Python.
+            val value = read.getOrNull() ?: continue
             entries.add(
                 linkedMapOf(
                     "id" to "$SENS/${spec.key}",

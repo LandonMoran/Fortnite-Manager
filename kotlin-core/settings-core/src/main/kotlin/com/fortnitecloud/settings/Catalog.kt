@@ -70,18 +70,24 @@ object SettingsCatalog {
         return schemaCache!!
     }
 
-    /** The game's defaults, or an empty map when the file is missing. */
+    /**
+     * The game's defaults, or an empty map when the file is missing.
+     *
+     * A read that failed is not a file with no defaults: nothing is kept, so the next call reads
+     * again instead of showing every default as unknown until the app restarts.
+     */
     fun loadDefaults(): Map<String, Any?> {
         val path = dataDirectory.resolve("client_settings_defaults.json")
-        if (path != defaultsPath || defaultsCache == null) {
-            defaultsCache = try {
-                plain(JsonParser.parseString(Files.readString(path))) as Map<String, Any?>
-            } catch (e: Exception) {
-                emptyMap()
-            }
-            defaultsPath = path
+        val cached = defaultsCache
+        if (path == defaultsPath && cached != null) return cached
+        val loaded = try {
+            plain(JsonParser.parseString(Files.readString(path))) as Map<String, Any?>
+        } catch (e: Exception) {
+            return emptyMap()
         }
-        return defaultsCache!!
+        defaultsCache = loaded
+        defaultsPath = path
+        return loaded
     }
 
     /** The game's default for a setting, or null when it isn't known. */
@@ -167,21 +173,39 @@ class SettingsView(val save: Save, val original: Save, val controller: Boolean =
 
     // Describing --------------------------------------------------------------------------------
 
+    /**
+     * Plain names of the rows the last [schema] call could not read.
+     *
+     * One odd entry in the file is left out and named here, so the screen can say which one and
+     * still show every other tab.
+     */
+    val skippedRows: MutableList<String> = mutableListOf()
+
     fun schema(): List<LinkedHashMap<String, Any?>> {
+        skippedRows.clear()
         val tabs = linkedMapOf<String, MutableMap<String, MutableList<LinkedHashMap<String, Any?>>>>()
         for (tab in SettingsCatalog.TABS) tabs[tab] = linkedMapOf()
         for (item in SettingsCatalog.CURATED) {
             if (item.property in specs) {
-                tabs.getValue(item.tab).getOrPut(item.group) { mutableListOf() }
-                    .add(entry(item.property, item.label, item.description))
+                val added = runCatching {
+                    tabs.getValue(item.tab).getOrPut(item.group) { mutableListOf() }
+                        .add(entry(item.property, item.label, item.description))
+                }
+                if (added.isFailure) skippedRows.add(item.label)
             }
         }
-        val volumes = volumeEntries()
+        val volumes = runCatching { volumeEntries() }.getOrElse {
+            skippedRows.add("Volume")
+            emptyList()
+        }
         if (volumes.isNotEmpty()) {
             val audio = tabs.getValue("Audio")
             tabs["Audio"] = linkedMapOf("Volume" to volumes.toMutableList()).also { it.putAll(audio) }
         }
-        val sensitivity = SettingsBinds.sensEntries(save)
+        val sensitivity = runCatching { SettingsBinds.sensEntries(save, skippedRows) }.getOrElse {
+            skippedRows.add("Mouse sensitivity")
+            emptyList()
+        }
         if (sensitivity.isNotEmpty()) {
             val mouse = tabs.getValue("Mouse and Keyboard")
             val previous = mouse.remove("Sensitivity") ?: mutableListOf()
@@ -189,14 +213,26 @@ class SettingsView(val save: Save, val original: Save, val controller: Boolean =
                 .also { it.putAll(mouse) }
         }
         val keybinds = linkedMapOf<String, MutableList<LinkedHashMap<String, Any?>>>()
-        for ((heading, entries) in SettingsBinds.bindGroups(save)) keybinds[heading] = entries.toMutableList()
+        val bindGroups = runCatching { SettingsBinds.bindGroups(save, skippedRows) }.getOrElse {
+            skippedRows.add("Keyboard bindings")
+            emptyList()
+        }
+        for ((heading, entries) in bindGroups) keybinds[heading] = entries.toMutableList()
         val camera = keybinds.remove(SettingsBinds.CAMERA_HEADING) ?: mutableListOf()
+        val turning = runCatching { SettingsTurning.rows(save) }.getOrElse {
+            skippedRows.add("Turning keys")
+            emptyList()
+        }
         tabs["Keybinds"] = linkedMapOf(
-            SettingsBinds.CAMERA_HEADING to (SettingsTurning.rows(save) + camera).toMutableList(),
+            SettingsBinds.CAMERA_HEADING to (turning + camera).toMutableList(),
         ).also { it.putAll(keybinds) }
         // The look options go first in Look Sensitivity, with Advanced Look Options right after it.
         var looks = linkedMapOf<String, MutableList<LinkedHashMap<String, Any?>>>()
-        for ((heading, entries) in SettingsGamepad.lookEntries(save)) looks[heading] = entries.toMutableList()
+        val lookEntries = runCatching { SettingsGamepad.lookEntries(save, skippedRows) }.getOrElse {
+            skippedRows.add("Controller look settings")
+            emptyList()
+        }
+        for ((heading, entries) in lookEntries) looks[heading] = entries.toMutableList()
         val controllerGroups = linkedMapOf<String, MutableList<LinkedHashMap<String, Any?>>>()
         for ((heading, entries) in tabs.getValue("Controller")) {
             val lookRows = looks.remove(heading) ?: mutableListOf()
@@ -210,7 +246,11 @@ class SettingsView(val save: Save, val original: Save, val controller: Boolean =
         tabs["Controller"] = controllerGroups
         if (controller) {
             val binds = linkedMapOf<String, MutableList<LinkedHashMap<String, Any?>>>()
-            for ((heading, entries) in SettingsGamepad.padGroups(save)) binds[heading] = entries.toMutableList()
+            val padGroups = runCatching { SettingsGamepad.padGroups(save, skippedRows) }.getOrElse {
+                skippedRows.add("Controller buttons")
+                emptyList()
+            }
+            for ((heading, entries) in padGroups) binds[heading] = entries.toMutableList()
             tabs["Controller Binds"] = binds
         }
         return tabs.entries.filter { it.value.isNotEmpty() }.map { (name, groups) ->
@@ -310,16 +350,22 @@ class SettingsView(val save: Save, val original: Save, val controller: Boolean =
             if (known is Number && known !is Boolean) out["default"] = SettingsCatalog.numberText(known)
             if (value != null) {
                 val integer = SettingsCatalog.NUMBER_TYPES.getValue(kind)
-                out.putAll(
-                    linkedMapOf(
-                        "kind" to "number",
-                        "value" to if (integer) value else pyRound((value as Number).toDouble(), 6),
-                        "min" to -1e9,
-                        "max" to 1e9,
-                        "step" to if (integer) 1 else 0.01,
-                        "decimals" to if (integer) 0 else 4,
+                val number = pyNumber(value)
+                if (number == null) {
+                    // A value of another type is shown as the text it holds, not as a crash.
+                    out.putAll(linkedMapOf("kind" to "text", "value" to pyStr(value)))
+                } else {
+                    out.putAll(
+                        linkedMapOf(
+                            "kind" to "number",
+                            "value" to if (integer) value else pyRound(number.toDouble(), 6),
+                            "min" to -1e9,
+                            "max" to 1e9,
+                            "step" to if (integer) 1 else 0.01,
+                            "decimals" to if (integer) 0 else 4,
+                        )
                     )
-                )
+                }
             } else {
                 out.putAll(linkedMapOf("kind" to "text", "value" to ""))
             }
@@ -330,6 +376,7 @@ class SettingsView(val save: Save, val original: Save, val controller: Boolean =
         }
         return out
     }
+
 
     /**
      * Voice Chat Method as the game's menu reads it, except that Open mic with self mute switched on

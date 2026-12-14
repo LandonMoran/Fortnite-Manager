@@ -426,8 +426,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             return
         }
         val account = Session.accountId() ?: return
-        val token = Session.epicToken().orEmpty()
-        val local = ModeSearch(DiscoveryTransport(), token, "", account).searchLocal(query)
+        // The local list needs no token. Asking for one here could renew it on the typing
+        // thread, so typing stays offline and instant.
+        val local = ModeSearch(DiscoveryTransport(), "", "", account).searchLocal(query)
         _state.value = _state.value.copy(searchResults = local, searchBusy = false)
     }
 

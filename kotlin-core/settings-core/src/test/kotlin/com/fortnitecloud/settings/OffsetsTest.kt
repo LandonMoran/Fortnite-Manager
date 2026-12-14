@@ -7,10 +7,10 @@
  * lengths.
  *
  * A file from the game is the `ECFD` container, not a bare save, so one test wraps `built.sav` in a
- * container and checks the walk is unchanged. That test needs no private file.
+ * container and checks the walk is unchanged.
  *
- * The real-file tests run only when `kotlin-core/fixtures/real/ClientSettingsXSX.Sav` is present
- * and the generator has written the real-file fixtures. See `src/test/resources/tables/README.md`.
+ * Every test here runs on the fixtures in the repository. The old real-file tests skipped
+ * themselves when a private file was absent, so they proved nothing; they are gone.
  */
 package com.fortnitecloud.settings
 
@@ -53,17 +53,6 @@ class OffsetsTest {
         }
 
     private fun bytes(name: String): ByteArray = javaClass.getResourceAsStream("/tables/$name")!!.readBytes()
-
-    /** The real file, when the person running the tests put it there. */
-    private fun realFile(): Path {
-        var folder: Path? = Path.of("").toAbsolutePath()
-        while (folder != null) {
-            val candidate = folder.resolve("kotlin-core/fixtures/real/ClientSettingsXSX.Sav")
-            if (Files.isRegularFile(candidate)) return candidate
-            folder = folder.parent
-        }
-        throw IllegalStateException("kotlin-core/fixtures/real/ClientSettingsXSX.Sav not found")
-    }
 
     /** The save inside a settings file: the bytes after the 16-byte header, inflated. */
     private fun inflate(data: ByteArray): ByteArray {
@@ -130,15 +119,6 @@ class OffsetsTest {
         check("offsets_empty.json", OffsetWalk.records(data))
     }
 
-    @Test
-    fun realOffsets() {
-        val expected = text("offsets_real.json") ?: return
-        val data = realFile().readBytes()
-        val raw = inflate(data)
-        OffsetWalk.check(raw)
-        assertEquals(expected, Tables.text(OffsetWalk.records(raw)))
-    }
-
     /** A file that came from the game is a container: the walk must be the same inside one. */
     @Test
     fun containerPath() {
@@ -160,13 +140,6 @@ class OffsetsTest {
             val data = bytes(name)
             assertArrayEquals(data, dumpSave(parseSave(data)), name)
         }
-    }
-
-    @Test
-    fun realRoundTrip() {
-        if (text("offsets_real.json") == null) return
-        val raw = inflate(realFile().readBytes())
-        assertArrayEquals(raw, dumpSave(parseSave(raw)))
     }
 
     // Hidden settings ----------------------------------------------------------------------------
@@ -210,12 +183,6 @@ class OffsetsTest {
     @Test
     fun hiddenEmpty() {
         check("hidden_empty.json", hiddenRecords(bytes("empty.sav")))
-    }
-
-    @Test
-    fun hiddenReal() {
-        if (text("hidden_real.json") == null) return
-        check("hidden_real.json", hiddenRecords(realFile().readBytes()))
     }
 
     /** A hidden setting is still a key in the file: the reader keeps it and the writer writes it back. */

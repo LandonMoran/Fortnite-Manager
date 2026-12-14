@@ -2,8 +2,10 @@
 package com.fortnitecloud.cloudsync
 
 import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 
 /** The four values Python returns from `list_files_data`. */
 data class ListFilesResult(
@@ -86,9 +88,11 @@ class FortniteCloudStorage(
                     "items" in data -> data["items"]
                     "uniqueFilename" in data -> listOf(data)
                     else -> {
+                        // A reply with none of the known keys is not an account with no files:
+                        // the answer is a failure, so the screen says so instead of "0 files".
                         val keys = data.keys.map { it.toString() }
                         return ListFilesResult(
-                            true,
+                            false,
                             "Unexpected response format: ${PyCompat.listRepr(keys)}",
                             emptyList(),
                             0,
@@ -96,7 +100,7 @@ class FortniteCloudStorage(
                     }
                 }
                 else -> return ListFilesResult(
-                    true,
+                    false,
                     "Unexpected response type: <class '${PyCompat.jsonTypeName(data)}'>",
                     emptyList(),
                     0,
@@ -202,14 +206,37 @@ class FortniteCloudStorage(
         }
     }
 
-    /** Saves the bytes the same way `download_file` does, with the same message text. */
+    /**
+     * Saves the bytes the same way `download_file` does, with the same message text.
+     *
+     * The body goes to a temporary name beside the target and is moved into place only when
+     * every byte is written, so a failed save never leaves a short file where the old one was.
+     */
     fun downloadFile(uniqueFilename: String, localPath: String): Pair<Boolean, String> {
         val (success, message, data) = downloadFileBytes(uniqueFilename)
         if (!success) return false to message
+        val target = Path.of(localPath)
+        val folder = target.toAbsolutePath().parent ?: Path.of(".")
+        val temporary = try {
+            Files.createTempFile(folder, ".download-", ".part")
+        } catch (exc: IOException) {
+            return false to "Failed to save file: ${exc.message}"
+        }
         return try {
-            Files.write(Path.of(localPath), data)
+            Files.write(temporary, data)
+            try {
+                Files.move(
+                    temporary,
+                    target,
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
+            }
             true to "$message\nSaved to: $localPath"
         } catch (exc: IOException) {
+            runCatching { Files.deleteIfExists(temporary) }
             false to "Failed to save file: ${exc.message}"
         }
     }

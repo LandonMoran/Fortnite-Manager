@@ -77,6 +77,8 @@ class EpicGamesAuth(
         accessToken = null
         accountId = null
         refreshToken = null
+        accessExpiresInSeconds = 0L
+        refreshExpiresInSeconds = 0L
     }
 
     /** Put back a session the app kept, the way the Python object's attributes hold it. */
@@ -91,7 +93,14 @@ class EpicGamesAuth(
         return Base64.getEncoder().encodeToString(text.toByteArray(StandardCharsets.UTF_8))
     }
 
-    fun getAuthorizationUrl(): String = AUTHORIZATION_URL
+    /**
+     * The sign-in link, with the client id this object was given.
+     *
+     * The Python constant names the game's own client id; a caller that passes another one must
+     * get a link for that one, or Epic signs in a client the caller never asked for.
+     */
+    fun getAuthorizationUrl(): String =
+        AUTHORIZATION_URL.replace(EPIC_CLIENT_ID, clientId)
 
     /**
      * Trade the browser's authorization code for tokens.
@@ -101,6 +110,9 @@ class EpicGamesAuth(
      * in Python.
      */
     fun exchangeCodeLogin(exchangeCode: String): Pair<Boolean, String> {
+        // A new sign-in starts from nothing. The old account must not answer for the new one,
+        // and a failed sign-in must not hand back the tokens of the account before it.
+        clearSession()
         val url = "$accountBaseUrl/account/api/oauth/token"
         val headers = apiHeaders()
         headers["Authorization"] = "basic ${getAuthHeader()}"
@@ -123,6 +135,9 @@ class EpicGamesAuth(
         if (response.status == 200) {
             val result = parseObject(response.text())
                 ?: throw IllegalStateException("Epic's token answer was not a JSON object")
+            // Python keeps whatever the reply holds, even when it is not enough to sign in.
+            // The session was cleared first, so these are this reply's values and never the
+            // account before it.
             accessToken = valueText(result["access_token"])
             accountId = valueText(result["account_id"])
             refreshToken = valueText(result["refresh_token"])
