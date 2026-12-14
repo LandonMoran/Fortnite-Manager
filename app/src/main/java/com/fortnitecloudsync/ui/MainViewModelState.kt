@@ -190,8 +190,6 @@ data class AppState(
     val signInError: String? = null,
     val cloudFiles: List<CloudFile> = emptyList(),
     val statusMessages: List<String> = emptyList(),
-    val filterRestricted: Boolean = true,
-    val selectedFile: CloudFile? = null,
     val settingsLoaded: Boolean = false,
     val settingsTabs: List<SettingsTab> = emptyList(),
     val settingsChanges: List<String> = emptyList(),

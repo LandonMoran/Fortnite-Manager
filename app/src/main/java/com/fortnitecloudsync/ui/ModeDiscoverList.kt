@@ -140,6 +140,16 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
     }
 }
 
+/**
+ * The team size a Discover row is started with when its record carries none.
+ *
+ * A playlist code serves every team size, so the size he already plays is used.
+ * A row that does name a team size keeps its own, which the screen offers as a
+ * choice.
+ */
+internal fun startTeam(row: DiscoverRow, usualTeamKey: String): String =
+    row.teamKey ?: usualTeamKey
+
 /** One Discover row. TalkBack reads the whole row as one sentence. */
 @Composable
 private fun DiscoverRowCard(row: DiscoverRow, onClick: () -> Unit) {

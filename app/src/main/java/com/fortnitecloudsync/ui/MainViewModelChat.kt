@@ -197,6 +197,9 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                         val id = target.conversationId ?: _state.value.chatConversationId
                         if (id.isBlank()) throw ChatException(null, "There is no party chat yet.")
                         val recipients = _state.value.partyMembers.map { it.accountId }
+                        // A message with no recipient is not sent, and "Message
+                        // sent." is never said for it.
+                        chatRecipientRefusal(recipients)?.let { throw ChatException(null, it) }
                         tools.chat.send(id, recipients, text, party = true)
                     } else {
                         // A chat that already exists takes the normal route. A first
@@ -232,3 +235,14 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             "Chat could not be reached. Check your connection, then try again."
     }
 }
+
+/**
+ * Why a party chat cannot be sent: no one is in the party, so there is no
+ * recipient. Null means the message has someone to go to.
+ */
+internal fun chatRecipientRefusal(recipients: List<String>): String? =
+    if (recipients.none { it.isNotBlank() }) {
+        "No one is in your party, so the message was not sent."
+    } else {
+        null
+    }

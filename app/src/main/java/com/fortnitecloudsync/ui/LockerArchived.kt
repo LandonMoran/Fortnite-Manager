@@ -9,6 +9,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** What one unarchive press does: the ids to send, or the sentence to say instead. */
+internal sealed class UnarchivePlan {
+    data class Send(val ids: List<String>) : UnarchivePlan()
+    data class Refuse(val sentence: String) : UnarchivePlan()
+}
+
+/**
+ * The plan for one unarchive press.
+ *
+ * An item the game sent no id for is refused with a true sentence. The old path
+ * sent an empty id and then said the item was unarchived.
+ */
+internal fun unarchivePlan(itemId: String, name: String): UnarchivePlan =
+    if (itemId.isBlank()) {
+        UnarchivePlan.Refuse("Could not unarchive $name. The game sent no item id for it.")
+    } else {
+        UnarchivePlan.Send(listOf(itemId))
+    }
+
 /**
  * The archived part of the Locker tab: unarchive one item, or every archived
  * item, with the profile's own batch call.
@@ -30,10 +49,14 @@ internal class LockerArchived(
     fun unarchive(templateId: String) {
         val record = lockerProfileItem(profile(), templateId) ?: return
         val name = LockerName.tidy(templateId)
-        unarchiveIds(
-            listOf(record.itemId),
-            if (record.itemId.isBlank()) "Could not unarchive $name. The game sent no item id." else null
-        ) {
+        // An item with no id cannot be sent: the batch call would take an empty
+        // id and report a success that never happened.
+        val plan = unarchivePlan(record.itemId, name)
+        if (plan is UnarchivePlan.Refuse) {
+            say(plan.sentence)
+            return
+        }
+        unarchiveIds((plan as UnarchivePlan.Send).ids, null) {
             say("$name is unarchived. It can be equipped again.")
         }
     }
@@ -56,16 +79,18 @@ internal class LockerArchived(
 
     private fun unarchiveIds(ids: List<String>, refusal: String?, done: () -> Unit) {
         val account = access.accountId() ?: return
-        if (ids.isEmpty()) {
+        // A blank id is never sent, whatever route it came by.
+        val usable = ids.filter { it.isNotBlank() }
+        if (usable.isEmpty()) {
             refusal?.let { say(it) }
             return
         }
-        val chosen = ids.toSet()
+        val chosen = usable.toSet()
         scope.launch {
             val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
             try {
                 withContext(Dispatchers.IO) {
-                    AthenaProfile(access.connection, { bearer }, account).unarchive(ids)
+                    AthenaProfile(access.connection, { bearer }, account).unarchive(usable)
                 }
                 setProfile(
                     profile()?.mapValues { (_, item) ->
