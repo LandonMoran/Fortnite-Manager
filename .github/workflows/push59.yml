@@ -24,9 +24,9 @@ jobs:
       - name: Read and check the bundle
         run: |
           set -euo pipefail
-          curl -fsSL -A "Mozilla/5.0" "https://tmpfiles.org/dl/1797264169.7c6121f75b048dea/wrAkCiF3Bfva/hunt1059-c3defed.bundle.gz" -o job.gz
-          echo "ae318d565d9315198aafc8ac21efbf3e8935164528b2a4079797f84c6f615d35  job.gz" | sha256sum -c -
-          test "$(wc -c < job.gz)" -eq 25559
+          curl -fsSL -A "Mozilla/5.0" "https://tmpfiles.org/dl/1797264402.0f72c6ae93839c06/wKAnCuOqfOw7/hunt1059-9ff2f6f.bundle.gz" -o job.gz
+          echo "3bc244900884c263ef610aeb0a9481649083a6308a2d3e7143dc7827a54e2def  job.gz" | sha256sum -c -
+          test "$(wc -c < job.gz)" -eq 25558
           gunzip -c job.gz > job.bundle
           git bundle verify job.bundle
 
