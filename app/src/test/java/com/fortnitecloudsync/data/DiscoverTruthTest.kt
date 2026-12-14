@@ -55,7 +55,7 @@ class DiscoverTruthTest {
 
     @Test
     fun an_island_with_no_title_is_still_an_island() {
-        assertEquals(DiscoverList.ISLAND_NAME, DiscoverList.titleOf("7865-8305-9184", null))
-        assertTrue(DiscoverList.ISLAND_NAME.isNotBlank())
+        assertEquals("Creative island", DiscoverList.ISLAND_NAME)
+        assertEquals("Creative island", DiscoverList.titleOf("7865-8305-9184", null))
     }
 }

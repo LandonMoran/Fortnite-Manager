@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private const val ME = "eb996fd7339542dbb00ffc511a8ba7fd"
+private const val ME = "0f0e0d0c0b0a09080706050403020100"
 private const val FRIEND = "0123456789abcdef0123456789abcdef"
 
 private fun member(
@@ -169,8 +169,102 @@ class StatusLineTest {
         assertEquals("Unknown platform", PartyStatusLine.platform(member(ME, "Owner")))
     }
 
+    /**
+     * A record that names no leader says so. It is never spoken as "you are not
+     * the leader", which is a fact the record did not give.
+     */
     @Test
-    fun an_unknown_playlist_keeps_the_usual_mode() {
+    fun a_party_that_names_no_leader_says_the_leader_is_not_known() {
+        val state = party(
+            members = listOf(member(ME, "Owner", "MEMBER"), member(FRIEND, "Friend")),
+            leader = "",
+            meta = mapOf(
+                "Default:PlaylistName_s" to "playlist_nobuildbr_duo",
+                "Default:PreferredPrivacy_s" to "NoFill"
+            )
+        )
+        val line = PartyStatusLine.text(state, ME, UsualMode())
+        assertTrue(line, line.contains("The party leader is not known."))
+        assertTrue("an unknown leader was said as a fact: $line", !line.contains("not the leader"))
+    }
+
+    /** The same account twice is one player, so the party size stays right. */
+    @Test
+    fun a_repeated_member_is_counted_once() {
+        val owner = member(ME, "Owner", "CAPTAIN")
+        val state = party(
+            members = listOf(owner, member(FRIEND, "Friend"), owner),
+            leader = ME,
+            meta = mapOf("Default:PlaylistName_s" to "playlist_nobuildbr_duo")
+        )
+        val line = PartyStatusLine.text(state, ME, UsualMode())
+        assertTrue(line, line.contains("Party of two."))
+    }
+
+    /** The game may keep the playlist on the member who set the mode, not on him. */
+    @Test
+    fun a_mode_named_on_another_member_is_still_read() {
+        val state = party(
+            members = listOf(
+                member(ME, "Owner", "MEMBER"),
+                member(
+                    FRIEND,
+                    "Friend",
+                    "CAPTAIN",
+                    meta = mapOf("Default:PlaylistName_s" to "playlist_nobuildbr_duo")
+                )
+            ),
+            leader = FRIEND
+        )
+        val line = PartyStatusLine.text(state, ME, UsualMode())
+        assertTrue(line, line.startsWith("Mode, Zero Build Duos."))
+    }
+
+    /** Two records that name different modes are not guessed at. */
+    @Test
+    fun two_records_that_disagree_are_said_as_not_known() {
+        val state = party(
+            members = listOf(
+                member(
+                    ME,
+                    "Owner",
+                    "MEMBER",
+                    meta = mapOf("Default:PlaylistName_s" to "playlist_nobuildbr_solo")
+                ),
+                member(
+                    FRIEND,
+                    "Friend",
+                    "CAPTAIN",
+                    meta = mapOf("Default:PlaylistName_s" to "playlist_nobuildbr_duo")
+                )
+            ),
+            leader = FRIEND
+        )
+        val line = PartyStatusLine.text(state, ME, UsualMode())
+        assertTrue(line, line.startsWith("Mode, not known from the party."))
+    }
+
+    /** A fill value on another member's record is read when every record agrees. */
+    @Test
+    fun a_fill_named_on_another_member_is_still_read() {
+        val state = party(
+            members = listOf(
+                member(ME, "Owner", "MEMBER"),
+                member(
+                    FRIEND,
+                    "Friend",
+                    "CAPTAIN",
+                    meta = mapOf("Default:PreferredPrivacy_s" to "Fill")
+                )
+            ),
+            leader = FRIEND
+        )
+        val line = PartyStatusLine.text(state, ME, UsualMode())
+        assertTrue(line, line.contains("Fill on."))
+    }
+
+    @Test
+    fun an_unknown_playlist_says_it_is_not_known_from_the_party() {
         val state = party(
             members = listOf(member(ME, "Owner", "CAPTAIN")),
             leader = ME,

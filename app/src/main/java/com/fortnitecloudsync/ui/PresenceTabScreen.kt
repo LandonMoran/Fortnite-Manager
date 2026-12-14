@@ -32,7 +32,10 @@ internal fun PresenceTab(state: PresenceUiState) {
     val top = rememberTabTop()
     // A failed read says so. It is never drawn as `Not in a match`, because the
     // app did not read a match at all.
-    val line = state.failure ?: state.sentence ?: "No number from Epic"
+    // While the first read is out, the tab says it is reading. "No number from
+    // Epic" is only true after a read that answered without a number.
+    val line = state.failure ?: state.sentence
+        ?: if (state.busy) "Reading players left." else "No number from Epic"
     val place = when {
         state.failure != null -> "Not known, because the presence read failed."
         state.inMatch -> "In a match"
@@ -77,10 +80,13 @@ internal fun PresenceTab(state: PresenceUiState) {
                 }
         )
 
+        // A playlist the app does not know is said as not known. It is never
+        // `Unknown mode`, which pretends the app read a mode and named it.
+        val modeLine = "Mode, ${state.mode?.takeIf { it.isNotBlank() } ?: "not known"}"
         Text(
-            "Mode, ${state.mode}",
+            modeLine,
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.semantics { contentDescription = "Mode, ${state.mode}" }
+            modifier = Modifier.semantics { contentDescription = modeLine }
         )
 
         Text(
@@ -97,7 +103,8 @@ internal fun PresenceTab(state: PresenceUiState) {
             )
         } else if (!state.checked) {
             Text(
-                "No reading yet. This tab reads again every 15 seconds while you are in a match.",
+                "No reading yet. This tab reads again every 15 seconds, and every " +
+                    "60 seconds when the number stays the same.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

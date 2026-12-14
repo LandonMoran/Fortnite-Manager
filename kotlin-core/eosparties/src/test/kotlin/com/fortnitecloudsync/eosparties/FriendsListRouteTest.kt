@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.eosparties
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -69,6 +70,27 @@ class FriendsListRouteTest {
         assertEquals(2, transport.requests.size)
         assertTrue(transport.requests[1].url.endsWith("/friends"))
         assertEquals("Sam", all.single().displayName)
+    }
+
+    @Test
+    fun anUnreadableBodyOnBothRoutesIsAFailedReadNotAnEmptyList() {
+        val transport = ListTransport(
+            PartyResponse(200, "<html><body>Sign in to the network</body></html>"),
+            PartyResponse(200, "<html><body>Not a list</body></html>")
+        )
+        val friends = reader(transport)
+
+        assertTrue(friends.all().isEmpty())
+        assertTrue("an unreadable 200 is not `no friends`", friends.lastReadFailed)
+    }
+
+    @Test
+    fun aReadableEmptyAnswerIsAnEmptyListAndNotAFailure() {
+        val transport = ListTransport(PartyResponse(200, """{"friends":[]}"""))
+        val friends = reader(transport)
+
+        assertTrue(friends.all().isEmpty())
+        assertFalse("Epic sent no friends, so the read worked", friends.lastReadFailed)
     }
 
     @Test

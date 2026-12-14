@@ -1,7 +1,5 @@
 package com.fortnitecloudsync.data
 
-import com.fortnitecloudsync.sprites.SpritesText as SpriteWords
-
 /**
  * One Sprite he owns, as the Sprites tab speaks it: one sentence, and the key the
  * answer used. The key is never drawn and never said; it keeps the row stable.
@@ -11,7 +9,7 @@ data class OwnedSpriteLine(
     val sentence: String
 )
 
-/** One group of his Sprites under its heading, in the all-seasons view. */
+/** One group of his Sprites under its heading: one Chapter and Season. */
 data class OwnedSpriteGroupLine(
     val heading: String,
     val lines: List<OwnedSpriteLine>
@@ -20,9 +18,9 @@ data class OwnedSpriteGroupLine(
 /**
  * Everything the Sprites tab draws about his own Sprites.
  *
- * One read fills both views. [lines] is this season's Sprites, [groups] is every
- * season, and [showAll] says which one is on screen. Switching between them reads
- * nothing: the pictures are the same read.
+ * One read fills the screen: every Sprite he owns, in groups by Chapter and
+ * Season, with no filter and no second view. A Sprite is never hidden because it
+ * came from a past season, so nothing he has sits behind a control.
  *
  * The season's free catalogue is not here: it is the same every time and lives in
  * the progress module, so the screen can draw it under his Sprites on every
@@ -31,25 +29,17 @@ data class OwnedSpriteGroupLine(
 data class OwnedSpritesUiState(
     val loaded: Boolean = false,
     val busy: Boolean = false,
-    /** True when the all-seasons view is on screen. */
-    val showAll: Boolean = false,
-    /** `Your Sprites, Infinite Season 1.` */
+    /** `Your Sprites, grouped by Chapter and Season.` */
     val heading: String = "",
-    /** `0 of the season's 10.` */
+    /** `2 Sprites in 1 group.` */
     val countLine: String = "",
-    /** This season's rows. */
-    val lines: List<OwnedSpriteLine> = emptyList(),
-    /** One line for his Sprites of other seasons, so none is invisible. */
-    val otherLine: String = "",
-    /** Every season's rows, one group per season and Epic's dropped ones last. */
+    /** Every season's rows, one group per Chapter and Season. */
     val groups: List<OwnedSpriteGroupLine> = emptyList(),
-    /** The one control, named for what it does next. */
-    val toggleLabel: String = SpriteWords.SHOW_ALL,
     /** `210 Sprite Dust.`, or empty when the answer carried no count. */
     val dustLine: String = "",
     /** `Your starter Sprite is the Fire Sprite.`, or empty when none was named. */
     val starterLine: String = "",
-    /** How many Sprites he owns, and how many groups the all view holds. */
+    /** How many Sprites he owns, and how many groups they form. */
     val totalCount: Int = 0,
     val groupCount: Int = 0,
     /** One sentence said once, such as a failure. */
@@ -60,7 +50,5 @@ data class OwnedSpritesUiState(
 /** Every Sprites action the screen can take. The screen only draws and calls these. */
 data class OwnedSpritesActions(
     val load: () -> Unit = {},
-    val refresh: () -> Unit = {},
-    /** Show every season, or this season only. No network call. */
-    val toggleAll: () -> Unit = {}
+    val refresh: () -> Unit = {}
 )

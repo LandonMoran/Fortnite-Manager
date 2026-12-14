@@ -7,31 +7,57 @@ package com.fortnitecloudsync.data
  * happened and never claims a save that was not read back. All of them are full
  * sentences: he hears them with TalkBack and never sees a code or a symbol.
  *
- * There is one file, and only one: `ClientSettings.sav`, the name the Python
- * original reads and writes. Nothing here offers a second path or a fallback
- * name, because a second name is how a save lands in the wrong file.
+ * The game writes one settings file for each platform it has run on, and the
+ * account keeps the older ones. `ClientSettings.sav` is the shared name, but a
+ * console keeps its own file as well, such as `ClientSettingsXSX.Sav`, and on
+ * some accounts the shared file is a stale PC file this reader cannot read. So
+ * the editor lists every settings file, he picks one, and only that same file is
+ * read and written back.
  */
 object SettingsEditorWords {
 
-    /** The one file the editor reads and writes. */
-    const val FILE_NAME = "ClientSettings.sav"
+    /** Said before the files are listed: one file for each platform is expected. */
+    const val LOOKING_FOR_ANY =
+        "Looking in your Epic cloud storage for your Fortnite settings files. Fortnite writes " +
+            "one file for each platform it has run on, and the editor opens the newest one it " +
+            "can read."
 
-    /** Said before the file list opens: which file it is looking for. */
-    const val LOOKING_FOR =
-        "Looking for ClientSettings.sav in your Epic cloud storage. That is the one file " +
-            "the settings editor reads and writes."
+    /** No settings file is there at all. */
+    const val NOT_FOUND_ANY =
+        "No Fortnite settings file is in your Epic cloud storage, so the editor did not open " +
+            "and nothing was changed. Open Fortnite once, then open the editor again."
 
-    /** The file is not there: say so, and say where the editor expects it. */
-    const val NOT_FOUND =
-        "ClientSettings.sav is not in your Epic cloud storage. The editor expects it at the " +
-            "top level of your account, under the name ClientSettings.sav, because Fortnite " +
-            "writes it there. Files that Epic marks as restricted are hidden from this list. " +
-            "Nothing was opened."
+    /** Every settings file was there, and none could be read. */
+    const val NONE_READ =
+        "None of your settings files could be read, so the editor did not open and nothing " +
+            "was changed. Open Fortnite once so it writes a fresh file, then open the editor " +
+            "again."
 
-    /** A name other than the one file was asked for. */
+    /** The picker's own heading, drawn and spoken. */
+    const val PICKER_HINT =
+        "Your Epic account holds these settings files. Choose the one to edit. The file you " +
+            "used last is first."
+
+    /** The list is ready: how many files, and that he picks one. */
+    fun chooseOne(count: Int): String = when (count) {
+        1 -> "Found 1 settings file in your Epic cloud storage. Choose it to edit it."
+        else -> "Found $count settings files in your Epic cloud storage. Choose the one to " +
+            "edit. The file you used last is first."
+    }
+
+    /** The list itself could not be read. Nothing is guessed. */
+    const val LIST_FAILED =
+        "Your Epic cloud storage could not be read, so no settings file is listed and nothing " +
+            "was opened. Try again."
+
+    /** A name that is not in the list he was shown. */
+    const val NOT_IN_LIST =
+        "That file is not in the list, so nothing was opened. Choose a file from the list."
+
+    /** A name that is not a settings file was asked for: refuse it before anything is read. */
     const val ONLY_THIS_FILE =
-        "Only ClientSettings.sav can be edited here. Nothing was opened, and no other file " +
-            "is read or written."
+        "Only a Fortnite settings file can be edited here. Nothing was opened, and no other " +
+            "file is read or written."
 
     /** The file is there but cannot be read as a settings file. Nothing is written. */
     const val WRONG_FILE =
@@ -39,10 +65,13 @@ object SettingsEditorWords {
             "Open Fortnite once so it writes a fresh file, then open the editor again."
 
     /** The editor opened, and the file it holds. A count is said only when it was read. */
-    fun opened(settings: Int, tabs: Int): String = when {
-        settings <= 0 -> "Opened ClientSettings.sav. The editor holds the file, but it read no settings."
-        tabs == 1 -> "Opened ClientSettings.sav. It holds $settings settings in 1 tab."
-        else -> "Opened ClientSettings.sav. It holds $settings settings in $tabs tabs."
+    fun opened(settings: Int, tabs: Int): String = openedFrom("ClientSettings.sav", settings, tabs)
+
+    /** The editor opened on [fileName], the file the save will write back. */
+    fun openedFrom(fileName: String, settings: Int, tabs: Int): String = when {
+        settings <= 0 -> "Opened $fileName. The editor holds the file, but it read no settings."
+        tabs == 1 -> "Opened $fileName. It holds $settings settings in 1 tab."
+        else -> "Opened $fileName. It holds $settings settings in $tabs tabs."
     }
 
     /** The editor did not open, and why, in one sentence each. */
@@ -115,9 +144,23 @@ object SettingsEditorWords {
         "Epic accepted the file, but reading it back did not prove the change, so it is not " +
             "confirmed. Open the editor again to check the value."
 
+    /** He asked where his backup is, and there is none yet. */
+    const val NO_BACKUP =
+        "There is no settings backup yet. A backup of the file you replace is kept before " +
+            "every save."
+
+    /** Where his newest backup is. The name holds the time and the hash, never his account. */
+    fun backupAt(name: String): String =
+        "Your newest settings backup is $name, in this app's own storage. The last " +
+            "${SettingsBackupStore.KEPT} are kept."
+
     /** The read-back proved the save, and the file is the size it was built at. */
     fun saved(bytes: Int): String =
         "Saved. Epic now holds your edited file, ${spokenSize(bytes)}."
+
+    /** The read-back proved the save of the file he picked, and names that file. */
+    fun savedFrom(fileName: String, bytes: Int): String =
+        "Saved. Epic now holds your edited $fileName, ${spokenSize(bytes)}."
 
     /**
      * One changed setting: its name in full words, the value it had, and the
@@ -144,7 +187,4 @@ object SettingsEditorWords {
         else -> "$bytes bytes"
     }
 
-    /** True only for the one file name, in any case the service uses. */
-    fun isTheFile(name: String): Boolean =
-        name.trim().equals(FILE_NAME, ignoreCase = true)
 }

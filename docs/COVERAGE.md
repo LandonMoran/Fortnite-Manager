@@ -24,12 +24,12 @@ module with no caller is not wired.
 ## The Sprite calls: every attempt and its answer
 
 All of these were run on 2026-12-12 with real tokens for account
-`eb996fd7339542dbb00ffc511a8ba7fd`, deployment `62a9473a2dca46b29ccf17577fcf42d7`.
+`0123456789abcdef0123456789abcdef`, deployment `62a9473a2dca46b29ccf17577fcf42d7`.
 
 | Call | Token | Answer |
 | --- | --- | --- |
 | `POST https://api.epicgames.dev/auth/v1/oauth/token`, `grant_type=external_auth&external_auth_type=epicgames_access_token&deployment_id=62a9…&nonce=…`, Basic PC client `ec684b8c687f479fadea3cb2ad83f5c6` | the Epic sign-in token (`eg1`) | `200`. The reply carries `product_id: prod-fn`, `sandbox_id: fn`, `deployment_id: 62a9473a2dca46b29ccf17577fcf42d7` |
-| `GET …/api/magpie/v2/deployment/62a9…/domain/FN1/account/eb99…/workspace/default/linkMode/live/inventory?moduleFilters=05b7e211-c684-4622-a9e2-10e6ede94d60%3A*&includeMetadata=true` on `gc.svc.live.fngw.ol.epicgames.com` | the EOS Connect token, `Bearer` | `403`, body exactly `error code: 1010`, no JSON, no tracking id |
+| `GET …/api/magpie/v2/deployment/62a9…/domain/FN1/account/0123…/workspace/default/linkMode/live/inventory?moduleFilters=05b7e211-c684-4622-a9e2-10e6ede94d60%3A*&includeMetadata=true` on `gc.svc.live.fngw.ol.epicgames.com` | the EOS Connect token, `Bearer` | `403`, body exactly `error code: 1010`, no JSON, no tracking id |
 | The same Magpie route with no `Authorization` header | none | `401` `errors.com.epicgames.common.oauth.invalid_token`, `Jwt is missing`, `1014`, `originatingService: fn-gateway` |
 | `GET …/fortnite/api/game/v2/extractablerelics/05b7e211-c684-4622-a9e2-10e6ede94d60/0/getBackendCatalog/` on `fngw-mcp-gc-livefn.ol.epicgames.com` | `eg1` | `500` `errors.com.epicgames.common.processing_exception`, "a processing exception occurred while we were waiting for you to send us request data" |
 | The same for the Gizmo module `8b991104-a282-4fa3-a5ba-3242cec8e739` | `eg1` | `500`, the same sentence |

@@ -68,6 +68,22 @@ class SpriteReferenceTest {
     }
 
     @Test
+    fun a_real_zero_cost_still_says_zero() {
+        assertEquals("Summon cost 0 Sprite Dust.", SpritesText.costLine(0))
+        assertTrue(SpritesText.card(nox.copy(summonCost = 0)).endsWith("Summon cost 0 Sprite Dust."))
+    }
+
+    @Test
+    fun a_cost_the_reply_did_not_name_is_said_as_not_known() {
+        assertEquals("Summon cost not known.", SpritesText.costLine(null))
+        val line = SpritesText.card(nox.copy(summonCost = null))
+        assertTrue(line, line.endsWith("Summon cost not known."))
+        // An unknown cost is never a zero and never a free summon.
+        assertFalse(line, line.contains("0 Sprite Dust"))
+        assertFalse(line, line.contains("free", ignoreCase = true))
+    }
+
+    @Test
     fun a_card_keeps_no_internal_id_and_no_scaling_number() {
         for (card in listOf(nox, fin)) {
             val line = SpritesText.card(card)
@@ -107,6 +123,10 @@ class SpriteReferenceTest {
     fun a_failed_read_says_one_sentence_and_does_not_blame_him() {
         assertTrue(SpritesText.FAILED, SpritesText.FAILED.contains("did not load"))
         assertTrue(SpritesText.FAILED, !SpritesText.FAILED.contains("Epic"))
+        // He is already in this tab when he hears it, so the sentence names a
+        // control that is on the screen.
+        assertTrue(SpritesText.FAILED, SpritesText.FAILED.contains("Refresh"))
+        assertFalse(SpritesText.FAILED, SpritesText.FAILED.contains("Open this tab again"))
     }
 
     @Test

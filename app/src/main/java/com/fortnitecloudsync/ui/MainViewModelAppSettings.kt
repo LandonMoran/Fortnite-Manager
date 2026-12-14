@@ -34,6 +34,9 @@ import com.fortnitecloudsync.data.Wording
 import com.fortnitecloudsync.data.model.CloudFile
 import com.fortnitecloudsync.data.token.SessionKeeper
 import com.fortnitecloudsync.data.token.SignInProof
+import com.fortnitecloudsync.service.LinkControl
+import com.fortnitecloudsync.service.LinkService
+import com.fortnitecloudsync.service.PartyLinkSwitch
 import com.fortnitecloudsync.data.model.FortniteSetting
 import com.fortnitecloudsync.data.model.SettingsGroup
 import com.fortnitecloudsync.data.model.SettingsTab
@@ -119,6 +122,26 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
         { it.copy(wording = wording) },
         "Wording is ${wording.spoken}."
     )
+
+    /**
+     * The party link switch. Off stops the foreground service and the notice
+     * leaves the shade; on starts it again. The sentence says the state.
+     */
+    fun setPartyLink(on: Boolean) {
+        val control = object : LinkControl {
+            override fun start() {
+                LinkService.start(getApplication())
+            }
+
+            override fun stop() {
+                LinkService.stop(getApplication())
+            }
+        }
+        val sentence = PartyLinkSwitch(settingsStore, control).set(on)
+        settings = settingsStore.read()
+        _state.value = _state.value.copy(appSettings = settings)
+        speak(sentence)
+    }
 
     /** Save one setting, rebuild the status line in the new wording, and say it. */
     internal fun updateSettings(change: (AppSettings) -> AppSettings, sentence: String) {

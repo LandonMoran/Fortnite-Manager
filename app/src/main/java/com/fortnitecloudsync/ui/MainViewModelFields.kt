@@ -94,6 +94,9 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
     // and it is saved as a backup before the first upload.
     internal var baseSettingsBytes: ByteArray? = null
 
+    /** The SHA-1 of the settings file the editor loaded, as Epic lists it. */
+    internal var baseSettingsSha1: String? = null
+
     // The token request writes its steps here, in the app's cache folder.
     internal val traceFile: File by lazy { File(getApplication<Application>().cacheDir, "epic-token-trace.log") }
 

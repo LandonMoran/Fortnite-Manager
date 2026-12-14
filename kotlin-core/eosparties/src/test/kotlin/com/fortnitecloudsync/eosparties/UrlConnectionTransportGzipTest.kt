@@ -3,6 +3,7 @@ package com.fortnitecloudsync.eosparties
 import com.sun.net.httpserver.HttpServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -10,10 +11,11 @@ import java.net.InetSocketAddress
 import java.util.zip.GZIPOutputStream
 
 /**
- * The one transport asks for gzip and unzips it, so the quest list, the shop
- * catalog and the sprite catalog all arrive compressed. Without the fix the
- * header is missing (the service sends 9.4 MB instead of 486 KB) and a gzip
- * reply is read as bytes and breaks the parse.
+ * The one transport unzips a gzip reply for every call, and asks for gzip only
+ * for a call that opts in, so the big reads arrive compressed without changing
+ * the request bytes of any other call. A caller that asks through its own
+ * `Accept-Encoding` header keeps that header, and one that asks for nothing has
+ * its request bytes left exactly as the Python original sent them.
  */
 class UrlConnectionTransportGzipTest {
 
@@ -37,7 +39,37 @@ class UrlConnectionTransportGzipTest {
         "http://127.0.0.1:" + server.address.port + "/v1/quests?lang=en"
 
     @Test
-    fun the_quest_list_is_asked_for_compressed_and_is_unzipped_here() {
+    fun a_call_that_asks_for_gzip_is_unzipped_here() {
+        var asked = ""
+        val server = serve { exchange ->
+            asked = exchange.requestHeaders.getFirst("Accept-Encoding").orEmpty()
+            val payload = gzip(body)
+            exchange.responseHeaders.add("Content-Encoding", "gzip")
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { it.write(payload) }
+        }
+        try {
+            val response = UrlConnectionTransport().send(
+                PartyRequest(
+                    method = "GET",
+                    url = url(server),
+                    headers = mapOf(
+                        "Accept" to "application/json",
+                        "Accept-Encoding" to "gzip"
+                    ),
+                    body = null
+                )
+            )
+            assertEquals(200, response.status)
+            assertEquals("gzip", asked)
+            assertEquals(body, response.body)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun a_call_that_opts_in_is_asked_for_compressed_and_is_unzipped_here() {
         var asked = ""
         val server = serve { exchange ->
             asked = exchange.requestHeaders.getFirst("Accept-Encoding").orEmpty()
@@ -52,11 +84,38 @@ class UrlConnectionTransportGzipTest {
                     method = "GET",
                     url = url(server),
                     headers = mapOf("Accept" to "application/json"),
-                    body = null
+                    body = null,
+                    gzip = true
                 )
             )
             assertEquals(200, response.status)
             assertTrue("gzip was not asked for: '$asked'", asked.contains("gzip", ignoreCase = true))
+            assertEquals(body, response.body)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun a_call_that_asks_for_nothing_sends_no_accept_encoding() {
+        var asked: String? = "unset"
+        val server = serve { exchange ->
+            asked = exchange.requestHeaders.getFirst("Accept-Encoding")
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        try {
+            val response = UrlConnectionTransport().send(
+                PartyRequest(
+                    method = "GET",
+                    url = url(server),
+                    headers = mapOf("Accept" to "application/json"),
+                    body = null
+                )
+            )
+            assertEquals(200, response.status)
+            assertNull("a ported call must keep its own request bytes", asked)
             assertEquals(body, response.body)
         } finally {
             server.stop(0)

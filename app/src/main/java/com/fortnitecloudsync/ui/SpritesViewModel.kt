@@ -27,10 +27,11 @@ import kotlinx.coroutines.withContext
  * One read is three calls: an EOS token, the Sprite module of his inventory, and
  * the free catalogue for the plain names and the seasons. The catalogue is kept
  * in the service, so a Refresh reads the inventory again and never the 1.4 MB
- * catalogue.
+ * catalogue. A catalogue that failed is not kept, so a Refresh tries it again and
+ * the names and seasons arrive on the second try.
  *
- * The two views — this season, and every season — are drawn from the one reading
- * that is kept here, so the switch between them sends nothing.
+ * Every Sprite he owns is drawn, in groups by Chapter and Season: there is no
+ * filter and no second view, so a Sprite of a past season is never hidden.
  *
  * It is read only. Nothing here claims, extracts, equips or buys anything.
  */
@@ -75,7 +76,7 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
                     service.read(epic, Session.accountId())
                 }
                 reading = answer
-                _state.value = present(answer, _state.value.showAll)
+                _state.value = present(answer)
                 if (answer.sprites.isEmpty()) speak(SpritesText.EMPTY)
             } catch (e: SpriteException) {
                 _state.value = _state.value.copy(busy = false)
@@ -89,38 +90,20 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /**
-     * The one control. This season's Sprites and every season's Sprites are both
-     * already in the answer, so this sends nothing and reads nothing.
-     */
-    fun toggleAll() {
-        val answer = reading ?: return
-        _state.value = present(answer, !_state.value.showAll)
-    }
-
-    /** One reading, drawn in the view he asked for. */
-    private fun present(answer: SpriteReading, showAll: Boolean): OwnedSpritesUiState {
-        val season = SpriteViews.season(answer)
-        val groups = SpriteViews.all(answer)
+    /** One reading, drawn as the groups he hears. */
+    private fun present(answer: SpriteReading): OwnedSpritesUiState {
+        val groups = SpriteViews.groups(answer)
         return _state.value.copy(
             loaded = true,
             busy = false,
-            showAll = showAll,
-            heading = if (showAll) SpritesText.ALL_HEADING else season.heading,
-            countLine = if (showAll) {
-                SpritesText.allCount(answer.sprites.size, groups.size)
-            } else {
-                season.countLine
-            },
-            lines = season.sprites.map { OwnedSpriteLine(it.key, it.sentence) },
-            otherLine = if (showAll) "" else season.otherLine,
+            heading = SpritesText.HEADING,
+            countLine = SpritesText.allCount(answer.sprites.size, groups.size),
             groups = groups.map { group ->
                 OwnedSpriteGroupLine(
                     heading = group.heading,
                     lines = group.sprites.map { OwnedSpriteLine(it.key, it.sentence) }
                 )
             },
-            toggleLabel = if (showAll) SpritesText.SHOW_SEASON else SpritesText.SHOW_ALL,
             dustLine = answer.dustLine.orEmpty(),
             starterLine = answer.starterLine.orEmpty(),
             totalCount = answer.sprites.size,

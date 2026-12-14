@@ -16,9 +16,11 @@ class EosPartyApi(
     private val newCorrelationId: () -> String = { UUID.randomUUID().toString() },
     private val userAgent: String = DEFAULT_USER_AGENT,
     /**
-     * Asked once when the service refuses the party token with 401 or 403. It
-     * mints a fresh party token, and the call is sent one more time. Null means
-     * the caller cannot mint one, so the refusal is reported as it is.
+     * Asked once when the service refuses the party token with 401. It mints a
+     * fresh party token, and the call is sent one more time. A 403 is the service
+     * refusing the action itself, which a fresh token cannot mend, so a 403 never
+     * costs a second send. Null means the caller cannot mint one, so the refusal
+     * is reported as it is.
      */
     private val renewToken: (() -> String?)? = null,
     /** The status log. One line per refusal, with the step, the status and Epic's code. */
@@ -29,10 +31,12 @@ class EosPartyApi(
     // the status. The reads need this: a 404 from a party call is an answer
     // ("no party"), not a failure.
     //
-    // A 401 or 403 is the party service refusing the token. The saved party
-    // tokens are thrown away once and one fresh token is minted; the same call is
-    // then sent one more time. Only after that does the refusal stand. There is no
-    // loop: one fresh token and one retry per call.
+    // A 401 means the party token is not accepted any more: the saved party
+    // tokens are thrown away once, one fresh token is minted, and the same call is
+    // sent one more time. A 403 means the service refused this action, so the
+    // call is not sent again: a second send of an action that was refused is a
+    // second action, and for an invite or a join it is a second invite or join.
+    // There is no loop: at most one fresh token and one retry per call.
     fun raw(
         method: String,
         path: String,
@@ -49,7 +53,7 @@ class EosPartyApi(
         }
 
         var response = send(token, method, path, body, operation)
-        if (response.refused) {
+        if (response.tokenExpired) {
             val renewed = runCatching { renewToken?.invoke() }.getOrNull()
             if (!renewed.isNullOrBlank() && renewed != token) {
                 log(
@@ -133,6 +137,10 @@ class EosPartyApi(
 
     private val PartyResponse.refused: Boolean
         get() = status == 401 || status == 403
+
+    /** Only a 401 is a token that one fresh party token can mend. A 403 is not. */
+    private val PartyResponse.tokenExpired: Boolean
+        get() = status == 401
 
     companion object {
         const val DEFAULT_BASE_URL = "https://api.epicgames.dev/epic/party/internal/v2"

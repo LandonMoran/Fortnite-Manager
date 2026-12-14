@@ -80,6 +80,14 @@ class PartyPrivacy(
         const val USER_AGENT = "python-requests/2.34.2"
         const val INVITE_KEY = "urn:epic:cfg:invite-perm_s"
 
+        /**
+         * Said when the party did not say who can invite. Nothing is sent, so a
+         * press can never overwrite a permission the app never read.
+         */
+        const val INVITE_NOT_READ =
+            "The party did not say who can invite, so nothing was sent. " +
+                "Refresh the party, then try again."
+
         fun userPartyRequest(accountId: String, token: String): EpicRequest = EpicRequest(
             method = "GET",
             url = PARTY_HOST + "/party/api/v1/Fortnite/user/" + accountId,
@@ -287,13 +295,17 @@ class PartyPrivacy(
         )
     }
 
-    /** Your own member record says CAPTAIN, not somebody else's. */
+    /**
+     * Your own member record says CAPTAIN, not somebody else's.
+     *
+     * The members are split first, and the record whose `account_id` is exactly
+     * his is the one read. Searching the text for his id and taking the next
+     * `role` read a role from wherever the id first appeared, which could be a
+     * friend's record or a chat field.
+     */
     private fun isCaptain(json: String, accountId: String): Boolean {
-        val at = json.indexOf(accountId)
-        if (at < 0) return false
-        val next = json.indexOf("\"account_id\"", at + accountId.length)
-        val segment = json.substring(at, if (next > at) next else json.length)
-        return field(segment, "role") == "CAPTAIN"
+        val members = PartyMembers.of(json)
+        return members.firstOrNull { it.accountId == accountId }?.role == "CAPTAIN"
     }
 
     private fun partyIdIn(json: String): String? {

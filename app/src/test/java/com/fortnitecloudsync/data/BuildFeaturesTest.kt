@@ -30,7 +30,7 @@ import org.junit.Test
 class BuildFeaturesTest {
 
     /** A solo party record, with the mode that his console wrote into it. */
-    private val me = "eb996fd7339542dbb00ffc511a8ba7fd"
+    private val me = "0123456789abcdef0123456789abcdef"
 
     private fun soloParty(fill: String? = null): PartyInfo {
         val meta = LinkedHashMap<String, Any?>()

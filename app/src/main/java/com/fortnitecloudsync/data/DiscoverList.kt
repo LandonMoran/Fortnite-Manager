@@ -94,6 +94,22 @@ data class DiscoverPanel(
     val rows: List<DiscoverRow>
 )
 
+/** What a failed Discover refresh leaves on screen: the list, and one true sentence. */
+data class DiscoverRefresh(val panels: List<DiscoverPanel>, val note: String)
+
+/**
+ * The result of a refresh that brought no panels.
+ *
+ * A good list from before stays: a failed refresh never throws it away. With no
+ * list at all the app shows its own modes and says so.
+ */
+fun afterFailedRefresh(kept: List<DiscoverPanel>): DiscoverRefresh =
+    if (kept.isEmpty()) {
+        DiscoverRefresh(emptyList(), DiscoverList.FALLBACK_SENTENCE)
+    } else {
+        DiscoverRefresh(kept, DiscoverList.REFRESH_FAILED_SENTENCE)
+    }
+
 /** What a tap on one row does: start that link code. */
 sealed class DiscoverTap {
 
@@ -123,6 +139,14 @@ object DiscoverList {
     /** Said when the live list cannot be read. One sentence, no code and no status. */
     const val FALLBACK_SENTENCE =
         "Fortnite's live mode list could not be loaded. Showing the app's own modes."
+
+    /**
+     * Said when a Refresh failed but the list from before is still on screen. The
+     * old list is not thrown away, so the sentence must not promise the app's own
+     * modes and must not claim the list is gone.
+     */
+    const val REFRESH_FAILED_SENTENCE =
+        "Fortnite's live mode list could not be refreshed. The list from before stays."
 
     /** Said for a Creative island row: a tap starts it. */
     const val ISLAND_SENTENCE = "Choose this island to start it."

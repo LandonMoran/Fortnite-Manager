@@ -28,9 +28,9 @@ data class SpriteReading(
     val dust: Int?,
     /** The plain name of his starter Sprite, when the module metadata named one. */
     val starter: String?,
-    /** The season code the app opens on, or null when the catalogue was not read. */
+    /** The season code the reply marks as this season's, or null when it marks none. */
     val currentSeasonCode: String? = null,
-    /** `Infinite Season 1`. */
+    /** The words for that season, from the reply. */
     val currentSeasonName: String = "",
     /** How many Sprites the catalogue lists for that season. */
     val seasonTotal: Int? = null,
@@ -51,12 +51,9 @@ data class SpriteReading(
  * It is read only. Nothing here claims, extracts, equips or buys anything, and
  * every call is a GET except the one POST that mints the token.
  *
- * One read answers both views. This season's Sprites and every season's Sprites
- * come from the same inventory call, so showing a past season is a display
- * choice and never a second network call.
- *
  * The inventory is read once per read; the catalogue and the token are kept for
  * the session, because the catalogue is 1.4 MB and never changes within a day.
+ * A catalogue that failed is not kept, so the next read tries it again.
  */
 class SpritesService(
     private val transport: PartyTransport,
@@ -87,7 +84,9 @@ class SpritesService(
             val entry = names?.sprite(owned.key)
             SpriteFact(
                 key = owned.key,
-                name = entry?.name ?: SpriteKey.plain(owned.key),
+                // A blank catalogue name is no name. It must never reach a row,
+                // because a row that starts with a comma says nothing at all.
+                name = entry?.name?.takeIf { it.isNotBlank() } ?: SpriteKey.plain(owned.key),
                 level = owned.xp?.let { SpriteLevels.level(it) },
                 mastered = owned.mastered,
                 seasonCode = entry?.seasonCode,
@@ -96,7 +95,7 @@ class SpritesService(
             )
         }
         val starter = inventory.starterKey?.let { key ->
-            names?.name(key) ?: SpriteKey.plain(key)
+            names?.name(key)?.takeIf { it.isNotBlank() } ?: SpriteKey.plain(key)
         }
         return SpriteReading(
             sprites = sprites,

@@ -2,6 +2,7 @@ package com.fortnitecloudsync.sprites
 
 import com.fortnitecloudsync.eosparties.Json
 import com.fortnitecloudsync.eosparties.PartyRequest
+import java.util.Locale
 
 /**
  * One Sprite in the free catalogue: the keys that name it, and the season it came
@@ -40,8 +41,8 @@ data class CatalogSprite(
  * Chapter 7 Sprite carries it and is not this season's.
  *
  * A reply that marks no season at all claims none: [currentSeasonCode] is null,
- * so the screen shows every Sprite and filters nothing, instead of inventing a
- * season from the newest number it sees.
+ * so no season is claimed anywhere, instead of inventing one from the newest
+ * number it sees.
  *
  * The answer is data. Nothing in it is run or followed.
  */
@@ -52,11 +53,16 @@ class SpriteCatalog internal constructor(
     val currentSeasonCode: String?
 ) {
 
-    /** The catalogue's entry for one inventory key, or null when it lists none. */
-    fun sprite(key: String): CatalogSprite? = byKey[key]
+    /**
+     * The catalogue's entry for one inventory key, or null when it lists none.
+     * A key is matched without caring about case: the inventory and the catalogue
+     * write the same key with different capitals on some accounts, and a key that
+     * differs only in case is the same Sprite.
+     */
+    fun sprite(key: String): CatalogSprite? = byKey[normalize(key)]
 
     /** The plain name of one inventory key, or null when the catalogue has none. */
-    fun name(key: String): String? = byKey[key]?.name
+    fun name(key: String): String? = byKey[normalize(key)]?.name
 
     val size: Int get() = byKey.size
 
@@ -76,6 +82,13 @@ class SpriteCatalog internal constructor(
     }
 
     companion object {
+        /**
+         * One key as the map holds it: trimmed, and with no case. An empty key
+         * is no key, so it can never answer with a name.
+         */
+        internal fun normalize(key: String): String? =
+            key.trim().takeIf { it.isNotEmpty() }?.lowercase(Locale.US)
+
         const val BASE_URL = "https://prod.fn-api.cc"
         const val PATH = "/v1/sprites"
 
@@ -88,7 +101,9 @@ class SpriteCatalog internal constructor(
                 "Accept" to "application/json",
                 "User-Agent" to userAgent
             ),
-            body = null
+            body = null,
+            // The catalogue is about 1.4 MB plain, so gzip is asked for by name.
+            gzip = true
         )
 
         /**
@@ -107,7 +122,10 @@ class SpriteCatalog internal constructor(
                 val name = Json.text(sprite["name"])?.trim().orEmpty()
                 val id = Json.text(sprite["id"])
                 val seasonCode = Json.text(sprite["season"])?.trim()?.takeIf { it.isNotEmpty() }
+                // The reply's own words for the season. When it sends none, the
+                // code is spelled out, so a heading is never a code.
                 val seasonLabel = Json.text(sprite["released"])?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: seasonCode?.let { SpriteSeasons.words(it) }
                 val entry = CatalogSprite(
                     key = id.orEmpty(),
                     name = name,
@@ -115,16 +133,23 @@ class SpriteCatalog internal constructor(
                     seasonLabel = seasonLabel,
                     dexNumber = number(sprite["dexNumber"])
                 )
-                if (id != null) {
-                    if (name.isNotEmpty()) sprites.add(entry)
-                    names[id] = entry
+                // A Sprite with no name of its own is not stored as a name, so
+                // the row falls back to the plain words of the key.
+                val normalizedId = id?.let { normalize(it) }
+                if (normalizedId != null && name.isNotEmpty()) {
+                    sprites.add(entry)
+                    names[normalizedId] = entry
                 }
                 for (rawVariant in Json.listOrNull(sprite["variants"]).orEmpty()) {
                     val variant = Json.mapOrNull(rawVariant) ?: continue
-                    val key = Json.text(variant["id"]) ?: continue
+                    val variantId = Json.text(variant["id"]) ?: continue
+                    val normalizedVariant = normalize(variantId) ?: continue
                     val variantName = Json.text(variant["name"])?.trim().orEmpty()
                     // A variant with no name of its own keeps the Sprite's name.
-                    names[key] = entry.copy(key = key, name = variantName.ifEmpty { name })
+                    val spoken = variantName.ifEmpty { name }
+                    if (spoken.isNotEmpty()) {
+                        names[normalizedVariant] = entry.copy(key = variantId, name = spoken)
+                    }
                 }
                 // A Sprite Epic still releases this season marks that season.
                 if (seasonCode != null && sprite["fromPreviousSeason"] == false) {

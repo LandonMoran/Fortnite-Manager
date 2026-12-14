@@ -25,7 +25,8 @@ data class PresenceUiState(
     val busy: Boolean = false,
     val checked: Boolean = false,
     val sentence: String? = null,
-    val mode: String = "not in a party",
+    /** The mode the playlist named. Null when the record named none the app knows. */
+    val mode: String? = null,
     val inMatch: Boolean = false,
     val countdown: String? = null,
     val countdownId: Long = 0L,
@@ -42,11 +43,85 @@ data class PresenceUiState(
 /** The words a failed presence read uses. Full sentences, no code and no id. */
 object PresenceWords {
 
-    /** Said when a read failed and Epic named why, such as `429`. */
-    fun failed(reason: String?): String {
+    /**
+     * Said when a read failed. Epic's own answer is the reason whenever Epic gave
+     * one, such as `429`; otherwise [detail] says what stopped the read.
+     */
+    fun failed(reason: String?, detail: String? = null): String {
         val why = reason?.trim().orEmpty()
-        if (why.isEmpty()) return "The presence read failed. Nothing was read about your match."
-        return "The presence read failed. Epic's answer was " + why + "."
+        if (why.isNotEmpty()) return "The presence read failed. Epic's answer was " + why + "."
+        val what = detail?.trim().orEmpty()
+        if (what.isEmpty()) return "The presence read failed. Nothing was read about your match."
+        return "The presence read failed. $what"
+    }
+
+    /**
+     * Said when Epic sent his own record and that record holds no players-left
+     * number: he is in the lobby, in a menu, or the match has ended.
+     *
+     * That is a reading, not a failed read, so it is never said as a failure.
+     */
+    const val NOT_IN_MATCH = "You are not in a match."
+
+    /** Said when the record is in a match but carried no players-left number. */
+    const val NO_NUMBER_IN_MATCH = "You are in a match, but Epic sent no players left."
+}
+
+/**
+ * The presence token, kept for the sign-in it belongs to.
+ *
+ * The token used to be kept for the whole run, so a new sign-in, or a different
+ * account, kept reading with the old one. The cache holds a key built from the
+ * account and the Epic token, and that key is never logged, spoken or saved.
+ */
+internal class PresenceAuthCache(private val make: () -> PresenceAuth) {
+
+    private var key: String? = null
+    private var auth: PresenceAuth? = null
+
+    @Synchronized
+    fun of(account: String, epicToken: String): PresenceAuth {
+        val wanted = account + "\u0000" + epicToken
+        val held = auth
+        if (held != null && key == wanted) return held
+        val fresh = make()
+        auth = fresh
+        key = wanted
+        return fresh
+    }
+}
+
+/**
+ * One poll loop at a time.
+ *
+ * A stop followed by a start is two different loops. The old loop may still be in
+ * its half-second sleep when the new one starts, so a plain flag let both run and
+ * doubled the reads. Each loop carries the token it was given, and a token stops
+ * being valid at the next stop, so a stopped loop can never read again.
+ */
+internal class PollGate {
+
+    @Volatile
+    private var generation = 0L
+    private var running = false
+
+    /** The token for a new loop, or null when one already runs. */
+    @Synchronized
+    fun start(): Long? {
+        if (running) return null
+        running = true
+        generation += 1
+        return generation
+    }
+
+    /** True while [token] is the loop that may run. */
+    fun runs(token: Long): Boolean = generation == token
+
+    /** Stop the running loop for good. A later start gets a new token. */
+    @Synchronized
+    fun stop() {
+        running = false
+        generation += 1
     }
 }
 
@@ -93,7 +168,8 @@ object PresenceController {
     private var polling = false
 
     private var pollThread: Thread? = null
-    private var auth: PresenceAuth? = null
+    private val gate = PollGate()
+    private val authCache = PresenceAuthCache { PresenceAuth(UrlConnectionTransport()) }
 
     /** The screen is on, so a poll may run. */
     fun setScreenOn(on: Boolean) {
@@ -102,10 +178,11 @@ object PresenceController {
 
     /** Begin the poll loop. A second call does nothing. */
     fun startPolling() {
-        if (polling) return
+        // One loop only: a start while one runs is the same loop, not a second one.
+        val token = gate.start() ?: return
         polling = true
         lastChangeAt.set(System.currentTimeMillis())
-        val thread = Thread({ loop() }, "presence-poll").apply { isDaemon = true }
+        val thread = Thread({ loop(token) }, "presence-poll").apply { isDaemon = true }
         pollThread = thread
         thread.start()
     }
@@ -114,6 +191,9 @@ object PresenceController {
     fun stopPolling() {
         polling = false
         pollThread = null
+        // The stopped loop's token is dead, even if the loop is mid-sleep, so a
+        // start right after this one can never leave two loops reading.
+        gate.stop()
     }
 
     /** One read now, for the Refresh control. It says so while it runs. */
@@ -129,8 +209,8 @@ object PresenceController {
         }, "presence-read").apply { isDaemon = true }.start()
     }
 
-    private fun loop() {
-        while (polling) {
+    private fun loop(token: Long) {
+        while (polling && gate.runs(token)) {
             if (!screenOn.get()) {
                 sleep(SLICE_MS)
                 continue
@@ -150,7 +230,7 @@ object PresenceController {
             }
             var waited = 0L
             val interval = intervalMs()
-            while (polling && screenOn.get() && waited < interval) {
+            while (polling && gate.runs(token) && screenOn.get() && waited < interval) {
                 sleep(SLICE_MS)
                 waited += SLICE_MS
             }
@@ -179,24 +259,57 @@ object PresenceController {
         }
 
         try {
-            val token = auth ?: PresenceAuth(UrlConnectionTransport()).also { auth = it }
+            // The token is kept for this sign-in only: a new sign-in, or another
+            // account, gets a fresh one.
+            val presenceAuth = authCache.of(account, epic)
             val reader = PresenceReader(
                 rest = PresenceRest(UrlConnectionTransport()),
                 accountId = account,
-                presenceToken = { token.token(epic) }
+                presenceToken = { presenceAuth.token(epic) }
             )
             val result = reader.read()
             val now = System.currentTimeMillis()
-            // No number means the read failed. That is said as a failure, never
-            // as `Not in a match`: a match was not read at all.
-            if (result.playersLeft == null) {
+            // No record at all is a failed read. That is said as a failure, never
+            // as `Not in a match`: a match was not read at all. The note is a log
+            // line, so it is never spoken: only Epic's own answer, or the plain
+            // detail of what stopped the read.
+            if (result.record == null) {
                 _state.value = _state.value.copy(
                     busy = false,
                     checked = true,
                     playersLeft = null,
                     sentence = null,
                     inMatch = false,
-                    failure = PresenceWords.failed(result.note)
+                    failure = PresenceWords.failed(result.reason, result.detail)
+                )
+                return
+            }
+            // The record is his own and it holds no number. A lobby has none, so
+            // this is a reading about the match and not a failed read.
+            if (result.playersLeft == null) {
+                // The countdown is fed this reading too, so a lobby never clears
+                // the last countdown sentence.
+                val line = countdown.onReading(result.record, now)
+                val spoken = line.takeIf { CountdownSetting.enabled }
+                val id = if (spoken != null) {
+                    countdownIds.incrementAndGet()
+                } else {
+                    _state.value.countdownId
+                }
+                _state.value = _state.value.copy(
+                    busy = false,
+                    checked = true,
+                    playersLeft = null,
+                    sentence = if (result.inMatch) {
+                        PresenceWords.NO_NUMBER_IN_MATCH
+                    } else {
+                        PresenceWords.NOT_IN_MATCH
+                    },
+                    mode = modeOf(result),
+                    inMatch = result.inMatch,
+                    failure = null,
+                    countdown = spoken ?: _state.value.countdown,
+                    countdownId = id
                 )
                 return
             }
@@ -213,7 +326,7 @@ object PresenceController {
                 busy = false,
                 checked = true,
                 sentence = result.spoken,
-                mode = result.mode.label,
+                mode = modeOf(result),
                 inMatch = result.inMatch,
                 countdown = spoken ?: _state.value.countdown,
                 countdownId = id
@@ -230,6 +343,13 @@ object PresenceController {
             )
         }
     }
+
+    /**
+     * The mode the playlist named, or null when it named none the app knows. The
+     * tab then says the mode is not known, never `Unknown mode`.
+     */
+    private fun modeOf(reading: com.fortnitecloudsync.presence.PresenceReading): String? =
+        reading.mode.takeIf { it != com.fortnitecloudsync.presence.MatchMode.UNKNOWN }?.label
 
     private fun sleep(ms: Long) {
         try {

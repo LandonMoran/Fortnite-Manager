@@ -32,14 +32,22 @@ import com.fortnitecloudsync.data.ShopPart
 import com.fortnitecloudsync.data.ShopPurchaseLine
 import com.fortnitecloudsync.data.ShopUiState
 import com.fortnitecloudsync.data.ShopWording
+import com.fortnitecloudsync.data.refundQuestion
 
-/** The tab's first line: the shop, then its count. */
+/**
+ * The tab's first line: the shop, the part that is open, then the count of the
+ * rows under it. The count is the list on screen, so it never promises more
+ * offers than he can reach.
+ */
 internal fun shopHeading(state: ShopUiState): String = when {
     state.busy -> "Item shop. Reading the offers from your Epic account."
     !state.loaded -> "Item shop. Not read yet."
+    state.part == ShopPart.PURCHASES -> "Item shop. Purchases."
     else -> {
-        val offers = state.daily.size + state.featured.size
-        if (offers == 1) "Item shop. 1 offer from your Epic account." else "Item shop. $offers offers from your Epic account."
+        val offers = state.lines.size
+        val part = state.part.label
+        if (offers == 1) "Item shop. $part, 1 offer from your Epic account."
+        else "Item shop. $part, $offers offers from your Epic account."
     }
 }
 
@@ -119,7 +127,15 @@ internal fun LazyListScope.purchasesSection(state: ShopUiState, actions: ShopAct
         item { Text("Reading your purchase history.", style = MaterialTheme.typography.bodyMedium) }
     }
     if (!state.purchasesBusy && state.purchases.isEmpty()) {
-        item { Text("No purchases yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        // An empty list is only "no purchases" when the history was read. After a
+        // failed read the list is empty because nothing came back, and saying he
+        // never bought anything would be a fact the app does not have.
+        item {
+            Text(
+                ShopWording.purchasesEmptyLine(state.refundsUsed),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
     items(state.purchases, key = { it.purchaseId }) { purchase ->
         PurchaseRow(purchase, actions)
@@ -152,8 +168,8 @@ internal fun PurchaseRow(purchase: ShopPurchaseLine, actions: ShopActions) {
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .semantics {
-                        contentDescription = "Refund ${purchase.name} for ${purchase.totalText}. " +
-                            "Asks you to confirm first."
+                        contentDescription = refundQuestion(purchase.name, purchase.totalText) +
+                            " Asks you to confirm first."
                     }
             ) { Text("Refund ${purchase.name}") }
         }
@@ -205,7 +221,7 @@ internal fun BuyConfirmDialog(state: ShopUiState, actions: ShopActions) {
 /** The one question a refund asks. */
 @Composable
 internal fun RefundDialog(purchase: ShopPurchaseLine, actions: ShopActions) {
-    val question = "Refund ${purchase.name} for ${purchase.totalText}?"
+    val question = refundQuestion(purchase.name, purchase.totalText)
     AlertDialog(
         onDismissRequest = actions.cancelRefund,
         title = {

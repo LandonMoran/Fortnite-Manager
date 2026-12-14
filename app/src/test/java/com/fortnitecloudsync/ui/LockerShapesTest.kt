@@ -9,6 +9,7 @@ import com.fortnitecloudsync.locker.ProfileItem
 import com.fortnitecloudsync.locker.ProfileVariant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,13 +52,25 @@ class LockerShapesTest {
     }
 
     @Test
+    fun theUnarchiveFindsTheItemByItsTemplateId() {
+        val items = mapOf("guid-one" to plainRecord)
+
+        // The profile is keyed by guid, so a lookup by guid alone would miss it.
+        assertEquals(
+            "guid-one",
+            lockerProfileItem(items, "AthenaCharacter:Character_LethalPoison")?.itemId
+        )
+        assertNull(lockerProfileItem(items, "AthenaBackpack:backpack_one"))
+        assertNull(lockerProfileItem(null, "AthenaCharacter:Character_LethalPoison"))
+    }
+
+    @Test
     fun anItemThatIsOnlyATemplateIdIsStillSaid() {
         val rows = lockerItemLines(skin, listOf(item("AthenaCharacter:")), null, "")
 
         val row = rows.single()
         assertEquals("an unnamed item", row.name)
-        assertTrue("a row always has words", row.name.isNotBlank())
-        assertFalse("no double space", equipSentence(row.name).contains("  "))
+        assertEquals("Equip an unnamed item now", equipSentence(row.name))
     }
 
     @Test
@@ -166,7 +179,6 @@ class LockerShapesTest {
     fun aPresetLineFromTheOldShapeStillHasAKey() {
         val old = LockerPresetLine(0, "Main")
 
-        assertTrue(old.key.isNotBlank())
-        assertTrue(old.key.contains("0"))
+        assertEquals("preset-0-Main", old.key)
     }
 }

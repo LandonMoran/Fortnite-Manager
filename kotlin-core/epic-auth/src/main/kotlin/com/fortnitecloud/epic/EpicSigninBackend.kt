@@ -27,6 +27,9 @@ const val MAX_AUTO_ATTEMPTS = 2
 const val NOT_SIGNED_IN =
     "Epic says you are not signed in to Fortnite yet. Sign in on the page, then try again."
 
+/** Said when a page cannot be read, so sign-in never stops without a word. */
+const val PAGE_UNREADABLE = "Epic's page could not be read. Try again."
+
 object EpicSigninBackend {
     private var asked = 0
 
@@ -62,10 +65,24 @@ object EpicSigninBackend {
         return try {
             reply(url ?: "", text ?: "", source ?: "")
         } catch (error: Exception) {
-            // A broken page must not break sign-in.
-            wait(url ?: "")
+            // A broken page must not break sign-in, and it must not stop it silently either:
+            // the app gets one plain sentence that says what happened.
+            pageError(url)
         }
     }
+
+    /**
+     * The answer for a page the reader could not handle: one plain sentence, and the page
+     * without its query, so no sign-in code is repeated.
+     */
+    internal fun pageError(url: String?): String = PyJson.dumps(
+        linkedMapOf(
+            "ok" to false,
+            "action" to "wait",
+            "message" to PAGE_UNREADABLE,
+            "page" to safeUrl(url ?: ""),
+        )
+    )
 
     private fun reply(url: String, text: String, source: String): String {
         val page = safeUrl(url)

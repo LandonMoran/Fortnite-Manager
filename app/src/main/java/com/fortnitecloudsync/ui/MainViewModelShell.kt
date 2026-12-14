@@ -21,10 +21,12 @@ import com.fortnitecloudsync.data.DiscoverFeed
 import com.fortnitecloudsync.data.DiscoverList
 import com.fortnitecloudsync.data.DiscoverRow
 import com.fortnitecloudsync.data.DiscoverTap
+import com.fortnitecloudsync.data.afterFailedRefresh
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
+import com.fortnitecloudsync.data.LauncherClient
 import com.fortnitecloudsync.data.ModeCatalog
 import com.fortnitecloudsync.data.GameMode
 import com.fortnitecloudsync.data.ModeChange
@@ -52,6 +54,7 @@ import com.fortnitecloudsync.data.token.SignInProof
 import com.fortnitecloudsync.data.model.FortniteSetting
 import com.fortnitecloudsync.data.model.SettingsGroup
 import com.fortnitecloudsync.data.model.SettingsTab
+import com.fortnitecloud.discovery.DiscoverySignInException
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.ModeSearch
 import com.fortnitecloud.discovery.UrlConnectionTransport as DiscoveryTransport
@@ -253,6 +256,18 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     }
                     now = now.copy(fill = chosenFill)
                 }
+                // A privacy write carries the invite permission. It is never
+                // guessed: when the app has not read it, one read is made first,
+                // and an unknown value sends nothing.
+                val invite = if (privacy != null) {
+                    invitePermission ?: readInvitePermission(account.orEmpty())
+                } else {
+                    null
+                }
+                if (privacy != null && invite == null) {
+                    speak(PartyPrivacy.INVITE_NOT_READ)
+                    return@launchWithLoading
+                }
                 speak(ChangeVoice.now(now))
                 // Let the sentence be read before the first request starts.
                 delay(1_200)
@@ -272,7 +287,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     },
                     setPrivacy = { joinability ->
                         PartyPrivacy({ Session.epicToken() }, { account })
-                            .set(joinability, invitePermission ?: InvitePermission.ANY_MEMBER)
+                            .set(joinability, invite ?: InvitePermission.ANY_MEMBER)
                     },
                     readBack = {
                         readBackNow(target.name, team.key, pending.fill, privacy)
@@ -326,6 +341,13 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         launchWithLoading {
             try {
                 val account = Session.accountId() ?: return@launchWithLoading
+                // The invite permission is read before anything is sent, so a
+                // missing value stops the change instead of overwriting it.
+                val invite = invitePermission ?: readInvitePermission(account)
+                if (invite == null) {
+                    speak(PartyPrivacy.INVITE_NOT_READ)
+                    return@launchWithLoading
+                }
                 val report = withContext(Dispatchers.IO) {
                     ModeSwitch(
                         tokenProvider = { Session.launchToken() },
@@ -338,7 +360,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 val join = if (private) Joinability.INVITE_ONLY else Joinability.OPEN
                 val privacy = withContext(Dispatchers.IO) {
                     PartyPrivacy({ Session.epicToken() }, { account })
-                        .set(join, invitePermission ?: InvitePermission.ANY_MEMBER)
+                        .set(join, invite)
                 }
                 speak(
                     if (privacy.ok) {
@@ -397,14 +419,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
 
     /** One tap on a search result: the same steps as a Discover row. */
     fun switchToResult(result: ModeResult) {
-        openTarget(
-            DiscoverRow(
-                code = result.code,
-                title = result.title.ifBlank { DiscoverList.spokenName(result.code) },
-                playersNow = result.playersNow,
-                teamSize = result.teamSize
-            )
-        )
+        openTarget(discoverSearchRow(result))
     }
 
     internal suspend fun afterModeSwitch() {
@@ -426,8 +441,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             return
         }
         val account = Session.accountId() ?: return
-        val token = Session.epicToken().orEmpty()
-        val local = ModeSearch(DiscoveryTransport(), token, "", account).searchLocal(query)
+        // The local list needs no token. Asking for one here could renew it on the typing
+        // thread, so typing stays offline and instant.
+        val local = ModeSearch(DiscoveryTransport(), "", "", account).searchLocal(query)
         _state.value = _state.value.copy(searchResults = local, searchBusy = false)
     }
 
@@ -435,19 +451,42 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     fun searchLive() {
         val query = _state.value.searchQuery.trim()
         if (query.isBlank()) return
-        val account = Session.accountId() ?: return
+        val account = Session.accountId()
         val token = Session.epicToken().orEmpty()
+        // A typed code needs a signed-in account and a discovery token. Nothing is
+        // sent with no auth, and the code case says the one sentence for it.
+        if (account == null || token.isBlank()) {
+            if (ModeSearch.looksLikeCode(query)) speak(DiscoverySignInException.LOOKUP)
+            return
+        }
         _state.value = _state.value.copy(searchBusy = true)
         viewModelScope.launch {
-            val live = withContext(Dispatchers.IO) {
+            val attempt = withContext(Dispatchers.IO) {
                 runCatching {
-                    ModeSearch(DiscoveryTransport(), token, "", account).search(query)
-                }.getOrNull()
+                    val transport = DiscoveryTransport()
+                    // A typed code needs the discovery token for its player count.
+                    // The app asks for one first, so a lookup never goes out with
+                    // no auth; when Epic gives none, nothing is sent and one
+                    // sentence says why.
+                    val discoveryToken = if (ModeSearch.looksLikeCode(query)) {
+                        val branch = LauncherClient(transport).liveBranch() ?: DiscoverFeed.BRANCH_44
+                        ModeSearch(transport, token, "", account).fetchDiscoveryAccessToken(branch)
+                    } else {
+                        ""
+                    }
+                    ModeSearch(transport, token, discoveryToken, account).search(query)
+                }
             }
             if (_state.value.searchQuery.trim() != query) return@launch
+            val live = attempt.getOrNull()
             if (live == null) {
                 _state.value = _state.value.copy(searchBusy = false)
-                speak("Live search is not available. Showing your modes.")
+                // A missing discovery token has its own sentence; every other
+                // failure keeps the line the tab had before.
+                speak(
+                    (attempt.exceptionOrNull() as? DiscoverySignInException)?.sentence
+                        ?: "Live search is not available. Showing your modes."
+                )
             } else {
                 _state.value = _state.value.copy(searchResults = live, searchBusy = false)
             }
@@ -480,13 +519,15 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 runCatching { feed.load() }.getOrNull()
             }.orEmpty()
             if (panels.isEmpty()) {
-                // One short sentence, and the app's own modes under it.
-                log(DiscoverList.FALLBACK_SENTENCE)
+                // A failed refresh keeps the good list from before, and the
+                // sentence says which of the two it is.
+                val kept = afterFailedRefresh(_state.value.discoverPanels)
+                log(kept.note)
                 _state.value = _state.value.copy(
-                    discoverPanels = emptyList(),
+                    discoverPanels = kept.panels,
                     discoverLoading = false,
                     discoverLoaded = true,
-                    discoverNote = DiscoverList.FALLBACK_SENTENCE
+                    discoverNote = kept.note
                 )
             } else {
                 _state.value = _state.value.copy(
@@ -523,9 +564,12 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         val target = ChangeTarget.row(row)
         _state.value = _state.value.copy(shell = _state.value.shell.choose(target))
         speak(target.kindSpoken)
-        // A record with no team size offers none, so only privacy is asked.
+        // A record with no team size offers none, so the team size he already
+        // plays is used. One playlist code serves every team size, and a change
+        // with no team size could never be sent.
         if (target.teams.isEmpty()) {
-            _state.value = _state.value.copy(shell = _state.value.shell.startChange(null))
+            val team = startTeam(row, usual.teamKey)
+            _state.value = _state.value.copy(shell = _state.value.shell.startChange(team))
         }
     }
 
@@ -580,6 +624,38 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
     }
 
+    // The cloud file list ---------------------------------------------------------
+
+    /**
+     * Read the cloud file list. The settings editor needs it to find the settings
+     * file that Epic holds, so the list stays a small read with no screen of its
+     * own. Nothing is downloaded, uploaded or deleted from here.
+     */
+    internal suspend fun refreshFilesInternal() {
+        if (!authRepository.isAuthenticated) {
+            log("Not signed in to Epic. Sign in to Epic, then refresh the file list.")
+            return
+        }
+        log("Reading your Epic cloud storage file list now.")
+        cloudRepository.listFiles(true)
+            .onSuccess { (files, filteredCount) ->
+                val msg = if (filteredCount > 0) {
+                    "Found ${files.size} files in cloud storage (filtered $filteredCount restricted files)"
+                } else {
+                    "Found ${files.size} files in cloud storage"
+                }
+                log(msg)
+                _state.value = _state.value.copy(
+                    cloudFiles = files,
+                    cloudStatus = "Cloud sync: ${files.size} files, checked at " +
+                        timestampFormat.format(Date())
+                )
+            }
+            .onFailure { e ->
+                log("Failed to list files: ${e.message}")
+            }
+    }
+
     /**
      * Keep the party facts Home reads. The mode line is built from these alone,
      * so a saved value can never stand in for the live party.
@@ -623,6 +699,19 @@ internal object FillForChange {
     fun of(chosen: Fill?, live: Fill?, saved: Boolean?): Fill? =
         chosen ?: live ?: saved?.let { if (it) Fill.ON else Fill.OFF }
 }
+
+/**
+ * One search result, as the Discover row a tap starts.
+ *
+ * A result whose title is blank is not named from its code: a mnemonic is a code,
+ * not a name, so the row says it has no name.
+ */
+internal fun discoverSearchRow(result: ModeResult): DiscoverRow = DiscoverRow(
+    code = result.code,
+    title = result.title.trim().ifBlank { DiscoverList.UNNAMED_ROW },
+    playersNow = result.playersNow,
+    teamSize = result.teamSize
+)
 
 /** The live party facts Home reads: the playlist, the team size and Fill. */
 data class LivePartyFacts(val playlist: String, val team: String, val fill: Fill?)

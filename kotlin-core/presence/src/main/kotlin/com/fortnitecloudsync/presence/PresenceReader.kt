@@ -20,7 +20,17 @@ data class PresenceReading(
     val source: PresenceSource,
     val note: String = "",
     /** The whole record, so the countdown can read the playlist and the zone. */
-    val record: PresenceRecord? = null
+    val record: PresenceRecord? = null,
+    /**
+     * Epic's own answer when it refused, such as `429`. Spoken as the reason the
+     * read failed, so a busy service and a broken one never sound the same.
+     */
+    val reason: String? = null,
+    /**
+     * One full sentence about a failure Epic gave no code for, such as a lost
+     * connection. Spoken after `The presence read failed.`.
+     */
+    val detail: String? = null
 ) {
     /** The one sentence for the screen, or null when there is no number. */
     val spoken: String? get() = PlayersLeftSpeech.line(playersLeft)
@@ -33,9 +43,32 @@ data class PresenceReading(
 
     val mode: MatchMode get() = MatchModes.fromPlaylist(playlist)
 
+    /**
+     * Epic's own answer code when the REST read was refused, or null.
+     *
+     * [note] is for the log: it names a record or a prop, which means nothing to
+     * his ear, so it is never spoken. Only a status code is short enough to say.
+     */
+    val refusedStatus: String?
+        get() = if (note.startsWith(REFUSED)) {
+            note.removePrefix(REFUSED).trim().ifBlank { null }
+        } else {
+            null
+        }
+
     companion object {
-        fun unavailable(accountId: String, note: String) =
-            PresenceReading(accountId, null, PresenceSource.NONE, note)
+        private const val REFUSED = "REST refused with "
+
+        fun unavailable(accountId: String, note: String, reason: String? = null, detail: String? = null) =
+            PresenceReading(
+                accountId = accountId,
+                playersLeft = null,
+                source = PresenceSource.NONE,
+                note = note,
+                record = null,
+                reason = reason,
+                detail = detail
+            )
     }
 }
 
@@ -60,16 +93,27 @@ class PresenceReader(
         val token = try {
             presenceToken()
         } catch (e: PresenceException) {
-            return PresenceReading.unavailable(accountId, e.spoken)
+            return PresenceReading.unavailable(accountId, e.spoken, detail = e.spoken)
         }
 
         return try {
             val answer = rest.read(token, accountId)
             if (!answer.isUsable) {
-                return PresenceReading.unavailable(accountId, "REST refused with ${answer.status}")
+                // Epic's own code is the reason, so the screen says 429 or 500 and
+                // never the same words for both.
+                return PresenceReading.unavailable(
+                    accountId = accountId,
+                    note = "REST refused with ${answer.status}",
+                    reason = answer.status.toString(),
+                    detail = "Epic refused the presence read with code ${answer.status}."
+                )
             }
             val record = answer.record
-                ?: return PresenceReading(accountId, null, PresenceSource.REST, "the answer has no self record")
+                ?: return PresenceReading.unavailable(
+                    accountId = accountId,
+                    note = "the answer has no self record",
+                    detail = "Epic sent no presence record for your account."
+                )
             PresenceReading(
                 accountId = accountId,
                 playersLeft = record.playersLeft,
@@ -82,9 +126,13 @@ class PresenceReader(
                 record = record
             )
         } catch (e: PresenceException) {
-            PresenceReading.unavailable(accountId, e.spoken)
+            PresenceReading.unavailable(accountId, e.spoken, detail = e.spoken)
         } catch (e: Exception) {
-            PresenceReading.unavailable(accountId, "the REST read failed")
+            PresenceReading.unavailable(
+                accountId = accountId,
+                note = "the REST read failed",
+                detail = "The connection failed during the read. Check your connection."
+            )
         }
     }
 }

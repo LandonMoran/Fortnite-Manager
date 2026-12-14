@@ -236,7 +236,6 @@ SDK way. The interval the service expects is unknown.
 ### 2.11 Routes that do not exist
 
 Each answered `404` to an unauthenticated probe (P):
-
 ```
 POST   {base}/parties/{partyId}/invites
 POST   {base}/parties/{partyId}/invitations/{accountId}
@@ -261,7 +260,7 @@ each read the port uses. `session.json` holds the owner's `eg1` token; the EAS
 token comes from 1.1.
 
 ```bash
-ACCOUNT=eb996fd7339542dbb00ffc511a8ba7fd
+ACCOUNT=0123456789abcdef0123456789abcdef
 PARTY=5a6fd95269ec4766ae448716a23a2191
 BASE=https://api.epicgames.dev/epic/party/internal/v2
 AUTH="Authorization: Bearer $EAS_TOKEN"

@@ -37,7 +37,17 @@ data class AppSettings(
     val askBeforeSwitch: Boolean = false,
     val announceJoinLeave: Boolean = true,
     val vibrateOnSwitch: Boolean = false,
-    val wording: Wording = Wording.SHORT
+    val wording: Wording = Wording.SHORT,
+    /**
+     * The settings file the editor used last. Not a choice on the page: the picker
+     * puts this file first, so it is one move away. Empty until a file is opened.
+     */
+    val settingsLastFile: String = "",
+    /**
+     * The party link. On keeps the foreground service reading while the app is
+     * away; off stops it and the notice leaves the shade.
+     */
+    val partyLinkOn: Boolean = true
 ) {
 
     /** The page size the list uses, always one of [PAGES]. */
@@ -50,7 +60,9 @@ data class AppSettings(
         ASK_BEFORE_SWITCH to onOff(askBeforeSwitch),
         ANNOUNCE_JOIN_LEAVE to onOff(announceJoinLeave),
         VIBRATE_ON_SWITCH to onOff(vibrateOnSwitch),
-        WORDING to wording.key
+        WORDING to wording.key,
+        SETTINGS_LAST_FILE to settingsLastFile,
+        PARTY_LINK to onOff(partyLinkOn)
     )
 
     companion object {
@@ -65,6 +77,8 @@ data class AppSettings(
         const val ANNOUNCE_JOIN_LEAVE = "announce-join-leave"
         const val VIBRATE_ON_SWITCH = "vibrate-on-switch"
         const val WORDING = "wording"
+        const val SETTINGS_LAST_FILE = "settings-last-file"
+        const val PARTY_LINK = "party-link"
 
         val DEFAULT = AppSettings()
 
@@ -79,7 +93,9 @@ data class AppSettings(
                 askBeforeSwitch = map.boolean(ASK_BEFORE_SWITCH, base.askBeforeSwitch),
                 announceJoinLeave = map.boolean(ANNOUNCE_JOIN_LEAVE, base.announceJoinLeave),
                 vibrateOnSwitch = map.boolean(VIBRATE_ON_SWITCH, base.vibrateOnSwitch),
-                wording = Wording.byKey(map[WORDING])
+                wording = Wording.byKey(map[WORDING]),
+                settingsLastFile = map[SETTINGS_LAST_FILE].orEmpty(),
+                partyLinkOn = map.boolean(PARTY_LINK, base.partyLinkOn)
             )
         }
 
@@ -117,7 +133,9 @@ class SharedPreferencesAppSettingsStore(context: Context) : AppSettingsStore {
                 AppSettings.ASK_BEFORE_SWITCH,
                 AppSettings.ANNOUNCE_JOIN_LEAVE,
                 AppSettings.VIBRATE_ON_SWITCH,
-                AppSettings.WORDING
+                AppSettings.WORDING,
+                AppSettings.SETTINGS_LAST_FILE,
+                AppSettings.PARTY_LINK
             ).mapNotNull { key -> prefs.getString(key, null)?.let { key to it } }
     )
 

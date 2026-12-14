@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- A renewal must finish when the screen goes off, so one read holds a
+         partial wake lock for its own short life. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Android 14 and 15 freeze a background app. This asks to be left alone. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 

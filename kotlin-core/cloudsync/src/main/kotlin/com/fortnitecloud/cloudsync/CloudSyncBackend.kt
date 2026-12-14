@@ -25,6 +25,10 @@ object CloudSyncBackend {
                 "access_token" to AUTH.accessToken,
                 "account_id" to AUTH.accountId,
                 "refresh_token" to AUTH.refreshToken,
+                // The same two keys the epic-auth sign-in answers with, so one reader works
+                // for both sign-in paths.
+                "expires_in" to AUTH.accessExpiresInSeconds,
+                "refresh_expires_in" to AUTH.refreshExpiresInSeconds,
             ),
         )
     }

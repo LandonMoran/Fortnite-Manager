@@ -18,6 +18,9 @@ class SpriteCatalogTest {
         assertEquals("https://prod.fn-api.cc/v1/sprites", request.url)
         assertEquals(null, request.body)
         assertTrue(request.headers.keys.none { it.equals("Authorization", ignoreCase = true) })
+        // The catalogue is about 1.4 MB plain, so gzip is asked for by name. This
+        // fails the moment the ask is dropped from the one request.
+        assertTrue("the catalogue was asked for without gzip", request.gzip)
     }
 
     @Test

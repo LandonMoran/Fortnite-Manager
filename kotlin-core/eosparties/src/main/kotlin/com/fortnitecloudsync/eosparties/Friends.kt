@@ -74,7 +74,11 @@ class Friends(
             null
         }
         if (root != null) return friendsIn(root["friends"])
-        return readFriendList().orEmpty()
+        val list = readFriendList()
+        // Neither route gave a list. An unreadable answer is a failed read, never
+        // an empty one: the tab says the read failed instead of `no friends`.
+        if (list == null) lastReadFailed = true
+        return list.orEmpty()
     }
 
     /** The list route: a bare list, with presence when Epic sends it. */
@@ -97,8 +101,18 @@ class Friends(
             fail(READING, response.status, PartyException.epicErrorCode(response.body))
             return null
         }
-        val list = runCatching { Json.listOrNull(Json.parse(response.body)) }.getOrNull()
-            ?: return null
+        val list = try {
+            Json.listOrNull(Json.parse(response.body))
+        } catch (e: Exception) {
+            null
+        }
+        if (list == null) {
+            // A 200 whose body is not a list is a failed read, not a list with no
+            // friends in it. The caller says the read failed and tries again.
+            lastReadFailed = true
+            log("Friends: $READING failed. The answer was not a list.")
+            return null
+        }
         return friendsIn(list)
     }
 

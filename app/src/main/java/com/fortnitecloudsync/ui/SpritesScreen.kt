@@ -46,12 +46,12 @@ import com.fortnitecloudsync.progress.SpritesText
  * module of the Magpie inventory, and under them this season's free list, read
  * once from the Sprite service, which needs no key and no token.
  *
- * His own Sprites open on this season only: the heading names the season and the
- * next line says `0 of the season's 10.` One control switches to every season,
- * where each season is a heading in words (`Chapter 7 Season 3, 2 Sprites`) and a
- * Sprite key the catalogue no longer lists keeps its place in the last group
- * (`Sprites Epic no longer lists, 1 Sprite`). Both views read the same inventory
- * answer, so the control sends nothing.
+ * Every Sprite he owns is on the screen the tab opens on, in groups by Chapter
+ * and Season: each group is a heading in words (`Chapter 7 Season 3, 2 Sprites`),
+ * newest first. There is no filter and no second view, so no Sprite of a past
+ * season is hidden behind a control. A Sprite the catalogue did not name keeps
+ * its place in the last group (`Sprites the catalogue did not name, 1 Sprite`),
+ * and Epic is never said to have dropped it: a missing name is not a lost list.
  *
  * The name of his Sprite is the catalogue's own name for the inventory key, so a
  * raw key such as `Water_Variant_Base` is never drawn and never said. The season's
@@ -68,8 +68,7 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
     val season by SpriteCatalogController.state.collectAsState()
 
     // Read his Sprites once, and the season's list once, the first time the tab
-    // opens. Neither is on a timer, and the switch between the two views of his
-    // Sprites reads nothing.
+    // opens. Neither is on a timer, and opening the tab again reads nothing.
     LaunchedEffect(Unit) {
         actions.load()
         SpriteCatalogController.load()
@@ -82,8 +81,7 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
     val top = rememberTabTop()
     // True only when his own Sprites are on the screen, so the note above the
     // season's list never talks about Sprites that are not there.
-    val ownShown = state.loaded &&
-        (if (state.showAll) state.groups.isNotEmpty() else state.lines.isNotEmpty())
+    val ownShown = state.loaded && state.groups.isNotEmpty()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -125,50 +123,26 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
             }
         }
 
-        // `0 of the season's 10.`, or `2 Sprites in 1 group.` in the all view.
+        // `2 Sprites in 1 group.`, counted from the one reply.
         if (state.countLine.isNotBlank()) {
             item { CountLine(state.countLine) }
-        }
-
-        // The one control, named for what it does next. It is one node, and it
-        // reads nothing: both views come from the one answer.
-        item {
-            OutlinedButton(
-                onClick = actions.toggleAll,
-                enabled = state.loaded,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .semantics { contentDescription = state.toggleLabel }
-            ) {
-                Text(state.toggleLabel, modifier = Modifier.clearAndSetSemantics { })
-            }
         }
 
         // One sentence, said once: the failure, or a real empty collection.
         item { Notice(state.notice) }
 
-        if (state.showAll) {
-            // One group per season, newest first, and Epic's dropped Sprites last.
-            // The rows of a group sit in one column, because a lazy list cannot
-            // hold another lazy list.
-            itemsIndexed(
-                state.groups,
-                key = { index, group -> "group-$index-${group.heading}" }
-            ) { _, group ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SpriteSectionHeading(group.heading)
-                    group.lines.forEach { line -> OwnedSpriteCard(line) }
-                }
+        // Every Sprite he owns, one group per Chapter and Season, newest first.
+        // The rows of a group sit in one column, because a lazy list cannot hold
+        // another lazy list. There is no filter and no second view, so nothing he
+        // owns is withheld from the screen the tab opens on.
+        itemsIndexed(
+            state.groups,
+            key = { index, group -> "group-$index-${group.heading}" }
+        ) { _, group ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SpriteSectionHeading(group.heading)
+                group.lines.forEach { line -> OwnedSpriteCard(line) }
             }
-        } else {
-            // One node per Sprite. Its inner text is cleared, so the sentence is
-            // said once and no name, level or state is read on its own.
-            items(state.lines, key = { it.key }) { line -> OwnedSpriteCard(line) }
-
-            // `0 of the season's 10.` never stands alone when he owns Sprites of
-            // other seasons: this line says how many, and the control shows them.
-            if (state.otherLine.isNotBlank()) item { ReferenceLine(state.otherLine) }
         }
 
         if (state.dustLine.isNotBlank()) item { ReferenceLine(state.dustLine) }
@@ -220,7 +194,7 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
                             modifier = Modifier.clearAndSetSemantics { }
                         )
                         Text(
-                            "Summon cost ${SpritesText.cost(sprite.summonCost)}",
+                            SpritesText.costLine(sprite.summonCost).trimEnd('.'),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.clearAndSetSemantics { }
@@ -241,7 +215,7 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
     }
 }
 
-/** `0 of the season's 10.` One node, one sentence. */
+/** `2 Sprites in 1 group.` One node, one sentence. */
 @Composable
 private fun CountLine(text: String) {
     Text(

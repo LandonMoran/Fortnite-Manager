@@ -56,14 +56,18 @@ object SeasonOffers {
      * True only when that pass's own season item holds this offer id in
      * `purchased_offers`. The compare ignores case, because the profile does not
      * promise the case the catalogue used.
+     *
+     * Null means the profile, or that pass's item, was not read. A claim that was
+     * sent and then not read back is not a failure: it may have gone through, so
+     * no caller may say that nothing changed.
      */
-    fun claimed(progress: AthenaProgress?, kind: SeasonPassKind, offerId: String): Boolean {
-        val offers = progress?.seasonItem(kind)?.purchasedOffers ?: return false
-        return offers.any { it.equals(offerId, ignoreCase = true) }
+    fun claimed(progress: AthenaProgress?, kind: SeasonPassKind, offerId: String): Boolean? {
+        val item = progress?.seasonItem(kind) ?: return null
+        return item.purchasedOffers.any { it.equals(offerId, ignoreCase = true) }
     }
 
     /** The Battle Pass's own offers, for the Battle Pass rows. */
-    fun claimed(progress: AthenaProgress?, offerId: String): Boolean =
+    fun claimed(progress: AthenaProgress?, offerId: String): Boolean? =
         claimed(progress, SeasonPassKind.BATTLE, offerId)
 
     /** The currency that pass holds now, or null when the profile is unknown. */
@@ -125,9 +129,41 @@ object ClaimText {
             "Claimed $name. ${PassesText.passCurrency(count, kind)} left."
         }
 
-    /** Said when Epic answered but the read-back does not hold the offer id. */
+    /**
+     * Said when Epic answered but the read-back does not hold the offer id.
+     *
+     * Only a read-back that worked may say this. A claim that was not read back is
+     * said by [sentUnread], because it may have spent his currency.
+     */
     fun unconfirmed(name: String): String =
         "Epic did not show $name as claimed. Nothing is changed."
+
+    /** Said when the claim was sent and the pass could not be read again. */
+    fun sentUnread(): String =
+        "The claim was sent. I could not read your pass again, so I do not know if it went through."
+
+    /** Said when no answer came back at all, so the claim may have arrived. */
+    fun noAnswer(): String =
+        "Epic sent no answer to the claim, so I do not know if it went through. " +
+            "Refresh your passes to see it."
+
+    /** Said when a claim is already running, so a second press sends nothing. */
+    fun claimBusy(): String =
+        "A claim is already running. Wait for it to finish before you claim again."
+
+    /**
+     * The one sentence after a claim, from what the read-back said.
+     *
+     * `true` is the pass holding the offer, `false` is a pass that was read and
+     * does not hold it, and null is a pass that was not read. Only the two answers
+     * about a real reading may say that nothing changed.
+     */
+    fun result(confirmed: Boolean?, name: String, count: Int?, kind: SeasonPassKind): String =
+        when (confirmed) {
+            true -> done(name, count, kind)
+            false -> unconfirmed(name)
+            null -> sentUnread()
+        }
 
     /** Said when a reward cannot be bought with the stars he holds. */
     fun tooDear(name: String, cost: Int, stars: Int): String =

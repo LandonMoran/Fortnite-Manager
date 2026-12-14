@@ -118,7 +118,9 @@ class ShopCallsTest {
 
         val history = ShopService(callsApi(transport)).history()
 
-        assertEquals(0, history.refundsUsed)
+        // A history that was not sent is not a count of zero: the screen says
+        // the count was not read.
+        assertEquals(null, history.refundsUsed)
         assertTrue(history.purchases.isEmpty())
     }
 

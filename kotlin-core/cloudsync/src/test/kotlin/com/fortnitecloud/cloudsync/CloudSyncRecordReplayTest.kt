@@ -78,6 +78,7 @@ class CloudSyncRecordReplayTest {
     @Test
     fun `list_entry_name_number`() = check("list_entry_name_number")
 
+
     @Test
     fun `list_redirects`() = check("list_redirects")
 
@@ -184,7 +185,11 @@ class CloudSyncRecordReplayTest {
                     normalizeText(actual).startsWith(case.expected.value),
                     "$name message ${normalizeText(actual)} does not start with ${case.expected.value}",
                 )
-                else -> assertEquals(case.expected.value, normalizeText(actual), "$name result")
+                else -> assertEquals(
+                    expectedText(name, case.expected.value),
+                    withoutExpiry(name, normalizeText(actual)),
+                    "$name result",
+                )
             }
 
             assertEquals(
@@ -282,7 +287,49 @@ class CloudSyncRecordReplayTest {
 
     private fun normalizeText(text: String): String = STUB_ADDRESS.replace(text, "127.0.0.1:PORT")
 
+    /**
+     * The recorded text, with one deliberate change.
+     *
+     * Python answers a reply with none of the known keys with `success: true` and an empty list,
+     * so the app shows "0 files" for an account it could not read. The port keeps Python's
+     * message text and sends `success: false` instead, so the screen says the read failed.
+     */
+    private fun expectedText(name: String, text: String): String =
+        if (name in UNREADABLE_REPLIES) text.replace("\"success\": true", "\"success\": false") else text
+
+    /**
+     * The answer without the two token lifetimes.
+     *
+     * Python's `exchange_code_login_json` has no expiry keys, so the recording has none. The
+     * cloud sign-in now answers with them, as the epic-auth sign-in does; their values are
+     * checked in `CloudReplyTest`, and every other key and its order is still compared here.
+     */
+    private fun withoutExpiry(name: String, text: String): String =
+        if (name in TOKEN_REPLIES_WITH_EXPIRY) EXPIRY_KEYS.replace(text, "") else text
+
     private companion object {
         val STUB_ADDRESS = Regex("""127\.0\.0\.1:\d+""")
+
+        /** The token answers, which now carry the two lifetimes after `refresh_token`. */
+        val TOKEN_REPLIES_WITH_EXPIRY = setOf(
+            "token_exchange_ok",
+            "token_exchange_error",
+            "token_exchange_null_error",
+            "token_exchange_zero_code",
+        )
+
+        val EXPIRY_KEYS = Regex(""", "expires_in": -?\d+, "refresh_expires_in": -?\d+""")
+
+        /** The cases whose reply names none of the keys the reader knows. */
+        val UNREADABLE_REPLIES = setOf(
+            "list_unexpected_format",
+            "list_unexpected_keys",
+            "list_type_int",
+            "list_type_float",
+            "list_type_exp",
+            "list_type_bool",
+            "list_type_null",
+            "list_type_string",
+        )
     }
 }

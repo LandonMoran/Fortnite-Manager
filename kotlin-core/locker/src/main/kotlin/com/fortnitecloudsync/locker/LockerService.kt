@@ -39,10 +39,17 @@ data class LockerPreset(
  */
 class LockerService(private val api: LockerApi) {
 
-    /** The active loadout group, one slot list per schema. */
+    /**
+     * The active loadout group, one slot list per schema.
+     *
+     * A body that is not the group is a failed read, not an empty locker. An
+     * empty locker would show him no items and let a write send one slot over the
+     * rest of his loadout.
+     */
     fun group(): LockerGroup {
         val response = api.request("GET", LockerApi.ACTIVE_LOADOUT_GROUP, null, "reading your locker")
-        return LockerGroup.parse(response.body)
+        return LockerGroup.parseAnswer(response.body)
+            ?: throw LockerException.fromMessage(null, LOCKER_UNREADABLE)
     }
 
     /**
@@ -60,7 +67,10 @@ class LockerService(private val api: LockerApi) {
     /** His saved presets, from GET /items. */
     fun presets(): List<LockerPreset> {
         val response = api.request("GET", LockerApi.ITEMS, null, "reading your presets")
-        val root = runCatching { Json.mapOrNull(Json.parse(response.body)) }.getOrNull() ?: return emptyList()
+        // A body that is not the answer is a failed read. Reading it as "no
+        // presets" told him the game holds none, which is a fact it never sent.
+        val root = Json.mapOrNull(runCatching { Json.parse(response.body) }.getOrNull())
+            ?: throw LockerException.fromMessage(null, PresetWords.READ_FAILED)
         return Json.listOrNull(root["loadoutPresets"]).orEmpty().mapNotNull { entry ->
             val preset = Json.mapOrNull(entry) ?: return@mapNotNull null
             val type = Json.text(preset["loadoutType"]).orEmpty()
@@ -135,17 +145,39 @@ class LockerService(private val api: LockerApi) {
         return current.withSchema(kind, slots)
     }
 
-    /** Put one preset's slot list into its schema, whole. */
+    /**
+     * Put one preset into its schema, over the slots he holds now.
+     *
+     * The service replaces a whole schema, so a preset that carries one slot must
+     * not delete the six other body slots. The list starts from the slots read
+     * now, and each preset slot replaces the slot with the same `slotTemplate`.
+     * A slot the preset does not carry stays as it is.
+     */
     fun applyPreset(preset: LockerPreset, accountHasItems: Boolean = false): LockerGroup {
         // A preset read that came back with no item would put an empty loadout
         // over his saved one, and the service would take it as a real choice.
         if (preset.slots.none { !it.isEmpty }) {
             throw LockerException.fromMessage(null, PRESET_EMPTY)
         }
+        // A type with no slot list here cannot be written: the schema name is not
+        // one of the three the game uses.
+        val kind = LockerSlots.bySchema(preset.loadoutType)
+            ?: throw LockerException.fromMessage(null, PRESET_UNKNOWN_TYPE)
         val current = loadedGroup(accountHasItems)
         LockerBackup.save(current)
-        writeSchema(preset.loadoutType, preset.slots, current.shuffle(preset.loadoutType))
+        val slots = merged(current.slotsFor(kind), preset.slots)
+        writeSchema(kind.schema, slots, current.shuffle(kind.schema))
         return group()
+    }
+
+    /** The current slots with each preset slot put in by its template. */
+    private fun merged(current: List<LockerSlot>, preset: List<LockerSlot>): List<LockerSlot> {
+        val slots = current.toMutableList()
+        for (slot in preset) {
+            val at = slots.indexOfFirst { it.slotTemplate == slot.slotTemplate }
+            if (at >= 0) slots[at] = slot else slots.add(slot)
+        }
+        return slots
     }
 
     /**
@@ -180,6 +212,13 @@ class LockerService(private val api: LockerApi) {
 
         /** Said when the preset itself carried no item. */
         const val PRESET_EMPTY = "That preset has no items, so your loadout was not changed."
+
+        /** Said when the locker read gave a body that is not a loadout group. */
+        const val LOCKER_UNREADABLE = "Your locker could not be read. Check your connection, then refresh the locker."
+
+        /** Said when a preset names a schema this app does not write. */
+        const val PRESET_UNKNOWN_TYPE =
+            "That preset is for a loadout type this app does not change, so nothing was changed."
     }
 }
 

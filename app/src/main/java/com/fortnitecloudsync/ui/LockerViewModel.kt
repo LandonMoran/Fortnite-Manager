@@ -185,13 +185,16 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             }
             try {
                 val loaded = withContext(Dispatchers.IO) {
-                    val items = LockerCatalog(access.api(account, bearer)).all()
+                    val owned = LockerCatalog(access.api(account, bearer)).read()
                     val itemsProfile = AthenaProfile(access.connection, { bearer }, account).items()
-                    items to itemsProfile
+                    owned to itemsProfile
                 }
-                cosmetics = loaded.first
+                cosmetics = loaded.first.items
                 profile = loaded.second.toMutableMap()
                 rebuildItems()
+                // A read that stopped at the page limit says so, so the list is
+                // never taken as his whole locker.
+                loaded.first.notice.takeIf { it.isNotBlank() }?.let { speak(it) }
             } catch (e: LockerException) {
                 _state.value = _state.value.copy(itemsBusy = false)
                 speak(e.speakable)
@@ -286,7 +289,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                         choice.copy(selected = choice.tag == tag)
                     }
                 )
-                speak("Equipped $name with the $tag style. It is on your character now.")
+                speak("Equipped $name with the ${styleWord(tag)} style. It is on your character now.")
             } catch (e: LockerException) {
                 speak(e.speakable)
             } catch (e: Exception) {

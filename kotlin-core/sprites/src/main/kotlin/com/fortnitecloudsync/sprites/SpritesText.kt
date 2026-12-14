@@ -48,47 +48,18 @@ object SpritesText {
     /** A real answer with no Sprite in it. */
     const val EMPTY = "You own no Sprites yet."
 
-    /** The heading when the catalogue could not say which season a Sprite came from. */
-    const val PLAIN_HEADING = "Your Sprites."
-
-    /** The heading of the all-seasons view. */
-    const val ALL_HEADING = "Your Sprites, all seasons."
-
-    /** The one control, named for what it does next. */
-    const val SHOW_ALL = "Show all my Sprites, including past seasons"
-
-    /** The same control when every season is already on screen. */
-    const val SHOW_SEASON = "Show only this season's Sprites"
-
-    /** The last group: a Sprite key the catalogue answered about and does not list. */
-    const val UNLISTED_GROUP = "Sprites Epic no longer lists"
+    /** The heading of his own Sprites, which are always grouped, never filtered. */
+    const val HEADING = "Your Sprites, grouped by Chapter and Season."
 
     /**
-     * The same group when the catalogue never answered: the app knows nothing
-     * about the Sprite's season, so it must not claim Epic dropped it.
+     * The last group: a Sprite the catalogue did not name, or did not answer
+     * about at all. It is never called a Sprite Epic dropped: a missing name is
+     * not proof that the list changed, and a catalogue that did not answer says
+     * nothing about his Sprites.
      */
     const val CATALOGUE_UNKNOWN_GROUP = "Sprites the catalogue did not name"
 
-    /** `Your Sprites, Infinite Season 1.` */
-    fun heading(seasonName: String): String = "Your Sprites, ${seasonName.trim().trimEnd('.')}."
-
-    /** The heading over his own Sprites when the season is not known. */
-    fun plainHeading(): String = PLAIN_HEADING
-
-    /**
-     * `2 of the season's 10.` The first number is what he owns from this season,
-     * the second is how many the catalogue lists for it.
-     */
-    fun seasonCount(owned: Int, total: Int?): String = when {
-        total == null -> "$owned of the season's Sprites."
-        total == 1 -> "$owned of the season's 1 Sprite."
-        else -> "$owned of the season's $total."
-    }
-
-    /** `2 Sprites.` Said when the season is not known, so no season is claimed. */
-    fun totalCount(count: Int): String = "$count " + if (count == 1) "Sprite." else "Sprites."
-
-    /** The all-seasons view: `2 Sprites in 1 group.` or `2 Sprites in 2 groups.` */
+    /** `2 Sprites in 1 group.` or `2 Sprites in 2 groups.` */
     fun allCount(count: Int, groups: Int): String = when {
         count == 0 -> "No Sprites."
         groups == 1 -> "$count " + (if (count == 1) "Sprite in 1 group." else "Sprites in 1 group.")
@@ -101,18 +72,15 @@ object SpritesText {
     /** `1 Sprite` or `3 Sprites` */
     fun countSprites(count: Int): String = "$count " + if (count == 1) "Sprite" else "Sprites"
 
-    /** One line that keeps his Sprites of other seasons from being invisible. */
-    fun others(count: Int): String =
-        if (count == 1) "You own 1 Sprite from another season."
-        else "You own $count Sprites from other seasons."
-
     /**
      * One owned Sprite in one sentence: its name, its level, and whether it is
      * mastered. `Water Sprite, level 1 of 5, not mastered.`
      */
     fun sprite(name: String, level: Int?, mastered: Boolean?): String {
         val parts = ArrayList<String>()
-        parts.add(name)
+        // A row never starts with a comma and never says a raw key: a Sprite with
+        // no name the catalogue gave is said as a plain Sprite.
+        parts.add(name.trim().ifBlank { "A Sprite" })
         if (level != null) {
             parts.add("level $level of ${SpriteLevels.MAX_LEVEL}")
         } else {

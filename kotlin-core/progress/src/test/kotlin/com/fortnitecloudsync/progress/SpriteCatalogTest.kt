@@ -1,9 +1,11 @@
 package com.fortnitecloudsync.progress
 
+import com.fortnitecloudsync.eosparties.EpicUserAgent
 import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.eosparties.PartyTransport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,6 +47,16 @@ private const val NO_PERK = """
   "perks":[],"variants":[{"variant":"Base","name":"Specks","minInfiniteLevel":null,"infiniteLevels":null},
                           {"variant":"I","name":"Infinite Specks","minInfiniteLevel":1,"infiniteLevels":"1+"}],
   "minInfiniteLevel":null,"maxInfiniteLevel":null,"infiniteLevels":null}
+]}
+"""
+
+// A Sprite with no summonCost at all. The service left the field out, so nothing
+// is known about what it costs to summon.
+private const val NO_COST = """
+{"status":200,"count":79,"data":[
+ {"name":"Ghost","dexNumber":72,"season":"Ch8S1","released":"Chapter 8 Season 1",
+  "description":"","isStarter":false,"rarity":{"displayValue":"Rare"},
+  "perks":[],"variants":[],"minInfiniteLevel":null,"maxInfiniteLevel":null,"infiniteLevels":null}
 ]}
 """
 
@@ -127,7 +139,7 @@ class SpriteCatalogTest {
     }
 
     @Test
-    fun the_route_sends_no_token_and_no_header() {
+    fun the_route_sends_the_app_user_agent_and_no_token() {
         val transport = SpritesScripted(PartyResponse(200, REPLY))
         val api = SpriteCatalogApi(transport)
 
@@ -136,8 +148,23 @@ class SpriteCatalogTest {
         val request = transport.requests.single()
         assertEquals("GET", request.method)
         assertEquals("https://prod.fn-api.cc/v1/sprites", request.url)
-        assertTrue(request.headers.isEmpty())
+        // The same User-Agent every other call of this app sends.
+        assertEquals(EpicUserAgent.VALUE, request.headers["User-Agent"])
+        assertNull(request.headers["Authorization"])
         assertNull(request.body)
+    }
+
+    @Test
+    fun a_sprite_with_no_summon_cost_is_kept_and_says_its_cost_is_not_known() {
+        val ghost = SpriteCatalog.read(NO_COST)!!.cards.single()
+
+        assertEquals("Ghost", ghost.name)
+        assertNull(ghost.summonCost)
+        val line = SpritesText.card(ghost)
+        assertTrue(line, line.contains(SpritesText.COST_UNKNOWN))
+        // A missing cost is never said as zero and never said as free.
+        assertFalse(line, line.contains("0 Sprite Dust"))
+        assertFalse(line, line.contains("free", ignoreCase = true))
     }
 
     @Test

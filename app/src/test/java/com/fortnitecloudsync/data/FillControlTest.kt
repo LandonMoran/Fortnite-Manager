@@ -17,7 +17,7 @@ private class FillTransport(vararg answers: Pair<Int, String>) : EpicTransport {
     }
 }
 
-private const val ACCOUNT = "eb996fd7339542dbb00ffc511a8ba7fd"
+private const val ACCOUNT = "0123456789abcdef0123456789abcdef"
 private const val PARTY = "e5ebb42431c649b68887369cb5b3c3d4-60067245-default"
 private const val TOKEN = "TOKEN"
 
@@ -49,6 +49,24 @@ private fun partyById(fill: String?, revision: Int, role: String = "CAPTAIN"): S
 }
 
 class FillControlTest {
+
+    @Test
+    fun the_leader_is_read_from_his_own_record_not_the_first_mention() {
+        // His id appears in a chat field before the members. The old read took the
+        // role after that first mention, which was the friend's CAPTAIN.
+        val party = "{\"id\":\"$PARTY\",\"chat_conversation_id\":\"$ACCOUNT\"," +
+            "\"members\":[{\"account_id\":\"friend-1\",\"role\":\"CAPTAIN\"}," +
+            "{\"account_id\":\"$ACCOUNT\",\"role\":\"MEMBER\"}]}"
+        assertFalse(PartyFill.isCaptain(party, ACCOUNT))
+    }
+
+    @Test
+    fun his_own_captain_record_is_read_even_when_his_id_appears_earlier() {
+        val party = "{\"id\":\"$PARTY\",\"chat_conversation_id\":\"$ACCOUNT\"," +
+            "\"members\":[{\"account_id\":\"friend-1\",\"role\":\"MEMBER\"}," +
+            "{\"account_id\":\"$ACCOUNT\",\"role\":\"CAPTAIN\"}]}"
+        assertTrue(PartyFill.isCaptain(party, ACCOUNT))
+    }
 
     private fun fill(transport: EpicTransport) =
         PartyFill({ TOKEN }, { ACCOUNT }, transport)

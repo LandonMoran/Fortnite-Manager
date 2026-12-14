@@ -49,12 +49,28 @@ object EpicModes {
         "reload" to listOf("reload"),
     )
 
+    /**
+     * The team size each spoken word names. No mode carries `solo`, `duo`, `trio`
+     * or `squad` in its name, so a search on one of those words found nothing and
+     * he heard an empty list for a mode he can name.
+     */
+    private val teamWords: Map<String, Int> = mapOf(
+        "solo" to 1,
+        "duo" to 2,
+        "trio" to 3,
+        "squad" to 4,
+    )
+
     fun byCode(code: String): EpicMode? = all.firstOrNull { it.code == code }
 
     /** The modes whose name matches [query], for use with no network at all. */
     fun search(query: String): List<EpicMode> {
         val needle = query.trim().lowercase()
         if (needle.isEmpty()) return all
+        // `solo`, `duo`, `trio` and `squad` name a team size, not a mode name, so
+        // every mode of that size is found. `trio` finds nothing, because Epic
+        // has no mode with three players per team.
+        teamWords[needle]?.let { size -> return all.filter { it.teamSize == size } }
         val names = synonyms[needle].orEmpty() + needle
         return all.filter { mode ->
             val name = mode.name.lowercase()

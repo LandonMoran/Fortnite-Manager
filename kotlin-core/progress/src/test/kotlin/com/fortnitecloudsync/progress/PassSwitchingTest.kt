@@ -5,6 +5,7 @@ import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.eosparties.PartyTransport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -219,17 +220,23 @@ class PassSwitchingTest {
 
     @Test
     fun the_claimed_flag_comes_from_that_pass_own_item_and_no_other() {
-        assertTrue(
+        assertEquals(
+            true,
             SeasonOffers.claimed(progress, SeasonPassKind.LEGO, "B32692A6442C74AA7EF50FB351E03CC5")
         )
         // A Battle Pass offer id is not a LEGO Pass claim.
-        assertFalse(
+        assertEquals(
+            false,
             SeasonOffers.claimed(progress, SeasonPassKind.LEGO, "5B20A4B64DB0CA24180F9FB95EEE4D0B")
         )
-        assertFalse(
+        // A pass whose item the profile does not hold answers "not known", and
+        // never a yes.
+        assertNotEquals(
+            true,
             SeasonOffers.claimed(progress, SeasonPassKind.MUSIC, "B32692A6442C74AA7EF50FB351E03CC5")
         )
-        assertTrue(
+        assertEquals(
+            true,
             SeasonOffers.claimed(progress, SeasonPassKind.BATTLE, "5B20A4B64DB0CA24180F9FB95EEE4D0B")
         )
         // The profile was read, and the offer marks only its own pass.

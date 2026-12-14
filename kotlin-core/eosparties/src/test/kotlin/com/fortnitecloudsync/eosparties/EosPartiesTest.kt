@@ -504,6 +504,53 @@ class EosPartiesErrorTest {
     }
 }
 
+/**
+ * A failed party read says why. A busy service and a broken one used to read the
+ * same: "The party service is not answering."
+ */
+class FetchPartyStateSpeechTest {
+
+    private fun readFailure(status: Int, body: String = ""): PartyException {
+        val transport = FakeTransport(PartyResponse(status, body))
+        var caught: PartyException? = null
+        try {
+            FetchPartyState(api(transport)).state()
+        } catch (e: PartyException) {
+            caught = e
+        }
+        val failure = caught ?: throw AssertionError("expected a PartyException")
+        assertEquals(status, failure.status)
+        return failure
+    }
+
+    @Test
+    fun aBusyServiceSaysItIsBusyAndNotThatItDidNotAnswer() {
+        val e = readFailure(429)
+
+        assertTrue(e.speakable, e.speakable.contains("busy"))
+        assertFalse(
+            "a 429 was said as a service that did not answer: " + e.speakable,
+            e.speakable == PartyException.PARTY_UNAVAILABLE
+        )
+    }
+
+    @Test
+    fun aBrokenServiceSaysItHadAProblem() {
+        val e = readFailure(500)
+
+        assertTrue(e.speakable, e.speakable.contains("had a problem"))
+        assertFalse(
+            "a 500 was said as a service that did not answer: " + e.speakable,
+            e.speakable == PartyException.PARTY_UNAVAILABLE
+        )
+    }
+
+    @Test
+    fun aBusyServiceAndABrokenOneDoNotSoundTheSame() {
+        assertTrue(readFailure(429).speakable != readFailure(500).speakable)
+    }
+}
+
 /** A refused party call: one fresh party token, one retry, never a loop. */
 class PartyCallRefusalTest {
 
@@ -539,8 +586,8 @@ class PartyCallRefusalTest {
     @Test
     fun aSecondRefusalStandsAfterOneRetry() {
         val transport = FakeTransport(
-            PartyResponse(403, """{"errorCode":"errors.com.epicgames.party.forbidden"}"""),
-            PartyResponse(403, """{"errorCode":"errors.com.epicgames.party.forbidden"}""")
+            PartyResponse(401, """{"errorCode":"errors.com.epicgames.unauthorized"}"""),
+            PartyResponse(401, """{"errorCode":"errors.com.epicgames.unauthorized"}""")
         )
         val logs = mutableListOf<String>()
         var renewals = 0
@@ -557,14 +604,50 @@ class PartyCallRefusalTest {
             FetchPartyState(api).state()
             fail("expected a PartyException")
         } catch (e: PartyException) {
-            assertEquals(403, e.status)
+            assertEquals(401, e.status)
             assertEquals(PartyException.PARTY_UNAVAILABLE, e.speakable)
         }
         assertEquals("two calls, never a spin", 2, transport.requests.size)
         assertEquals(1, renewals)
         assertTrue(
             "the final failure is logged: " + logs,
-            logs.last().contains("failed (HTTP 403)")
+            logs.last().contains("failed (HTTP 401)")
+        )
+    }
+
+    @Test
+    fun aForbiddenPartyCallIsNotSentASecondTime() {
+        val transport = FakeTransport(
+            PartyResponse(403, """{"errorCode":"errors.com.epicgames.party.forbidden"}""")
+        )
+        val logs = mutableListOf<String>()
+        var renewals = 0
+        val api = EosPartyApi(
+            transport = transport,
+            accessToken = { "old-token" },
+            selfAccountId = ME,
+            newCorrelationId = { "correlation-id-for-test" },
+            renewToken = { renewals += 1; "fresh-token" },
+            log = { logs.add(it) }
+        )
+
+        try {
+            InvitePartyMember(api).invite(FRIEND)
+            fail("expected a PartyException")
+        } catch (e: PartyException) {
+            assertEquals(403, e.status)
+            assertEquals(
+                "a 403 is a refusal, not a spent token",
+                PartyException.PARTY_REFUSED,
+                e.speakable
+            )
+        }
+        assertEquals("one press made one invite", 1, transport.requests.size)
+        assertEquals("a 403 never mints a party token", 0, renewals)
+        assertEquals(1, logs.size)
+        assertTrue(
+            "the one refusal is logged: " + logs,
+            logs.single().contains("failed (HTTP 403)")
         )
     }
 }

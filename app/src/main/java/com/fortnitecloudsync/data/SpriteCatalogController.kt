@@ -23,12 +23,13 @@ data class SpritesUiState(
 )
 
 /**
- * Reads the Sprite service's list once for the session, on its own thread.
+ * Reads the Sprite service's list, on its own thread.
  *
  * The call needs no key and no token, so it runs before or after a sign-in and
- * never touches the account. A failed read is kept: the tab says one sentence
- * and does not call again until the app starts, so a dead connection is not
- * hammered.
+ * never touches the account. A list that arrived is kept for the session. A read
+ * that failed is not kept: the tab says one sentence, and the next time the tab
+ * opens it tries once more, so a bad minute on a phone connection does not leave
+ * the list dead until the app restarts.
  */
 object SpriteCatalogController {
 
@@ -40,23 +41,30 @@ object SpriteCatalogController {
     @Volatile
     private var api: SpriteCatalogApi? = null
 
-    /** Start the one read. A second call while it runs, or after it, does nothing. */
+    /**
+     * Start the read. A call while one runs, or after a list arrived, does
+     * nothing. A call after a failure tries again.
+     */
     fun load() {
         val current = _state.value
-        if (current.loaded || current.failed) return
+        if (current.loaded) return
         if (!reading.compareAndSet(false, true)) return
-        _state.value = current.copy(loading = true)
+        _state.value = current.copy(loading = true, failed = false)
         Thread({
             try {
                 val service = api ?: SpriteCatalogApi(UrlConnectionTransport()).also { api = it }
                 val season = service.fetch()
-                _state.value = if (season == null) {
-                    SpritesUiState(loading = false, loaded = false, failed = true)
+                if (season == null) {
+                    // A failed read is not kept: the helper is dropped so the next
+                    // try makes a new call instead of answering the old failure.
+                    api = null
+                    _state.value = SpritesUiState(loading = false, loaded = false, failed = true)
                 } else {
-                    SpritesUiState(cards = season.cards, loading = false, loaded = true, failed = false)
+                    _state.value = SpritesUiState(cards = season.cards, loading = false, loaded = true, failed = false)
                 }
             } catch (e: Exception) {
                 // No list, and no crash.
+                api = null
                 _state.value = SpritesUiState(loading = false, loaded = false, failed = true)
             } finally {
                 reading.set(false)

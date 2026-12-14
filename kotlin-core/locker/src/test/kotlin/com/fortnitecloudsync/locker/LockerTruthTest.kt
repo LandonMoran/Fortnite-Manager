@@ -65,6 +65,21 @@ class LockerTruthTest {
     }
 
     @Test
+    fun equipping_another_slot_keeps_the_styles_of_the_items_he_wears() {
+        val transport = TruthScripted(PartyResponse(200, GROUP), PartyResponse(200, "{}"))
+        service(transport).equip(
+            LockerSlots.byKey("emotes")!!,
+            1,
+            "AthenaDance:eid_breakboy",
+            accountHasItems = true
+        )
+        val body = transport.writes().single().body.orEmpty()
+        // The emote in the first row is still worn, and its style is still on it.
+        assertTrue(body.contains("AthenaDance:eid_floss"))
+        assertTrue("the style of another slot was cleared", body.contains("\"variantTag\":\"floss\""))
+    }
+
+    @Test
     fun every_equip_keeps_the_shuffle_the_schema_had() {
         val transport = TruthScripted(PartyResponse(200, GROUP), PartyResponse(200, "{}"))
         service(transport).equip(
@@ -121,6 +136,22 @@ class LockerTruthTest {
         assertTrue(profile.getValue("guid-two").archived)
         // The slot still finds its item by template id.
         assertEquals("guid-one", profile.itemFor("AthenaCharacter:character_lethalpoison")?.itemId)
+    }
+
+    @Test
+    fun a_profile_item_with_no_item_id_of_its_own_keeps_its_guid_key() {
+        val transport = TruthScripted(
+            PartyResponse(
+                200,
+                """
+                {"profileChanges":[{"profile":{"items":{
+                 "guid-nine":{"templateId":"AthenaCharacter:character_skye","attributes":{}}}}}]}
+                """
+            )
+        )
+        val profile = AthenaProfile(transport, { TOKEN }, ACCOUNT).items()
+        // The guid is the id the batch unarchive needs, so it is never left blank.
+        assertEquals("guid-nine", profile.getValue("guid-nine").itemId)
     }
 
     @Test

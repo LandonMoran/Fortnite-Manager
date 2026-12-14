@@ -137,8 +137,12 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
+                    // A friend he has never messaged has no conversation yet, and
+                    // that is not a failure: the chat opens empty and the first
+                    // message goes on the whisper route. The `null` answer is kept
+                    // by the chat, so Send does not look the same friend up again.
                     val id = target.conversationId
-                        ?: target.friendId?.let { tools.chat.directConversationId(it) }
+                        ?: target.friendId?.let { tools.chat.conversationIdOrNull(it) }
                     if (id == null) {
                         // No conversation yet: a first whisper starts it when he sends.
                         return@runCatching Triple("", emptyList<ChatMessage>(), 0)
@@ -197,12 +201,15 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                         val id = target.conversationId ?: _state.value.chatConversationId
                         if (id.isBlank()) throw ChatException(null, "There is no party chat yet.")
                         val recipients = _state.value.partyMembers.map { it.accountId }
+                        // A message with no recipient is not sent, and "Message
+                        // sent." is never said for it.
+                        chatRecipientRefusal(recipients)?.let { throw ChatException(null, it) }
                         tools.chat.send(id, recipients, text, party = true)
                     } else {
                         // A chat that already exists takes the normal route. A first
                         // message needs the game's whisper route.
                         val existing = runCatching {
-                            tools.chat.directConversationId(friendId)
+                            tools.chat.conversationIdOrNull(friendId)
                         }.getOrNull()
                         if (existing != null) {
                             tools.chat.send(existing, listOf(friendId), text)
@@ -232,3 +239,14 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             "Chat could not be reached. Check your connection, then try again."
     }
 }
+
+/**
+ * Why a party chat cannot be sent: no one is in the party, so there is no
+ * recipient. Null means the message has someone to go to.
+ */
+internal fun chatRecipientRefusal(recipients: List<String>): String? =
+    if (recipients.none { it.isNotBlank() }) {
+        "No one is in your party, so the message was not sent."
+    } else {
+        null
+    }

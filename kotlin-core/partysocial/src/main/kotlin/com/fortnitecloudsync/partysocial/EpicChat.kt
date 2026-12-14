@@ -29,6 +29,9 @@ class EpicChat(
 
     private val cache = HashMap<String, Cached>()
     private val directConversationIds = HashMap<String, String>()
+
+    /** Friends whose direct conversation does not exist yet. A null answer is kept. */
+    private val noDirectConversation = HashSet<String>()
     private var retryAt = 0L
 
     fun conversations(): List<Conversation> {
@@ -37,21 +40,42 @@ class EpicChat(
             val record = Json.mapOrNull(item) ?: return@mapNotNull null
             val id = Json.text(record["conversationId"]).orEmpty()
             if (id.isEmpty()) return@mapNotNull null
+            // A field the answer left out stays null. Nothing here fills a gap
+            // with a value the service did not send.
             Conversation(
                 id = id,
-                type = Json.text(record["type"]) ?: "dm",
+                type = Json.text(record["type"]),
                 members = Json.listOrNull(record["members"]).orEmpty().mapNotNull { Json.text(it) },
-                unread = (record["unreadCount"] as? Number)?.toInt() ?: 0,
-                reportable = record["isReportable"] as? Boolean ?: true
+                unread = (record["unreadCount"] as? Number)?.toInt(),
+                reportable = record["isReportable"] as? Boolean
             )
         }
     }
 
     fun directConversationId(friendId: String): String {
+        return conversationIdOrNull(friendId)
+            ?: throw ChatException(null, "I could not open a conversation with them.")
+    }
+
+    /**
+     * The direct conversation with one friend, or null when there is none yet.
+     *
+     * Epic answers `{"active":false}` and no id for a friend he has never
+     * messaged. That answer is kept, so the same lookup is not sent again when he
+     * presses Send in a chat he just opened: the open and the send are one
+     * lookup, and the first message goes on the whisper route alone. It also
+     * means a first whisper opens an empty chat instead of a failure sentence.
+     */
+    fun conversationIdOrNull(friendId: String): String? {
         directConversationIds[friendId]?.let { return it }
+        if (friendId in noDirectConversation) return null
         val data = read("/users/$selfAccountId/conversations/dm/$friendId")
         val id = Json.text(data["conversationId"]).orEmpty()
-        if (id.isEmpty()) throw ChatException(null, "I could not open a conversation with them.")
+        if (id.isEmpty()) {
+            noDirectConversation.add(friendId)
+            return null
+        }
+        noDirectConversation.remove(friendId)
         directConversationIds[friendId] = id
         return id
     }

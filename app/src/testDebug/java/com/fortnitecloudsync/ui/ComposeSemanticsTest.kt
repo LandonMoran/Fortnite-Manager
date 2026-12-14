@@ -196,14 +196,17 @@ class ComposeSemanticsTest {
             SpritesTab(
                 state = OwnedSpritesUiState(
                     loaded = true,
-                    heading = "Your Sprites, Infinite Season 1.",
-                    countLine = "0 of the season's 10.",
-                    lines = listOf(
-                        OwnedSpriteLine("Spitfire_Variation_A", "Fire Sprite, level 1 of 5, not mastered."),
-                        OwnedSpriteLine("Water_Variant_Base", "Water Sprite, level 1 of 5, not mastered.")
+                    heading = "Your Sprites, grouped by Chapter and Season.",
+                    countLine = "2 Sprites in 1 group.",
+                    groups = listOf(
+                        OwnedSpriteGroupLine(
+                            "Chapter 7 Season 3, 2 Sprites",
+                            listOf(
+                                OwnedSpriteLine("Spitfire_Variation_A", "Fire Sprite, level 1 of 5, not mastered."),
+                                OwnedSpriteLine("Water_Variant_Base", "Water Sprite, level 1 of 5, not mastered.")
+                            )
+                        )
                     ),
-                    otherLine = "You own 2 Sprites from other seasons.",
-                    toggleLabel = "Show all my Sprites, including past seasons",
                     dustLine = "210 Sprite Dust.",
                     starterLine = "Your starter Sprite is the Fire Sprite.",
                     totalCount = 2,
@@ -221,14 +224,18 @@ class ComposeSemanticsTest {
         // The Dust and the starter are one line each, not part of a Sprite node.
         rule.onNodeWithContentDescription("210 Sprite Dust.").assertIsDisplayed()
         rule.onNodeWithContentDescription("Your starter Sprite is the Fire Sprite.").assertIsDisplayed()
-        // The season's heading is a heading, and its count is its own line.
-        rule.onNodeWithContentDescription("Your Sprites, Infinite Season 1.")
+        // The heading is a heading, its count is its own line, and the Chapter
+        // and Season heading over his Sprite is a heading too.
+        rule.onNodeWithContentDescription("Your Sprites, grouped by Chapter and Season.")
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             .assertIsDisplayed()
-        rule.onNodeWithContentDescription("0 of the season's 10.").assertIsDisplayed()
-        // One control, named for what it does next.
-        rule.onNodeWithContentDescription("Show all my Sprites, including past seasons")
+        rule.onNodeWithContentDescription("2 Sprites in 1 group.").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Chapter 7 Season 3, 2 Sprites")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             .assertIsDisplayed()
+        // There is no filter control: every Sprite he owns is already on screen.
+        rule.onNodeWithContentDescription("Show all my Sprites, including past seasons")
+            .assertDoesNotExist()
     }
 
     @Test
@@ -237,8 +244,7 @@ class ComposeSemanticsTest {
             SpritesTab(
                 state = OwnedSpritesUiState(
                     loaded = true,
-                    showAll = true,
-                    heading = "Your Sprites, all seasons.",
+                    heading = "Your Sprites, grouped by Chapter and Season.",
                     countLine = "3 Sprites in 2 groups.",
                     groups = listOf(
                         OwnedSpriteGroupLine(
@@ -249,11 +255,10 @@ class ComposeSemanticsTest {
                             )
                         ),
                         OwnedSpriteGroupLine(
-                            "Sprites Epic no longer lists, 1 Sprite",
+                            "Sprites the catalogue did not name, 1 Sprite",
                             listOf(OwnedSpriteLine("Old_Sock_Variant_Base", "Old Sock, level 1 of 5, not mastered."))
                         )
                     ),
-                    toggleLabel = "Show only this season's Sprites",
                     totalCount = 3,
                     groupCount = 2
                 ),
@@ -263,12 +268,12 @@ class ComposeSemanticsTest {
         rule.onNodeWithContentDescription("Chapter 7 Season 3, 2 Sprites")
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             .assertIsDisplayed()
-        rule.onNodeWithContentDescription("Sprites Epic no longer lists, 1 Sprite")
+        rule.onNodeWithContentDescription("Sprites the catalogue did not name, 1 Sprite")
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             .assertIsDisplayed()
         rule.onNodeWithContentDescription("Old Sock, level 1 of 5, not mastered.").assertIsDisplayed()
-        // The control says what it does now, so it is never a dead switch.
-        rule.onNodeWithContentDescription("Show only this season's Sprites").assertIsDisplayed()
+        // No control hides a season, and nothing says Epic dropped a Sprite.
+        rule.onNodeWithContentDescription("Show only this season's Sprites").assertDoesNotExist()
         // A raw inventory key never reaches a node.
         rule.onNodeWithText("Old_Sock_Variant_Base").assertDoesNotExist()
     }

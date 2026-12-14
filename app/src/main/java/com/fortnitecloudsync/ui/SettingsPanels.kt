@@ -49,13 +49,16 @@ import com.fortnitecloudsync.data.Wording
  */
 @Composable
 internal fun SettingsRoot(state: AppState, actions: ShellActions) {
-    if (state.settingsLoaded) {
+    if (state.settingsLoaded || state.settingsPickerOpen) {
         SettingsScreen(
             state = state,
             onBack = actions.backFromSettings,
             onApply = actions.applySetting,
             onDiscard = actions.discardSettings,
-            onSave = actions.saveSettings
+            onSave = actions.saveSettings,
+            onPickFile = actions.pickSettingsFile,
+            onRetryFiles = actions.retrySettingsFiles,
+            onSayBackup = actions.saySettingsBackup
         )
         return
     }
@@ -279,8 +282,8 @@ private fun FortniteSettingsTab(state: AppState, actions: ShellActions) {
             modifier = Modifier.semantics { heading() }
         )
         Text(
-            "This reads ClientSettings.sav from your Epic cloud storage, and only that file, " +
-                "and changes it. Nothing changes in Fortnite until you save.",
+            "This lists the settings files in your Epic cloud storage. You choose the one " +
+                "to edit, and nothing changes in Fortnite until you save.",
             style = MaterialTheme.typography.bodyMedium
         )
         Button(
@@ -290,9 +293,9 @@ private fun FortniteSettingsTab(state: AppState, actions: ShellActions) {
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .semantics {
-                    contentDescription = "Open the settings editor. It looks for ClientSettings.sav " +
-                        "in your Epic cloud storage, and only that file. Changes stay a draft until " +
-                        "you save, and nothing opens if the file is not there."
+                    contentDescription = "Open the settings editor. It lists the settings files " +
+                        "in your Epic cloud storage, and you choose the one to edit. Changes stay " +
+                        "a draft until you save, and nothing opens until you choose a file."
                 }
         ) { Text("Open the settings editor") }
         Notice(state.notice)
@@ -407,6 +410,15 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
                 name = "the switch vibration",
                 on = settings.vibrateOnSwitch,
                 onClick = { actions.vibrateOnSwitch(!settings.vibrateOnSwitch) }
+            )
+        }
+
+        item { SettingLabel("Keep the party link on when the app is away", onOff(settings.partyLinkOn)) }
+        item {
+            OnOffRow(
+                name = "the party link",
+                on = settings.partyLinkOn,
+                onClick = { actions.partyLink(!settings.partyLinkOn) }
             )
         }
 

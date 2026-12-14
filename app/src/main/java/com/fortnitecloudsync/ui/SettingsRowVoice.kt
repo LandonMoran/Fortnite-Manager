@@ -89,6 +89,11 @@ object SettingsVoice {
             change = "Turn it on or off with the switch below"
         ),
         SettingsRowVoice(
+            name = "Keep the party link on when the app is away",
+            value = onOff(settings.partyLinkOn),
+            change = "Turn it on or off with the switch below"
+        ),
+        SettingsRowVoice(
             name = "Wording",
             value = settings.wording.label,
             change = "Choose one of the choices below to change it"

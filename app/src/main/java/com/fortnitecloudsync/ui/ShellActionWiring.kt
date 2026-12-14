@@ -56,6 +56,9 @@ internal fun shellActions(
     applySetting = { id, value -> viewModel.applySetting(id, value) },
     discardSettings = { viewModel.discardSettings() },
     saveSettings = { viewModel.saveSettings(activity) },
+    saySettingsBackup = { viewModel.sayLatestBackup(activity) },
+    pickSettingsFile = { name -> viewModel.chooseSettingsFile(name) },
+    retrySettingsFiles = { viewModel.openSettingsEditor() },
     announceOnOpen = { on -> viewModel.setAnnounceStatusOnOpen(on) },
     resultDetail = { detail -> viewModel.setResultDetail(detail) },
     resultsPerPage = { size -> viewModel.setResultsPerPage(size) },
@@ -63,6 +66,7 @@ internal fun shellActions(
     announceJoinLeave = { on -> viewModel.setAnnounceJoinLeave(on) },
     vibrateOnSwitch = { on -> viewModel.setVibrateOnSwitch(on) },
     wording = { wording -> viewModel.setWording(wording) },
+    partyLink = { on -> viewModel.setPartyLink(on) },
     signOut = { viewModel.logout() },
     forgetDevice = { viewModel.forgetDevice() },
     addShortcut = onAddShortcut

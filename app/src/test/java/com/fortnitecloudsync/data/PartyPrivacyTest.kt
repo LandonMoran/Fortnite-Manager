@@ -16,7 +16,7 @@ private class ScriptedTransport(vararg answers: Pair<Int, String>) : EpicTranspo
     }
 }
 
-private const val ACCOUNT = "eb996fd7339542dbb00ffc511a8ba7fd"
+private const val ACCOUNT = "0123456789abcdef0123456789abcdef"
 private const val PARTY = "0aefa610574d4af3a7584b3cdd533182-60067245-default"
 private const val TOKEN = "TOKEN"
 
@@ -122,6 +122,30 @@ class PartyPrivacyTest {
         assertFalse(report.ok)
         assertTrue(report.spoken.contains("Party revision is stale"))
         assertTrue(report.spoken.contains("stale_revision"))
+    }
+
+    @Test
+    fun a_friend_who_is_leader_is_not_read_as_him() {
+        // His id appears in a chat field before the members. The old read took the
+        // role after that first mention, which was the friend's CAPTAIN.
+        val party = """{"id":"$PARTY","chat_conversation_id":"$ACCOUNT",""" +
+            """"config":{"joinability":"OPEN"},"members":[""" +
+            """{"account_id":"friend-1","role":"CAPTAIN"},""" +
+            """{"account_id":"$ACCOUNT","role":"MEMBER"}]}"""
+        val transport = ScriptedTransport(200 to userDoc("MEMBER"), 200 to party)
+        val state = privacy(transport).read().getOrThrow()
+        assertFalse("a friend's role was read as his", state.isCaptain)
+    }
+
+    @Test
+    fun his_own_captain_record_is_read_even_when_his_id_appears_earlier() {
+        val party = """{"id":"$PARTY","chat_conversation_id":"$ACCOUNT",""" +
+            """"config":{"joinability":"OPEN"},"members":[""" +
+            """{"account_id":"friend-1","role":"MEMBER"},""" +
+            """{"account_id":"$ACCOUNT","role":"CAPTAIN"}]}"""
+        val transport = ScriptedTransport(200 to userDoc(), 200 to party)
+        val state = privacy(transport).read().getOrThrow()
+        assertTrue("his own CAPTAIN record was not read", state.isCaptain)
     }
 
     @Test

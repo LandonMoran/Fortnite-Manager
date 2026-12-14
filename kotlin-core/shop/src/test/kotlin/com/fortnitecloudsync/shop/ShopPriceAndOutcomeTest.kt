@@ -125,13 +125,17 @@ class ShopPriceAndOutcomeTest {
 
         val unknown = expectUnknown { ShopService(shopApi(transport)).purchase(confirmedOffer(1200)) }
 
-        assertEquals(
-            "I do not know if the buy of The Best Cat went through. " +
-                "Check your V-Bucks balance and your purchase history before you try again.",
-            unknown.speakable
+        assertTrue(
+            unknown.speakable.startsWith(
+                "I do not know if the buy of The Best Cat went through. " +
+                    "Check your V-Bucks balance and your purchase history before you try again."
+            )
         )
+        // This transport never answers, so the purchase read that follows fails too.
+        assertTrue(unknown.speakable.contains("I could not read your purchases either"))
         assertFalse(unknown.speakable.contains("did not go through"))
         assertFalse(unknown.speakable.contains("Nothing was bought"))
+        assertFalse(unknown.speakable.contains("could not reach the item shop"))
     }
 
     @Test

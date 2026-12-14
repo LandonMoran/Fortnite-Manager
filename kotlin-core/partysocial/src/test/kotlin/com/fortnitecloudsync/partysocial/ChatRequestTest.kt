@@ -5,6 +5,7 @@ import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.eosparties.PartyTransport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -85,6 +86,24 @@ class ChatRequestTest {
         assertEquals("FortniteCloudSync/1.0 (EOS)", transport.sent(0).headers["User-Agent"])
     }
 
+    /**
+     * A field the answer left out stays null. It used to become `dm`, `0` and
+     * `true`, which are facts the service never gave.
+     */
+    @Test
+    fun aConversationWithNoFieldsGivesNoValues() {
+        val transport = FakeTransport(
+            PartyResponse(200, """{"conversations":[{"conversationId":"$CONV",
+                "members":["$ME"]}]}""")
+        )
+        val found = chat(transport).conversations()
+
+        assertEquals(1, found.size)
+        assertNull("a missing type became a value", found[0].type)
+        assertNull("a missing unread count became a number", found[0].unread)
+        assertNull("a missing reportable flag became a value", found[0].reportable)
+    }
+
     @Test
     fun aDirectConversationIsLookedUpOnceThenRemembered() {
         val transport = FakeTransport(PartyResponse(200, """{"conversationId":"$CONV"}"""))
@@ -97,6 +116,21 @@ class ChatRequestTest {
             "https://api.epicgames.dev/epic/chat/v1/public/_/users/$ME/conversations/dm/$FRIEND",
             transport.sent(0).url
         )
+    }
+
+    @Test
+    fun aFriendWithNoConversationIsLookedUpOnceEvenAfterTheCacheExpires() {
+        var clock = 1_000_000L
+        val transport = FakeTransport(PartyResponse(200, """{"active":false}"""))
+        val epicChat = chat(transport, clock = { clock })
+
+        // Opening the chat asks once. Epic says there is no conversation yet.
+        assertNull("a friend he has never messaged has no conversation", epicChat.conversationIdOrNull(FRIEND))
+        // He presses Send later, after the five-second read cache has passed.
+        clock += 6_000
+        assertNull(epicChat.conversationIdOrNull(FRIEND))
+
+        assertEquals("one look, not two", 1, transport.requests.size)
     }
 
     @Test

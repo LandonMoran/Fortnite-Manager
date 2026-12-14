@@ -26,6 +26,7 @@ import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.PartyChanges
 import com.fortnitecloudsync.data.PartyFill
 import com.fortnitecloudsync.data.PartyPrivacy
+import com.fortnitecloudsync.data.PartySpeechTruth
 import com.fortnitecloudsync.data.PartyStatusLine
 import com.fortnitecloudsync.data.PresenceController
 import com.fortnitecloudsync.data.ResultDetail
@@ -161,16 +162,18 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 }.getOrNull()
             }
             invitePermission = privacy?.invitePermission
-            val line = PartyStatusLine.text(state, account, usual, settings.wording)
-            StatusCache.save(getApplication(), line, usual)
+            // One builder for the read and the watch, so the two can never show
+            // two different parties.
+            val facts = PartyScreenFacts.of(state, account, usual, settings.wording)
+            StatusCache.save(getApplication(), facts.statusLine, usual)
             // Compare with the last read before the screen changes, so the one
             // sentence per change is ready for the screen that says it once.
             val changes = partyChanges.observe(PartyChanges.snapshot(state, account))
             _state.value = _state.value.copy(
                 partyBusy = false,
                 partyLoaded = true,
-                statusLine = line,
-                partyMembers = partyMemberLines(state),
+                statusLine = facts.statusLine,
+                partyMembers = facts.members,
                 invites = state.invites,
                 joinRequests = state.joinRequests,
                 joinability = privacy?.joinability,
@@ -178,12 +181,12 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 accountLabel = accountLabel(),
                 partyFailure = null,
                 selfAccountId = account,
-                partyId = state.party?.id.orEmpty(),
-                isLeader = isLeaderOf(state, account),
+                partyId = facts.partyId,
+                isLeader = facts.isLeader,
                 // A record that names no leader must not be read as "you are not
                 // the leader": that is a fact the record never gave.
-                leaderKnown = state.party?.leaderId.orEmpty().isNotBlank(),
-                chatConversationId = state.party?.chatConversationId.orEmpty()
+                leaderKnown = facts.leaderKnown,
+                chatConversationId = facts.chatConversationId
             )
             // Home's mode line comes from this read: the playlist, the team size
             // and the fill the party itself holds. Never from a saved value. The
@@ -220,9 +223,13 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             joinability = null,
             partyFill = null,
             isLeader = false,
-            leaderKnown = true,
+            // No body of party facts is left to read, so no leader was named.
+            leaderKnown = false,
             partyId = "",
-            partyFailure = null
+            partyFailure = null,
+            // The old line describes the old party. It is not the current party
+            // any more, so the top of every screen stops saying it.
+            statusLine = ""
         )
     }
 
@@ -273,7 +280,13 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         stopPartyWatch()
     }
 
-    /** One quiet read of the party, with no sentence of its own. */
+    /**
+     * One quiet read of the party, with no sentence of its own.
+     *
+     * The read fills the same facts the tab read fills, the status line included:
+     * the watch used to leave the old line up, so the top of the screen went stale
+     * while the party changed under it.
+     */
     private suspend fun watchPartyOnce() {
         val account = Session.accountId() ?: return
         val api = watchApi() ?: return
@@ -282,14 +295,19 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         } ?: return
         partyState = state
         val changes = partyChanges.observe(PartyChanges.snapshot(state, account))
+        val facts = PartyScreenFacts.of(state, account, usual, settings.wording)
+        StatusCache.save(getApplication(), facts.statusLine, usual)
         _state.value = _state.value.copy(
             partyLoaded = true,
-            partyMembers = partyMemberLines(state),
+            partyMembers = facts.members,
             invites = state.invites,
             joinRequests = state.joinRequests,
             selfAccountId = account,
             partyId = state.party?.id.orEmpty(),
-            isLeader = isLeaderOf(state, account),
+            isLeader = facts.isLeader,
+            leaderKnown = facts.leaderKnown,
+            statusLine = facts.statusLine,
+            partyFailure = null,
             chatConversationId = state.party?.chatConversationId.orEmpty()
         )
         if (settings.announceJoinLeave) sayPartyChanges(changes)
@@ -364,25 +382,6 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         lines.forEach { speak(it) }
     }
 
-    private fun partyMemberLines(state: PartyState): List<PartyMemberLine> {
-        val leader = state.party?.leaderId.orEmpty()
-        // The same account twice is one player. Without this the party size was
-        // too big and the same player was said twice.
-        return state.party?.members.orEmpty().distinctBy { it.accountId }.map { member ->
-            PartyMemberLine(
-                accountId = member.accountId,
-                name = member.displayName.ifBlank { "Player " + member.accountId.takeLast(4) },
-                role = if (member.accountId == leader) "leader" else "member",
-                platform = PartyStatusLine.platform(member)
-            )
-        }
-    }
-
-    private fun isLeaderOf(state: PartyState, account: String): Boolean {
-        val leader = state.party?.leaderId.orEmpty()
-        return leader.isNotBlank() && leader == account
-    }
-
     fun acceptInvite(invite: PartyInvite) {
         launchWithLoading {
             val api = partyApi() ?: return@launchWithLoading
@@ -404,11 +403,12 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         launchWithLoading {
             val api = partyApi() ?: return@launchWithLoading
             try {
-                withContext(Dispatchers.IO) { InvitePartyMember(api).decline(invite.inviterId) }
-                speak(
-                    "You declined the party invite. That invite is gone. Ask the player " +
-                        "to invite you again if you change your mind."
-                )
+                // A 404 means the invite was already gone. That is not a decline,
+                // so the app never says he made one.
+                val response = withContext(Dispatchers.IO) {
+                    InvitePartyMember(api).decline(invite.inviterId)
+                }
+                speak(PartySpeechTruth.declinedInvite(response.status))
                 refreshPartyInternal()
             } catch (e: PartyException) {
                 speak(e.speakable)
@@ -485,10 +485,15 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         launchWithLoading {
             try {
                 val account = Session.accountId() ?: return@launchWithLoading
+                val invite = invitePermission ?: readInvitePermission(account)
+                if (invite == null) {
+                    speak(PartyPrivacy.INVITE_NOT_READ)
+                    return@launchWithLoading
+                }
                 val target = if (private) Joinability.INVITE_ONLY else Joinability.OPEN
                 val report = withContext(Dispatchers.IO) {
                     PartyPrivacy({ Session.epicToken() }, { account })
-                        .set(target, invitePermission ?: InvitePermission.ANY_MEMBER)
+                        .set(target, invite)
                 }
                 speak(
                     if (report.ok) {
@@ -504,17 +509,48 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         }
     }
 
-    /** Open or invite only. The write is read back before the app says it worked. */
+    /**
+     * Open or invite only. The write is read back before the app says it worked.
+     *
+     * One press at a time: a double tap hears [ChangeGate.LOADING] and sends
+     * nothing. The invite permission is never guessed: when the app has not read
+     * it, it reads the party once and sends only with the value Epic gave. An
+     * unknown value sends nothing, so a press cannot overwrite it.
+     */
     fun setJoinability(open: Boolean) {
+        if (!changeGate.begin()) {
+            speak(ChangeGate.LOADING)
+            return
+        }
         launchWithLoading {
-            val account = Session.accountId() ?: return@launchWithLoading
-            val target = if (open) Joinability.OPEN else Joinability.INVITE_ONLY
-            val invite = invitePermission ?: InvitePermission.ANY_MEMBER
-            val report = withContext(Dispatchers.IO) {
-                PartyPrivacy({ Session.epicToken() }, { account }).set(target, invite)
+            try {
+                val account = Session.accountId() ?: return@launchWithLoading
+                val invite = invitePermission ?: readInvitePermission(account)
+                if (invite == null) {
+                    speak(PartyPrivacy.INVITE_NOT_READ)
+                    return@launchWithLoading
+                }
+                val target = if (open) Joinability.OPEN else Joinability.INVITE_ONLY
+                val report = withContext(Dispatchers.IO) {
+                    PartyPrivacy({ Session.epicToken() }, { account }).set(target, invite)
+                }
+                speak(report.spoken)
+                refreshPartyInternal()
+            } finally {
+                changeGate.end()
             }
-            speak(report.spoken)
-            refreshPartyInternal()
         }
     }
+
+    /**
+     * The invite permission the party holds right now, read once. Null means the
+     * party did not say, so nothing may be written over it.
+     */
+    internal suspend fun readInvitePermission(account: String): InvitePermission? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()
+                    ?.invitePermission
+            }.getOrNull()
+        }
 }

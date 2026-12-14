@@ -52,10 +52,28 @@ class QuestRetryTest {
         assertTrue("a failed list is not asked again on its own", !api.fetchAll())
         assertEquals("one call only, so a tick never repeats it", 1, transport.listCalls)
 
-        // A Refresh he asked for is the one thing that clears the memo.
+        // A Refresh he asked for clears the memo. The timer does the same later.
         api.retryFailed()
 
         assertTrue("a Refresh tries the list again", api.fetchAll())
+        assertEquals(2, transport.listCalls)
+        assertNotNull(api.cached("Quest:quest_s44_bp_br_c1_04"))
+    }
+
+    @Test
+    fun a_failed_list_is_tried_again_after_a_few_minutes() {
+        var now = 1_000_000L
+        val transport = ListFailsOnce(RETRY_LIST)
+        val api = QuestTextApi(transport, listTransport = transport, log = {}, clock = { now })
+
+        assertTrue("the first read fails", !api.fetchAll())
+        assertTrue("a failed list is not asked again right away", !api.fetchAll())
+        assertEquals(1, transport.listCalls)
+
+        // No Refresh was asked for. The timer alone clears the failure.
+        now += QuestTextApi.DEFAULT_LIST_RETRY_MS + 1
+
+        assertTrue("the list is tried again", api.fetchAll())
         assertEquals(2, transport.listCalls)
         assertNotNull(api.cached("Quest:quest_s44_bp_br_c1_04"))
     }
@@ -109,6 +127,10 @@ class QuestRetryTest {
         assertEquals("the row stays in the list", 1, entries.size)
         assertNull("no words are made up", entries.single().description)
         assertEquals("Quest:quest_s44_bp_br_c9_99", entries.single().label)
+        assertTrue(
+            "the row still says a plain sentence: ${entries.single().sentence()}",
+            entries.single().sentence().startsWith("No quest text yet")
+        )
         assertEquals(1, logged.size)
         assertTrue(
             "the template id is in the log: $logged",

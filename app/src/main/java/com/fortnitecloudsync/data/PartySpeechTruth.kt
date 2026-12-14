@@ -12,12 +12,47 @@ import com.fortnitecloudsync.eosparties.Friends
  */
 object PartySpeechTruth {
 
-    /** The one-line party header. [leaderKnown] is false when the record named no leader. */
-    fun partyLine(memberCount: Int, leaderKnown: Boolean, isLeader: Boolean): String = when {
+    /**
+     * The one-line party header. [leaderKnown] is false when the record named no
+     * leader. [hasParty] is false when there is no party at all, so an empty list
+     * is never said as "no players in the party".
+     */
+    fun partyLine(
+        memberCount: Int,
+        leaderKnown: Boolean,
+        isLeader: Boolean,
+        hasParty: Boolean = memberCount > 0
+    ): String = when {
+        !hasParty -> "You are not in a party."
         memberCount == 0 -> "No players in the party."
         !leaderKnown -> "Party of $memberCount. The party leader is not known."
         isLeader -> "Party of $memberCount. You are the leader."
         else -> "Party of $memberCount. You are not the leader."
+    }
+
+    /**
+     * The line under the members heading when no member is listed.
+     *
+     * A read that failed, a read that has not happened, no party at all and a party
+     * with nobody in it are four different facts, and each has its own sentence.
+     */
+    fun emptyMembersLine(loaded: Boolean, hasParty: Boolean, failure: String?): String = when {
+        failure != null -> failure
+        !loaded -> "The party is not read yet. Choose Refresh the party."
+        !hasParty -> "You are not in a party."
+        else -> "No players in the party."
+    }
+
+    /**
+     * What was said after a decline. A `404` means the invite was already gone, so
+     * the app does not claim that he declined it.
+     */
+    fun declinedInvite(status: Int?): String = when (status) {
+        404 -> "That invitation was already gone. Nothing was declined."
+        null -> "The invite could not be declined. Check your connection, then try again."
+        in 200..299 -> "You declined the party invite. That invite is gone. Ask the player " +
+            "to invite you again if you change your mind."
+        else -> "The invite could not be declined. Check your connection, then try again."
     }
 
     /**

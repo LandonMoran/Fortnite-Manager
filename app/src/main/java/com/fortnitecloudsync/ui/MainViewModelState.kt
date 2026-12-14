@@ -88,6 +88,58 @@ data class PartyMemberLine(
     val platform: String
 )
 
+/**
+ * The facts one party read puts on screen, built in one place.
+ *
+ * The Party tab's own read and the 15 second watch both use this, so the status
+ * line, the member rows and the role can never come from two different reads.
+ */
+data class PartyScreenFacts(
+    val statusLine: String,
+    val members: List<PartyMemberLine>,
+    val isLeader: Boolean,
+    val leaderKnown: Boolean,
+    val partyId: String,
+    val chatConversationId: String
+) {
+    companion object {
+
+        fun of(
+            state: PartyState,
+            account: String,
+            usual: UsualMode,
+            wording: Wording
+        ): PartyScreenFacts {
+            val party = state.party
+            val leader = party?.leaderId.orEmpty()
+            return PartyScreenFacts(
+                statusLine = PartyStatusLine.text(state, account, usual, wording),
+                // The same account twice is one player: a repeated record made the
+                // party size too big and said one player twice.
+                members = party?.members.orEmpty().distinctBy { it.accountId }.map { member ->
+                    PartyMemberLine(
+                        accountId = member.accountId,
+                        name = member.displayName.ifBlank { "Player " + member.accountId.takeLast(4) },
+                        // A role is said only when the record named the leader. A
+                        // party whose leader is not known has no "member" role to
+                        // claim either.
+                        role = when {
+                            leader.isBlank() -> ""
+                            member.accountId == leader -> "leader"
+                            else -> "member"
+                        },
+                        platform = PartyStatusLine.platform(member)
+                    )
+                },
+                isLeader = leader.isNotBlank() && leader == account,
+                leaderKnown = leader.isNotBlank(),
+                partyId = party?.id.orEmpty(),
+                chatConversationId = party?.chatConversationId.orEmpty()
+            )
+        }
+    }
+}
+
 /** The words a team size is said with, and the party facts Home reads. */
 object PartyWords {
 
@@ -138,13 +190,17 @@ data class AppState(
     val signInError: String? = null,
     val cloudFiles: List<CloudFile> = emptyList(),
     val statusMessages: List<String> = emptyList(),
-    val filterRestricted: Boolean = true,
-    val selectedFile: CloudFile? = null,
     val settingsLoaded: Boolean = false,
     val settingsTabs: List<SettingsTab> = emptyList(),
     val settingsChanges: List<String> = emptyList(),
     val settingsStatus: String = "",
     val settingsFileName: String = "",
+    /** True while the settings file picker is open, before any file is read. */
+    val settingsPickerOpen: Boolean = false,
+    /** The settings files the picker lists, in the order he hears them. */
+    val settingsFileChoices: List<CloudFile> = emptyList(),
+    /** The sentence the picker draws when it has no rows to show. */
+    val settingsPickerNote: String = "",
 
     // The shell: four tabs, and the spoken line each one starts with.
     val shell: ShellState = ShellState(),

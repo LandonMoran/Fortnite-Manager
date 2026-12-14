@@ -99,23 +99,15 @@ object TabSpeech {
 
     /**
      * The Sprites tab: the count the screen says under its heading, and nothing
-     * before the read. This season it is `0 of the season's 10.`; with every
-     * season on screen it is `2 Sprites in 1 group.` The heading itself names the
-     * season, so this line never says it a second time. The season's free list
-     * under them needs no line of its own: its heading says it.
+     * before the read. Every Sprite he owns is on the screen, in groups by Chapter
+     * and Season, so this line is `2 Sprites in 1 group.` and never a season's
+     * share of them. The season's free list under them needs no line of its own:
+     * its heading says it.
      */
     private fun spritesSpeech(state: OwnedSpritesUiState?): String {
         if (state == null || !state.loaded) return "Not read yet."
-        if (state.showAll) {
-            if (state.totalCount == 0) return "No Sprites yet."
-            return SpritesText.allCount(state.totalCount, state.groupCount)
-        }
-        if (state.countLine.isNotBlank()) return state.countLine
-        return when (state.lines.size) {
-            0 -> "No Sprites yet."
-            1 -> "1 Sprite."
-            else -> "${state.lines.size} Sprites."
-        }
+        if (state.totalCount == 0) return "No Sprites yet."
+        return SpritesText.allCount(state.totalCount, state.groupCount)
     }
 
     /** The party: how many players, then whether he leads it. */
@@ -138,10 +130,16 @@ object TabSpeech {
         // A failed read is said as a failure, never as `Not in a match`: the
         // match was not read, so the app does not know whether there is one.
         state.failure?.let { return it }
+        // A playlist the app does not know says the mode is not known, never
+        // `Unknown mode`, which names no mode at all.
+        val mode = state.mode?.takeIf { it.isNotBlank() } ?: "Mode, not known"
+        // His own record with no count is a lobby, or a match Epic sent no number
+        // for. Both are readings, and neither is said as a failed read.
         val count = state.playersLeft
-            ?: return "Epic sent no number. ${state.mode}."
+            ?: return state.sentence?.takeIf { it.isNotBlank() }
+                ?: "Epic sent no number. $mode."
         val place = if (state.inMatch) "In a match." else "Not in a match."
-        return "$count players left. ${state.mode}. $place"
+        return "$count players left. $mode. $place"
     }
 
     /** The Locker tab: how many slots and presets were read, never more than that. */
