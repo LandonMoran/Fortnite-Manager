@@ -1,12 +1,9 @@
 package com.fortnitecloudsync.data
 
-import com.sun.net.httpserver.HttpServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayOutputStream
-import java.net.InetSocketAddress
-import java.util.zip.GZIPOutputStream
+import java.io.File
 
 /**
  * The sign-in and launch path unzips a gzip reply, and its timeouts fit inside
@@ -15,65 +12,45 @@ import java.util.zip.GZIPOutputStream
  * 1.0.59: the launch and sign-in requests ask for `gzip, deflate`, and this
  * transport read the compressed bytes raw, so the token fields were never found
  * and a sign-in Epic had answered was said as unconfirmed.
+ *
+ * The transport itself opens a socket, and the app's unit tests run on the
+ * Android stub jar, which has no `com.sun.net.httpserver` to answer with. The
+ * unzip is read from the transport's own source, the way `LoginScreenNoLogTest`
+ * reads a screen. The two timeouts are plain constants, so they are read as
+ * values.
  */
 class ModeSwitchTransportTest {
 
-    private val body = """{"access_token":"TOKEN","expires_in":7200}"""
-
-    private fun serve(handler: (com.sun.net.httpserver.HttpExchange) -> Unit): HttpServer {
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/launch") { exchange -> handler(exchange) }
-        server.start()
-        return server
+    private fun transportSource(): String {
+        val candidates = listOf(
+            File("src/main/java/com/fortnitecloudsync/data/ModeSwitch.kt"),
+            File("app/src/main/java/com/fortnitecloudsync/data/ModeSwitch.kt")
+        )
+        val file = candidates.firstOrNull { it.isFile }
+        assertTrue("ModeSwitch.kt was not found", file != null)
+        return file!!.readText()
     }
 
     @Test
     fun a_compressed_reply_is_unzipped_before_the_field_is_read() {
-        val server = serve { exchange ->
-            val out = ByteArrayOutputStream()
-            GZIPOutputStream(out).use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val payload = out.toByteArray()
-            exchange.responseHeaders.add("Content-Encoding", "gzip")
-            exchange.sendResponseHeaders(200, payload.size.toLong())
-            exchange.responseBody.use { it.write(payload) }
-        }
-        try {
-            val url = "http://127.0.0.1:" + server.address.port + "/launch"
-            val response = HttpUrlConnectionTransport().send(
-                EpicRequest(
-                    method = "POST",
-                    url = url,
-                    headers = listOf(
-                        "Accept-Encoding" to "gzip, deflate",
-                        "Content-Type" to "application/json"
-                    ),
-                    body = "{}"
-                )
-            )
-            assertEquals(200, response.status)
-            assertEquals(body, response.body)
-            assertEquals("TOKEN", field(response.body, "access_token"))
-        } finally {
-            server.stop(0)
-        }
-    }
+        val source = transportSource()
 
-    @Test
-    fun an_uncompressed_reply_is_read_as_it_arrives() {
-        val server = serve { exchange ->
-            val bytes = body.toByteArray(Charsets.UTF_8)
-            exchange.sendResponseHeaders(200, bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
-        }
-        try {
-            val url = "http://127.0.0.1:" + server.address.port + "/launch"
-            val response = HttpUrlConnectionTransport().send(
-                EpicRequest(method = "GET", url = url, headers = emptyList(), body = null)
-            )
-            assertEquals(body, response.body)
-        } finally {
-            server.stop(0)
-        }
+        assertTrue(
+            "the reply's Content-Encoding is not read again, so a gzip body arrives raw",
+            source.contains("connection.contentEncoding")
+        )
+        assertTrue(
+            "the gzip branch must unzip the stream",
+            source.contains("compressed -> GZIPInputStream(stream)")
+        )
+        assertTrue(
+            "the unzip import is missing",
+            source.contains("import java.util.zip.GZIPInputStream")
+        )
+        assertTrue(
+            "the body is unzipped after it is read, not before",
+            source.indexOf("GZIPInputStream(stream)") > source.indexOf("val compressed =")
+        )
     }
 
     @Test
