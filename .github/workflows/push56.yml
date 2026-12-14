@@ -22,7 +22,7 @@ jobs:
 
       - name: Read the bundle
         run: |
-          curl -fsSL -A "Mozilla/5.0" "https://tmpfiles.org/dl/1797256512.c851746c254f79cd/wgADC51s4SAL/b58.bundle.gz" -o b.gz
+          curl -fsSL -A "Mozilla/5.0" "https://tmpfiles.org/dl/1797256572.bd7c6a41a9fde3d8/wMAsC21MqCEH/b58.bundle.gz" -o b.gz
           gunzip -c b.gz > b.bundle
           git bundle verify b.bundle
 
