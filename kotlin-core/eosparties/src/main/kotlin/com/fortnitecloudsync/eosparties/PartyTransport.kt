@@ -8,8 +8,8 @@ data class PartyRequest(
     val url: String,
     val headers: Map<String, String>,
     val body: String?,
-    // True when this one call may take a gzip reply. Off by default, so every
-    // other call sends exactly the bytes the Python reference sends.
+    // A big read asks for gzip by name. It is off unless the caller asks, so a
+    // small call and a ported call send the header their reference sends.
     val gzip: Boolean = false
 )
 

@@ -97,18 +97,23 @@ class LockerCatalog(
 ) {
 
     /**
-     * Every owned cosmetic, once.
+     * Every owned cosmetic, once, and whether the read stopped at the page limit.
      *
      * The service can answer the same page twice, and a page can repeat an item.
      * The same template id twice made two rows with the same key, and Compose
      * throws on a repeated key: that closed the app when a slot was opened. The
      * list is folded by template id, keeping the first row and every variant.
+     *
+     * The page limit is a guard against a reply that never ends. When it is
+     * reached the service still holds pages, so the answer is marked as partial
+     * instead of being handed over as his whole locker.
      */
-    fun all(): List<CosmeticItem> {
+    fun read(): CatalogRead {
         val items = LinkedHashMap<String, CosmeticItem>()
         var token: String? = null
         val seen = HashSet<String>()
         var pages = 0
+        var stoppedEarly = false
         while (true) {
             val page = page(token)
             for (item in page.items) {
@@ -122,11 +127,22 @@ class LockerCatalog(
             }
             val next = page.nextToken
             pages++
-            if (next.isNullOrBlank() || !seen.add(next) || pages >= MAX_PAGES) break
+            if (next.isNullOrBlank() || !seen.add(next)) break
+            if (pages >= MAX_PAGES) {
+                // More pages are waiting, so this list is not his whole locker.
+                stoppedEarly = true
+                break
+            }
             token = next
         }
-        return items.values.toList()
+        return CatalogRead(items.values.toList(), stoppedEarly)
     }
+
+    /**
+     * The items alone, for a caller that only needs to know which items he owns.
+     * A caller that shows the list says [read] and the notice with it.
+     */
+    fun all(): List<CosmeticItem> = read().items
 
     /** One page, with a 429 retry that honours Retry-After. */
     fun page(nextToken: String?): CosmeticPage {
@@ -197,6 +213,22 @@ class LockerCatalog(
 }
 
 data class CosmeticPage(val items: List<CosmeticItem>, val nextToken: String?)
+
+/**
+ * One read of the owned cosmetics. [stoppedEarly] is true when the service still
+ * held pages after the page limit, so the list is real but not whole.
+ */
+data class CatalogRead(val items: List<CosmeticItem>, val stoppedEarly: Boolean) {
+
+    /** The one sentence to say, or empty when every page was read. */
+    val notice: String get() = if (stoppedEarly) PARTIAL else ""
+
+    companion object {
+        /** Said when the read stopped at the page limit. It names no id and no code. */
+        const val PARTIAL =
+            "Your locker holds more items than I can read at one time, so this list is not all of them."
+    }
+}
 
 // utf8 percent-encoding for one path or query value.
 internal fun encode(value: String): String =

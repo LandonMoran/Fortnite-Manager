@@ -72,6 +72,9 @@ class QuestTextGzipTest {
         assertEquals("gzip", request.headers["Accept-Encoding"])
         assertEquals("application/json", request.headers["Accept"])
         assertTrue("the list is one call", request.url.endsWith("/v1/quests?lang=en"))
+        // The ask is a field of the request, so a transport that only compresses
+        // on request still sends the header. Drop the field and this fails.
+        assertTrue("the list was asked for without gzip", request.gzip)
     }
 
     @Test
@@ -84,6 +87,10 @@ class QuestTextGzipTest {
         requireNotNull(transport.requests.single().headers["Accept-Encoding"]) {
             "the quest list was asked for without gzip"
         }
+        assertTrue(
+            "the quest list was asked for with gzip off",
+            transport.requests.single().gzip
+        )
     }
 
     @Test

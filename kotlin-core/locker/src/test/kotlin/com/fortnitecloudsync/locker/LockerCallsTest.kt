@@ -5,6 +5,7 @@ import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.eosparties.PartyTransport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -86,6 +87,44 @@ class LockerCallsTest {
         assertTrue(failure is LockerException)
         assertEquals(429, (failure as LockerException).status)
         assertEquals(LockerCatalog.MAX_RETRIES + 1, transport.requests.size)
+    }
+
+    @Test
+    fun a_read_that_stops_at_the_page_limit_says_the_list_is_not_all_of_it() {
+        // Every page names a next one, so the limit is the only reason to stop.
+        val transport = CallScripted(
+            *Array(LockerCatalog.MAX_PAGES) { index ->
+                PartyResponse(
+                    200,
+                    "{\"items\":[{\"templateId\":\"AthenaCharacter:character_$index\"}]," +
+                        "\"nextToken\":\"page${index + 1}\"}"
+                )
+            }
+        )
+
+        val read = LockerCatalog(callApi(transport), sleep = { }).read()
+
+        assertTrue("the read is not marked partial", read.stoppedEarly)
+        assertTrue("no sentence says the list is partial", read.notice.isNotBlank())
+        assertEquals("the items that were read are kept", LockerCatalog.MAX_PAGES, read.items.size)
+        assertEquals(LockerCatalog.MAX_PAGES, transport.requests.size)
+        // The sentence is plain: no template id, no code and no file name.
+        assertFalse(read.notice, read.notice.contains("_"))
+        assertFalse(read.notice, read.notice.contains("Athena"))
+        assertFalse(read.notice, read.notice.contains("HTTP"))
+    }
+
+    @Test
+    fun a_read_that_reaches_the_last_page_is_whole_and_says_nothing() {
+        val transport = CallScripted(
+            PartyResponse(200, "{\"items\":[{\"templateId\":\"AthenaCharacter:character_one\"}]}")
+        )
+
+        val read = LockerCatalog(callApi(transport), sleep = { }).read()
+
+        assertFalse(read.stoppedEarly)
+        assertEquals("", read.notice)
+        assertEquals(1, read.items.size)
     }
 
     @Test
