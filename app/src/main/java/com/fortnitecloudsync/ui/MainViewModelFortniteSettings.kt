@@ -99,7 +99,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             speak(com.fortnitecloudsync.data.SettingsEditorWords.LOOKING_FOR_ANY)
             // The list is read every time: a file the game wrote since the last open must
             // be in it, and a list that cannot be read must say so instead of guessing.
-            val listed = cloudRepository.listFiles(_state.value.filterRestricted)
+            val listed = cloudRepository.listFiles(filterRestricted = true)
             val all = listed.getOrNull()?.first
             if (all == null) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.LIST_FAILED)
@@ -369,7 +369,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             }
             // 2. Epic's copy must still be the file the editor loaded, or a change made in
             // the game would be overwritten.
-            val listed = cloudRepository.listFiles(_state.value.filterRestricted)
+            val listed = cloudRepository.listFiles(filterRestricted = true)
             val cloudSha1 = listed.getOrNull()?.first
                 ?.firstOrNull { it.uniqueFilename.equals(fileName, ignoreCase = true) }
                 ?.hash
@@ -415,7 +415,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             }
             // 5. A write is not a result. Read the stored hash back and compare it with the
             // hash of the bytes that were sent, and say saved only when they are the same.
-            val after = cloudRepository.listFiles(_state.value.filterRestricted)
+            val after = cloudRepository.listFiles(filterRestricted = true)
             val storedSha1 = after.getOrNull()?.first
                 ?.firstOrNull { it.uniqueFilename.equals(fileName, ignoreCase = true) }
                 ?.hash
