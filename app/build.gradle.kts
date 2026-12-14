@@ -3,6 +3,17 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The release key comes only from the environment. The value is set by the
+// release workflow from repository secrets; it is never written to this tree.
+val releaseKeystorePath = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+val releaseStorePassword = System.getenv("KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("KEY_ALIAS")
+val releaseKeyPassword = System.getenv("KEY_PASSWORD")
+val releaseSigningReady = releaseKeystorePath != null &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
 android {
     namespace = "com.fortnitecloudsync"
     compileSdk = 34
@@ -21,33 +32,19 @@ android {
         }
     }
 
-    // One shared signing key for BOTH debug and release builds. It is committed
-    // on purpose (app/debug.keystore) so every build — local, CI debug, CI
-    // release — carries the same signature. That means the app updates in place
-    // (no uninstall/reinstall), and a future public release can update over the
-    // debug builds testers already have. This is a low-value distribution key
-    // for a sideloaded app, not a secret.
-    //
-    // For a Play Store launch, provide a private key via CI secrets by setting
-    // KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD — when present
-    // they override the release signing below automatically.
+    // Release APKs are signed with a private key that is NOT in this repository.
+    // The key is an Actions secret, written to a temporary file by
+    // .github/workflows/release.yml for the signing step only and then deleted.
+    // With no key in the environment there is no release signing config, so a
+    // release cannot be signed with a repository key or a debug key.
+    // See docs/RELEASE_SIGNING.md.
     signingConfigs {
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "fortnite"
-            keyAlias = "fortnite"
-            keyPassword = "fortnite"
-        }
-    }
-
-    val releaseKeystore = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
-    if (releaseKeystore != null) {
-        signingConfigs {
+        if (releaseSigningReady) {
             create("release") {
-                storeFile = file(releaseKeystore)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -63,15 +60,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (releaseKeystore != null) {
+            signingConfig = if (releaseSigningReady) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
         }
         debug {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -99,6 +95,15 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+// A release job sets this. Then a missing key stops the build at once, instead
+// of producing an APK that is unsigned or signed by a key from the repository.
+if (System.getenv("REQUIRE_RELEASE_SIGNING") == "1" && !releaseSigningReady) {
+    throw GradleException(
+        "Release signing key is missing: set KEYSTORE_FILE, KEYSTORE_PASSWORD, " +
+            "KEY_ALIAS and KEY_PASSWORD (see docs/RELEASE_SIGNING.md)."
+    )
 }
 
 dependencies {

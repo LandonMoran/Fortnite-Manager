@@ -5,8 +5,11 @@ app/build/
 local.properties
 *.iml
 .idea/
+# Signing keys never go in the tree. The release key is an Actions secret
+# (docs/RELEASE_SIGNING.md).
 *.keystore
-!debug.keystore
+*.jks
+keystore.properties
 
 # Python
 __pycache__/
