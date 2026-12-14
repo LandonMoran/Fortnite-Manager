@@ -43,7 +43,7 @@ object SpritesText {
     fun referenceLine(ownShown: Boolean): String = if (ownShown) UNREADABLE else SEASON_ONLY
 
     /** Said when the one call failed. The list stays empty, and no claim is made. */
-    const val FAILED = "The Sprite list did not load. Open this tab again."
+            const val FAILED = "The Sprite list did not load. Press Refresh in this tab."
 
     /** Said while the one call runs. */
     const val READING = "Reading the Sprite list."
@@ -67,7 +67,7 @@ object SpritesText {
         if (sprite.description.isNotBlank()) parts.add(sentence(sprite.description))
         ability(sprite)?.let { parts.add(it) }
         if (sprite.isStarter) parts.add("Starter Sprite.")
-        parts.add("Summon cost ${cost(sprite.summonCost)}.")
+        parts.add(costLine(sprite.summonCost))
         return parts.joinToString(" ")
     }
 
@@ -101,6 +101,19 @@ object SpritesText {
 
     /** `100 Sprite Dust`, or `1,250 Sprite Dust`. */
     fun cost(value: Int): String = "${grouped(value)} Sprite Dust"
+
+    /**
+     * Said when the reply named no summon cost. It never says the Sprite is free
+     * and never says zero, because the reply did not say either.
+     */
+    const val COST_UNKNOWN = "Summon cost not known."
+
+    /**
+     * The whole summon line: `Summon cost 100 Sprite Dust.` for a cost the reply
+     * named, and [COST_UNKNOWN] when it named none. A real 0 says `0`.
+     */
+    fun costLine(value: Int?): String =
+        if (value == null) COST_UNKNOWN else "Summon cost ${cost(value)}."
 
     /** The levels, from the wiki's Chapter 7 table. Season 44 uses the same numbers. */
     const val LEVELS = "Every Sprite has 5 levels. Level 5 needs 2,100 Sprite XP, " +

@@ -119,6 +119,21 @@ class ChatRequestTest {
     }
 
     @Test
+    fun aFriendWithNoConversationIsLookedUpOnceEvenAfterTheCacheExpires() {
+        var clock = 1_000_000L
+        val transport = FakeTransport(PartyResponse(200, """{"active":false}"""))
+        val epicChat = chat(transport, clock = { clock })
+
+        // Opening the chat asks once. Epic says there is no conversation yet.
+        assertNull("a friend he has never messaged has no conversation", epicChat.conversationIdOrNull(FRIEND))
+        // He presses Send later, after the five-second read cache has passed.
+        clock += 6_000
+        assertNull(epicChat.conversationIdOrNull(FRIEND))
+
+        assertEquals("one look, not two", 1, transport.requests.size)
+    }
+
+    @Test
     fun aDirectConversationWithNoIdIsSpeakable() {
         val transport = FakeTransport(PartyResponse(200, "{}"))
         try {

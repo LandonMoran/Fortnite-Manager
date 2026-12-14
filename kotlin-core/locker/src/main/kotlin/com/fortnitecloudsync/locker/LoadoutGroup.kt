@@ -100,7 +100,17 @@ class LockerGroup(
          * equip then wrote that empty group back: his skin, back bling, pickaxe,
          * glider, contrail, shoes and aura went, and the backup copy was empty too.
          */
-        fun parseOrNull(text: String): LockerGroup? {
+        fun parseOrNull(text: String): LockerGroup? = parseAnswer(text)
+
+        /**
+         * The group a read gave, or null when the body is not a group at all.
+         *
+         * `{"loadouts":{}}` is a real answer: an empty loadout. A body that is not
+         * JSON, or that carries no `loadouts` object, is a failed read. The two
+         * are kept apart so an empty page is never drawn, or written, as an empty
+         * locker.
+         */
+        fun parseAnswer(text: String): LockerGroup? {
             val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull() ?: return null
             val loadouts = Json.mapOrNull(root["loadouts"]) ?: return null
             val schemas = LinkedHashMap<String, List<LockerSlot>>()
@@ -137,7 +147,7 @@ class LockerGroup(
          * backup is saved. Nothing is sent.
          */
         fun parse(text: String): LockerGroup =
-            parseOrNull(text) ?: throw LockerException.fromMessage(null, NOT_READ)
+            parseAnswer(text) ?: throw LockerException.fromMessage(null, NOT_READ)
 
         /**
          * The PUT body for one schema. The service replaces that schema whole, so

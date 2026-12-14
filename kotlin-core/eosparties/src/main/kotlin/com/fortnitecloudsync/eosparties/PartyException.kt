@@ -38,6 +38,20 @@ class PartyException(
         const val PARTY_UNAVAILABLE =
             "The party service is not answering. Friends and quests still work."
 
+        /**
+         * The service refused the action itself (a 403). A fresh party token
+         * cannot mend that, so the line never promises another try.
+         */
+        const val PARTY_REFUSED =
+            "The party service refused that. Sending it again will not help."
+
+        /**
+         * The service answered, but the body could not be read as a party. Said
+         * instead of `no party`, because no party was not what came back.
+         */
+        const val PARTY_READ_FAILED =
+            "The party could not be read. Check your connection, then refresh."
+
         // The party service answers with
         // {"errorCode":"...","errorMessage":"...","numericErrorCode":1002,...}.
         private val errorCodePattern = Regex("\"errorCode\"\\s*:\\s*\"([^\"]+)\"")
@@ -73,7 +87,9 @@ class PartyException(
         fun sentenceFor(operation: String, status: Int?): String = when (status) {
             400 -> "The party service did not accept the request for $operation. Check the party and try again."
             // The party token was refused. A new sign-in would not mend it.
-            401, 403 -> PARTY_LINK_REFUSED
+            401 -> PARTY_LINK_REFUSED
+            // A 403 is the action being refused, and it is not sent again.
+            403 -> PARTY_REFUSED
             404 -> "The party service could not find that party or player for $operation. It may have closed."
             409 -> "That cannot happen now for $operation. The party changed. Try again."
             429 -> "The party service is busy for $operation. Wait a moment and try again."

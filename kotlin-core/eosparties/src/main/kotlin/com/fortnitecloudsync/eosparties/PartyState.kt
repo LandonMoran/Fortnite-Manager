@@ -56,12 +56,17 @@ data class PartyState(
 object PartyStateParser {
 
     fun parseState(text: String): PartyState {
-        val root = Json.mapOrNull(Json.parse(text))
-            ?: throw PartyException.fromMessage(
-                operation = "reading your party",
-                status = null,
-                message = "Epic sent a party that I could not read."
-            )
+        // A body that is not JSON at all, such as a login page from a captive
+        // portal, used to escape as a parse error and reach no screen at all.
+        val root = try {
+            Json.mapOrNull(Json.parse(text))
+        } catch (e: Exception) {
+            null
+        } ?: throw PartyException.fromMessage(
+            operation = "reading your party",
+            status = null,
+            message = PartyException.PARTY_READ_FAILED
+        )
         return PartyState(
             party = parsePartyRecord(root["current"]),
             invites = Json.listOrNull(root["invites"]).orEmpty().mapNotNull { parseInvite(it) },

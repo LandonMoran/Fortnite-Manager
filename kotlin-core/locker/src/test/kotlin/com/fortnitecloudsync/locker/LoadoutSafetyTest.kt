@@ -24,8 +24,11 @@ private const val LOADED_GROUP = """
    "itemCustomizations":[]}],"shuffleType":"DISABLED"}}}
 """
 
-/** A read that carried no loadouts at all: the failed read. */
-private const val EMPTY_BODY = "{}"
+/** A real answer that holds no slots: an account with nothing equipped. */
+private const val EMPTY_GROUP = """{"loadouts":{}}"""
+
+/** A body that is not the group at all: the failed read. */
+private const val NOT_A_GROUP = "{}"
 
 private class Scripted(vararg answers: PartyResponse) : PartyTransport {
     private val queue = answers.toMutableList()
@@ -33,7 +36,7 @@ private class Scripted(vararg answers: PartyResponse) : PartyTransport {
 
     override fun send(request: PartyRequest): PartyResponse {
         requests.add(request)
-        return if (queue.isEmpty()) PartyResponse(200, EMPTY_BODY) else queue.removeAt(0)
+        return if (queue.isEmpty()) PartyResponse(200, EMPTY_GROUP) else queue.removeAt(0)
     }
 
     fun writes(): List<PartyRequest> = requests.filter { it.method != "GET" }
@@ -57,7 +60,7 @@ class LoadoutSafetyTest {
 
     @Test
     fun an_empty_loadout_read_on_an_account_with_items_sends_no_write() {
-        val transport = Scripted(PartyResponse(200, EMPTY_BODY))
+        val transport = Scripted(PartyResponse(200, EMPTY_GROUP))
         try {
             service(transport).equip(LockerSlots.byKey("skin")!!, 0, "AthenaCharacter:character_lethalpoison", accountHasItems = true)
             fail("an empty loadout was written")
@@ -123,7 +126,7 @@ class LoadoutSafetyTest {
     fun an_unreadable_loadout_reply_is_refused_and_nothing_is_written_or_backed_up() {
         // The account flag is false here on purpose: the reply itself is the
         // evidence, so the refusal cannot rest on a flag a caller might forget.
-        val transport = Scripted(PartyResponse(200, EMPTY_BODY), PartyResponse(200, "{}"))
+        val transport = Scripted(PartyResponse(200, NOT_A_GROUP), PartyResponse(200, "{}"))
         var backups = 0
         LockerBackup.writer = { backups++ }
         try {
@@ -134,11 +137,46 @@ class LoadoutSafetyTest {
             )
             fail("an unreadable loadout was written")
         } catch (e: LockerException) {
-            assertEquals(LockerGroup.NOT_READ, e.speakable)
+            // The read refuses a body that is not a loadout group, and the refusal
+            // is the locker's own sentence.
+            assertEquals(LockerService.LOCKER_UNREADABLE, e.speakable)
         } finally {
             LockerBackup.writer = {}
         }
         assertTrue("a write went out over an unreadable reply", transport.writes().isEmpty())
         assertEquals("the empty group was saved as a backup", 0, backups)
+    }
+
+    @Test
+    fun a_body_that_is_not_a_group_never_sends_a_write() {
+        // Not even on an account with no items: a body that is not the group is a
+        // failed read, and one slot written over it would wipe the loadout.
+        val transport = Scripted(PartyResponse(200, NOT_A_GROUP))
+        try {
+            service(transport).equip(
+                LockerSlots.byKey("skin")!!,
+                0,
+                "AthenaCharacter:character_lethalpoison",
+                accountHasItems = false
+            )
+            fail("a write went out over a body that is not a group")
+        } catch (e: LockerException) {
+            assertEquals(LockerService.LOCKER_UNREADABLE, e.speakable)
+        }
+        assertTrue("a write went out over a failed read", transport.writes().isEmpty())
+    }
+
+    @Test
+    fun an_empty_group_on_an_account_with_no_items_is_still_writable() {
+        // A brand new account can really have nothing equipped, and then one
+        // item is a real choice.
+        val transport = Scripted(PartyResponse(200, EMPTY_GROUP), PartyResponse(200, EMPTY_GROUP))
+        service(transport).equip(
+            LockerSlots.byKey("skin")!!,
+            0,
+            "AthenaCharacter:character_lethalpoison",
+            accountHasItems = false
+        )
+        assertEquals(1, transport.writes().size)
     }
 }

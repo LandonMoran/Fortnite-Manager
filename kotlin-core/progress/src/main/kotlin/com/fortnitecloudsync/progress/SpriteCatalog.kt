@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.progress
 
+import com.fortnitecloudsync.eosparties.EpicUserAgent
 import com.fortnitecloudsync.eosparties.Json
 import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyTransport
@@ -29,7 +30,14 @@ data class SpriteCard(
     val lastLevel: Int,
     val variantName: String?,
     val variantLevel: Int?,
-    val summonCost: Int,
+    /**
+     * The Sprite Dust a summon costs, or null when the reply named no cost.
+     *
+     * A missing cost is not a free Sprite: null says the cost is not known, and
+     * 0 is a real cost of zero. Reading a missing field as 0 said he could
+     * summon it for nothing, which is a false fact about his Sprite Dust.
+     */
+    val summonCost: Int?,
     val isStarter: Boolean
 )
 
@@ -44,9 +52,10 @@ data class SpriteSeason(
  *
  *   GET https://prod.fn-api.cc/v1/sprites
  *
- * The call needs no key, no token and no header. The answer is
- * `{status, count, data[]}`; [CURRENT_SEASON] is the season filter, so the screen
- * shows this season's Sprites and no other chapter's.
+ * The call needs no key and no token. It sends the same `User-Agent` as every
+ * other call in this app, because a request with none is answered worse or not at
+ * all. The answer is `{status, count, data[]}`; [CURRENT_SEASON] is the season
+ * filter, so the screen shows this season's Sprites and no other chapter's.
  *
  * The answer is data. Nothing in it is ever run or followed.
  */
@@ -95,7 +104,9 @@ object SpriteCatalog {
             ?.firstOrNull { Numbers.int(it["minInfiniteLevel"]) != null }
         val variantName = Json.text(variant?.get("name"))?.trim()?.takeIf { it.isNotEmpty() }
         val variantLevel = Numbers.int(variant?.get("minInfiniteLevel"))
-        val cost = Numbers.int(entry["summonCost"]) ?: return null
+        // No cost in the reply is a Sprite with an unknown cost, not a Sprite
+        // that is dropped and not a Sprite that is free.
+        val cost = Numbers.int(entry["summonCost"])
         return SpriteCard(
             name = name,
             dexNumber = Numbers.int(entry["dexNumber"]) ?: 0,
@@ -153,7 +164,8 @@ class SpriteCatalogApi(
                 PartyRequest(
                     method = "GET",
                     url = url(),
-                    headers = emptyMap(),
+                    // The same User-Agent every other call of this app sends.
+                    headers = mapOf("User-Agent" to EpicUserAgent.VALUE),
                     body = null
                 )
             )

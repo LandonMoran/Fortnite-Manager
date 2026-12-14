@@ -5,6 +5,20 @@ import com.google.gson.JsonParser
 import java.net.URLEncoder
 
 /**
+ * A lookup that cannot run because the discovery token is not held.
+ *
+ * The token is asked for before any request, so a call with no
+ * `X-Epic-Access-Token` is never sent: it could only come back as a bare
+ * refusal. [sentence] is one full sentence for TalkBack, with no code in it.
+ */
+class DiscoverySignInException(val sentence: String) : Exception(sentence) {
+    companion object {
+        /** Said when he typed a Creative code and no discovery token was held. */
+        const val LOOKUP = "I need to sign in again before I can look up that code."
+    }
+}
+
+/**
  * Finds a Fortnite mode by name or by code, and returns it in words a TalkBack user can hear.
  *
  * The flow matches the client:
@@ -111,8 +125,18 @@ class ModeSearch(
         return merged.values.toList()
     }
 
-    /** One code to one result, with the live player count. `null` when Epic has no record. */
-    fun lookup(code: String): ModeResult? = record(code, linkEntries(listOf(code))[code])
+    /**
+     * One code to one result, with the live player count. `null` when Epic has no record.
+     *
+     * The player count comes from the link-entries call, which needs the discovery
+     * token. With no token that call would go out with no auth and come back as a
+     * bare failure, so nothing is sent and [DiscoverySignInException] carries the
+     * one sentence for it.
+     */
+    fun lookup(code: String): ModeResult? {
+        if (discoveryAccessToken.isBlank()) throw DiscoverySignInException(DiscoverySignInException.LOOKUP)
+        return record(code, linkEntries(listOf(code))[code])
+    }
 
     /**
      * One code's links record, and nothing else: the name, the team size and the

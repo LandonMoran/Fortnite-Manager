@@ -133,8 +133,11 @@ object TabSpeech {
         // A playlist the app does not know says the mode is not known, never
         // `Unknown mode`, which names no mode at all.
         val mode = state.mode?.takeIf { it.isNotBlank() } ?: "Mode, not known"
+        // His own record with no count is a lobby, or a match Epic sent no number
+        // for. Both are readings, and neither is said as a failed read.
         val count = state.playersLeft
-            ?: return "Epic sent no number. $mode."
+            ?: return state.sentence?.takeIf { it.isNotBlank() }
+                ?: "Epic sent no number. $mode."
         val place = if (state.inMatch) "In a match." else "Not in a match."
         return "$count players left. $mode. $place"
     }

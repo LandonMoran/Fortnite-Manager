@@ -54,6 +54,17 @@ object PresenceWords {
         if (what.isEmpty()) return "The presence read failed. Nothing was read about your match."
         return "The presence read failed. $what"
     }
+
+    /**
+     * Said when Epic sent his own record and that record holds no players-left
+     * number: he is in the lobby, in a menu, or the match has ended.
+     *
+     * That is a reading, not a failed read, so it is never said as a failure.
+     */
+    const val NOT_IN_MATCH = "You are not in a match."
+
+    /** Said when the record is in a match but carried no players-left number. */
+    const val NO_NUMBER_IN_MATCH = "You are in a match, but Epic sent no players left."
 }
 
 /**
@@ -112,6 +123,17 @@ internal class PollGate {
         running = false
         generation += 1
     }
+
+    /**
+     * Said when Epic sent his own record and that record holds no players-left
+     * number: he is in the lobby, in a menu, or the match has ended.
+     *
+     * That is a reading, not a failed read, so it is never said as a failure.
+     */
+    const val NOT_IN_MATCH = "You are not in a match."
+
+    /** Said when the record is in a match but carried no players-left number. */
+    const val NO_NUMBER_IN_MATCH = "You are in a match, but Epic sent no players left."
 }
 
 /**
@@ -258,40 +280,47 @@ object PresenceController {
             )
             val result = reader.read()
             val now = System.currentTimeMillis()
-            if (result.playersLeft == null) {
-                if (result.record != null) {
-                    // The read worked and the record holds no count: that is a
-                    // lobby, a finished match or a record without the prop. It is
-                    // a fact about the match, never a failed read.
-                    val line = countdown.onReading(result.record, now)
-                    val spoken = line.takeIf { CountdownSetting.enabled }
-                    val id = if (spoken != null) {
-                        countdownIds.incrementAndGet()
-                    } else {
-                        _state.value.countdownId
-                    }
-                    _state.value = _state.value.copy(
-                        busy = false,
-                        checked = true,
-                        playersLeft = null,
-                        sentence = null,
-                        mode = modeOf(result),
-                        inMatch = result.inMatch,
-                        failure = null,
-                        countdown = spoken ?: _state.value.countdown,
-                        countdownId = id
-                    )
-                    return
-                }
-                // No record at all means the read failed. That is said as a
-                // failure, never as `Not in a match`: a match was not read.
+            // No record at all is a failed read. That is said as a failure, never
+            // as `Not in a match`: a match was not read at all. The note is a log
+            // line, so it is never spoken: only Epic's own answer, or the plain
+            // detail of what stopped the read.
+            if (result.record == null) {
                 _state.value = _state.value.copy(
                     busy = false,
                     checked = true,
                     playersLeft = null,
                     sentence = null,
                     inMatch = false,
-                    failure = PresenceWords.failed(result.reason, result.detail ?: result.note)
+                    failure = PresenceWords.failed(result.reason, result.detail)
+                )
+                return
+            }
+            // The record is his own and it holds no number. A lobby has none, so
+            // this is a reading about the match and not a failed read.
+            if (result.playersLeft == null) {
+                // The countdown is fed this reading too, so a lobby never clears
+                // the last countdown sentence.
+                val line = countdown.onReading(result.record, now)
+                val spoken = line.takeIf { CountdownSetting.enabled }
+                val id = if (spoken != null) {
+                    countdownIds.incrementAndGet()
+                } else {
+                    _state.value.countdownId
+                }
+                _state.value = _state.value.copy(
+                    busy = false,
+                    checked = true,
+                    playersLeft = null,
+                    sentence = if (result.inMatch) {
+                        PresenceWords.NO_NUMBER_IN_MATCH
+                    } else {
+                        PresenceWords.NOT_IN_MATCH
+                    },
+                    mode = modeOf(result),
+                    inMatch = result.inMatch,
+                    failure = null,
+                    countdown = spoken ?: _state.value.countdown,
+                    countdownId = id
                 )
                 return
             }

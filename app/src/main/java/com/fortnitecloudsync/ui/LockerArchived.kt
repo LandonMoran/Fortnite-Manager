@@ -45,10 +45,25 @@ internal class LockerArchived(
     private val scope: CoroutineScope
 ) {
 
-    /** Unarchive one item with the batch call, for one id. */
+    /**
+     * Unarchive one item with the batch call, for one id.
+     *
+     * The profile map is keyed by the item's guid, so the record is found by the
+     * template id the screen holds. The old lookup read the map with that template
+     * id, which never matched, so the button did nothing and said nothing.
+     */
     fun unarchive(templateId: String) {
-        val record = lockerProfileItem(profile(), templateId) ?: return
         val name = LockerName.tidy(templateId)
+        val items = profile()
+        if (items == null) {
+            say("Your items are not read yet, so $name was not unarchived. Open the archived list again.")
+            return
+        }
+        val record = lockerProfileItem(items, templateId)
+        if (record == null) {
+            say("$name is not in the items I read, so nothing was unarchived. Refresh the locker.")
+            return
+        }
         // An item with no id cannot be sent: the batch call would take an empty
         // id and report a success that never happened.
         val plan = unarchivePlan(record.itemId, name)
@@ -78,7 +93,11 @@ internal class LockerArchived(
     }
 
     private fun unarchiveIds(ids: List<String>, refusal: String?, done: () -> Unit) {
-        val account = access.accountId() ?: return
+        val account = access.accountId()
+        if (account == null) {
+            say("You are not signed in to Epic, so nothing was unarchived.")
+            return
+        }
         // A blank id is never sent, whatever route it came by.
         val usable = ids.filter { it.isNotBlank() }
         if (usable.isEmpty()) {
@@ -87,7 +106,11 @@ internal class LockerArchived(
         }
         val chosen = usable.toSet()
         scope.launch {
-            val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
+            val bearer = withContext(Dispatchers.IO) { access.token() }
+            if (bearer == null) {
+                say("You are not signed in to Epic, so nothing was unarchived.")
+                return@launch
+            }
             try {
                 withContext(Dispatchers.IO) {
                     AthenaProfile(access.connection, { bearer }, account).unarchive(usable)

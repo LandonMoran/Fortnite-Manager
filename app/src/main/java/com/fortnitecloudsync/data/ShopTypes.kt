@@ -69,6 +69,23 @@ data class ShopUiState(
     val noticeId: Long = 0L
 )
 
+/**
+ * The state after a failed purchase-history read.
+ *
+ * The purchase list, the refund count, the Return Tickets and the balance all
+ * came from that one read, so none of an older read may stay: an older row let
+ * him pick a purchase that was already refunded, and an older count was said as
+ * if it were now.
+ */
+fun ShopUiState.afterHistoryFailure(): ShopUiState = copy(
+    purchasesBusy = false,
+    balanceText = ShopWording.BALANCE_UNKNOWN,
+    purchases = emptyList(),
+    refundsUsed = null,
+    returnTickets = null,
+    refunding = null
+)
+
 /** Every shop action the screen can take. The screen only draws and calls these. */
 data class ShopActions(
     val load: () -> Unit = {},
@@ -98,6 +115,14 @@ object ShopWording {
 
     /** The line for a purchase history that was never read. */
     const val HISTORY_NOT_READ = "Your purchase history was not read."
+
+    /**
+     * The line under an empty purchase list. A list that is empty after a failed
+     * read is not an answer that he never bought anything: [refundsUsed] is null
+     * until a history read has worked.
+     */
+    fun purchasesEmptyLine(refundsUsed: Int?): String =
+        if (refundsUsed == null) HISTORY_NOT_READ else "No purchases yet."
 
     /** `1500` -> `1,500 V-Bucks`; null -> the one sentence for a failed read. */
     fun balance(amount: Int?): String =

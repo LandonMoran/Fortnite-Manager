@@ -139,6 +139,55 @@ class ModeSearchTest {
         assertEquals(1, transport.requests.size)
     }
 
+    @Test
+    fun `solo duo and squad find the modes of that team size`() {
+        val underTest = search(routed())
+
+        assertEquals(
+            listOf(EpicModes.ZERO_BUILD_SOLO, EpicModes.BLITZ_ROYALE_SOLO),
+            underTest.searchLocal("solo").map { it.code },
+        )
+        assertEquals(
+            listOf(EpicModes.ZERO_BUILD_DUO, EpicModes.BLITZ_ROYALE_DUO),
+            underTest.searchLocal("duo").map { it.code },
+        )
+        assertEquals(
+            listOf(EpicModes.ZERO_BUILD_SQUAD, EpicModes.BLITZ_ROYALE_SQUAD),
+            underTest.searchLocal("squad").map { it.code },
+        )
+        assertTrue(underTest.searchLocal("trio").isEmpty(), "Epic has no trio mode")
+    }
+
+    @Test
+    fun `a team size word reads as one clean line`() {
+        val solo = search(routed()).searchLocal("solo").first()
+
+        assertEquals("Zero Build, solo", solo.speakable)
+    }
+
+    @Test
+    fun `a team size word does not change a name search`() {
+        assertEquals(3, search(routed()).searchLocal("zero build").size)
+    }
+
+    @Test
+    fun `a typed code with no discovery token is not sent and says why`() {
+        val transport = FakeTransport { DiscoveryResponse(200, "{}") }
+        val noToken = ModeSearch(
+            transport = transport,
+            accessToken = Fixtures.USER_TOKEN,
+            discoveryAccessToken = "",
+            accountId = Fixtures.ACCOUNT_ID,
+        )
+
+        val error = assertThrows(DiscoverySignInException::class.java) {
+            noToken.search("1234-5678-9012")
+        }
+
+        assertEquals("I need to sign in again before I can look up that code.", error.sentence)
+        assertTrue(transport.requests.isEmpty(), "no request goes out with no auth")
+    }
+
     private companion object {
         const val ZERO_BUILD_DUO_RECORD = """
 {

@@ -127,7 +127,15 @@ internal fun LazyListScope.purchasesSection(state: ShopUiState, actions: ShopAct
         item { Text("Reading your purchase history.", style = MaterialTheme.typography.bodyMedium) }
     }
     if (!state.purchasesBusy && state.purchases.isEmpty()) {
-        item { Text("No purchases yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        // An empty list is only "no purchases" when the history was read. After a
+        // failed read the list is empty because nothing came back, and saying he
+        // never bought anything would be a fact the app does not have.
+        item {
+            Text(
+                ShopWording.purchasesEmptyLine(state.refundsUsed),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
     items(state.purchases, key = { it.purchaseId }) { purchase ->
         PurchaseRow(purchase, actions)
