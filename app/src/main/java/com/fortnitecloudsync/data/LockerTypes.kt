@@ -49,6 +49,10 @@ data class LockerUiState(
     val query: String = "",
     val items: List<LockerItemLine> = emptyList(),
     val itemsBusy: Boolean = false,
+    /** True when the last item read stopped early, so the list may be short. */
+    val itemsFailed: Boolean = false,
+    /** How many items the last whole read found. Zero means no read yet. */
+    val itemsCount: Int = 0,
     val archivedCount: Int = 0,
     // The style chooser, when it is open.
     val stylesFor: String? = null,
@@ -67,6 +71,10 @@ data class LockerActions(
     val pickRow: (Int) -> Unit = {},
     val query: (String) -> Unit = {},
     val equip: (String) -> Unit = {},
+    /** One tap on a cosmetic row: say its name and open its styles. */
+    val openItem: (String) -> Unit = {},
+    /** Read the items again after a page did not arrive. */
+    val tryAgain: () -> Unit = {},
     val openStyles: (String) -> Unit = {},
     val chooseStyle: (String, String) -> Unit = { _, _ -> },
     val closeStyles: () -> Unit = {},

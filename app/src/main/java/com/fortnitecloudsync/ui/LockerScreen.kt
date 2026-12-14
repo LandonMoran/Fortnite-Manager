@@ -314,10 +314,23 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
         }
         item { LockerNotice(state.notice) }
 
+        if (state.itemsFailed) {
+            // A page did not arrive. The rows already read stay, and he can ask again.
+            item {
+                Button(
+                    onClick = actions.tryAgain,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .semantics { contentDescription = "Try again. Read your items once more." }
+                ) { Text("Try again") }
+            }
+        }
+
         if (state.itemsBusy) {
             item {
                 Text(
-                    "Reading your items. This can take a moment.",
+                    "Reading your items. The list below is from the last read.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -344,7 +357,12 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
             }
         }
 
-        itemsIndexed(state.items, key = { position, item -> "item-$position-" + item.templateId }) { _, item ->
+        // The key carries the row's place as well as the id, so two rows can never
+        // share a key: Compose throws on a repeated key and the app closes.
+        itemsIndexed(
+            state.items,
+            key = { position, item -> "item-$position-" + item.templateId.lowercase(java.util.Locale.US) }
+        ) { _, item ->
             ItemRow(item, actions)
         }
     }
@@ -354,17 +372,26 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
 private fun ItemRow(item: LockerItemLine, actions: LockerActions) {
     val spoken = item.name + if (item.archived) ", archived" else ""
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            // A tap on the item says its name and opens its styles. It used to do
+            // nothing at all, so a tap on the name was a dead end. The card is not
+            // merged, so the Equip and Change style buttons stay their own controls.
+            .clickable { actions.openItem(item.templateId) }
+            .semantics {
+                contentDescription = spoken + ". Choose to hear this item and open its styles."
+            },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             // The name is one node. The buttons below stay reachable, each with
             // its own full sentence, so this row is not merged into silence.
+            // The card's own node says the name, so the label is not read twice.
             Text(
                 spoken,
                 style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.semantics { contentDescription = spoken }
+                modifier = Modifier.clearAndSetSemantics { }
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

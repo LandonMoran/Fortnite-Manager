@@ -7,6 +7,7 @@ import com.fortnitecloudsync.data.LockerSlotLine
 import com.fortnitecloudsync.data.LockerUiState
 import com.fortnitecloudsync.locker.AthenaProfile
 import com.fortnitecloudsync.locker.CosmeticItem
+import com.fortnitecloudsync.locker.CosmeticNames
 import com.fortnitecloudsync.locker.LockerCatalog
 import com.fortnitecloudsync.locker.LockerException
 import com.fortnitecloudsync.locker.LockerGroup
@@ -27,10 +28,16 @@ import kotlinx.coroutines.withContext
 /**
  * The Locker tab.
  *
- * The loadout group and the presets are read when the tab opens. The owned
- * cosmetics and the athena profile are read the first time a slot opens,
- * because they are 34 pages and a full profile. All of it is kept for the
- * session; Refresh reads it again. Nothing polls.
+ * Three reads, in the order that keeps the screen moving:
+ *
+ * 1. the cache on disk, so the slots and the preset rows are drawn with no
+ *    network at all;
+ * 2. the loadout group and the saved presets, which are small calls;
+ * 3. the owned cosmetics and the athena profile, which are big reads and load on
+ *    their own, after the slots are already on screen.
+ *
+ * The item read never holds the screen. Every read keeps what it already has, and
+ * a page that does not arrive says so in one sentence. Nothing polls.
  */
 class LockerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -39,6 +46,16 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val access = LockerAccess { speak(it) }
 
+    private val cache = LockerCache(application.filesDir)
+
+    init {
+        // The name map ships as an Android asset. Only the app installs this
+        // reader; the JVM tests keep the jar reader inside CosmeticNames.
+        CosmeticNames.useLoader {
+            application.assets.open(NAME_ASSET)
+        }
+    }
+
     private var group: LockerGroup = LockerGroup.EMPTY
     private var presets: List<LockerPreset> = emptyList()
 
@@ -46,6 +63,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     private var presetGroups: List<com.fortnitecloudsync.locker.PresetGroup> = emptyList()
     private var cosmetics: List<CosmeticItem>? = null
     private var profile: MutableMap<String, ProfileItem>? = null
+
+    /** The item ids from the cache, so a slot opens before the item read answers. */
+    private var cachedItemIds: List<String> = emptyList()
     private var noticeSeq = 0L
 
     /** Say one sentence once. The screen says it as soon as [LockerUiState.noticeId] changes. */
@@ -58,16 +78,41 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun load() {
         if (_state.value.loaded || _state.value.busy) return
-        refresh()
+        val account = access.accountId()
+        if (account == null) {
+            speak("Sign in to Epic, then open the Locker tab.")
+            return
+        }
+        // The cache first: the tab opens at once, with the names it already knows.
+        val cached = cache.read(account)
+        if (cached != null) {
+            cachedItemIds = cached.itemIds
+            _state.value = _state.value.copy(
+                loaded = true,
+                slots = cached.slots.ifEmpty { slotLines() },
+                presets = cached.presets,
+                itemsCount = cached.itemIds.size
+            )
+            speak(LockerWords.FROM_CACHE)
+        }
+        readSlots(quiet = cached != null)
     }
 
-    /** Read the group and the presets again. The item list follows on its own. */
-    fun refresh() {
-        val account = access.accountId() ?: run {
+    /**
+     * He pressed Refresh. The slots and the presets are read again, and the item
+     * list follows on its own. Nothing is cleared while it runs.
+     */
+    fun refresh() = readSlots(quiet = false)
+
+    private fun readSlots(quiet: Boolean) {
+        if (_state.value.busy) return
+        val account = access.accountId()
+        if (account == null) {
             speak("Sign in to Epic, then open the Locker tab.")
             return
         }
         _state.value = _state.value.copy(busy = true)
+        if (!quiet) speak(LockerWords.SLOTS_STARTED)
         viewModelScope.launch {
             val bearer = withContext(Dispatchers.IO) { access.token() }
             if (bearer == null) {
@@ -75,37 +120,50 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
             val service = LockerService(access.api(account, bearer))
-            try {
-                val freshGroup = withContext(Dispatchers.IO) { service.group() }
-                // A preset list that does not answer is said in one sentence of its
-                // own, so the loadout above it is still shown and used.
-                val freshPresets = withContext(Dispatchers.IO) { runCatching { service.presetGroups() } }
-                group = freshGroup
-                val groups = freshPresets.getOrElse { emptyList() }
-                presets = groups.flatMap { it.presets }
-                cosmetics = null
-                profile = null
-                _state.value = _state.value.copy(
-                    loaded = true,
-                    busy = false,
-                    slots = slotLines(),
-                    presets = lockerPresetLines(presets)
+            val freshGroup = withContext(Dispatchers.IO) { runCatching { service.group() } }
+            val failed = freshGroup.exceptionOrNull()
+            if (freshGroup.isFailure) {
+                // The rows from before stay: a failed refresh never empties the tab.
+                _state.value = _state.value.copy(busy = false)
+                speak(
+                    if (failed is LockerException && failed.status != null) failed.speakable
+                    else LockerWords.readFailed(statusOf(failed), "your loadout")
                 )
-                if (freshPresets.isSuccess) {
-                    presetGroups = groups
-                    speak(presetSpeech(groups))
-                } else {
-                    presetGroups = emptyList()
-                    speak(com.fortnitecloudsync.locker.PresetWords.READ_FAILED)
-                }
-                val open = _state.value.openKey
-                if (open != null) ensureSlotItems(LockerSlots.byKey(open))
-            } catch (e: LockerException) {
-                _state.value = _state.value.copy(busy = false)
-                speak(e.speakable)
-            } catch (e: Exception) {
-                _state.value = _state.value.copy(busy = false)
-                speak("Could not read your locker. Check your connection, then refresh.")
+                return@launch
+            }
+            // A preset list that does not answer is said in one sentence of its
+            // own, so the loadout above it is still shown and used.
+            val freshPresets = withContext(Dispatchers.IO) { runCatching { service.presetGroups() } }
+            val newGroup = freshGroup.getOrThrow()
+            val groups = freshPresets.getOrElse { emptyList() }
+            val newSlots = lockerSlotLines(newGroup)
+            val newPresets = groups.flatMap { it.presets }
+            val newPresetLines = lockerPresetLines(newPresets)
+            val changed = newSlots != _state.value.slots || newPresetLines != _state.value.presets
+            group = newGroup
+            presets = newPresets
+            presetGroups = groups
+            _state.value = _state.value.copy(
+                loaded = true,
+                busy = false,
+                slots = newSlots,
+                presets = newPresetLines
+            )
+            writeCache()
+            if (freshPresets.isSuccess) {
+                // An automatic read says nothing when nothing changed.
+                if (!quiet || changed) speak(presetSpeech(groups))
+            } else {
+                speak(com.fortnitecloudsync.locker.PresetWords.READ_FAILED)
+            }
+            // The item names follow on their own, so the slots never wait for them.
+            val open = _state.value.openKey
+            if (open != null) {
+                ensureSlotItems(LockerSlots.byKey(open))
+            } else if (cosmetics == null && !quiet) {
+                // A first read: the item list is fetched in the background, so the
+                // first slot he opens already has its names.
+                ensureSlotItems(LockerSlots.all.firstOrNull())
             }
         }
     }
@@ -118,6 +176,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
      */
     private fun accountHasItems(): Boolean =
         cosmetics?.isNotEmpty() == true || profile?.isNotEmpty() == true
+
+    /** Epic's status from a failure, or null when no answer arrived. */
+    private fun statusOf(failure: Throwable?): Int? =
+        (failure as? LockerException)?.status?.takeIf { it != 0 }
 
     // One slot ----------------------------------------------------------------
 
@@ -133,6 +195,13 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             stylesFor = null,
             styles = emptyList()
         )
+        // The cached rows are drawn before the read starts, so the slot is never
+        // an empty screen.
+        if (cachedItemIds.isNotEmpty() && cosmetics == null) {
+            _state.value = _state.value.copy(
+                items = lockerItemLinesFromIds(kind, cachedItemIds, profile, "")
+            )
+        }
         ensureSlotItems(kind)
     }
 
@@ -168,50 +237,93 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     private fun equippedName(kind: LockerSlotKind, row: Int): String =
         lockerEquippedName(group, kind, row)
 
-    /** Read the owned items and the profile once, then show this slot's list. */
-    private fun ensureSlotItems(kind: LockerSlotKind?) {
+    /** Read the owned items and the profile, then show this slot's list. */
+    private fun ensureSlotItems(kind: LockerSlotKind?, force: Boolean = false) {
         if (kind == null) return
-        if (cosmetics != null && profile != null) {
+        if (!force && cosmetics != null) {
             rebuildItems()
             return
         }
         val account = access.accountId() ?: return
-        _state.value = _state.value.copy(itemsBusy = true)
+        _state.value = _state.value.copy(itemsBusy = true, itemsFailed = false)
+        speak(LockerWords.ITEMS_STARTED)
         viewModelScope.launch {
             val bearer = withContext(Dispatchers.IO) { access.token() }
             if (bearer == null) {
                 _state.value = _state.value.copy(itemsBusy = false)
                 return@launch
             }
-            try {
-                val loaded = withContext(Dispatchers.IO) {
-                    val owned = LockerCatalog(access.api(account, bearer)).read()
-                    val itemsProfile = AthenaProfile(access.connection, { bearer }, account).items()
-                    owned to itemsProfile
-                }
-                cosmetics = loaded.first.items
-                profile = loaded.second.toMutableMap()
-                rebuildItems()
-                // A read that stopped at the page limit says so, so the list is
-                // never taken as his whole locker.
-                loaded.first.notice.takeIf { it.isNotBlank() }?.let { speak(it) }
-            } catch (e: LockerException) {
-                _state.value = _state.value.copy(itemsBusy = false)
-                speak(e.speakable)
-            } catch (e: Exception) {
-                _state.value = _state.value.copy(itemsBusy = false)
-                speak("Could not read your items. Check your connection, then choose the slot again.")
+            // Both reads keep every page they get. A page that fails stops that
+            // read and says the list may be short; it never throws the list away.
+            val catalogRead = withContext(Dispatchers.IO) {
+                runCatching { LockerCatalog(access.api(account, bearer)).readKeepingPages() }
+            }
+            val freshProfile = withContext(Dispatchers.IO) {
+                runCatching { AthenaProfile(access.bigConnection, { bearer }, account).items() }
+            }
+            val items = catalogRead.getOrNull()?.items.orEmpty()
+            if (items.isNotEmpty()) cosmetics = items
+            freshProfile.getOrNull()?.let { profile = it.toMutableMap() }
+
+            val count = cosmetics?.size ?: cachedItemIds.size
+            val before = _state.value.itemsCount
+            val profileFailure = freshProfile.exceptionOrNull()
+            val failedStatus = catalogRead.getOrNull()?.failedStatus
+                ?: statusOf(profileFailure)
+                ?: if (freshProfile.isFailure && catalogRead.isSuccess) 0 else null
+            _state.value = _state.value.copy(
+                itemsCount = count.coerceAtLeast(before),
+                itemsBusy = false,
+                itemsFailed = failedStatus != null
+            )
+            rebuildItems()
+            writeCache()
+            when {
+                // Nothing arrived at all: say Epic's status, not that it worked.
+                failedStatus != null && count == 0 ->
+                    speak(LockerWords.readFailed(failedStatus, "your items"))
+                failedStatus != null -> speak(LockerWords.PAGE_FAILED)
+                !catalogRead.isSuccess ->
+                    speak(LockerWords.readFailed(statusOf(catalogRead.exceptionOrNull()), "your items"))
+                catalogRead.getOrNull()?.notice?.isNotBlank() == true ->
+                    speak(catalogRead.getOrNull()!!.notice)
+                // A new count is said once. An unchanged one says nothing.
+                count != before -> speak(LockerWords.itemsLoaded(count))
             }
         }
     }
 
+    /** He pressed Try again after a page did not arrive. */
+    fun tryAgain() {
+        val kind = openKind()
+        if (kind == null) {
+            refresh()
+            return
+        }
+        ensureSlotItems(kind, force = true)
+    }
+
     private fun rebuildItems() {
         val kind = openKind() ?: return
-        val owned = cosmetics ?: return
+        val owned = cosmetics?.map { it.templateId } ?: cachedItemIds
+        if (owned.isEmpty()) return
         _state.value = _state.value.copy(
-            items = lockerItemLines(kind, owned, profile, _state.value.query),
-            itemsBusy = false,
+            items = lockerItemLinesFromIds(kind, owned, profile, _state.value.query),
             archivedCount = lockerArchivedCount(profile)
+        )
+    }
+
+    private fun writeCache() {
+        val account = access.accountId() ?: return
+        val ids = cosmetics?.map { it.templateId } ?: cachedItemIds
+        if (ids.isEmpty()) return
+        cache.write(
+            account,
+            CachedLocker(
+                slots = _state.value.slots,
+                presets = _state.value.presets,
+                itemIds = ids
+            )
         )
     }
 
@@ -222,7 +334,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val kind = openKind() ?: return
         val row = _state.value.row
         val account = access.accountId() ?: return
-        val name = lockerSpokenName(templateId)
+        val name = lockerItemName(templateId)
+        speak("Equipping $name now.")
         viewModelScope.launch {
             val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
             try {
@@ -235,6 +348,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                     slots = slotLines(),
                     openEquipped = equippedName(kind, row)
                 )
+                writeCache()
                 speak("Equipped $name. It is on your character now.")
             } catch (e: LockerException) {
                 speak(e.speakable)
@@ -244,21 +358,32 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** One tap on a cosmetic row: say which item it is, then open its styles. */
+    fun openItem(templateId: String) {
+        openKind() ?: return
+        val tap = itemTap(templateId, profile?.itemFor(templateId))
+        speak(tap.sentence)
+        if (tap.openStyles) openStyles(templateId)
+    }
+
     fun openStyles(templateId: String) {
         val kind = openKind() ?: return
+        val name = lockerItemName(templateId)
         val record = profile?.itemFor(templateId)
         val choices = lockerStyleChoices(record) { channel ->
             currentStyle(kind, templateId, channel)
         }
         if (choices.isEmpty()) {
-            speak("Could not open the styles of ${lockerSpokenName(templateId)}. This item has none.")
+            speak("Could not open the styles of $name. This item has none.")
             return
         }
+        speak("Opening the styles of $name.")
         _state.value = _state.value.copy(
             stylesFor = templateId,
-            stylesForName = lockerSpokenName(templateId),
+            stylesForName = name,
             styles = choices
         )
+        speak(stylesReadySentence(name, choices.size))
     }
 
     fun closeStyles() {
@@ -273,7 +398,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val row = _state.value.row
         val kept = lockerKeptVariants(group, kind, row, channel)
         val variants = kept + LockerVariant(channel, tag)
-        val name = lockerSpokenName(templateId)
+        val name = lockerItemName(templateId)
+        speak("Changing the style of $name now.")
         viewModelScope.launch {
             val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
             try {
@@ -289,6 +415,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                         choice.copy(selected = choice.tag == tag)
                     }
                 )
+                writeCache()
                 speak("Equipped $name with the ${styleWord(tag)} style. It is on your character now.")
             } catch (e: LockerException) {
                 speak(e.speakable)
@@ -306,6 +433,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val preset = presets.getOrNull(index) ?: return
         val account = access.accountId() ?: return
         val name = preset.shownName
+        speak("Equipping the preset $name now.")
         viewModelScope.launch {
             val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
             try {
@@ -317,6 +445,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 _state.value = _state.value.copy(slots = slotLines())
                 val kind = openKind()
                 if (kind != null) _state.value = _state.value.copy(openEquipped = equippedName(kind, _state.value.row))
+                writeCache()
                 speak("Equipped the preset $name. Every item in it is on your character now.")
             } catch (e: LockerException) {
                 // A preset the code refuses is not one he can use: it is taken off
@@ -362,4 +491,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Unarchive every archived item in one batch call. */
     fun unarchiveAll() = archived.unarchiveAll()
+
+    private companion object {
+        /** The name map, copied from the locker module so Android can read it. */
+        const val NAME_ASSET = "locker/cosmetic-names.txt"
+    }
 }

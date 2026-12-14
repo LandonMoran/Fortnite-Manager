@@ -4,7 +4,9 @@ import com.fortnitecloudsync.data.LockerItemLine
 import com.fortnitecloudsync.data.LockerSlotLine
 import com.fortnitecloudsync.data.LockerStyleChoice
 import com.fortnitecloudsync.data.LockerPresetLine
+import com.fortnitecloudsync.locker.CatalogRead
 import com.fortnitecloudsync.locker.CosmeticItem
+import com.fortnitecloudsync.locker.CosmeticNames
 import com.fortnitecloudsync.locker.LockerGroup
 import com.fortnitecloudsync.locker.LockerName
 import com.fortnitecloudsync.locker.LockerPreset
@@ -73,21 +75,111 @@ internal fun lockerItemLines(
     profile: Map<String, ProfileItem>?,
     query: String
 ): List<LockerItemLine> {
+    // The union of the two reads. The catalogue can miss an item the profile
+    // holds, and the profile alone carries no name. Joined by template id, every
+    // item he owns is one row, with its real name.
+    val ids = owned.map { it.templateId } +
+        profile?.values?.map { it.templateId }.orEmpty()
+    return lockerItemLinesFromIds(kind, ids, profile, query)
+}
+
+/**
+ * The rows for a known set of template ids, for example the ids from the cache.
+ *
+ * Every row carries a name. [lockerItemName] answers the name map, then says the
+ * name is not known; it never answers an empty word, because an empty label made
+ * TalkBack say the text was not available.
+ */
+internal fun lockerItemLinesFromIds(
+    kind: LockerSlotKind,
+    ids: List<String>,
+    profile: Map<String, ProfileItem>?,
+    query: String
+): List<LockerItemLine> {
     val q = query.trim()
-    return owned
-        .filter { kind.fits(it.templateId) }
-        .distinctBy { it.templateId.lowercase(java.util.Locale.US) }
-        .filter { q.isBlank() || lockerSpokenName(it.templateId).contains(q, ignoreCase = true) }
-        .map { item ->
-            val record = profile?.itemFor(item.templateId)
+    return ids
+        .asSequence()
+        .filter { it.isNotBlank() && kind.fits(it) }
+        .distinctBy { it.templateIdKey() }
+        .map { templateId ->
+            val record = profile?.itemFor(templateId)
             LockerItemLine(
-                templateId = item.templateId,
-                name = lockerSpokenName(item.templateId),
+                templateId = templateId,
+                name = lockerItemName(templateId),
                 archived = record?.archived == true,
                 hasStyles = record != null && record.variants.any { it.owned.size > 1 }
             )
         }
+        .filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }
         .sortedBy { it.name }
+        .toList()
+}
+
+/** One item's name, and never a blank word. */
+internal fun lockerItemName(templateId: String): String =
+    lockerSpokenName(templateId).ifBlank { CosmeticNames.NO_NAME }
+
+private fun String.templateIdKey(): String = lowercase(java.util.Locale.US)
+
+/** One sentence for a tapped cosmetic: its name, its archive state and its styles. */
+internal fun itemSentence(name: String, archived: Boolean, hasStyles: Boolean): String =
+    "$name. " +
+        (if (archived) "It is archived." else "It is not archived.") + " " +
+        (if (hasStyles) "It has styles." else "It has no styles.")
+
+/** What one tap on a cosmetic row does: the sentence, and whether its styles open. */
+internal data class ItemTap(val sentence: String, val openStyles: Boolean)
+
+/** The plan for one tap on a cosmetic row. */
+internal fun itemTap(templateId: String, record: ProfileItem?): ItemTap {
+    val styles = record != null && record.variants.any { it.owned.size > 1 }
+    return ItemTap(
+        sentence = itemSentence(lockerItemName(templateId), record?.archived == true, styles),
+        openStyles = styles
+    )
+}
+
+/** One sentence when the style chooser opens, so the action ends with a word. */
+internal fun stylesReadySentence(name: String, count: Int): String =
+    if (count == 1) "1 style for $name. Choose it." else "$count styles for $name. Choose one."
+
+/**
+ * The words the Locker tab says about its reads.
+ *
+ * Every sentence is one line, with no id and no code in it. A read that stopped
+ * early says the list may be short; it never says the list is whole.
+ */
+internal object LockerWords {
+
+    /** Said when the slots and the presets read starts. */
+    const val SLOTS_STARTED = "Reading your loadout and your saved presets."
+
+    /** Said when the item read starts, so the wait is never silent. */
+    const val ITEMS_STARTED = "Reading your items now."
+
+    /** Said when the list on screen came from the cache. */
+    const val FROM_CACHE = "Showing your locker from the last read."
+
+    /** Said when a page did not arrive. The rows already read stay on screen. */
+    const val PAGE_FAILED = CatalogRead.PAGE_FAILED
+
+    /** Said when nothing at all arrived, with Epic's status when there is one. */
+    fun readFailed(status: Int?, what: String): String =
+        if (status == null || status == 0) {
+            "Epic did not answer when I read $what."
+        } else {
+            "Epic answered $status when I read $what."
+        }
+
+    /** How many items arrived, from the real count. */
+    fun itemsLoaded(count: Int): String = when {
+        count <= 0 -> "No item is in your locker."
+        count == 1 -> "1 item is in your locker."
+        else -> "${grouped(count)} items are in your locker."
+    }
+
+    /** `3729` becomes `3,729`, the way the count is read out. */
+    fun grouped(count: Int): String = String.format(java.util.Locale.US, "%,d", count)
 }
 
 /**

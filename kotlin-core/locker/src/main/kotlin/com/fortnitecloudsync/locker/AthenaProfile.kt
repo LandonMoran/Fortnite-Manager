@@ -40,6 +40,11 @@ class AthenaProfile(
     private val transport: PartyTransport,
     private val accessToken: () -> String?,
     private val accountId: String,
+    /**
+     * The transport for the whole profile read. His profile is megabytes, so it
+     * carries the long read limit; the small archive write keeps [transport].
+     */
+    private val readTransport: PartyTransport = transport,
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val newCorrelationId: () -> String = { UUID.randomUUID().toString() },
     private val userAgent: String = EpicUserAgent.VALUE
@@ -60,7 +65,7 @@ class AthenaProfile(
      * slot holds by its template id.
      */
     fun items(): Map<String, ProfileItem> {
-        val response = call("POST", queryUrl(), "{}", "reading your items")
+        val response = call("POST", queryUrl(), "{}", "reading your items", readTransport)
         val root = runCatching { Json.mapOrNull(Json.parse(response.body)) }.getOrNull() ?: return emptyMap()
         val changes = Json.listOrNull(root["profileChanges"]).orEmpty()
         val profile = changes.mapNotNull { Json.mapOrNull(it)?.let { change -> Json.mapOrNull(change["profile"]) } }
@@ -113,13 +118,19 @@ class AthenaProfile(
         return call("POST", unarchiveUrl(), body, "unarchiving that item")
     }
 
-    private fun call(method: String, url: String, body: String, operation: String): PartyResponse {
+    private fun call(
+        method: String,
+        url: String,
+        body: String,
+        operation: String,
+        sender: PartyTransport = transport
+    ): PartyResponse {
         val token = accessToken()
         if (token.isNullOrBlank()) {
             throw LockerException.fromMessage(null, "You are not signed in, so I cannot do $operation.")
         }
         val response = try {
-            transport.send(
+            sender.send(
                 PartyRequest(
                     method = method,
                     url = url,
