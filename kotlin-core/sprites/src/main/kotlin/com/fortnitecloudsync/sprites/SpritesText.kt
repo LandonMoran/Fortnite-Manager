@@ -74,28 +74,40 @@ object SpritesText {
 
     /**
      * One owned Sprite in one sentence: its name, its level, and whether it is
-     * mastered. `Water Sprite, level 1 of 5, not mastered.`
+     * mastered. `Water Sprite, level 1 of 5, not mastered.` The `of 5` is said
+     * only when the catalogue's own perk data names the top level; with no cap
+     * the line is `Water Sprite, level 1, not mastered.`
      */
-    fun sprite(name: String, level: Int?, mastered: Boolean?): String {
+    fun sprite(name: String, level: Int?, mastered: Boolean?, levelCap: Int? = null): String {
         val parts = ArrayList<String>()
         // A row never starts with a comma and never says a raw key: a Sprite with
         // no name the catalogue gave is said as a plain Sprite.
         parts.add(name.trim().ifBlank { "A Sprite" })
-        if (level != null) {
-            parts.add("level $level of ${SpriteLevels.MAX_LEVEL}")
-        } else {
-            parts.add("level not read")
-        }
-        // A Sprite at the top level is mastered. Saying `level 5 of 5` and `not
-        // mastered` in one breath was the line contradicting itself.
-        val atTop = level != null && level >= SpriteLevels.MAX_LEVEL
+        // The ceiling is said only when the catalogue's own perk data gave it.
+        // A typed-in 5 was a number the app was never sent.
         when {
-            atTop || mastered == true -> parts.add("mastered")
-            mastered == false -> parts.add("not mastered")
+            level == null -> parts.add("level not read")
+            levelCap != null && levelCap > 1 -> parts.add("level $level of $levelCap")
+            else -> parts.add("level $level")
+        }
+        // Mastery is the `ml` flag the inventory sends. It is never inferred.
+        when (mastered) {
+            true -> parts.add("mastered")
+            false -> parts.add("not mastered")
             else -> parts.add("mastery not read")
         }
         return parts.joinToString(", ") + "."
     }
+
+    /** The level ceiling was not in the reply, so the app says no number. */
+    const val CEILING_UNKNOWN =
+        "The Sprite service did not say how many levels a Sprite has, so this app " +
+            "does not say a number."
+
+    /** No reply carries the XP a level costs, so no XP number is spoken. */
+    const val XP_UNKNOWN =
+        "The Sprite service does not say how much Sprite XP each level needs, so no " +
+            "XP number is said."
 
     /** `210 Sprite Dust.` */
     fun dust(value: Int): String = "${grouped(value)} Sprite Dust."

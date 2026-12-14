@@ -17,9 +17,14 @@ data class SpriteFact(
     /** The season in words, such as `Chapter 7 Season 3`. */
     val seasonLabel: String? = null,
     /** The catalogue's own number, used only to put the newest season first. */
-    val dexNumber: Int? = null
+    val dexNumber: Int? = null,
+    /**
+     * The top level the catalogue's perk data reaches, or null when the reply
+     * gave none. The level ceiling is said only when this is not null.
+     */
+    val levelCap: Int? = null
 ) {
-    val sentence: String get() = SpritesText.sprite(name, level, mastered)
+    val sentence: String get() = SpritesText.sprite(name, level, mastered, levelCap)
 }
 
 /** Everything one Sprites read gives the screen. */
@@ -34,6 +39,12 @@ data class SpriteReading(
     val currentSeasonName: String = "",
     /** How many Sprites the catalogue lists for that season. */
     val seasonTotal: Int? = null,
+    /**
+     * The level ceiling the catalogue's own perk data gave for his Sprites, or
+     * null when it gave none. Null means the screen says the ceiling is not
+     * known; it never falls back to a number typed into the app.
+     */
+    val levelCap: Int? = null,
     /**
      * True when the catalogue answered. A Sprite with no season from a catalogue
      * that never answered is not one Epic dropped; the app simply does not know.
@@ -91,7 +102,8 @@ class SpritesService(
                 mastered = owned.mastered,
                 seasonCode = entry?.seasonCode,
                 seasonLabel = entry?.seasonLabel,
-                dexNumber = entry?.dexNumber
+                dexNumber = entry?.dexNumber,
+                levelCap = entry?.levelCap
             )
         }
         val starter = inventory.starterKey?.let { key ->
@@ -104,6 +116,7 @@ class SpritesService(
             currentSeasonCode = currentCode,
             currentSeasonName = currentName,
             seasonTotal = names?.countInSeason(currentCode),
+            levelCap = sprites.mapNotNull { it.levelCap }.maxOrNull(),
             catalogueRead = names != null
         )
     }

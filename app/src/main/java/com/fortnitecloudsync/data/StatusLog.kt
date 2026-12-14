@@ -15,6 +15,18 @@ object StatusLog {
     fun add(line: String) {
         sink?.invoke(line)
     }
+
+    /**
+     * A detail line for the copy log only.
+     *
+     * The screens draw the status list, and a drawn line is also spoken, so a
+     * developer dump of the shape `book_level 21, book_xp 78,025` must not go
+     * there. It goes to [SessionLog], which the Copy control copies and no screen
+     * reads in the status list.
+     */
+    fun detail(line: String) {
+        SessionLog.add(line)
+    }
 }
 
 /**

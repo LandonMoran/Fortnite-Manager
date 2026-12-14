@@ -115,10 +115,23 @@ object SpritesText {
     fun costLine(value: Int?): String =
         if (value == null) COST_UNKNOWN else "Summon cost ${cost(value)}."
 
-    /** The levels, from the wiki's Chapter 7 table. Season 44 uses the same numbers. */
-    const val LEVELS = "Every Sprite has 5 levels. Level 5 needs 2,100 Sprite XP, " +
-        "and levels 1 to 5 need 4,250 Sprite XP in total. The Sprite service gives a " +
-        "number for each level but never says what it counts, so no number is said."
+    /**
+     * The line under `How Sprites level up`.
+     *
+     * The ceiling is said only when the read gave it: [levelCap] is the top level
+     * the catalogue's own perk data names. With no cap the line says the ceiling
+     * is not known, and it never says 5. No reply carries the XP a level costs,
+     * so no XP number is said at all.
+     */
+    fun levels(levelCap: Int?): String = if (levelCap != null && levelCap > 1) {
+        "Every Sprite has $levelCap levels, from the Sprite service's own data. " +
+            "The Sprite service does not say how much Sprite XP each level needs, so " +
+            "no XP number is said."
+    } else {
+        "The Sprite service did not say how many levels a Sprite has, so this app " +
+            "does not say a number. The Sprite service does not say how much Sprite XP " +
+            "each level needs, so no XP number is said."
+    }
 
     /** What Sprite Dust is, and how a mastery changes it. */
     const val DUST = "Sprite Dust is what you spend to summon a Sprite. " +

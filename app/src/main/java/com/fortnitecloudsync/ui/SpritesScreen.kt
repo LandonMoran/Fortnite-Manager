@@ -205,7 +205,7 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
         }
 
         item { SpriteSectionHeading("How Sprites level up") }
-        item { ReferenceLine(SpritesText.LEVELS) }
+        item { ReferenceLine(SpritesText.levels(state.levelCap)) }
 
         item { SpriteSectionHeading("Sprite Dust") }
         item { ReferenceLine(SpritesText.DUST) }

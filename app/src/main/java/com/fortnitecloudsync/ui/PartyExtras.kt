@@ -53,6 +53,10 @@ data class PartyExtrasState(
     val all: List<Friend> = emptyList(),
     val found: List<Friend> = emptyList(),
     val searched: Boolean = false,
+    /** True once a read has worked, so an empty list is a real answer. */
+    val loaded: Boolean = false,
+    /** True when the last read failed. It is never drawn as an empty list. */
+    val failed: Boolean = false,
     val requests: List<FriendRequest> = emptyList(),
     val requestsRead: Boolean = false,
     val notice: String = ""
@@ -237,15 +241,18 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 list = withContext(Dispatchers.IO) { readList { Session.freshEpicToken() } }
             }
             if (list == null) {
-                _state.value = _state.value.copy(
-                    busy = false, searched = true, all = emptyList(), found = emptyList()
-                )
+                // A failed read is not an empty list. The list he last saw stays on
+                // the window, and the window says the read failed, because he is
+                // blind and this sentence is what he hears.
+                _state.value = _state.value.copy(busy = false, searched = true, failed = true)
                 speak(Friends.READ_FAILED)
                 return@launch
             }
             _state.value = _state.value.copy(
                 busy = false,
                 searched = true,
+                failed = false,
+                loaded = true,
                 all = list,
                 found = filtered(list, _state.value.query)
             )
@@ -349,20 +356,21 @@ private fun AskToJoinDialog(
                         contentDescription = "Search the friends list. It filters as you type."
                     }
                 )
-                if (state.busy) {
+                // One line, from one place. A failed read says it failed and
+                // never that his friends list is empty.
+                val friendsLine = askToJoinLine(
+                    busy = state.busy,
+                    failed = state.failed,
+                    loaded = state.loaded,
+                    count = state.all.size,
+                    found = state.found.size,
+                    query = state.query
+                )
+                if (friendsLine != null) {
                     Text(
-                        "Reading your friends.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                } else if (state.all.isEmpty()) {
-                    Text(
-                        "Your friends list is empty. Epic sent no friends.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                } else if (state.found.isEmpty()) {
-                    Text(
-                        "No friend is named \"${state.query}\".",
-                        style = MaterialTheme.typography.bodyMedium
+                        friendsLine,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { contentDescription = friendsLine }
                     )
                 }
                 state.found.forEach { friend ->
@@ -491,4 +499,27 @@ private fun FriendRequestsDialog(
             ) { Text("Close the friend requests window") }
         }
     )
+}
+
+/**
+ * The one line the Ask-to-join window draws about his friends.
+ *
+ * A failed read is never drawn as an empty list: it says the read failed, and the
+ * list he saw last stays under it. Null means the window draws the friends it has.
+ * He is blind, so this sentence is what he hears.
+ */
+internal fun askToJoinLine(
+    busy: Boolean,
+    failed: Boolean,
+    loaded: Boolean,
+    count: Int,
+    found: Int,
+    query: String
+): String? = when {
+    busy -> "Reading your friends."
+    failed -> Friends.READ_FAILED
+    !loaded -> "The friends list is not read yet. Choose Refresh the friends list."
+    count == 0 -> "Your friends list is empty. Epic sent no friends."
+    found == 0 -> "No friend is named \"$query\"."
+    else -> null
 }

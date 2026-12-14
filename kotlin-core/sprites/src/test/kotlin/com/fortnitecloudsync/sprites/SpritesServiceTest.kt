@@ -41,8 +41,8 @@ class SpritesServiceTest {
         val reading = service(fullRead()).read("eg1~abc", ACCOUNT)
         assertEquals(
             listOf(
-                "Fire Sprite, level 1 of 5, not mastered.",
-                "Water Sprite, level 1 of 5, not mastered."
+                "Fire Sprite, level 1, not mastered.",
+                "Water Sprite, level 1, not mastered."
             ),
             reading.sprites.map { it.sentence }
         )
@@ -113,7 +113,7 @@ class SpritesServiceTest {
         val reading = service(transport).read("eg1~abc", ACCOUNT)
         assertEquals(2, reading.sprites.size)
         assertEquals(
-            "Water Sprite, level 1 of 5, not mastered.",
+            "Water Sprite, level 1, not mastered.",
             reading.sprites.last().sentence
         )
     }
