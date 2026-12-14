@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
                                     viewModel.switchUsualMode()
                                 }
                             }
-                            BackHandler(enabled = state.settingsLoaded) {
+                            BackHandler(enabled = state.settingsLoaded || state.settingsPickerOpen) {
                                 viewModel.closeSettingsEditor()
                             }
                             ShellScreen(

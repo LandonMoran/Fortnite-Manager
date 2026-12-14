@@ -159,9 +159,13 @@ internal fun parseCloudFile(fileObject: JSONObject): CloudFile? {
         ?: fileObject.optString("uploaded").takeIf { it.isNotBlank() }
         ?: fileObject.optString("updated").takeIf { it.isNotBlank() }
         ?: fileObject.optString("dateModified").takeIf { it.isNotBlank() }
+    // Epic lists a SHA-1 for each file. The save compares it with the hash of the file the
+    // editor loaded, so a change made in the game is never overwritten.
+    val hash = fileObject.optString("hash").takeIf { it.isNotBlank() }
     return CloudFile(
         uniqueFilename = filename,
         length = length,
-        lastModified = modified
+        lastModified = modified,
+        hash = hash
     )
 }

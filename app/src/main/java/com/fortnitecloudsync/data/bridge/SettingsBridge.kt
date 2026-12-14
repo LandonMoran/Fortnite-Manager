@@ -67,6 +67,11 @@ object SettingsBridge {
                 return error("Could not list the settings in this file.")
             }
             session = state
+            // Every setting the editor keeps but does not show says one line in the log: its
+            // key, and the reason FA11y hides it. No row is added for it, and its bytes stay
+            // in the file on save.
+            com.fortnitecloud.settings.SettingsHidden.logLines(state.draft.save)
+                .forEach { line -> com.fortnitecloud.settings.SettingsLog.sink(line) }
             payload["ms"] = millis(started)
             return json(payload)
         }
