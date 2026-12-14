@@ -2,10 +2,11 @@
  * Epic Games sign-in for the app's in-app browser, ported from FA11y's
  * `lib/guis/epic_browser_login.py` (the `overhaul` branch).
  *
- * The browser starts on Fortnite's own sign-in page
- * (`https://accounts.epicgames.com/fnauth`). Epic only fills the code in for a browser that is
- * signed in there; a browser signed in on `www.epicgames.com` only gets a null code. Once the
- * user is signed in, the app asks Epic's redirect page for the code.
+ * The browser starts on Epic's sign-in page (`https://www.epicgames.com/id/login`). 1.0.50 started
+ * on `https://accounts.epicgames.com/fnauth` instead, but that address answers with a redirect to
+ * the sign-in page and a different Epic client id, and it made the page blank in the browser.
+ * The code is asked for on every page that looks signed in, as before. Once the user is signed
+ * in, the app asks Epic's redirect page for the code.
  *
  * The ask is a once-per-page rule (FA11y's `_redirect_requested`), not a budget spent across the
  * whole sign-in, so the sign-in pages can never use up the try the code page needs. The ask is
@@ -78,8 +79,9 @@ object EpicSigninBackend {
     /**
      * Where to start, and the page that answers with the code.
      *
-     * FA11y starts on Fortnite's own sign-in page, because Epic only answers the redirect with a
-     * code for a browser that is signed in there as well.
+     * The start page is Epic's sign-in page. It is the page `accounts.epicgames.com/fnauth`
+     * sends a signed-out browser to, so the browser ends there anyway, and it is the page that
+     * shows the form he has to fill in.
      */
     @Synchronized
     fun startUrls(): String {
@@ -87,7 +89,7 @@ object EpicSigninBackend {
         return PyJson.dumps(
             linkedMapOf(
                 "ok" to true,
-                "login" to FNAUTH_URL,
+                "login" to EPIC_LOGIN_URL,
                 "redirect" to EPIC_REDIRECT_URL,
                 "fnauth" to FNAUTH_URL,
             )
@@ -173,7 +175,7 @@ object EpicSigninBackend {
                     "ok" to true,
                     "action" to "stop",
                     "message" to NOT_SIGNED_IN,
-                    "url" to FNAUTH_URL,
+                    "url" to EPIC_LOGIN_URL,
                     "page" to page,
                 )
             )

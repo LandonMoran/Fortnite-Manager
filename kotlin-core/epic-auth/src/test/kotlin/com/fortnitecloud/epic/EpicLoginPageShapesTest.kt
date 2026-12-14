@@ -134,6 +134,16 @@ class EpicLoginPageShapesTest {
         assertEquals(false, isLoginPage(FNAUTH_URL))
     }
 
+    // 1.0.51: the browser starts on the page with the form. `fnauth` answers a signed-out
+    // browser with a redirect to that page and a different Epic client, so starting there
+    // gained nothing and left the browser blank.
+    @Test
+    fun `the sign in starts on the page with the form`() {
+        val start = action(EpicSigninBackend.startUrls())
+        assertEquals(EPIC_LOGIN_URL, start["login"].asString)
+        assertEquals(FNAUTH_URL, start["fnauth"].asString)
+    }
+
     // The three shapes again, through the code that the screen calls: Epic's reply is read
     // from the page text and from the page source, and the code comes out of either.
     @Test
@@ -184,7 +194,11 @@ class EpicLoginPageShapesTest {
         val second = action(EpicSigninBackend.readPage(codePage, signedOut, ""))
         assertEquals("stop", second["action"].asString)
         assertEquals(NOT_SIGNED_IN, second["message"].asString)
-        assertEquals(FNAUTH_URL, second["url"].asString, "he is never left on Epic's reply")
+        assertEquals(
+            EPIC_LOGIN_URL,
+            second["url"].asString,
+            "he is never left on Epic's reply, and the page he gets is the one with the form"
+        )
     }
 
     @Test
