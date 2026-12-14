@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloudsync.shop.ShopPurchase
 import java.util.Locale
 
 /** The three parts of the Item shop tab. */
@@ -27,6 +28,14 @@ data class ShopPurchaseLine(
     val day: String,
     val totalText: String
 )
+
+/**
+ * The question a refund asks. A total the history did not carry is said as not
+ * read, never as 0 V-Bucks, and the sentence stays a question.
+ */
+internal fun refundQuestion(name: String, totalText: String): String =
+    if (totalText == ShopPurchase.NO_TOTAL) "Refund $name? $totalText."
+    else "Refund $name for $totalText?"
 
 /** Everything the Item shop tab draws. The view model owns it. */
 data class ShopUiState(

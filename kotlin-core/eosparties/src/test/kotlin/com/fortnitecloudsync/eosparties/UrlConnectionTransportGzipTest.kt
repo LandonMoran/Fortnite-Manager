@@ -11,9 +11,11 @@ import java.net.InetSocketAddress
 import java.util.zip.GZIPOutputStream
 
 /**
- * Compression is opt-in per call: a caller that asks for gzip gets it, and the
- * transport unzips the reply. A caller that asks for nothing has its request
- * bytes left exactly as the Python original sent them.
+ * The one transport unzips a gzip reply for every call, and asks for gzip only
+ * for a call that opts in, so the big reads arrive compressed without changing
+ * the request bytes of any other call. A caller that asks through its own
+ * `Accept-Encoding` header keeps that header, and one that asks for nothing has
+ * its request bytes left exactly as the Python original sent them.
  */
 class UrlConnectionTransportGzipTest {
 
@@ -60,6 +62,34 @@ class UrlConnectionTransportGzipTest {
             )
             assertEquals(200, response.status)
             assertEquals("gzip", asked)
+            assertEquals(body, response.body)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun a_call_that_opts_in_is_asked_for_compressed_and_is_unzipped_here() {
+        var asked = ""
+        val server = serve { exchange ->
+            asked = exchange.requestHeaders.getFirst("Accept-Encoding").orEmpty()
+            val payload = gzip(body)
+            exchange.responseHeaders.add("Content-Encoding", "gzip")
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { it.write(payload) }
+        }
+        try {
+            val response = UrlConnectionTransport().send(
+                PartyRequest(
+                    method = "GET",
+                    url = url(server),
+                    headers = mapOf("Accept" to "application/json"),
+                    body = null,
+                    gzip = true
+                )
+            )
+            assertEquals(200, response.status)
+            assertTrue("gzip was not asked for: '$asked'", asked.contains("gzip", ignoreCase = true))
             assertEquals(body, response.body)
         } finally {
             server.stop(0)

@@ -33,10 +33,30 @@ data class DiscoveryRequest(
 
 data class DiscoveryResponse(val status: Int, val body: String)
 
+/**
+ * A discovery call that did not answer. The message is one plain sentence a
+ * screen reader can say: no status, no method and no address. The request and
+ * the response stay for the log.
+ */
 class DiscoveryHttpException(
     val request: DiscoveryRequest,
     val response: DiscoveryResponse,
-) : Exception("HTTP ${response.status} for ${request.method} ${request.url}")
+) : Exception(sentence(response.status)) {
+    companion object {
+        fun sentence(status: Int): String = when {
+            status == 401 || status == 403 ->
+                "Fortnite refused the mode list read. Please sign in again."
+            status == 404 -> "Fortnite could not find that mode."
+            status == 429 -> "Fortnite is busy with the mode list. Wait a moment and try again."
+            status in 500..599 ->
+                "Fortnite had a problem with the mode list. Try again in a moment."
+            else -> "Fortnite did not answer the mode list read. Try again in a moment."
+        }
+    }
+}
+
+/** A discovery read with no HTTP answer to blame. The message is a plain sentence. */
+class DiscoveryFailure(speakable: String) : Exception(speakable)
 
 /** The seam the tests replace with a fake. */
 interface DiscoveryTransport {

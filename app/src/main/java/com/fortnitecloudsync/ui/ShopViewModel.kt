@@ -332,7 +332,12 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 speak(result.sentence)
                 readHistory(account)
             } catch (e: ShopOutcomeUnknown) {
-                // The call may have arrived. Say that it is not known, and what to check.
+                // The call may have arrived. The service read the purchases after
+                // it, so show that read, then say that the buy is not known.
+                e.history?.let { fresh ->
+                    history = fresh
+                    showHistory()
+                }
                 speak(e.speakable)
             } catch (e: ShopException) {
                 // Epic answered, and its answer is a refusal. Nothing was bought.
@@ -350,7 +355,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     fun askRefund(purchaseId: String) {
         val purchase = history.purchases.firstOrNull { it.purchaseId == purchaseId } ?: return
         _state.value = _state.value.copy(refunding = purchaseId)
-        speak("Refund ${purchase.name} for ${purchase.spokenTotal}? Choose Refund to confirm.")
+        speak("${purchase.refundQuestion} Choose Refund to confirm.")
     }
 
     fun cancelRefund() {
@@ -367,7 +372,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             val service = ShopService(ShopApi(transport, { token }, account))
             try {
                 withContext(Dispatchers.IO) { service.refund(purchase) }
-                speak("Refunded ${purchase.name} for ${purchase.spokenTotal}.")
+                speak(purchase.refundedSentence)
                 ownedIds = ownedIds - purchase.itemType.lowercase(Locale.US)
                 showCatalog()
                 readHistory(account)

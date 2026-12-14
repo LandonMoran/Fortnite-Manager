@@ -119,14 +119,16 @@ class ModeSearchTest {
     }
 
     @Test
-    fun `a failed surface call throws with the request in the error`() {
+    fun `a failed surface call keeps the request and says one plain sentence`() {
         val transport = FakeTransport { DiscoveryResponse(403, """{"errorCode":"forbidden"}""") }
 
         val error = assertThrows(DiscoveryHttpException::class.java) {
             search(transport).surface(DiscoverySurface.FRONTEND, Fixtures.context)
         }
         assertEquals(403, error.response.status)
-        assertTrue(error.message!!.contains("CreativeDiscoverySurface_Frontend"))
+        // The request stays for the log. The message is what a screen reader says.
+        assertTrue(error.request.url.contains("CreativeDiscoverySurface_Frontend"))
+        assertEquals("Fortnite refused the mode list read. Please sign in again.", error.message)
     }
 
     @Test
