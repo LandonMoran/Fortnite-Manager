@@ -311,17 +311,24 @@ class DeviceKeyTest {
         keys.write(DeviceKey(DEVICE, ACCOUNT, DEVICE_SECRET))
         savedSignIn()
         val epic = RecordingEpic(200 to RENEWED)
-        val party = RecordingParty(200 to EAS_BODY)
+        val party = RecordingParty(200 to EXCHANGE_BODY, 200 to EAS_BODY)
         val keeper = keeper(epic = epic, party = party)
 
         assertEquals("eas-1", keeper.partyToken())
 
-        // One request: the proved external_auth call, signed with the launcher client.
-        val mint = party.requests.single()
-        assertEquals("https://api.epicgames.dev/auth/v1/oauth/token", mint.url)
-        assertTrue(mint.body!!.contains("grant_type=external_auth"))
-        // The renewed eg1 token is what the party token is minted from.
-        assertTrue(mint.body!!.contains("external_auth_token=eg1~device"))
+        // Two requests: the one-time code, then the v2 exchange. The party is never
+        // minted with the locker's external_auth grant (that was the 1.0.62 fault).
+        assertEquals(2, party.requests.size)
+        val code = party.requests[0]
+        assertEquals("GET", code.method)
+        assertTrue(code.url.endsWith("/account/api/oauth/exchange"))
+        // The renewed eg1 token is what the code is asked for.
+        assertEquals("Bearer eg1~device", code.headers["Authorization"])
+        val mint = party.requests[1]
+        assertEquals("https://api.epicgames.dev/epic/oauth/v2/token", mint.url)
+        assertTrue(mint.body!!.contains("grant_type=exchange_code"))
+        assertTrue(mint.body!!.contains("exchange_code=exchange-code-1"))
+        assertFalse(mint.body!!.contains("external_auth"))
         assertEquals(SessionKeeper.DEVICE_KEY_LINE, keeper.takeDeviceKeySentence())
     }
 

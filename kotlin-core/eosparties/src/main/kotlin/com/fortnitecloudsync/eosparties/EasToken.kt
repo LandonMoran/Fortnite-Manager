@@ -2,34 +2,40 @@ package com.fortnitecloudsync.eosparties
 
 import java.util.Base64
 
-// The party service accepts one kind of token: the EOS token that
-// `https://api.epicgames.dev/auth/v1/oauth/token` issues for the Fortnite
-// deployment. The raw `eg1` Epic token is refused by the party service.
+// TWO TOKENS, TWO ROUTES. See [TokenRoutes]. This class makes the party token
+// only, at `/epic/oauth/v2/token`. The locker, the shop, the sprites and the
+// discovery access token use `/auth/v1/oauth/token` (external_auth) instead, and
+// the party service refuses that one with 401 "not authenticated".
 //
-// One step, proved live on his own account:
+// The party service only accepts one kind of token: an EAS token, the JWT that
+// `https://api.epicgames.dev/epic/oauth/v2/token` issues. The raw `eg1` Epic
+// token from sign-in is accepted as an identity but refused with 403, and the
+// Connect product token is refused with 401. See docs/EOS_PARTIES.md.
 //
-//   POST {easBaseUrl}/auth/v1/oauth/token
-//        Authorization: Basic <base64(launcher client id:secret)>
+// Two steps, both proven on a live session:
+//
+//   GET  {accountBaseUrl}/account/api/oauth/exchange
+//        Authorization: Bearer <Epic `eg1` access token>
+//        -> {"expiresInSeconds":299,"code":"...","creatingClientId":"..."}
+//
+//   POST {easBaseUrl}/epic/oauth/v2/token
+//        Authorization: Basic <base64(clientId:clientSecret)>
 //        Content-Type: application/x-www-form-urlencoded
 //
-//        grant_type=external_auth
-//        &external_auth_type=epicgames_access_token
-//        &external_auth_token=<eg1>
+//        grant_type=exchange_code&exchange_code=<code>
 //        &deployment_id=<deploymentId>
-//        &nonce=_
+//        &scope=basic_profile friends_list presence openid
 //
-//        -> {"access_token":...,"expires_in":3599,...}
+//        -> {"access_token":...,"refresh_token":...,"id_token":...,
+//            "account_id":...,"scope":...,"expires_in":...}
 //
-// The token lives 3,599 seconds, not two hours. It is kept until one minute
-// before that, then minted again from the same `eg1` token. Epic sends no
-// refresh token here, so there is nothing to refresh and no exchange code to
-// spend.
+// The token lasts about two hours; the exchange code lasts about five minutes
+// and is single use. So this class keeps the token, keeps the refresh token,
+// and only asks Epic for a new exchange code when both are gone. That keeps the
+// party calls to one request and never spends the code twice.
 //
-// The route `/epic/oauth/v2/token` was used before. Epic gave tokens there that
-// the locker and the party service refused with `Jwks doesn't have key to match
-// kid`, so it is not used any more.
-//
-// [state] and [restore] let the app keep the token in its own private storage.
+// [state] and [restore] let the app keep both tokens in its own private storage,
+// so a new launch renews with the refresh token instead of exchanging a code.
 data class EasTokenState(
     val accessToken: String?,
     val refreshToken: String?,
@@ -61,8 +67,10 @@ class EasToken(
         private set
 
     private var accessExpiresAtMs = 0L
+    private var exchangeCode: String? = null
+    private var exchangeCodeExpiresAtMs = 0L
 
-    /** The token and the moment it expires, for the app's private storage. */
+    /** The tokens and the moment they expire, for the app's private storage. */
     fun state(): EasTokenState = EasTokenState(
         accessToken = accessToken,
         refreshToken = refreshToken,
@@ -79,10 +87,10 @@ class EasToken(
     }
 
     /**
-     * Drop every token this instance holds.
+     * Drop every token and code this instance holds.
      *
-     * A saved token can be dead. The caller throws it away before it mints one
-     * fresh, so a refused token is never sent a second time.
+     * A saved token can be dead, and Epic spends an exchange code the moment it
+     * accepts it. The caller throws both away before it spends a fresh code.
      */
     fun forget() {
         accessToken = null
@@ -90,31 +98,36 @@ class EasToken(
         accountId = null
         grantedScope = null
         accessExpiresAtMs = 0L
+        exchangeCode = null
+        exchangeCodeExpiresAtMs = 0L
     }
 
-    // A token that the party service accepts right now.
+    // A token that the party service accepts right now. Refreshes, or exchanges
+    // a fresh code, only when it has to.
     fun validToken(epicAccessToken: String): String {
         accessToken?.let { current ->
             if (nowMs() < accessExpiresAtMs - EXPIRY_MARGIN_MS) return current
+        }
+        if (!refreshToken.isNullOrBlank()) {
+            return refresh().accessToken
+                ?: throw PartyException.fromMessage(
+                    operation = "the party token",
+                    status = null,
+                    message = "Epic did not return a party token. Try the Party tab again."
+                )
         }
         return exchange(epicAccessToken).accessToken
             ?: throw PartyException.fromMessage(
                 operation = "the party token",
                 status = null,
-                message = "Epic did not return a party token. Try again in a moment."
+                message = "Epic did not return a party token. Try the Party tab again."
             )
     }
 
-    // The one token call. The body is the proved external_auth body: the eg1
-    // token is traded for an EOS token for this deployment.
+    // Step 1 and step 2 together. The code is reused if an earlier attempt
+    // failed inside its five minutes, and dropped as soon as Epic accepts it.
     fun exchange(epicAccessToken: String): EasToken = apply {
-        if (epicAccessToken.isBlank()) {
-            throw PartyException.fromMessage(
-                operation = "the party token",
-                status = null,
-                message = "You are not signed in, so I cannot get a party token."
-            )
-        }
+        val code = workingExchangeCode(epicAccessToken)
         val response = transport.send(
             PartyRequest(
                 method = "POST",
@@ -124,34 +137,90 @@ class EasToken(
                     "Content-Type" to "application/x-www-form-urlencoded",
                     "Accept" to "application/json"
                 ),
-                body = body(epicAccessToken)
+                body = "grant_type=exchange_code" +
+                    "&exchange_code=" + formValue(code) +
+                    "&deployment_id=" + formValue(deploymentId) +
+                    "&scope=" + formValue(scope)
             )
         )
-        if (!response.isSuccess) throw failure("the party token", response)
-        read(response.body)
+        if (!response.isSuccess) throw failure("the token exchange", response)
+        exchangeCode = null
+        exchangeCodeExpiresAtMs = 0L
+        read(response.body, defaultExpiresInMs = TWO_HOURS_MS)
     }
 
-    /** The proved external_auth body, field for field. */
-    fun body(epicAccessToken: String): String =
-        "grant_type=external_auth" +
-            "&external_auth_type=epicgames_access_token" +
-            "&external_auth_token=" + formValue(epicAccessToken) +
-            "&deployment_id=" + deploymentId +
-            "&nonce=_"
+    // Uses the refresh token instead of spending a new exchange code.
+    fun refresh(): EasToken {
+        val token = refreshToken
+            ?: throw PartyException.fromMessage(
+                operation = "refreshing the party token",
+                status = null,
+                message = "There is no party refresh token. Try the Party tab again."
+            )
+        val response = transport.send(
+            PartyRequest(
+                method = "POST",
+                url = easBaseUrl + EAS_TOKEN_PATH,
+                headers = mapOf(
+                    "Authorization" to "Basic " + basic(clientId, clientSecret),
+                    "Content-Type" to "application/x-www-form-urlencoded",
+                    "Accept" to "application/json"
+                ),
+                body = "grant_type=refresh_token" +
+                    "&refresh_token=" + formValue(token) +
+                    "&deployment_id=" + formValue(deploymentId) +
+                    "&scope=" + formValue(scope)
+            )
+        )
+        if (!response.isSuccess) throw failure("refreshing the party token", response)
+        return read(response.body, defaultExpiresInMs = TWO_HOURS_MS)
+    }
 
-    private fun read(body: String): EasToken {
+    private fun workingExchangeCode(epicAccessToken: String): String {
+        exchangeCode?.let { code ->
+            if (nowMs() < exchangeCodeExpiresAtMs) return code
+        }
+        if (epicAccessToken.isBlank()) {
+            throw PartyException.fromMessage(
+                operation = "the party token",
+                status = null,
+                message = "You are not signed in, so I cannot get a party token."
+            )
+        }
+        val response = transport.send(
+            PartyRequest(
+                method = "GET",
+                url = accountBaseUrl + EXCHANGE_PATH,
+                headers = mapOf("Authorization" to "Bearer $epicAccessToken"),
+                body = null
+            )
+        )
+        if (!response.isSuccess) throw failure("reading the exchange code", response)
+        val code = field(response.body, "code")
+            ?: throw PartyException.fromMessage(
+                operation = "reading the exchange code",
+                status = response.status,
+                message = "Epic did not return an exchange code. Try the Party tab again."
+            )
+        val seconds = field(response.body, "expiresInSeconds")?.toLongOrNull() ?: DEFAULT_CODE_SECONDS
+        exchangeCode = code
+        exchangeCodeExpiresAtMs = nowMs() + seconds * 1000L
+        return code
+    }
+
+    private fun read(body: String, defaultExpiresInMs: Long): EasToken {
         val token = field(body, "access_token")
             ?: throw PartyException.fromMessage(
                 operation = "the party token",
                 status = null,
-                message = "Epic did not return a party token. Try again in a moment."
+                message = "Epic did not return a party token. Try the Party tab again."
             )
         accessToken = token
-        refreshToken = null
+        refreshToken = field(body, "refresh_token") ?: refreshToken
         accountId = field(body, "account_id") ?: accountId
         grantedScope = field(body, "scope") ?: grantedScope
         val seconds = field(body, "expires_in")?.toLongOrNull()
-        accessExpiresAtMs = nowMs() + (seconds?.times(1000L) ?: EOS_TOKEN_MS)
+        accessExpiresAtMs = nowMs() + (seconds?.times(1000L) ?: defaultExpiresInMs)
         return this
     }
 
@@ -162,7 +231,7 @@ class EasToken(
             404 -> "Epic could not find the account for $operation."
             429 -> "Epic is busy with $operation. Wait a moment and try again."
             in 500..599 -> "Epic had a problem with $operation. Try again in a moment."
-            else -> "Epic refused $operation. Wait a moment, then try again."
+            else -> "Epic refused $operation. It sent code ${response.status}."
         }
         // Keeps Epic's own errorCode, so the log line carries it.
         return PartyException.fromResponse(
@@ -173,30 +242,25 @@ class EasToken(
     }
 
     companion object {
-        const val DEFAULT_ACCOUNT_BASE_URL = "https://account-public-service-prod03.ol.epicgames.com"
-        const val DEFAULT_EAS_BASE_URL = "https://api.epicgames.dev"
-
-        /** The one token route the party service accepts. */
-        const val EAS_TOKEN_PATH = "/auth/v1/oauth/token"
-
-        // Kept for the sign-in exchange route that other callers still use.
-        const val EXCHANGE_PATH = "/account/api/oauth/exchange"
-
-        /** The scope the token names. The external_auth grant takes it from the client. */
+        // Both addresses and the path come from [TokenRoutes], so the party can
+        // never be pointed at the auth/v1 route by a later change.
+        const val DEFAULT_ACCOUNT_BASE_URL = TokenRoutes.ACCOUNT_BASE_URL
+        const val DEFAULT_EAS_BASE_URL = TokenRoutes.EAS_BASE_URL
+        const val EXCHANGE_PATH = TokenRoutes.EXCHANGE_PATH
+        const val EAS_TOKEN_PATH = TokenRoutes.PARTY_PATH
+        // The three social scopes plus openid, the set a working client asks for.
         const val DEFAULT_SCOPE = "basic_profile friends_list presence openid"
-
-        /** The proved life of an EOS token: 3,599 seconds. */
-        const val EOS_TOKEN_SECONDS = 3_599L
-        private const val EOS_TOKEN_MS = EOS_TOKEN_SECONDS * 1000L
-
+        const val DEFAULT_CODE_SECONDS = 299L
+        private const val TWO_HOURS_MS = 7_200_000L
         // Refresh a minute early, so a party call never races the expiry.
         private const val EXPIRY_MARGIN_MS = 60_000L
 
         private fun basic(clientId: String, clientSecret: String): String =
             Base64.getEncoder().encodeToString("$clientId:$clientSecret".toByteArray(Charsets.UTF_8))
 
-        // One form value. Only the characters that break a form body are escaped,
-        // so the eg1 token goes out as the live call sent it.
+        // The live call sent the scope with literal spaces and Epic accepted it,
+        // so the body keeps that shape. Only characters that break a form body
+        // are escaped.
         fun formValue(value: String): String = value
             .replace("%", "%25")
             .replace("&", "%26")

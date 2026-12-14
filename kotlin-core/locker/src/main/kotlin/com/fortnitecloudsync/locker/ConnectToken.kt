@@ -123,8 +123,10 @@ class ConnectToken(
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "https://api.epicgames.dev"
-        const val TOKEN_PATH = "/auth/v1/oauth/token"
+        // One place names this route: [com.fortnitecloudsync.eosparties.TokenRoutes].
+        // The locker token is the auth/v1 external_auth token, never the party one.
+        const val DEFAULT_BASE_URL = com.fortnitecloudsync.eosparties.TokenRoutes.EAS_BASE_URL
+        const val TOKEN_PATH = com.fortnitecloudsync.eosparties.TokenRoutes.EOS_PATH
         const val FORTNITE_DEPLOYMENT_ID = "62a9473a2dca46b29ccf17577fcf42d7"
         const val EXPIRY_MARGIN_MS = 60_000L
         const val LOCKER_FEATURE = "LockerService"

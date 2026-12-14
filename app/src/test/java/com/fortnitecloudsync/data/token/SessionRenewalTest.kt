@@ -158,7 +158,8 @@ class SessionRenewalTest {
         val session = keeper(RenewalEpic(), party = party, tokens = tokens)
 
         assertNull(session.partyToken())
-        assertEquals(PartyException.PARTY_UNAVAILABLE, session.partyFailure)
+        // The Epic token is good, so the sentence names the party, not the sign-in.
+        assertEquals(SessionKeeper.PARTY_NOT_THE_SIGN_IN, session.partyFailure)
 
         // Quests, the profile, the locker and the shop use the Epic token, and it
         // is still good: the party failure did not clear it or close the session.

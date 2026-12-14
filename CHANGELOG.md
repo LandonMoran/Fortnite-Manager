@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.63] - 2026-12-14
+
+The party has its own token again. 1.0.62 gave the party the locker's token, and
+the party refused it, so the party, the friends and the chat stopped working while
+your Epic sign-in was still good.
+
+- **The party signs in the way it accepts again.** The party token is made at
+  `/epic/oauth/v2/token` with the one-time code, the deployment id, the four
+  scopes and the PC game client's Basic auth. The party read answers 200 with it.
+- **The locker, the shop, the sprites and the mode list keep their own token.**
+  They still use `/auth/v1/oauth/token`, which is the one the locker accepts. The
+  locker is not touched.
+- **One place now says which service takes which token.** A party token can no
+  longer be built at the locker's route by accident.
+- **The sign-in says the real cause.** When your Epic sign-in is good and only the
+  party link is refused, you hear that the sign-in is fine and the party is the
+  part that failed.
+
 ## [1.0.62] - 2026-12-14
 
 The mode list can be read again, and the party token uses the one route Epic accepts.
