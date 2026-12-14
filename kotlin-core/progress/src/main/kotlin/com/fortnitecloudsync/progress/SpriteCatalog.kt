@@ -54,33 +54,61 @@ data class SpriteSeason(
  *
  * The call needs no key and no token. It sends the same `User-Agent` as every
  * other call in this app, because a request with none is answered worse or not at
- * all. The answer is `{status, count, data[]}`; [CURRENT_SEASON] is the season
- * filter, so the screen shows this season's Sprites and no other chapter's.
+ * all. The answer is `{status, count, data[]}`; the season filter is read from
+ * that same answer, so the screen shows this season's Sprites and no other
+ * chapter's.
+ *
+ * The season is never typed in here. Each entry carries `season` and a
+ * `fromPreviousSeason` flag, and the season marked `false` is the one the game
+ * plays now: that is the filter. The zero-typing rule is the same one the
+ * Sprites tab's catalogue reader uses. A reply that marks no season names no
+ * season, so it is not read as an empty season.
  *
  * The answer is data. Nothing in it is ever run or followed.
  */
 object SpriteCatalog {
-
-    /** Infinite Season 1, in the service's own season code. */
-    const val CURRENT_SEASON = "Ch8S1"
 
     const val DEFAULT_BASE_URL = "https://prod.fn-api.cc"
 
     const val PATH = "/v1/sprites"
 
     /**
-     * The season's Sprites, or null when the answer is not the shape this reader
-     * knows. An answer with no Sprite of [season] reads as a season with no
-     * cards, which the screen says plainly.
+     * The season the reply marks as the one the game plays now, or null when it
+     * marks none. Read from `fromPreviousSeason: false`, the reply's own flag.
      */
-    fun read(body: String, season: String = CURRENT_SEASON): SpriteSeason? {
+    fun markedSeason(body: String): String? {
+        val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
+        return markedSeason(Json.listOrNull(root["data"]).orEmpty())
+    }
+
+    private fun markedSeason(entries: List<Any?>): String? {
+        val votes = LinkedHashMap<String, Int>()
+        for (raw in entries) {
+            val entry = Json.mapOrNull(raw) ?: continue
+            val code = Json.text(entry["season"])?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            if (entry["fromPreviousSeason"] == false) votes[code] = (votes[code] ?: 0) + 1
+        }
+        return votes.maxByOrNull { it.value }?.key?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * The season's Sprites, or null when the answer is not the shape this reader
+     * knows, or when it marks no season. An answer with no Sprite of the marked
+     * season reads as a season with no cards, which the screen says plainly.
+     *
+     * [season] is for a test or a caller that already holds the code. The app
+     * passes nothing and lets the reply name its own season.
+     */
+    fun read(body: String, season: String? = null): SpriteSeason? {
         val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
         val entries = Json.listOrNull(root["data"]) ?: return null
         if (entries.isEmpty()) return null
+        val filter = season ?: markedSeason(entries) ?: return null
         val cards = ArrayList<SpriteCard>()
         for (raw in entries) {
             val entry = Json.mapOrNull(raw) ?: continue
-            if (Json.text(entry["season"]) != season) continue
+            val code = Json.text(entry["season"])?.trim()
+            if (!code.equals(filter, ignoreCase = true)) continue
             cards.add(card(entry) ?: continue)
         }
         val total = Numbers.int(root["count"]) ?: entries.size
@@ -144,7 +172,8 @@ object SpriteCatalog {
 class SpriteCatalogApi(
     private val transport: PartyTransport,
     private val baseUrl: String = SpriteCatalog.DEFAULT_BASE_URL,
-    private val season: String = SpriteCatalog.CURRENT_SEASON
+    /** Null means the reply names its own season. Never a typed-in code. */
+    private val season: String? = null
 ) {
 
     private var cached: SpriteSeason? = null
@@ -166,7 +195,9 @@ class SpriteCatalogApi(
                     url = url(),
                     // The same User-Agent every other call of this app sends.
                     headers = mapOf("User-Agent" to EpicUserAgent.VALUE),
-                    body = null
+                    body = null,
+                    // The whole list is one big reply, so it is asked for gzipped.
+                    gzip = true
                 )
             )
         } catch (e: Exception) {

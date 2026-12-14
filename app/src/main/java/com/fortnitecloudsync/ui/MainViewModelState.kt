@@ -250,7 +250,8 @@ data class AppState(
     val chatMessages: List<ChatLine> = emptyList(),
     val chatText: String = "",
     val chatBusy: Boolean = false,
-    val chatUnread: Int = 0,
+    /** The unread count of the open chat, or null when no record was read. */
+    val chatUnread: Int? = null,
 
     // App settings, and a switch that waits for his yes.
     val appSettings: AppSettings = AppSettings.DEFAULT,

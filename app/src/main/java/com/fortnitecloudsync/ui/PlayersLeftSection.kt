@@ -9,7 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -19,6 +18,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fortnitecloudsync.data.PartySpeechTruth
 import com.fortnitecloudsync.data.PresenceController
 
@@ -35,7 +35,7 @@ import com.fortnitecloudsync.data.PresenceController
  */
 @Composable
 internal fun PlayersLeftSection() {
-    val state by PresenceController.state.collectAsState()
+    val state by PresenceController.state.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier.fillMaxWidth(),

@@ -10,9 +10,10 @@ package com.fortnitecloudsync.data
  *
  * Nothing is retried. The gate is taken once and released once, when the send
  * answers, and it then stays quiet for [QUIET_MS] so the game has time to
- * arrive. A tap after that time opens the gate again, even if the first send
- * never answered, so the app can never stay blocked. It also clears on sign-out
- * and on Forget this device.
+ * arrive. Until the send answers, the gate stays shut: a clock alone never opens
+ * it, because a send that is still out can answer at any moment and a second
+ * send would then double up. The way out is a real answer, or [clear] on
+ * sign-out and on Forget this device.
  */
 object LaunchGuard {
 
@@ -31,14 +32,17 @@ object LaunchGuard {
     /** When the current send started, or when the last one answered. Null is open. */
     private var quietSince: Long? = null
 
+    /** True from [take] until [release] or [clear]: a send is out and unanswered. */
+    private var inFlight = false
+
     /**
      * Take the gate for one send. False means a launch is still out or still
      * loading, so the caller must send nothing.
      */
     @Synchronized
     fun take(now: Long = System.currentTimeMillis()): Boolean {
-        // A tap after the quiet time opens the gate, so it cannot wedge the app.
         if (isHeld(now)) return false
+        inFlight = true
         quietSince = now
         return true
     }
@@ -46,12 +50,20 @@ object LaunchGuard {
     /** The send has answered. The gate stays quiet for [QUIET_MS] from [now]. */
     @Synchronized
     fun release(now: Long = System.currentTimeMillis()) {
+        inFlight = false
         quietSince = now
     }
 
-    /** True while a launch is out, or while the game is still loading after it. */
+    /**
+     * True while a launch is out, or while the game is still loading after it.
+     *
+     * A send that is out holds the gate with no time limit, so a second launch
+     * cannot start behind the first one. The quiet time counts only after the
+     * send answered.
+     */
     @Synchronized
     fun isHeld(now: Long = System.currentTimeMillis()): Boolean {
+        if (inFlight) return true
         val since = quietSince ?: return false
         return now - since < QUIET_MS
     }
@@ -59,6 +71,7 @@ object LaunchGuard {
     /** Open the gate at once. Called on sign-out and on Forget this device. */
     @Synchronized
     fun clear() {
+        inFlight = false
         quietSince = null
     }
 }

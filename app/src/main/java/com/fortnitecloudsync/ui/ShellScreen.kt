@@ -18,7 +18,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -37,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloudsync.data.ChangeStep
 import com.fortnitecloudsync.data.CountdownSetting
@@ -173,7 +173,9 @@ fun ShellScreen(
     val tabs = remember(playMode) { ShellTabs.bar(playMode) }
     val view = LocalView.current
     val context = LocalContext.current
-    val presence by PresenceController.state.collectAsState()
+    // The always-mounted shell must not keep collecting while the app is behind
+    // another app or the tab is gone: the lifecycle does the stopping.
+    val presence by PresenceController.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     // The read runs only while the app is in front and the screen is on.

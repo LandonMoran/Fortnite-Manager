@@ -153,6 +153,23 @@ internal fun friendsHeading(count: Int, busy: Boolean, loaded: Boolean): String 
     else -> "Friends, $count friends"
 }
 
+/**
+ * The unread count, said as unknown when no record was read. A count that was
+ * never read is never spoken as 0, which he would hear as a fact.
+ */
+internal fun unreadPhrase(unread: Int?): String = when {
+    unread == null -> " The unread count is not known."
+    unread > 0 -> " $unread unread."
+    else -> ""
+}
+
+/** The same count, short, for a button's own words. */
+internal fun unreadShort(unread: Int?): String = when {
+    unread == null -> ", unread count not known"
+    unread > 0 -> ", $unread unread"
+    else -> ""
+}
+
 /** The name, then presence when the friends list said one. */
 internal fun friendLine(friend: Friend): String =
     if (friend.presence.isBlank()) friend.displayName
@@ -170,8 +187,7 @@ internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActio
         val line = when {
             state.chatTarget != null -> "Chat open with ${state.chatTitle}. ${state.chatMessages.size} messages."
             state.chatConversationId.isNotBlank() || state.partyId.isNotBlank() ->
-                "Party chat is ready." +
-                    if (state.chatUnread > 0) " ${state.chatUnread} unread." else ""
+                "Party chat is ready." + unreadPhrase(state.chatUnread)
             else -> "No chat is open. Join a party to use party chat."
         }
         Text(
@@ -191,13 +207,10 @@ internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActio
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .semantics {
-                        contentDescription = "Open party chat" +
-                            if (state.chatUnread > 0) ". ${state.chatUnread} unread" else ""
+                        contentDescription = "Open party chat" + unreadShort(state.chatUnread)
                     }
             ) {
-                Text(
-                    if (state.chatUnread > 0) "Party chat, ${state.chatUnread} unread" else "Party chat"
-                )
+                Text("Party chat" + unreadShort(state.chatUnread))
             }
         }
         item {

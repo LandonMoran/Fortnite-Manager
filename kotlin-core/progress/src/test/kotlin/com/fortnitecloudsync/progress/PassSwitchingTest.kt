@@ -297,7 +297,7 @@ class PassSwitchingTest {
         assertEquals(
             "You do not have enough pass currency for Bricksickle Den. " +
                 "It costs 2 pass currency and you have 1.",
-            ClaimText.tooDear("Bricksickle Den", den.cost, 1, SeasonPassKind.LEGO)
+            ClaimText.tooDear("Bricksickle Den", den.cost!!, 1, SeasonPassKind.LEGO)
         )
         assertEquals(
             "Claimed Bricksickle Den. 1 pass currency left.",

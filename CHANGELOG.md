@@ -2,6 +2,41 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.52] - 2026-12-14
+
+Ten faults fixed, one line each. The sign-in screen, the Epic code read, the
+settings editor and the twelve 1.0.49 fixes are untouched.
+
+- **A launch that never answers no longer lets a second launch start.** The gate
+  stayed shut for 20 seconds and then opened by the clock alone, so a second tap
+  could send while the first send was still out. The gate now holds until the
+  send answers, and only the answer starts the quiet time.
+- **The "Friendly lines" setting now changes the no-party line.** Both wordings
+  said the same sentence, so the setting did nothing there. The friendly wording
+  says it in its own words.
+- **"Message sent." is said only when a message left.** A party chat with no
+  conversation, no one in the party or no text used to say it too. Each one now
+  says what stopped it.
+- **An unread count that was not read is said as not known.** A missing count
+  became 0, which he heard as a fact. The count stays unknown and the screen
+  says so.
+- **The Sprite season comes from the reply, not from a typed-in code.** The
+  filter was the fixed text `Ch8S1`. It is now the season the Sprite service
+  marks as the one played now, and a reply that marks none names no season.
+- **The Players left section stops reading when it is not shown.** It used a
+  collector that runs for as long as the screen exists. It now stops with the
+  tab.
+- **The Sprites tab does the same.** Same fault, same fix.
+- **The shell does the same.** The shell is always on screen, so it used to keep
+  reading on every tab. It now stops when the app is behind another app.
+- **A big read is asked for compressed and gets a longer read timeout.** The
+  shop catalog, the sprite catalogue and the sprite list are read whole. On a
+  slow link the 20-second read was cut and the app said the read failed. A small
+  call keeps 20 seconds; a big one gets 2 minutes.
+- **A reward with no cost in the reply no longer shows 0.** A missing cost was
+  stored as 0 and the row printed it as a fact. The cost stays missing and every
+  row checks that it is known before it prints one.
+
 ## [1.0.51] - 2026-12-14
 
 Two fixes for the sign-in screen, and nothing else changed.

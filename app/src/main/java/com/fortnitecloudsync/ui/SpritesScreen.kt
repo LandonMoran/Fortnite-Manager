@@ -24,7 +24,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +34,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fortnitecloudsync.data.OwnedSpriteLine
 import com.fortnitecloudsync.data.OwnedSpritesActions
 import com.fortnitecloudsync.data.OwnedSpritesUiState
@@ -65,7 +65,7 @@ import com.fortnitecloudsync.progress.SpritesText
 @Composable
 fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
     val view = LocalView.current
-    val season by SpriteCatalogController.state.collectAsState()
+    val season by SpriteCatalogController.state.collectAsStateWithLifecycle()
 
     // Read his Sprites once, and the season's list once, the first time the tab
     // opens. Neither is on a timer, and opening the tab again reads nothing.
