@@ -36,15 +36,21 @@ if [ -z "$APKSIGNER" ]; then
   exit 1
 fi
 
-CERTS="$("$APKSIGNER" verify --print-certs "$APK")"
-
-# One signer is normal for this app. Read the first one and name the rest.
-SUBJECT="$(printf '%s\n' "$CERTS" | sed -n 's/^Signer #1 certificate DN: //p' | head -1)"
-DIGEST="$(printf '%s\n' "$CERTS" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)"
-SIGNERS="$(printf '%s\n' "$CERTS" | grep -c '^Signer #[0-9]* certificate DN:' || true)"
+# Read the certificate. The label in front of the DN and the digest has changed
+# between build-tools versions ("Signer #1 certificate DN:", "Signer
+# (minSdkVersion 24) #1 certificate DN:", ...), so match the words, not the
+# prefix, and keep the reader's own words for the failure message.
+READER_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK" 2>&1 || true)"
+SUBJECT="$(printf '%s\n' "$READER_OUTPUT" | sed -n 's/.*certificate DN: //p' | head -1)"
+DIGEST="$(printf '%s\n' "$READER_OUTPUT" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
+SIGNERS="$(printf '%s\n' "$READER_OUTPUT" | grep -c 'certificate DN:' || true)"
 
 if [ -z "$SUBJECT" ] || [ -z "$DIGEST" ]; then
   echo "::error::$APK has no signature that Android can read."
+  printf '%s\n' "$READER_OUTPUT" | head -10 | while IFS= read -r line; do
+    echo "::error::reader said: $line"
+  done
+  echo "::error::reader was: $APKSIGNER"
   exit 1
 fi
 
