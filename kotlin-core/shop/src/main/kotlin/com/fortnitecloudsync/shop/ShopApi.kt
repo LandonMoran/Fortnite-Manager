@@ -52,7 +52,9 @@ class ShopApi(
     ): PartyResponse {
         val token = accessToken()
         if (token.isNullOrBlank()) {
-            throw ShopException.fromMessage(null, "You are not signed in, so I cannot do $operation.")
+            // Nothing goes out here, so the outcome is known: nothing changed. It
+            // is not an unknown outcome, and must not be said as one.
+            throw ShopNothingSent("You are not signed in, so I cannot do $operation.")
         }
         val request = PartyRequest(
             method = method,

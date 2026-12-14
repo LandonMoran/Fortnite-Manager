@@ -1,5 +1,8 @@
 package com.fortnitecloudsync.data
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -12,8 +15,12 @@ import java.util.Locale
  * ever written here: the detail is a step, an HTTP status and Epic's own error
  * code.
  *
- * The list is kept in memory only for now, so a restart starts a fresh list. It
- * holds the last [MAX_LINES] lines, so a long session cannot grow without limit.
+ * [lines] is a value that changes when a line is added, so a screen that reads it
+ * shows every line, including the ones written after it opened. The Log screen
+ * used to take one snapshot, and a line written later was never drawn or copied.
+ *
+ * The list is kept in memory only, so a restart starts a fresh list. It holds the
+ * last [MAX_LINES] lines, so a long session cannot grow without limit.
  */
 object SessionLog {
 
@@ -22,7 +29,12 @@ object SessionLog {
 
     private val time = SimpleDateFormat("HH:mm:ss", Locale.US)
 
-    private val lines = ArrayDeque<String>()
+    private val stored = ArrayDeque<String>()
+
+    private val live = MutableStateFlow<List<String>>(emptyList())
+
+    /** Every line this session, oldest first. It changes when a line is added. */
+    val lines: StateFlow<List<String>> = live.asStateFlow()
 
     /**
      * One line: the plain words, then the detail.
@@ -34,20 +46,24 @@ object SessionLog {
         if (words.isEmpty()) return
         val extra = detail?.trim().orEmpty()
         val line = if (extra.isEmpty()) words else "$words ($extra)"
-        synchronized(lines) {
-            lines.addLast("[" + time.format(Date()) + "] " + line)
-            while (lines.size > MAX_LINES) lines.removeFirst()
+        synchronized(stored) {
+            stored.addLast("[" + time.format(Date()) + "] " + line)
+            while (stored.size > MAX_LINES) stored.removeFirst()
+            live.value = stored.toList()
         }
     }
 
     /** Every line this session, oldest first. */
-    fun all(): List<String> = synchronized(lines) { lines.toList() }
+    fun all(): List<String> = lines.value
 
     /** What the Copy button copies: every line, one per row. */
     fun text(): String = all().joinToString("\n")
 
     /** A test and a sign-out both start with an empty log. */
     fun clear() {
-        synchronized(lines) { lines.clear() }
+        synchronized(stored) {
+            stored.clear()
+            live.value = emptyList()
+        }
     }
 }

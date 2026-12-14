@@ -2,6 +2,53 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.59] - 2026-12-14
+
+Eighteen fixes from the fault hunt: three app crashes, nine dead ends that said
+nothing, four spoken lines that were not true, and two waits that were too long.
+
+- **The Sprites tab cannot close the app any more.** Two Sprites with one name made
+two cards with one key, and Compose stops there. The key now carries the card's
+place as well as its name.
+- **A repeated daily offer cannot close the shop any more.** The daily part now
+folds a repeated offer id once, as the featured part already did.
+- **The settings search cannot close the app any more.** Two tabs can hold one
+setting id, and the search drew both under one key. The key now carries the tab and
+the row's place.
+- **Epic's sign-in page that does not load now says so.** It used to write the
+failure into a log that is never drawn, and the bar could run for ever. Now it
+says the page did not load, stops the bar and offers Sign in again.
+- **A locker item read never stops in silence.** When the locker sign-in was not
+ready the read cleared its busy mark and said nothing. It now says the items were
+not read and what to do.
+- **Ask to join now says its answer.** The result was drawn but not spoken. It is
+spoken now, as the friend requests answer already was.
+- **A compressed reply is unzipped on the launch and sign-in path.** The request
+asks for `gzip, deflate`, and the reply was read raw, so the token was never found
+and a sign-in Epic had answered was called unconfirmed.
+- **A failed list of what you own is said.** Both failures were silent comments.
+The shop now says it cannot mark what you own and to refresh.
+- **Epic's page is read even when its entity table is missing.** The five common
+entities are built in, so `&quot;` no longer hides the code inside an APK.
+- **A team-size or privacy question is heard once.** The sentence was on the title
+and drawn again under it.
+- **The party heading no longer says `none` before a read.** It says the party is
+not read yet, and counts only after a read.
+- **A shop body the app cannot read is said as a failed read.** A 200 that was not
+the catalogue used to be drawn as a shop with no offers today.
+- **`I do not know if the buy went through` is said only when the call left.**
+No sign-in and no price now say nothing was sent, because nothing was.
+- **The sign-in failure is said once.** Its card already spoke it, and the drawn
+copy under it spoke it again.
+- **A friends answer with no friends key is not an empty list.** The list route is
+tried, and if that fails the tab says the read failed.
+- **The Log screen shows and copies every line.** It used to take one snapshot when
+it opened, so everything written after that was missing.
+- **A busy locker service cannot hold the item read for minutes.** One page may now
+wait a minute in total, then it stops and says why.
+- **The launch and token calls give up when the check that waits for them does.**
+The timeouts are Python's five and ten seconds, inside the fifteen second check.
+
 ## [1.0.58] - 2026-12-14
 
 Two fixes: the Locker loads fast and names every item, and the mode list comes

@@ -19,10 +19,48 @@ internal object Html {
         val invalidCodepoints: List<Int>,
     )
 
-    private val tables: Tables by lazy {
-        val first = load("html_entities_1.json.gz")
-        val second = load("html_entities_2.json.gz")
+    /**
+     * Python's five XML entities and the non-breaking space.
+     *
+     * They are read even when the table files are missing. The files are jar
+     * resources, and this repository has already found that a jar resource can
+     * arrive empty inside an APK: the locker name map is loaded from an asset for
+     * that reason. With an empty table `&quot;` stayed as it was, Epic's JSON was
+     * never found, and the screen said the page could not be read while the code
+     * was on it.
+     */
+    internal val CORE_ENTITIES: Map<String, String> = linkedMapOf(
+        "quot" to "\"",
+        "quot;" to "\"",
+        "amp" to "&",
+        "amp;" to "&",
+        "lt" to "<",
+        "lt;" to "<",
+        "gt" to ">",
+        "gt;" to ">",
+        "apos" to "'",
+        "apos;" to "'",
+        "nbsp" to "\u00A0",
+        "nbsp;" to "\u00A0"
+    )
+
+    /** Test only: true hides the table files, as an APK can. */
+    private var coreOnly = false
+    private var cached: Tables? = null
+
+    /** Test only: hide the table files, or show them again. */
+    internal fun useCoreEntitiesOnlyForTest(on: Boolean) {
+        coreOnly = on
+        cached = null
+    }
+
+    private fun tables(): Tables = cached ?: buildTables().also { cached = it }
+
+    private fun buildTables(): Tables {
+        val first = if (coreOnly) emptyMap<String, Any?>() else load("html_entities_1.json.gz")
+        val second = if (coreOnly) emptyMap<String, Any?>() else load("html_entities_2.json.gz")
         val entities = linkedMapOf<String, String>()
+        entities.putAll(CORE_ENTITIES)
         for (raw in listOf(first, second)) {
             for ((name, value) in (raw["entities"] as? Map<*, *>)?.entries ?: emptyList<Map.Entry<*, *>>()) {
                 entities[name as String] = value as String
@@ -33,7 +71,7 @@ internal object Html {
         } ?: emptyMap()
         val codepoints = (first["invalid_codepoints"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
             ?: emptyList()
-        Tables(entities, invalid, codepoints)
+        return Tables(entities, invalid, codepoints)
     }
 
     private fun load(name: String): Map<String, Any?> {
@@ -105,16 +143,16 @@ internal object Html {
     private fun replacement(ref: Ref): String {
         val numeric = ref.numeric
         if (numeric != null) {
-            tables.invalidCharrefs[numeric]?.let { return it }
+            tables().invalidCharrefs[numeric]?.let { return it }
             if (numeric in 0xD800..0xDFFF || numeric < 0 || numeric > 0x10FFFF) return "\uFFFD"
-            if (numeric in tables.invalidCodepoints) return ""
+            if (numeric in tables().invalidCodepoints) return ""
             return String(Character.toChars(numeric))
         }
         val name = ref.name ?: return "&"
-        tables.entities[name]?.let { return it }
+        tables().entities[name]?.let { return it }
         for (length in name.length - 1 downTo 2) {
             val prefix = name.substring(0, length)
-            tables.entities[prefix]?.let { return it + name.substring(length) }
+            tables().entities[prefix]?.let { return it + name.substring(length) }
         }
         return "&" + name
     }

@@ -244,13 +244,20 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             rebuildItems()
             return
         }
-        val account = access.accountId() ?: return
+        val account = access.accountId() ?: run {
+            // A press that ends with no word is a dead end. Say why it stopped.
+            speak(LockerWords.NOT_SIGNED_IN)
+            return
+        }
         _state.value = _state.value.copy(itemsBusy = true, itemsFailed = false)
         speak(LockerWords.ITEMS_STARTED)
         viewModelScope.launch {
             val bearer = withContext(Dispatchers.IO) { access.token() }
             if (bearer == null) {
-                _state.value = _state.value.copy(itemsBusy = false)
+                // The read started with a spoken line, so it must not stop in
+                // silence. The busy flag is cleared and the reason is said.
+                _state.value = _state.value.copy(itemsBusy = false, itemsFailed = true)
+                speak(LockerWords.NO_TOKEN)
                 return@launch
             }
             // Both reads keep every page they get. A page that fails stops that

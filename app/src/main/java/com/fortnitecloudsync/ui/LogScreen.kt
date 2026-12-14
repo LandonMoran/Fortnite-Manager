@@ -16,9 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
@@ -40,7 +38,9 @@ import com.fortnitecloudsync.data.SessionLog
  */
 @Composable
 internal fun LogScreen(onBack: () -> Unit) {
-    val lines = remember { SessionLog.all() }
+    // The log is read as a changing value, not as one snapshot: a line written
+    // after this screen opened must be drawn and copied like every other line.
+    val lines by SessionLog.lines.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier

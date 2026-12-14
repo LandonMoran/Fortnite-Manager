@@ -64,6 +64,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     private var history: PurchaseHistory = PurchaseHistory.EMPTY
     private var ownedIds: Set<String> = emptySet()
     private var ownedRead = false
+    private var ownedNoticeSaid = false
     private var noticeSeq = 0L
 
     private fun speak(sentence: String) {
@@ -111,6 +112,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 val fresh = withContext(Dispatchers.IO) { service.catalog() }
                 catalog = fresh
                 ownedRead = false
+                ownedNoticeSaid = false
                 showCatalog()
                 _state.value = _state.value.copy(loaded = true, busy = false, loadFailed = false)
                 readOwned(account)
@@ -146,11 +148,27 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 ownedRead = true
                 showCatalog()
             } catch (e: LockerException) {
-                // The shop still works. The marks stay off until a refresh works.
+                // The shop still works, but the own marks did not arrive, and a
+                // read that says nothing is a dead end. One sentence, once.
+                ownedReadFailed(e.speakable)
             } catch (e: Exception) {
-                // Same.
+                ownedReadFailed(null)
             }
         }
+    }
+
+    /**
+     * Said once when the owned marks did not arrive: the entry then cannot say
+     * "You own this item", and it never pretends the list is empty.
+     */
+    private fun ownedReadFailed(reason: String?) {
+        if (ownedNoticeSaid) return
+        ownedNoticeSaid = true
+        val detail = reason ?: ("The list of what you own did not load.")
+        speak(
+            "$detail So the shop cannot mark what you already own. " +
+                "Refresh the shop to try again."
+        )
     }
 
     private fun showCatalog() {

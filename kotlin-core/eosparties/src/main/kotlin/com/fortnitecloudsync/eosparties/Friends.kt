@@ -73,7 +73,10 @@ class Friends(
             log("Friends: reading your friends failed ($statusPart).")
             null
         }
-        if (root != null) return friendsIn(root["friends"])
+        // Only a summary that carries the `friends` key is an answer. A 200
+        // without that key is not "you have no friends": it is a reply this app
+        // could not read, so the list route is tried instead.
+        if (root != null && root.containsKey("friends")) return friendsIn(root["friends"])
         val list = readFriendList()
         // Neither route gave a list. An unreadable answer is a failed read, never
         // an empty one: the tab says the read failed instead of `no friends`.

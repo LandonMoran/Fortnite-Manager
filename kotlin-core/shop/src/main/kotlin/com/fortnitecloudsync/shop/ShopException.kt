@@ -49,13 +49,30 @@ class ShopOutcomeUnknown(
     }
 }
 
+/**
+ * The call never left the app: there is no sign-in token, or the offer has no
+ * price. Nothing changed in the account, so the sentence says so.
+ */
+class ShopNothingSent(speakable: String) : ShopException(null, null, speakable) {
+    override val nothingSent: Boolean get() = true
+}
+
 // One failure of the item shop, with a sentence a screen reader can say as it
 // is. The status and the service code stay for the log.
-class ShopException(
+open class ShopException(
     val status: Int?,
     val errorCode: String?,
     val speakable: String
 ) : Exception(speakable) {
+
+    /**
+     * True when the call never left the app: no token, no price.
+     *
+     * The outcome is known then (nothing changed), so a write that catches this
+     * says what was asked for and what to do, and never says the outcome is not
+     * known. Only a call that may have reached Epic is said as unknown.
+     */
+    open val nothingSent: Boolean get() = false
 
     companion object {
         private val codePattern = Regex("\"errorCode\"\\s*:\\s*\"([^\"]+)\"")

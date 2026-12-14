@@ -69,9 +69,13 @@ data class ShopStorefront(val name: String, val offers: List<ShopOffer>)
  */
 class ShopCatalog(val storefronts: List<ShopStorefront>) {
 
+    // The daily part is folded by offer id, as the featured part is. The screen
+    // keys its rows by offer id, so a daily id the shop repeats made two rows with
+    // one key, and Compose throws on a repeated key: that closed the app.
     val daily: List<ShopOffer>
         get() = storefronts.firstOrNull { it.name.equals(DAILY_STOREFRONT, ignoreCase = true) }
             ?.offers.orEmpty()
+            .distinctBy { it.offerId }
 
     val featured: List<ShopOffer>
         get() = storefronts
@@ -90,14 +94,24 @@ class ShopCatalog(val storefronts: List<ShopStorefront>) {
         val EMPTY = ShopCatalog(emptyList())
 
         /** Read the catalog body. A body with no storefronts is an empty catalog. */
-        fun parse(text: String): ShopCatalog {
+        fun parse(text: String): ShopCatalog = parseOrNull(text) ?: EMPTY
+
+        /**
+         * Read the catalog body, or null when the body is not a catalog answer.
+         *
+         * A 200 whose body is not the catalog (a sign-in page, an empty object, a
+         * cut reply) is not today's shop with no offers. A caller that shows the
+         * shop uses this one and says the answer could not be read.
+         */
+        fun parseOrNull(text: String): ShopCatalog? {
             val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull()
-                ?: return EMPTY
-            val fronts = Json.listOrNull(root["storefronts"]).orEmpty().mapNotNull { raw ->
-                val front = Json.mapOrNull(raw) ?: return@mapNotNull null
+                ?: return null
+            val raw = Json.listOrNull(root["storefronts"]) ?: return null
+            val fronts = raw.mapNotNull { entry ->
+                val front = Json.mapOrNull(entry) ?: return@mapNotNull null
                 val name = Json.text(front["name"]).orEmpty()
                 val offers = Json.listOrNull(front["catalogEntries"]).orEmpty()
-                    .mapNotNull { entry -> offer(entry) }
+                    .mapNotNull { offerEntry -> offer(offerEntry) }
                 ShopStorefront(name, offers)
             }.filter { it.offers.isNotEmpty() }
             return ShopCatalog(fronts)

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -169,7 +168,13 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
                 )
             }
 
-            items(season.cards, key = { it.name }) { sprite ->
+            // The key carries the row's place as well as the name, so two cards
+            // with one name can never share a key: Compose throws on a repeated
+            // key, and that closed the app.
+            itemsIndexed(
+                season.cards,
+                key = { index, sprite -> "season-$index-" + sprite.name }
+            ) { _, sprite ->
                 val line = SpritesText.card(sprite)
                 Card(
                     modifier = Modifier
