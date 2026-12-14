@@ -22,8 +22,8 @@ android {
         applicationId = "com.fortnitecloudsync"
         minSdk = 26
         targetSdk = 34
-        versionCode = 59
-        versionName = "1.0.57"
+        versionCode = 60
+        versionName = "1.0.58"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The app has one language and no translated resources.
         resourceConfigurations += listOf("en")
@@ -79,6 +79,14 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+    sourceSets {
+        getByName("main") {
+            // The cosmetic name map lives in the locker module, one copy only. It
+            // is packaged as an asset so Android can read it, because
+            // getResourceAsStream on a jar entry is not reliable in an APK.
+            assets.srcDir("${rootDir}/kotlin-core/locker/src/main/resources")
+        }
     }
     testOptions {
         // The reading-rule tests draw real composables, so the resource table and

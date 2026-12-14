@@ -43,8 +43,8 @@ object AppBackend {
         LockerBackup.writer = { json ->
             runCatching { File(context.filesDir, "locker-backup.json").writeText(json) }
         }
-        // The last branch that worked, so the next start skips Epic's build list.
-        DiscoverBranch.attach(PrefsBranchStore(context))
+        // The version that worked last, so the next start skips the build list.
+        DiscoverVersion.attach(PrefsVersionStore(context))
     }
 
     fun clearSession() {
