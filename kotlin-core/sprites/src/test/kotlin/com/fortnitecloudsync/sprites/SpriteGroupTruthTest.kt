@@ -48,6 +48,9 @@ class SpriteGroupTruthTest {
             heading
         )
         assertFalse("Epic was said to drop a Sprite it only did not name: $heading", heading.contains("no longer", ignoreCase = true))
-        assertEquals("Nox, level 1, not mastered.", groups.single().sprites.single().sentence)
+        assertEquals(
+            "Nox, level 1, worked out by this app from the Sprite XP it read, not mastered.",
+            groups.single().sprites.single().sentence
+        )
     }
 }

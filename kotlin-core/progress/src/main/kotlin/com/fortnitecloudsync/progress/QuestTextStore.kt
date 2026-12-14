@@ -109,7 +109,8 @@ class FileQuestTextStore(private val file: File) : QuestTextStore {
                     objectives[id] = QuestObjective(
                         id = id,
                         description = Json.text(objective["d"]).orEmpty(),
-                        count = Numbers.int(objective["c"]) ?: 0
+                        // A cached count the record did not hold stays unknown.
+                        count = Numbers.int(objective["c"])
                     )
                 }
                 out[key] = QuestText(

@@ -28,7 +28,7 @@ class LevelFixtureTest {
         assertEquals(40602, progress?.bookXp)
         assertEquals("Level 23", progress?.level?.let { ProgressText.level(it) })
         assertEquals(
-            "39,398 XP to level 24. A level costs 80,000 XP this season.",
+            "39,398 XP to level 24. A level costs 80,000 XP this season. That is this app's own reference figure, not Epic's.",
             progress?.nextLevelText
         )
     }
@@ -46,7 +46,7 @@ class LevelFixtureTest {
     @Test
     fun theXpArithmeticIsPinnedAtTheLevelBoundary() {
         assertEquals(
-            "1,975 XP to level 21. A level costs 80,000 XP this season.",
+            "1,975 XP to level 21. A level costs 80,000 XP this season. That is this app's own reference figure, not Epic's.",
             LevelXp.line(20, 78_025, 44)
         )
         assertEquals(LevelXpText.UNKNOWN, LevelXp.line(20, 80_000, 44))

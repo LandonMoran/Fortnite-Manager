@@ -148,8 +148,12 @@ data class QuestEntry(
             return runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
         }
 
+    /** True when the text named an objective with no count: no target can be said. */
+    val countUnknown: Boolean get() = quest.countUnknown(text)
+
     /** The one sentence the row says. A multi-stage quest names its stage. */
-    fun sentence(): String = QuestSentence.of(description, target(), xp, claimed, text?.stageLine())
+    fun sentence(): String =
+        QuestSentence.of(description, target(), xp, claimed, text?.stageLine(), countUnknown)
 
     /** Every word the group, place and reset rules may read, in lower case. */
     fun searchText(): String {
@@ -265,8 +269,15 @@ object QuestCatalogue {
  */
 object QuestFilters {
 
-    /** A weekly or daily quest that resets inside this window is "soon". */
+    /**
+     * The window is the app's own rule, not a value from Epic: a weekly or daily
+     * quest due inside this window is "soon". No reset time is ever stated
+     * unless Epic's own `expiry_time` gave it.
+     */
     const val RESET_WINDOW_MS = 48L * 60L * 60L * 1000L
+
+    /** The words that name the rule as the app's own, never as Epic's. */
+    const val RESET_RULE = "Resets soon, meaning due within two days, by this app's own rule."
 
     /** A list older than this is said to be old, not only dated. */
     const val OLD_AFTER_MS = 120_000L
@@ -312,7 +323,7 @@ object QuestFilters {
     /** The line under the filter: what is shown, or that nothing matches. */
     fun resultLine(filter: QuestFilter, count: Int): String = when {
         count == 0 && filter == QuestFilter.RESETS_SOON ->
-            "No weekly or daily quests reset in the next 2 days."
+            "No weekly or daily quests are due within two days, by this app's own rule."
         count == 0 -> "No quests match " + filter.spoken + "."
         count == 1 -> filter.spoken + ". 1 quest."
         else -> filter.spoken + ". $count quests."
@@ -364,8 +375,8 @@ object QuestFilters {
         val rows = resetsSoon(entries, now)
         if (rows.isEmpty()) return emptyList()
         val name = soonestReset(entries, now)
-            ?.let { "Resets soon. " + resetInText(it, now) }
-            ?: "Resets soon."
+            ?.let { RESET_RULE + " " + resetInText(it, now) }
+            ?: RESET_RULE
         return listOf(section(name, rows))
     }
 
@@ -487,19 +498,28 @@ object QuestSentence {
 
     fun reading(): String = "Quest. $READING."
 
+    /**
+     * Said instead of a fraction when the text named no count. The row never
+     * says `1 of 1`: a target the app was not sent is not a target.
+     */
+    const val COUNT_NOT_KNOWN = "The count is not known"
+
     fun of(
         description: String?,
         target: QuestTarget?,
         xp: Int?,
         claimed: Boolean,
         /** `Stage 2 of 3.`, from Epic's own numbers, or null when there is none. */
-        stage: String? = null
+        stage: String? = null,
+        /** True when the text gave no count, so the row says it is not known. */
+        countUnknown: Boolean = false
     ): String {
-        val parts = ArrayList<String>(5)
+        val parts = ArrayList<String>(6)
         parts.add(description?.takeIf { it.isNotBlank() } ?: NO_TEXT)
         stage?.takeIf { it.isNotBlank() }?.let { parts.add(it.trimEnd('.')) }
         // The count as a progress bar reads it. A done quest keeps its 5 of 5.
         if (target != null) parts.add(target.line())
+        if (target == null && countUnknown) parts.add(COUNT_NOT_KNOWN)
         if (claimed || target?.complete == true) parts.add("Completed")
         // A quest that pays no XP says nothing about XP, and 0 is never said.
         xp?.takeIf { it > 0 }?.let { parts.add(SeasonXpText.amount(it)) }
@@ -507,7 +527,7 @@ object QuestSentence {
     }
 
     fun of(entry: QuestEntry): String =
-        of(entry.description, entry.target(), entry.xp, entry.claimed)
+        of(entry.description, entry.target(), entry.xp, entry.claimed, entry.text?.stageLine(), entry.countUnknown)
 
     /** `Damage opponents beyond 50 meters is complete.` Said once, on a live read. */
     fun completion(description: String?): String =

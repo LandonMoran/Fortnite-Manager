@@ -45,11 +45,11 @@ class WordingRuleTest {
         val line = LevelXp.line(level = 22, xp = 40602, seasonNumber = 44)
 
         assertEquals(
-            "39,398 XP to level 23. A level costs 80,000 XP this season.",
+            "39,398 XP to level 23. A level costs 80,000 XP this season. That is this app's own reference figure, not Epic's.",
             line
         )
-        // Two short sentences in one node, and the cost is said once.
-        assertEquals(2, line.count { it == '.' })
+        // Three short sentences in one node, and the cost is said once.
+        assertEquals(3, line.count { it == '.' })
         assertEquals(1, line.split("80,000").size - 1)
     }
 

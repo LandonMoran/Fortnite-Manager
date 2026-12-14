@@ -129,7 +129,7 @@ class AthenaProgressTest {
         )!!
 
         assertEquals(
-            "39,398 XP to level 23. A level costs 80,000 XP this season.",
+            "39,398 XP to level 23. A level costs 80,000 XP this season. That is this app's own reference figure, not Epic's.",
             withBook.nextLevelText
         )
         // This profile has no book_level or book_xp, so there is no line at all.

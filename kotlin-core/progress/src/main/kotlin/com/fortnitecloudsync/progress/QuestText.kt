@@ -15,7 +15,13 @@ import java.util.Locale
 data class QuestObjective(
     val id: String,
     val description: String,
-    val count: Int,
+    /**
+     * The count the text gave, or null when it gave none.
+     *
+     * A missing count is never filled in with 1: one completed step would then
+     * read as `1 of 1. Completed`, which is a target he was never sent.
+     */
+    val count: Int?,
     val stage: Int? = null,
     val maxStage: Int? = null
 )
@@ -31,7 +37,7 @@ data class QuestText(
 )
 
 /** One objective with the number the profile holds and the number the text holds. */
-data class ObjectiveProgress(val id: String, val value: Int, val needed: Int)
+data class ObjectiveProgress(val id: String, val value: Int, val needed: Int?)
 
 /**
  * The quest text service.
@@ -328,7 +334,8 @@ class QuestTextApi(
                 objectives[id] = QuestObjective(
                     id = id,
                     description = plain(Json.text(objective["description"]).orEmpty()),
-                    count = Numbers.int(objective["count"]) ?: 1,
+                    // No count in the text stays null: it is never made 1.
+                    count = Numbers.int(objective["count"]),
                     stage = Numbers.int(objective["displayStage"]),
                     maxStage = Numbers.int(objective["displayMaxStage"])
                 )
@@ -374,21 +381,46 @@ fun QuestProgress.targetOf(text: QuestText?): QuestTarget? {
         for ((id, value) in named) {
             val objective = text.objectives[id] ?: return null
             if (isSkip(objective)) return null
-            target += objective.count
-            done += if (objective.count <= 1) {
+            // A count the text did not give is not a target. No fraction is said.
+            val count = objective.count ?: return null
+            target += count
+            done += if (count <= 1) {
                 if (value >= 1) 1 else 0
             } else {
-                value.coerceIn(0, objective.count)
+                value.coerceIn(0, count)
             }
         }
         if (target <= 0) return null
         return QuestTarget(done.coerceIn(0, target), target)
     }
 
-    // Nothing recorded yet: the target is known from the text alone.
+    // Nothing recorded yet: the target is known from the text alone, and only
+    // when every countable objective gave its count.
     val targets = text.objectives.values.filter { !isSkip(it) }
     if (targets.isEmpty()) return null
-    return QuestTarget(0, targets.sumOf { it.count })
+    if (targets.any { it.count == null }) return null
+    return QuestTarget(0, targets.mapNotNull { it.count }.sum())
+}
+
+/**
+ * True when the text named an objective with no count, so no target can be said.
+ *
+ * The row then says the count is not known instead of a fraction. An objective
+ * the text hides, or one with a count of 0 or less, is not this case: it is not
+ * progress he can make.
+ */
+fun QuestProgress.countUnknown(text: QuestText?): Boolean {
+    if (text == null) return false
+    val named = ownCompletions().filterKeys { !isSkippedId(it) }
+    val ids = if (named.isNotEmpty()) {
+        named.keys
+    } else {
+        text.objectives.keys.filter { !isSkippedId(it) }
+    }
+    return ids.any { id ->
+        val objective = text.objectives[id] ?: return@any false
+        !isSkippedId(objective.id) && objective.count == null
+    }
 }
 
 /**
@@ -401,7 +433,14 @@ fun QuestProgress.targetOf(text: QuestText?): QuestTarget? {
  */
 fun QuestProgress.progressLine(text: QuestText?): String? {
     if (claimed) return ProgressText.DONE
-    return targetOf(text)?.line()
+    val target = targetOf(text) ?: return if (countUnknown(text)) {
+        // The text named the quest but not its count, so the row says that
+        // instead of nothing. It never falls back to a number.
+        QuestSentence.COUNT_NOT_KNOWN + "."
+    } else {
+        null
+    }
+    return target.line()
 }
 
 /** The objectives of this quest that the profile names and the text counts. */
@@ -411,14 +450,15 @@ fun QuestProgress.objectives(text: QuestText?): List<ObjectiveProgress> {
     for ((id, value) in ownCompletions()) {
         val objective = text.objectives[id] ?: continue
         if (isSkip(objective)) continue
+        val count = objective.count
         out += ObjectiveProgress(
             id = id,
-            value = if (objective.count <= 1) {
-                if (value >= 1) 1 else 0
-            } else {
-                value.coerceIn(0, objective.count)
+            value = when {
+                count == null -> value
+                count <= 1 -> if (value >= 1) 1 else 0
+                else -> value.coerceIn(0, count)
             },
-            needed = objective.count
+            needed = count
         )
     }
     return out
@@ -446,9 +486,13 @@ fun QuestText.stageLine(): String? {
     return if (max != null && max > stage) "Stage $stage of $max." else "Stage $stage."
 }
 
-/** An objective with no count, or the hidden "impossible" one a quest carries. */
+/**
+ * An objective the row does not count: a hidden "impossible" one, or one with a
+ * count of 0 or less. A count the text did not give is not skipped; it is
+ * unknown, and the row says so.
+ */
 private fun isSkip(objective: QuestObjective): Boolean =
-    objective.count <= 0 || isSkippedId(objective.id)
+    isSkippedId(objective.id) || (objective.count?.let { it <= 0 } == true)
 
 /** The id of a hidden objective, which is not progress a player can make. */
 private fun isSkippedId(id: String): Boolean = id.endsWith("_impossible", ignoreCase = true)

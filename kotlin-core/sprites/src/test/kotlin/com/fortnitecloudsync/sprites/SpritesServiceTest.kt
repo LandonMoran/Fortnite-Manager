@@ -41,8 +41,8 @@ class SpritesServiceTest {
         val reading = service(fullRead()).read("eg1~abc", ACCOUNT)
         assertEquals(
             listOf(
-                "Fire Sprite, level 1, not mastered.",
-                "Water Sprite, level 1, not mastered."
+                "Fire Sprite, level 1, $WORKED_OUT, not mastered.",
+                "Water Sprite, level 1, $WORKED_OUT, not mastered."
             ),
             reading.sprites.map { it.sentence }
         )
@@ -113,7 +113,7 @@ class SpritesServiceTest {
         val reading = service(transport).read("eg1~abc", ACCOUNT)
         assertEquals(2, reading.sprites.size)
         assertEquals(
-            "Water Sprite, level 1, not mastered.",
+            "Water Sprite, level 1, $WORKED_OUT, not mastered.",
             reading.sprites.last().sentence
         )
     }
@@ -221,5 +221,10 @@ class SpritesServiceTest {
             assertFalse(line, line.contains("cannot", ignoreCase = true))
             assertFalse(line, line.contains("_") )
         }
+    }
+
+    private companion object {
+        /** The app's own words for where a Sprite's level comes from. */
+        const val WORKED_OUT = "worked out by this app from the Sprite XP it read"
     }
 }

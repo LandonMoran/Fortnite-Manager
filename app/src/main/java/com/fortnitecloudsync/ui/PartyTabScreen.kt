@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fortnitecloudsync.data.AppSettings
 import com.fortnitecloudsync.data.ChangeVoice
 import com.fortnitecloudsync.data.ConnectionLine
 import com.fortnitecloudsync.data.Fill
@@ -151,6 +152,9 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
         // leaves the shade and nothing keeps reading while the app is away.
         item {
             val on = state.appSettings.partyLinkOn
+            // A value he never saved is the app's default, and it says so.
+            val stored = state.appSettings.isStored(AppSettings.PARTY_LINK)
+            val stateWord = AppSettings.switchWord(on, stored).lowercase()
             Text(
                 "Party link",
                 style = MaterialTheme.typography.titleSmall,
@@ -163,9 +167,9 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
             ) {
                 Text(
                     if (on) {
-                        "Party link, on. The connection notice stays in the notification shade."
+                        "Party link, $stateWord. The connection notice stays in the notification shade."
                     } else {
-                        "Party link, off. The connection notice is gone."
+                        "Party link, $stateWord. The connection notice is gone."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -176,9 +180,9 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
                     onCheckedChange = { next -> actions.partyLink(next) },
                     modifier = Modifier.semantics {
                         contentDescription = if (on) {
-                            "Party link, on. Turn it off to stop the connection notice."
+                            "Party link, $stateWord. Turn it off to stop the connection notice."
                         } else {
-                            "Party link, off. Turn it on to keep the connection notice."
+                            "Party link, $stateWord. Turn it on to keep the connection notice."
                         }
                     }
                 )
@@ -212,16 +216,14 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
                 ChoiceButton(
                     text = "Open",
                     selected = open,
-                    spoken = "Let anyone join your party" +
-                        if (open) ", selected" else "",
+                    spoken = joinabilityName(open = true, read = read, selected = open),
                     onClick = { actions.joinability(true) },
                     enabled = read
                 )
                 ChoiceButton(
                     text = "Invite only",
                     selected = inviteOnly,
-                    spoken = "Let only people you invite join your party" +
-                        if (inviteOnly) ", selected" else "",
+                    spoken = joinabilityName(open = false, read = read, selected = inviteOnly),
                     onClick = { actions.joinability(false) },
                     enabled = read
                 )
@@ -248,4 +250,15 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
         partyJoinRequestsSection(state, actions)
         partyChatSection(state, actions)
     }
+}
+
+/**
+ * The name of one who-can-join choice. The buttons wait for a real read, because
+ * a press before the party is read could overwrite a permission the app never
+ * saw, so a refused button says that reason in its own name.
+ */
+internal fun joinabilityName(open: Boolean, read: Boolean, selected: Boolean): String {
+    val what = if (open) "Let anyone join your party" else "Let only people you invite join your party"
+    if (!read) return "$what. Not read from the party yet, so it cannot change."
+    return what + if (selected) ", selected" else ""
 }

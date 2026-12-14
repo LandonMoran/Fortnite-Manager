@@ -113,10 +113,31 @@ class SpriteReferenceTest {
     }
 
     @Test
-    fun the_count_is_the_count_it_is_given() {
-        assertEquals("1 Sprite in Infinite Season 1.", SpritesText.countLine(1))
-        assertEquals("10 Sprites in Infinite Season 1.", SpritesText.countLine(10))
-        assertEquals("12 Sprites in Infinite Season 1.", SpritesText.countLine(12))
+    fun the_count_is_the_count_it_is_given_and_the_season_is_the_one_the_reply_named() {
+        assertEquals("1 Sprite in Chapter 8 Season 1.", SpritesText.countLine(1, "Chapter 8 Season 1"))
+        assertEquals("10 Sprites in Chapter 8 Season 1.", SpritesText.countLine(10, "Chapter 8 Season 1"))
+        // The season is the reply's own words, so a different reply says its own.
+        assertEquals("12 Sprites in Chapter 7 Season 3.", SpritesText.countLine(12, "Chapter 7 Season 3"))
+    }
+
+    @Test
+    fun no_season_name_in_the_reply_says_this_season_and_never_a_typed_one() {
+        assertEquals("79 Sprites this season.", SpritesText.countLine(79, null))
+        assertEquals("1 Sprite this season.", SpritesText.countLine(1, "   "))
+        assertFalse(
+            "a typed season name: " + SpritesText.countLine(79, null),
+            SpritesText.countLine(79, null).contains("Infinite Season 1")
+        )
+    }
+
+    @Test
+    fun the_dust_and_gizmo_notes_are_labelled_as_the_apps_own_reference() {
+        val note = "This app's own reference note, not Epic's:"
+        assertTrue(SpritesText.DUST, SpritesText.DUST.startsWith(note))
+        assertTrue(SpritesText.GIZMOS, SpritesText.GIZMOS.startsWith(note))
+        // The useful words stay: the note is labelled, not deleted.
+        assertTrue(SpritesText.DUST, SpritesText.DUST.contains("half as much to summon"))
+        assertTrue(SpritesText.GIZMOS, SpritesText.GIZMOS.contains("expires at the end of the season"))
     }
 
     @Test
@@ -153,7 +174,8 @@ class SpriteReferenceTest {
             SpritesText.levels(null),
             SpritesText.DUST,
             SpritesText.GIZMOS,
-            SpritesText.countLine(10),
+            SpritesText.countLine(10, "Chapter 8 Season 1"),
+            SpritesText.countLine(10, null),
             SpritesText.card(nox),
             SpritesText.card(fin)
         )

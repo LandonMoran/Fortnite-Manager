@@ -16,7 +16,7 @@ class LevelXpTest {
     @Test
     fun at_level_20_with_78_025_the_line_says_1_975_to_level_21() {
         assertEquals(
-            "1,975 XP to level 21. A level costs 80,000 XP this season.",
+            "1,975 XP to level 21. A level costs 80,000 XP this season. That is this app's own reference figure, not Epic's.",
             LevelXp.line(level = 20, xp = 78025, seasonNumber = 44)
         )
     }
@@ -24,7 +24,7 @@ class LevelXpTest {
     @Test
     fun at_level_22_with_40_602_the_line_says_39_398_to_level_23() {
         assertEquals(
-            "39,398 XP to level 23. A level costs 80,000 XP this season.",
+            "39,398 XP to level 23. A level costs 80,000 XP this season. That is this app's own reference figure, not Epic's.",
             LevelXp.line(level = 22, xp = 40602, seasonNumber = 44)
         )
     }
@@ -69,7 +69,7 @@ class LevelXpTest {
     fun the_log_line_carries_every_read_and_the_words_the_screen_says() {
         assertEquals(
             "Progress: book_level 22, book_xp 40,602, season 44. " +
-                "39,398 XP to level 23. A level costs 80,000 XP this season.",
+                "39,398 XP to level 23. A level costs 80,000 XP this season. That is this app's own reference figure, not Epic's.",
             LevelXp.logLine(22, 40602, 44)
         )
         // A read with no numbers is still logged, so the gap in the history is visible.

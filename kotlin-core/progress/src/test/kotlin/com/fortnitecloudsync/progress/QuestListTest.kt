@@ -395,7 +395,7 @@ class QuestListTest {
         assertEquals(emptyList<QuestGroupRows>(), QuestFilters.sections(done, QuestFilter.ONLY_STARTED, NOW))
         assertEquals("No quests match Only started.", QuestFilters.resultLine(QuestFilter.ONLY_STARTED, 0))
         assertEquals(
-            "No weekly or daily quests reset in the next 2 days.",
+            "No weekly or daily quests are due within two days, by this app's own rule.",
             QuestFilters.resultLine(QuestFilter.RESETS_SOON, 0)
         )
 

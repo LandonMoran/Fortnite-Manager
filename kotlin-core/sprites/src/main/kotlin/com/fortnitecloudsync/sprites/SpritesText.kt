@@ -74,9 +74,14 @@ object SpritesText {
 
     /**
      * One owned Sprite in one sentence: its name, its level, and whether it is
-     * mastered. `Water Sprite, level 1 of 5, not mastered.` The `of 5` is said
-     * only when the catalogue's own perk data names the top level; with no cap
-     * the line is `Water Sprite, level 1, not mastered.`
+     * mastered. `Water Sprite, level 1 of 5, worked out by this app from the
+     * Sprite XP it read, not mastered.` The `of 5` is said only when the
+     * catalogue's own perk data names the top level; with no cap the line is
+     * `Water Sprite, level 1, worked out by this app from the Sprite XP it read,
+     * not mastered.`
+     *
+     * The level is the app's own arithmetic on a typed XP table, so the words say
+     * who worked it out. It is said once, and the level is never dropped.
      */
     fun sprite(name: String, level: Int?, mastered: Boolean?, levelCap: Int? = null): String {
         val parts = ArrayList<String>()
@@ -87,8 +92,8 @@ object SpritesText {
         // A typed-in 5 was a number the app was never sent.
         when {
             level == null -> parts.add("level not read")
-            levelCap != null && levelCap > 1 -> parts.add("level $level of $levelCap")
-            else -> parts.add("level $level")
+            levelCap != null && levelCap > 1 -> parts.add("level $level of $levelCap, $WORKED_OUT")
+            else -> parts.add("level $level, $WORKED_OUT")
         }
         // Mastery is the `ml` flag the inventory sends. It is never inferred.
         when (mastered) {
@@ -98,6 +103,12 @@ object SpritesText {
         }
         return parts.joinToString(", ") + "."
     }
+
+    /**
+     * The source of a Sprite's level, in the sprite line's own words. The level is
+     * the app's arithmetic on the typed XP table, so it is never said as Epic's.
+     */
+    private const val WORKED_OUT = "worked out by this app from the Sprite XP it read"
 
     /** The level ceiling was not in the reply, so the app says no number. */
     const val CEILING_UNKNOWN =

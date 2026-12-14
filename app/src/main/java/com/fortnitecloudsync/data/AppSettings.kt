@@ -47,8 +47,41 @@ data class AppSettings(
      * The party link. On keeps the foreground service reading while the app is
      * away; off stops it and the notice leaves the shade.
      */
-    val partyLinkOn: Boolean = true
+    val partyLinkOn: Boolean = true,
+    /**
+     * The keys the store held when this object was read.
+     *
+     * A key that is absent has never been saved, so its value is the app's own
+     * default. The Settings page says `At its default` for that key instead of
+     * saying On or Off, which would be a state he never chose.
+     */
+    val stored: Set<String> = emptySet()
 ) {
+
+    /**
+     * True when this setting is his own value, not the app's default.
+     *
+     * A key the store held counts. So does a value that is not the default: a
+     * change he made this session is written at once, and the page must say the
+     * value he chose, not call it a default. Only a value that is both absent
+     * from the store and equal to the default is said as `At its default`.
+     */
+    fun isStored(key: String): Boolean {
+        val base = DEFAULT
+        if (key in stored) return true
+        return when (key) {
+            ANNOUNCE_ON_OPEN -> announceStatusOnOpen != base.announceStatusOnOpen
+            RESULT_DETAIL -> resultDetail != base.resultDetail
+            RESULTS_PER_PAGE -> resultsPerPage != base.resultsPerPage
+            ASK_BEFORE_SWITCH -> askBeforeSwitch != base.askBeforeSwitch
+            ANNOUNCE_JOIN_LEAVE -> announceJoinLeave != base.announceJoinLeave
+            VIBRATE_ON_SWITCH -> vibrateOnSwitch != base.vibrateOnSwitch
+            WORDING -> wording != base.wording
+            SETTINGS_LAST_FILE -> settingsLastFile != base.settingsLastFile
+            PARTY_LINK -> partyLinkOn != base.partyLinkOn
+            else -> false
+        }
+    }
 
     /** The page size the list uses, always one of [PAGES]. */
     val pageSize: Int get() = if (resultsPerPage in PAGE_CHOICES) resultsPerPage else DEFAULT_PAGE
@@ -66,6 +99,27 @@ data class AppSettings(
     )
 
     companion object {
+        /**
+         * The words one on/off setting is spoken with.
+         *
+         * A value that was never saved is the app's default, and it says so.
+         * Only a saved value is said as On or Off.
+         */
+        fun switchWord(on: Boolean, stored: Boolean): String = when {
+            !stored && on -> "At its default, on"
+            !stored -> "At its default, off"
+            on -> "On"
+            else -> "Off"
+        }
+
+        /**
+         * The words one choice of a choice setting is spoken with. The default
+         * note belongs to the choice that is on now, because that is the value he
+         * hears about.
+         */
+        fun choiceWord(value: String, current: Boolean, stored: Boolean): String =
+            if (current && !stored) "$value, at its default" else value
+
         const val PAGES: String = "5, 10 or 20 results per page"
         val PAGE_CHOICES: List<Int> = listOf(5, 10, 20)
         const val DEFAULT_PAGE = 10
@@ -95,7 +149,8 @@ data class AppSettings(
                 vibrateOnSwitch = map.boolean(VIBRATE_ON_SWITCH, base.vibrateOnSwitch),
                 wording = Wording.byKey(map[WORDING]),
                 settingsLastFile = map[SETTINGS_LAST_FILE].orEmpty(),
-                partyLinkOn = map.boolean(PARTY_LINK, base.partyLinkOn)
+                partyLinkOn = map.boolean(PARTY_LINK, base.partyLinkOn),
+                stored = map.keys.toSet()
             )
         }
 

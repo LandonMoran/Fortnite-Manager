@@ -3,6 +3,7 @@ package com.fortnitecloudsync.data
 import com.fortnitecloud.discovery.EpicModes
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.SurfaceEntry
+import java.util.Locale
 
 /**
  * One row of Fortnite's own Discover page: the mode's name and how many people
@@ -154,6 +155,17 @@ object DiscoverList {
     /** The action a playlist row offers. */
     const val CHOOSE_SENTENCE = "Choose this mode to switch to it."
 
+    /**
+     * Said when the row names no team size and this app starts it with the size
+     * he already plays. The row's own record did not give one, so the app says
+     * whose number it is.
+     */
+    const val TEAM_FROM_SAVED = "The row does not name a team size, so this app " +
+        "starts it with your saved size, %s."
+
+    /** The same note when no size is saved at all. */
+    const val TEAM_NOT_NAMED = "The row does not name a team size, and no size is saved."
+
     /** The panel heading the screen shows: Epic's display name first, then its panel name. */
     const val DEFAULT_HEADING = "Discover"
 
@@ -204,13 +216,33 @@ object DiscoverList {
         return true
     }
 
-    /** The whole sentence one row reads: the mode, then what a tap does. */
-    fun rowSpoken(row: DiscoverRow): String =
-        if (row.isIsland) {
+    /**
+     * The whole sentence one row reads: the mode, then what a tap does, then the
+     * team size when the row names none.
+     *
+     * [savedTeam] is the size he plays now. It is used only when the row's record
+     * gives no size, and then the row says so; a row that names its own size never
+     * gets these words.
+     */
+    fun rowSpoken(row: DiscoverRow, savedTeam: String? = null): String {
+        val base = if (row.isIsland) {
             row.spoken + ". " + ISLAND_SENTENCE
         } else {
             row.spoken + ". " + CHOOSE_SENTENCE
         }
+        if (row.teamKey != null || savedTeam == null) return base
+        val word = teamWord(savedTeam) ?: return base + " " + TEAM_NOT_NAMED
+        return base + " " + String.format(Locale.US, TEAM_FROM_SAVED, word)
+    }
+
+    /** `duo` becomes `Duos`, the way the mode line says it. */
+    fun teamWord(key: String?): String? = when (key.orEmpty().lowercase(Locale.US)) {
+        "solo" -> "Solos"
+        "duo" -> "Duos"
+        "trio" -> "Trios"
+        "squad" -> "Squads"
+        else -> null
+    }
 
     /** What a tap on [row] does: start its code, with the island flag for an island. */
     fun tap(row: DiscoverRow): DiscoverTap =
