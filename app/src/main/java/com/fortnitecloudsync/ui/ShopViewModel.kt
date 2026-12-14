@@ -6,10 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.fortnitecloud.epic.EPIC_CLIENT_ID
 import com.fortnitecloud.epic.EPIC_CLIENT_SECRET
 import com.fortnitecloudsync.data.Session
-import com.fortnitecloudsync.data.ShopLine
 import com.fortnitecloudsync.data.ShopPart
 import com.fortnitecloudsync.data.ShopPurchaseLine
 import com.fortnitecloudsync.data.ShopUiState
+import com.fortnitecloudsync.data.ShopView
 import com.fortnitecloudsync.data.ShopWording
 import com.fortnitecloudsync.data.afterHistoryFailure
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
@@ -112,15 +112,18 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 catalog = fresh
                 ownedRead = false
                 showCatalog()
-                _state.value = _state.value.copy(loaded = true, busy = false)
+                _state.value = _state.value.copy(loaded = true, busy = false, loadFailed = false)
                 readOwned(account)
                 // The balance and the purchase counts come from the same read.
                 readHistory(account)
             } catch (e: ShopException) {
-                _state.value = _state.value.copy(busy = false)
+                // A failed read is said as failed. It is never drawn as a part with
+                // no offers, because that would be a fact about today's shop the
+                // app did not read.
+                _state.value = _state.value.copy(busy = false, loadFailed = true)
                 speak(e.speakable)
             } catch (e: Exception) {
-                _state.value = _state.value.copy(busy = false)
+                _state.value = _state.value.copy(busy = false, loadFailed = true)
                 speak("The item shop could not be read. Check your connection, then refresh the shop.")
             }
         }
@@ -150,55 +153,49 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun line(offer: ShopOffer): ShopLine = ShopLine(
-        offerId = offer.offerId,
-        name = offer.name,
-        priceText = offer.spokenPrice,
-        price = offer.vbucks,
-        owned = offer.owned(ownedIds)
-    )
-
     private fun showCatalog() {
-        val daily = catalog.daily.map { line(it) }
-        val featured = catalog.featured.map { line(it) }
+        val daily = ShopView.lines(catalog.daily, ownedIds)
+        val featured = ShopView.lines(catalog.featured, ownedIds)
         _state.value = _state.value.copy(
             daily = daily,
             featured = featured,
-            lines = visible(daily, featured, _state.value.part, _state.value.query)
+            lines = ShopView.rows(daily, featured, _state.value.part, _state.value.query)
         )
     }
 
-    private fun visible(
-        daily: List<ShopLine>,
-        featured: List<ShopLine>,
-        part: ShopPart,
-        query: String
-    ): List<ShopLine> {
-        val source = when (part) {
-            ShopPart.DAILY -> daily
-            ShopPart.FEATURED -> featured
-            ShopPart.PURCHASES -> emptyList()
-        }
-        val q = query.trim()
-        return if (q.isBlank()) source else source.filter { it.name.contains(q, ignoreCase = true) }
-    }
-
+    /** Switch the part. Every part draws its own rows, and the entry closes. */
     fun part(chosen: ShopPart) {
         _state.value = _state.value.copy(
             part = chosen,
             openOfferId = null,
             askingBuy = false,
             refunding = null,
-            lines = visible(_state.value.daily, _state.value.featured, chosen, _state.value.query)
+            openItemKinds = emptyList(),
+            lines = ShopView.rows(
+                _state.value.daily,
+                _state.value.featured,
+                chosen,
+                _state.value.query
+            )
         )
         guard.cancel()
-        if (chosen == ShopPart.PURCHASES) readHistory(accountId() ?: return)
+        when (chosen) {
+            ShopPart.PURCHASES -> {
+                val account = accountId()
+                if (account == null) {
+                    speak("Not signed in to Epic. Sign in to read your purchases.")
+                } else {
+                    readHistory(account)
+                }
+            }
+            else -> Unit
+        }
     }
 
     fun query(text: String) {
         _state.value = _state.value.copy(
             query = text,
-            lines = visible(_state.value.daily, _state.value.featured, _state.value.part, text)
+            lines = ShopView.rows(_state.value.daily, _state.value.featured, _state.value.part, text)
         )
     }
 
@@ -244,22 +241,29 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     private fun showHistory() {
         val balanceText = ShopWording.balance(history.balance)
         val changed = balanceText != _state.value.balanceText
+        val purchases = history.latest(PurchaseHistory.LATEST).map { purchase ->
+            ShopPurchaseLine(
+                purchaseId = purchase.purchaseId,
+                name = purchase.name,
+                day = purchase.spokenDate,
+                totalText = purchase.spokenTotal
+            )
+        }
+        // A refund question whose purchase left the history is closed with one
+        // sentence. Without it the question vanished and nothing was said.
+        val refunding = _state.value.refunding
+        val refundGone = refunding != null && purchases.none { it.purchaseId == refunding }
         _state.value = _state.value.copy(
             purchasesBusy = false,
             refundsUsed = history.refundsUsed,
             balanceText = balanceText,
             returnTickets = history.returnTickets,
-            purchases = history.latest(PurchaseHistory.LATEST).map { purchase ->
-                ShopPurchaseLine(
-                    purchaseId = purchase.purchaseId,
-                    name = purchase.name,
-                    day = purchase.spokenDate,
-                    totalText = purchase.spokenTotal
-                )
-            }
+            purchases = purchases,
+            refunding = if (refundGone) null else refunding
         )
+        if (refundGone) speak(ShopWording.STALE_REFUND)
         // The balance is said once each time it arrives or changes.
-        if (changed) speak(balanceText)
+        else if (changed) speak(balanceText)
     }
 
     // One entry ---------------------------------------------------------------
@@ -267,15 +271,21 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     private fun offer(offerId: String): ShopOffer? =
         (catalog.daily + catalog.featured).firstOrNull { it.offerId == offerId }
 
+    /** A tap on a row. A row whose offer is gone says so; it never does nothing. */
     fun open(offerId: String) {
-        val found = offer(offerId) ?: return
         guard.cancel()
+        val found = ShopView.entry(catalog.daily + catalog.featured, offerId, ownedIds)
+        if (found == null) {
+            speak(ShopWording.OFFER_GONE)
+            return
+        }
         _state.value = _state.value.copy(
             openOfferId = found.offerId,
             openName = found.name,
-            openPrice = found.vbucks,
-            openPriceText = found.spokenPrice,
-            openOwned = found.owned(ownedIds),
+            openPrice = found.price,
+            openPriceText = found.priceText,
+            openOwned = found.owned,
+            openItemKinds = found.itemKinds,
             askingBuy = false
         )
     }
@@ -288,6 +298,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             openPrice = null,
             openPriceText = "",
             openOwned = false,
+            openItemKinds = emptyList(),
             askingBuy = false
         )
     }
@@ -296,7 +307,16 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     /** First press. It says the item and the price, and sends nothing. */
     fun buy() {
-        val found = _state.value.openOfferId?.let { offer(it) } ?: return
+        val openId = _state.value.openOfferId
+        if (openId == null) {
+            speak(ShopWording.NO_OPEN_OFFER)
+            return
+        }
+        val found = offer(openId)
+        if (found == null) {
+            speak(ShopWording.OFFER_GONE)
+            return
+        }
         if (found.owned(ownedIds)) {
             speak("You own ${found.name}, so the shop will not sell it to you again.")
             return
@@ -349,7 +369,8 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                     openName = "",
                     openPrice = null,
                     openPriceText = "",
-                    openOwned = false
+                    openOwned = false,
+                    openItemKinds = emptyList()
                 )
                 speak(result.sentence)
                 readHistory(account)

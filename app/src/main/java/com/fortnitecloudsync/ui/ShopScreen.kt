@@ -46,7 +46,9 @@ import com.fortnitecloudsync.data.ShopLine
 import com.fortnitecloudsync.data.ShopPart
 import com.fortnitecloudsync.data.ShopPurchaseLine
 import com.fortnitecloudsync.data.ShopUiState
+import com.fortnitecloudsync.data.ShopView
 import com.fortnitecloudsync.data.ShopWording
+import com.fortnitecloudsync.data.openLine
 
 /**
  * The Item shop tab: Daily, Featured and Purchases.
@@ -139,12 +141,17 @@ private fun ShopRoot(state: ShopUiState, actions: ShopActions) {
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // One part per line, each as wide as the screen. A row of three buttons
+            // ran past the right edge on a phone, so the Purchases part could not be
+            // reached at all.
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 ShopPart.entries.forEach { part ->
-                    ChoiceButton(
-                        text = part.label,
+                    ShopPartButton(
+                        part = part,
                         selected = state.part == part,
-                        spoken = part.spoken + if (state.part == part) ", selected" else "",
                         onClick = { actions.part(part) }
                     )
                 }
@@ -190,6 +197,7 @@ private fun ShopRoot(state: ShopUiState, actions: ShopActions) {
 
 @Composable
 private fun EntryScreen(state: ShopUiState, actions: ShopActions) {
+    val open = state.openLine()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -228,6 +236,27 @@ private fun EntryScreen(state: ShopUiState, actions: ShopActions) {
                     "You own this item, so the shop will not sell it to you again.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        // What the offer's picture shows, from the items the shop said it holds.
+        // An offer with no item ids says its picture was not described.
+        open?.let { entry ->
+            item {
+                val picture = ShopView.pictureSentence(entry)
+                Text(
+                    picture,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.semantics { contentDescription = picture }
+                )
+            }
+            item {
+                val choice = ShopView.choiceSentence(entry)
+                Text(
+                    choice,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { contentDescription = choice }
                 )
             }
         }

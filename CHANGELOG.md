@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.57] - 2026-12-14
+
+Two fixes: the friends list says who each friend is, and every tap in the shop does
+something and says what it did.
+
+- **Every friend is said, with the state and what a tap does.** Each friend said only
+  a name, and the two controls under it said no name, so a row was heard as unnamed
+  buttons. A friend whose list carried no name is said as "Friend with no name",
+  never as a number. A tap on the friend speaks the name, the state in plain words
+  and the two calls the friend has.
+- **The shop's parts can all be reached.** Daily, Featured and Purchases were three
+  buttons in one line, so the last one sat past the edge of the screen. Each part is
+  now a full-width control on its own line.
+- **The shop entry says what the picture shows and what one Buy takes.** The entry
+  names the items the offer holds, or says the shop did not say, and it says that a
+  bundle is taken whole because the shop sends no style choice.
+- **A shop tap that finds nothing says so.** A row whose offer is gone, a Buy with no
+  entry open and a refund whose purchase left the history each say one sentence now.
+  Before, they did nothing and said nothing.
+- **A failed shop read is said as failed.** The heading used to fall back to "not read
+  yet", which is not what happened. It now says the shop could not be read.
+
 ## [1.0.55] - 2026-12-14
 
 Two fixes: the sign-in no longer hangs, and the log list is off the sign-in screen.

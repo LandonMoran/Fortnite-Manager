@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -128,10 +129,10 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
             }
             _state.value = _state.value.copy(busy = false)
             result.onSuccess {
-                speak("You asked to join ${friend.displayName}'s party.")
+                speak("You asked to join ${friendName(friend)}'s party.")
             }
             result.onFailure { error ->
-                speak(joinSentence(error, friend.displayName))
+                speak(joinSentence(error, friendName(friend)))
             }
         }
     }
@@ -374,18 +375,23 @@ private fun AskToJoinDialog(
                     )
                 }
                 state.found.forEach { friend ->
-                    val line = friendLine(friend)
+                    // One label: the name, the status, then the one call it sends.
+                    val name = friendName(friend)
+                    val line = "Ask to join $name's party. " +
+                        friendStatus(friend) + " This sends one request to $name."
                     Button(
                         onClick = { onAsk(friend) },
                         enabled = !state.busy,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .semantics {
-                                contentDescription =
-                                    "Ask to join ${friend.displayName}'s party. $line"
-                            }
-                    ) { Text("Ask to join ${friend.displayName}'s party") }
+                            .semantics { contentDescription = line }
+                    ) {
+                        Text(
+                            "Ask to join $name's party",
+                            modifier = Modifier.clearAndSetSemantics {}
+                        )
+                    }
                 }
                 OutlinedButton(
                     onClick = onRefresh,
