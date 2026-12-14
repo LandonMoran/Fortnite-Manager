@@ -20,22 +20,23 @@ jobs:
       - name: Download the bundle
         run: |
           set -euo pipefail
-          curl -fsSL -o job.gz "https://tmpfiles.org/dl/wPA6CVqwNnLF/job.gz"
-          if ! gzip -t job.gz 2>/dev/null; then
-            LINK=$(grep -oE 'https://tmpfiles\.org/dl/[^"]+job\.gz' job.gz | head -1)
-            echo "following the page link: $LINK"
-            curl -fsSL -o job.gz "$LINK"
-          fi
+          curl -fsSL -o page.html "https://tmpfiles.org/wPA6CVqwNnLF/job.gz"
+          LINK=$(grep -oE 'https://tmpfiles\.org/dl/[^"]+job\.gz' page.html | head -1)
+          test -n "$LINK"
+          curl -fsSL -o job.gz "$LINK"
           gzip -t job.gz
 
       - name: Check the sha256
         run: |
           echo "096176240c6920cb14950dd2c857cc0e3775d75e2e8628d54bee51407302a377  job.gz" | sha256sum -c -
 
-      - name: Push the branch
+      - name: Fetch the branch
         run: |
           set -euo pipefail
           gunzip -f job.gz
-          git fetch ./job.bundle HEAD:refs/heads/fix/mode-br-first
-          git push origin refs/heads/fix/mode-br-first
+          git bundle list-heads ./job.bundle
+          git fetch ./job.bundle "refs/heads/fix/mode-br-first:refs/heads/fix/mode-br-first"
           git rev-parse refs/heads/fix/mode-br-first
+
+      - name: Push the branch
+        run: git push origin "refs/heads/fix/mode-br-first:refs/heads/fix/mode-br-first"
