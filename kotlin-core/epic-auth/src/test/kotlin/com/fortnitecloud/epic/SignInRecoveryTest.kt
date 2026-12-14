@@ -83,18 +83,25 @@ class SignInRecoveryTest {
         assertFalse(answer.contains("a-sign-in-code"), "the page's query is not repeated")
     }
 
+    private fun read(url: String, text: String = "", source: String = "") =
+        JsonParser.parseString(EpicSigninBackend.readPage(url, text, source)).asJsonObject
+
     @Test
-    fun `the two-try limit stops the sign-in`() {
+    fun `the sign-in pages cannot spend the code page's read`() {
         EpicSigninBackend.reset()
+        val login = "https://www.epicgames.com/id/login"
         val redirect = "https://www.epicgames.com/id/api/redirect"
+        val codePage =
+            "{\"authorizationCode\":\"CODE123\",\"redirectUrl\":null}"
 
-        val first = JsonParser.parseString(EpicSigninBackend.readPage(redirect, "", "")).asJsonObject
-        val second = JsonParser.parseString(EpicSigninBackend.readPage(redirect, "", "")).asJsonObject
-        val third = JsonParser.parseString(EpicSigninBackend.readPage(redirect, "", "")).asJsonObject
+        // The ask is one per page, so the sign-in pages never use up the code page's read.
+        assertEquals("load", read(FNAUTH_URL)["action"].asString)
+        assertEquals("wait", read(FNAUTH_URL)["action"].asString, "the ask is spent for this page")
+        assertEquals("wait", read(login)["action"].asString, "the sign-in page waits")
+        assertEquals("load", read(FNAUTH_URL)["action"].asString, "a sign-in page arms the ask again")
 
-        assertEquals("load", first["action"].asString)
-        assertEquals("load", second["action"].asString)
-        assertEquals("stop", third["action"].asString, "the third ask stops instead of looping")
-        assertEquals(NOT_SIGNED_IN, third["message"].asString)
+        val answer = read(redirect, codePage)
+        assertEquals("code", answer["action"].asString, "the code page is always read")
+        assertEquals("CODE123", answer["code"].asString)
     }
 }
