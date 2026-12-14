@@ -42,8 +42,8 @@ class HtmlCoreEntityTest {
         Html.useCoreEntitiesOnlyForTest(false)
         // An entity that only the generated table knows.
         assertTrue(
-            "the generated table did not load in a plain test run",
-            Html.unescape("&eacute;") != "&eacute;"
+            Html.unescape("&eacute;") != "&eacute;",
+            "the generated table did not load in a plain test run"
         )
     }
 }
