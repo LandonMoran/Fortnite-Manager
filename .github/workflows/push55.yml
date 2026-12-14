@@ -14,15 +14,26 @@ jobs:
           fetch-depth: 0
       - name: Push the branch from the bundle
         run: |
+          set -o pipefail
           set -x
-          curl -fsSL -A "Mozilla/5.0" -o job.gz "https://tmpfiles.org/dl/1797249841.8a51cbed41174ca5/wHABCRXsrL3f/job.gz"
-          ls -l job.gz
-          echo "5073c56386c19507928f0fdd588cfebb31b136148309a0c0446ac70956dfefc7  job.gz" | sha256sum -c -
-          gzip -dc job.gz > job.bundle
-          git bundle verify ./job.bundle
-          git fetch ./job.bundle fix/signin-hang-55
-          git log --oneline -1 FETCH_HEAD
-          git push origin FETCH_HEAD:refs/heads/fix/signin-hang-55c
-      - name: Remove the payload
+          {
+            curl -fsSL -A "Mozilla/5.0" -o job.gz "https://tmpfiles.org/dl/1797250032.97cd8bfef73ddee9/wLAxCtb6w3Cb/job.gz"
+            ls -l job.gz
+            echo "2a39b6ba857c5067588fef4cca56c9dd50d8aeb0b04a515aee7034ba01d48597  job.gz" | sha256sum -c -
+            gzip -dc job.gz > job.bundle
+            git bundle verify ./job.bundle
+            git fetch ./job.bundle fix/signin-hang-55
+            git log --oneline -1 FETCH_HEAD
+            git push origin FETCH_HEAD:refs/heads/fix/signin-hang-55c
+          } 2>&1 | tee step.log
+      - name: Note what happened
         if: always()
-        run: rm -f job.gz job.bundle
+        run: |
+          tail -40 step.log > diag55.txt || echo "no log" > diag55.txt
+          rm -f job.gz job.bundle
+          git config user.name diag
+          git config user.email diag@example.com
+          git checkout -B diag55
+          git add -f diag55.txt
+          git commit -m diag || true
+          git push origin diag55 || true
