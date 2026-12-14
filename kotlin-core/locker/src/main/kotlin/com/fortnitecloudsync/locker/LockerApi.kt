@@ -22,6 +22,12 @@ class LockerApi(
     private val transport: PartyTransport,
     private val accessToken: () -> String?,
     private val accountId: String,
+    /**
+     * The transport for a whole-catalogue page. It carries the long read limit,
+     * because a page of 100 items is a big read on a slow link. Every small call
+     * stays on [transport], so one long read never changes a small one.
+     */
+    private val bigTransport: PartyTransport = transport,
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val deploymentId: String = DEFAULT_DEPLOYMENT_ID,
     private val newCorrelationId: () -> String = { UUID.randomUUID().toString() },
@@ -34,8 +40,19 @@ class LockerApi(
 
     fun url(path: String): String = base() + path
 
-    /** Send the call and answer with whatever came back. The caller reads the status. */
-    fun raw(method: String, path: String, body: String?, operation: String): PartyResponse {
+    /**
+     * Send the call and answer with whatever came back. The caller reads the status.
+     *
+     * [big] picks the long read limit. It is used for one page of the whole
+     * catalogue and for nothing else: a gift, a preset or a group read is small.
+     */
+    fun raw(
+        method: String,
+        path: String,
+        body: String?,
+        operation: String,
+        big: Boolean = false
+    ): PartyResponse {
         val token = accessToken()
         if (token.isNullOrBlank()) {
             throw LockerException.fromMessage(null, "You are not signed in, so I cannot do $operation.")
@@ -52,8 +69,9 @@ class LockerApi(
             },
             body = body
         )
+        val sender = if (big) bigTransport else transport
         return try {
-            transport.send(request)
+            sender.send(request)
         } catch (e: Exception) {
             throw LockerException.fromMessage(null, "I could not reach the locker service for $operation. Check your connection.")
         }
@@ -116,15 +134,7 @@ class LockerCatalog(
         var stoppedEarly = false
         while (true) {
             val page = page(token)
-            for (item in page.items) {
-                if (item.templateId.isBlank()) continue
-                val kept = items[item.templateId]
-                items[item.templateId] = if (kept == null) {
-                    item
-                } else {
-                    kept.copy(ownedVariants = (kept.ownedVariants + item.ownedVariants).distinct())
-                }
-            }
+            merge(items, page)
             val next = page.nextToken
             pages++
             if (next.isNullOrBlank() || !seen.add(next)) break
@@ -136,6 +146,55 @@ class LockerCatalog(
             token = next
         }
         return CatalogRead(items.values.toList(), stoppedEarly)
+    }
+
+    /**
+     * The same read, for a screen: a page that fails stops the read and keeps
+     * every page already read. Nothing is thrown, so the list he sees is the list
+     * that arrived, and the notice says it may be short.
+     */
+    fun readKeepingPages(): CatalogRead {
+        val items = LinkedHashMap<String, CosmeticItem>()
+        var token: String? = null
+        val seen = HashSet<String>()
+        var pages = 0
+        var stoppedEarly = false
+        var failedStatus: Int? = null
+        while (true) {
+            val page = try {
+                page(token)
+            } catch (e: LockerException) {
+                failedStatus = e.status ?: 0
+                break
+            } catch (e: Exception) {
+                // No status came back at all: the link failed, not the service.
+                failedStatus = 0
+                break
+            }
+            merge(items, page)
+            val next = page.nextToken
+            pages++
+            if (next.isNullOrBlank() || !seen.add(next)) break
+            if (pages >= MAX_PAGES) {
+                stoppedEarly = true
+                break
+            }
+            token = next
+        }
+        return CatalogRead(items.values.toList(), stoppedEarly, failedStatus)
+    }
+
+    /** One page added to the map, folded by template id. */
+    private fun merge(into: LinkedHashMap<String, CosmeticItem>, page: CosmeticPage) {
+        for (item in page.items) {
+            if (item.templateId.isBlank()) continue
+            val kept = into[item.templateId]
+            into[item.templateId] = if (kept == null) {
+                item
+            } else {
+                kept.copy(ownedVariants = (kept.ownedVariants + item.ownedVariants).distinct())
+            }
+        }
     }
 
     /**
@@ -153,7 +212,8 @@ class LockerCatalog(
         }
         var attempt = 0
         while (true) {
-            val response = api.raw("GET", path, null, "reading what you own")
+            // A whole page of items is a big read, so it gets the long limit.
+            val response = api.raw("GET", path, null, "reading what you own", big = true)
             if (response.status != 429) {
                 if (!response.isSuccess) {
                     throw LockerException.fromResponse("reading what you own", response.status, response.body)
@@ -218,15 +278,30 @@ data class CosmeticPage(val items: List<CosmeticItem>, val nextToken: String?)
  * One read of the owned cosmetics. [stoppedEarly] is true when the service still
  * held pages after the page limit, so the list is real but not whole.
  */
-data class CatalogRead(val items: List<CosmeticItem>, val stoppedEarly: Boolean) {
+data class CatalogRead(
+    val items: List<CosmeticItem>,
+    val stoppedEarly: Boolean,
+    /** Epic's status for the page that failed, `0` when no answer arrived, null when none failed. */
+    val failedStatus: Int? = null
+) {
+
+    /** True when a page failed, so the list he sees may be short. */
+    val failed: Boolean get() = failedStatus != null
 
     /** The one sentence to say, or empty when every page was read. */
-    val notice: String get() = if (stoppedEarly) PARTIAL else ""
+    val notice: String get() = when {
+        stoppedEarly -> PARTIAL
+        failedStatus != null -> PAGE_FAILED
+        else -> ""
+    }
 
     companion object {
         /** Said when the read stopped at the page limit. It names no id and no code. */
         const val PARTIAL =
             "Your locker holds more items than I can read at one time, so this list is not all of them."
+
+        /** Said when a page did not arrive. The list already read stays on screen. */
+        const val PAGE_FAILED = "Epic did not answer. Your locker list may be short."
     }
 }
 

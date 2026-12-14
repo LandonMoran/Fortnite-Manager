@@ -40,27 +40,22 @@ class ModeSearchTest {
     fun `search names the live record with its player count`() {
         val results = search(routed()).search("blitz royale")
 
-        val solo = results.first { it.code == EpicModes.BLITZ_ROYALE_SOLO }
+        val solo = results.first { it.code == "playlist_forbiddenfruitnobuildbrsolo" }
         assertEquals("Blitz Royale, solo, 32 players, 4 thousand playing now", solo.speakable)
     }
 
     @Test
-    fun `search keeps the main modes first`() {
+    fun `search returns only the rows epic sent`() {
         val results = search(routed()).search("blitz royale")
 
-        assertEquals(
-            listOf(
-                EpicModes.BLITZ_ROYALE_SOLO,
-                EpicModes.BLITZ_ROYALE_DUO,
-                EpicModes.BLITZ_ROYALE_SQUAD,
-            ),
-            results.map { it.code },
-        )
+        // No list of modes lives in this library any more, so one live hit is one
+        // row: the app never adds a mode of its own to a search.
+        assertEquals(listOf("playlist_forbiddenfruitnobuildbrsolo"), results.map { it.code })
     }
 
     @Test
     fun `search reads the record title and creator`() {
-        val solo = search(routed()).search("fortnite").first { it.code == EpicModes.BLITZ_ROYALE_SOLO }
+        val solo = search(routed()).search("fortnite").first { it.code == "playlist_forbiddenfruitnobuildbrsolo" }
 
         assertEquals("Blitz Royale", solo.title)
         assertEquals("Epic", solo.creator)
@@ -71,7 +66,7 @@ class ModeSearchTest {
 
     @Test
     fun `lookup by code speaks the team size and the players now`() {
-        val result = search(routed()).lookup(EpicModes.ZERO_BUILD_DUO)
+        val result = search(routed()).lookup("playlist_nobuildbr_duo")
 
         assertEquals("Zero Build Duo, duo, 40 players, 8.7 thousand playing now", result?.speakable)
         assertEquals(8720, result?.playersNow)
@@ -82,7 +77,7 @@ class ModeSearchTest {
     fun `a typed link code goes to the links call, not the search call`() {
         val transport = routed()
 
-        val results = search(transport).search(EpicModes.ZERO_BUILD_DUO)
+        val results = search(transport).search("playlist_nobuildbr_duo")
 
         assertEquals(1, results.size)
         assertEquals("BR:Playlist", results[0].linkType)
@@ -137,37 +132,6 @@ class ModeSearchTest {
         search(transport).search("blitz royale", limit = 0)
 
         assertEquals(1, transport.requests.size)
-    }
-
-    @Test
-    fun `solo duo and squad find the modes of that team size`() {
-        val underTest = search(routed())
-
-        assertEquals(
-            listOf(EpicModes.ZERO_BUILD_SOLO, EpicModes.BLITZ_ROYALE_SOLO),
-            underTest.searchLocal("solo").map { it.code },
-        )
-        assertEquals(
-            listOf(EpicModes.ZERO_BUILD_DUO, EpicModes.BLITZ_ROYALE_DUO),
-            underTest.searchLocal("duo").map { it.code },
-        )
-        assertEquals(
-            listOf(EpicModes.ZERO_BUILD_SQUAD, EpicModes.BLITZ_ROYALE_SQUAD),
-            underTest.searchLocal("squad").map { it.code },
-        )
-        assertTrue(underTest.searchLocal("trio").isEmpty(), "Epic has no trio mode")
-    }
-
-    @Test
-    fun `a team size word reads as one clean line`() {
-        val solo = search(routed()).searchLocal("solo").first()
-
-        assertEquals("Zero Build, solo", solo.speakable)
-    }
-
-    @Test
-    fun `a team size word does not change a name search`() {
-        assertEquals(3, search(routed()).searchLocal("zero build").size)
     }
 
     @Test

@@ -61,8 +61,9 @@ object ShellTabs {
 
     /**
      * The mode the live party names, from a playlist code or the words a status
-     * line used. `playlist_nobuildbr_solo` is Battle Royale, `experience_reload`
-     * is Reload, and anything else is another mode.
+     * line used. A code or a name that says Reload is Reload, one that says Battle
+     * Royale or Zero Build is Battle Royale, and anything else is another mode.
+     * No mode name is typed into this app: these are words read in a reply.
      */
     fun modeOf(code: String?, words: String? = null): PlayMode {
         val text = (code.orEmpty() + " " + words.orEmpty()).lowercase(Locale.US)
@@ -91,7 +92,6 @@ enum class ChangeStep { FILL, PRIVACY }
 data class ChangeTarget(
     val name: String,
     val kind: TargetKind,
-    val modeKey: String? = null,
     val code: String? = null,
     val teams: List<TeamSize> = emptyList()
 ) {
@@ -101,14 +101,6 @@ data class ChangeTarget(
     val kindSpoken: String get() = ChangeVoice.kind(name, kind)
 
     companion object {
-        /** A mode in the app's own table. */
-        fun playlist(mode: GameMode): ChangeTarget = ChangeTarget(
-            name = mode.name,
-            kind = TargetKind.PLAYLIST,
-            modeKey = mode.key,
-            teams = mode.teams
-        )
-
         /** A Discover row. Its own record decides the team sizes it offers. */
         fun row(row: DiscoverRow): ChangeTarget = ChangeTarget(
             name = row.title,
@@ -136,8 +128,6 @@ data class PendingChange(
     val fill: Fill? = null,
     val step: ChangeStep = ChangeStep.FILL
 ) {
-    val mode: GameMode? get() = target.modeKey?.let { ModeCatalog.byKey(it) }
-
     /**
      * Fill only means something from a duo up, and never on an island. A solo
      * match has no teammates, so the fill step does not exist there.
@@ -171,17 +161,9 @@ data class ShellState(
     /** Ask for a team size after a target was picked. */
     fun choose(target: ChangeTarget): ShellState = copy(choosingTarget = target)
 
-    /** Ask for a team size for one of the app's own modes, by key. */
-    fun choose(modeKey: String): ShellState =
-        ModeCatalog.byKey(modeKey)?.let { choose(ChangeTarget.playlist(it)) } ?: this
-
-    /** The mode whose team size is being asked for, if any. */
-    val choosingMode: GameMode?
-        get() = choosingTarget?.modeKey?.let { ModeCatalog.byKey(it) }
-
-    /** The key of the mode being asked for, if any. */
-    val choosingModeKey: String?
-        get() = choosingTarget?.modeKey
+    /** The link code of the mode being asked for, if any. */
+    val choosingCode: String?
+        get() = choosingTarget?.code
 
     /** Stop asking for a team size. */
     fun stopChoosing(): ShellState = copy(choosingTarget = null)

@@ -17,8 +17,6 @@ import com.fortnitecloudsync.data.CloudStorageRepository
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
-import com.fortnitecloudsync.data.ModeCatalog
-import com.fortnitecloudsync.data.GameMode
 import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.PartyChanges
 import com.fortnitecloudsync.data.PartyPrivacy

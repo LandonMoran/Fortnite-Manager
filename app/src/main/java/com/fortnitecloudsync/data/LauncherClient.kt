@@ -15,9 +15,10 @@ import com.fortnitecloud.discovery.UrlConnectionTransport
  * 2. `GET /launcher/api/public/assets/v2/platform/Windows/namespace/fn/...` for
  *    the Live build list, whose last Fortnite element carries `buildVersion`.
  *
- * The branch is that `buildVersion` cut at the first `-CL-`:
+ * The version is that `buildVersion` cut at the first `-CL-`:
  * `++Fortnite+Release-44.00-CL-61384392-Windows` becomes
- * `++Fortnite+Release-44.00`.
+ * `++Fortnite+Release-44.00`. It is read only when the version that worked last
+ * time fails.
  *
  * The token stays in memory until 60 seconds before `expires_in` runs out. It is
  * never stored, and there is no refresh token.
@@ -46,14 +47,15 @@ class LauncherClient(
     }
 
     /**
-     * The branch Epic serves now, or null when the build list cannot be read.
-     * A null answer is not an error for the player: the caller falls back.
+     * The Fortnite version Epic serves now, or null when the build list cannot be
+     * read. A null answer is not an error for the player: the caller says the read
+     * failed and offers Try again.
      */
-    fun liveBranch(): String? {
+    fun liveVersion(): String? {
         val bearer = token() ?: return null
         val response = runCatching { transport.send(assetsRequest(bearer)) }.getOrNull() ?: return null
         if (response.status !in 200..299) return null
-        return branchFrom(response.body)
+        return versionFrom(response.body)
     }
 
     companion object {
@@ -94,20 +96,19 @@ class LauncherClient(
             body = ""
         )
 
-        /** `++Fortnite+Release-44.00-CL-61384392-Windows` becomes `++Fortnite+Release-44.00`. */
-        fun branchOf(buildVersion: String): String = buildVersion.substringBefore("-CL-").trim()
+                /** `++Fortnite+Release-44.00-CL-61384392-Windows` becomes `++Fortnite+Release-44.00`. */
+        fun versionOf(buildVersion: String): String = buildVersion.substringBefore("-CL-").trim()
 
         /**
-         * The branch of the last element whose `appName` is `Fortnite`, or null
+         * The version of the last element whose `appName` is `Fortnite`, or null
          * when the reply has no such element or no build version.
          */
-        fun branchFrom(json: String): String? {
+        fun versionFrom(json: String): String? {
             val element = elementsOf(json).lastOrNull { element ->
                 Regex("\"appName\"\\s*:\\s*\"Fortnite\"").containsMatchIn(element)
             } ?: return null
-            val build = Regex("\"buildVersion\"\\s*:\\s*\"([^\"]*)\"")
-                .find(element)?.groupValues?.get(1) ?: return null
-            return branchOf(build).takeIf { it.isNotEmpty() }
+            val build = Regex("\"buildVersion\"\\s*:\\s*\"([^\"]*)\"").find(element)?.groupValues?.get(1) ?: return null
+            return versionOf(build).takeIf { it.isNotEmpty() }
         }
 
         /** The objects inside the reply's `elements` array, in order. */

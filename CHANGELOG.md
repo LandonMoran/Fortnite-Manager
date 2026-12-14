@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.58] - 2026-12-14
+
+Two fixes: the Locker loads fast and names every item, and the mode list comes
+from Epic with no built-in modes any more.
+
+- **The Locker no longer waits 20 seconds and then says it could not reach it.**
+  The read of what you own and the read of your profile now have the long time
+  limit, so a slow page is not cut. The slots and the saved presets come first, and
+  the item names come after them, with a spoken line when they arrive.
+- **The Locker opens from the copy it kept last time.** It is kept for your account,
+  so the screen opens with no wait, then reads again and says nothing when the
+  count has not changed.
+- **Every item has its real name, and a tap opens it.** A short list says so in one
+  sentence and offers Try again, and never shows a full list after saying it failed.
+- **The mode list comes from Epic, and there are no built-in modes any more.** The
+  app tries the version that worked last time, and only when that fails reads the
+  newest version from the Epic Games Store launcher. Every row is a row Epic sent,
+  with Epic's own name and team sizes. When Epic does not answer, the screen shows
+  no mode at all and offers Try again.
+
 ## [1.0.57] - 2026-12-14
 
 Two fixes: the friends list says who each friend is, and every tap in the shop does

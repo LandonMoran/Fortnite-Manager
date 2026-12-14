@@ -24,15 +24,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fortnitecloudsync.data.DiscoverList
 import com.fortnitecloudsync.data.DiscoverRow
-import com.fortnitecloudsync.data.ModeCatalog
 
 /**
  * The Mode screen's list: Fortnite's own Discover page, panel by panel, with a
  * Refresh button that TalkBack can reach.
  *
  * Every row is one sentence: the mode name, then the player count in plain words.
- * When the live list cannot be read, the app's own modes are shown instead and one
- * short sentence says so.
+ * Every row is one Epic sent. The app has no mode list of its own, so a read that
+ * brings no row draws no row, says so in one sentence and offers Try again.
  */
 @Composable
 internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
@@ -48,9 +47,13 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
                     contentDescription = "Refresh the live mode list from Fortnite"
                 }
         ) {
-            Text(
-                if (state.discoverLoading) "Refreshing the mode list" else "Refresh the mode list"
-            )
+            val label = when {
+                state.discoverLoading -> "Refreshing the mode list"
+                state.discoverPanels.isEmpty() && state.discoverNote.isNotBlank() ->
+                    DiscoverList.TRY_AGAIN
+                else -> "Refresh the mode list"
+            }
+            Text(label)
         }
         if (state.discoverLoading) {
             Text(
@@ -75,41 +78,17 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
         ) {
             val panels = state.discoverPanels
             if (panels.isEmpty()) {
-                item(key = "own-list-intro") {
+                // No rows, and no list of the app's own to put here.
+                item(key = "no-rows") {
                     Text(
-                        "Choose a game mode from Epic, then choose a team size.",
+                        if (state.discoverLoading) {
+                            "Reading Fortnite's mode list."
+                        } else {
+                            state.discoverNote.ifBlank { DiscoverList.FAILED_SENTENCE }
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                items(ModeCatalog.modes, key = { "own:${it.key}" }) { mode ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 64.dp)
-                            .clickable { actions.chooseMode(mode.key) }
-                            .semantics(mergeDescendants = true) {
-                                contentDescription = mode.spoken + " Choose this mode."
-                            },
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                mode.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.clearAndSetSemantics {}
-                            )
-                            Text(
-                                "Team sizes: " + mode.teams.joinToString(", ") { it.key },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.clearAndSetSemantics {}
-                            )
-                        }
-                    }
                 }
             } else {
                 for (panel in panels) {

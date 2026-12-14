@@ -71,7 +71,6 @@ data class ShellActions(
     /** The app went behind another app, so no watch runs. */
     val paused: () -> Unit = {},
     val refreshParty: () -> Unit = {},
-    val chooseMode: (String) -> Unit = {},
     val cancelModeChoice: () -> Unit = {},
     val chooseTeam: (String) -> Unit = {},
     /** Fill answered, then privacy answered: the change is sent after the last one. */

@@ -64,21 +64,10 @@ class ModeSwitchTest {
     }
 
     @Test
-    fun every_mode_speaks_its_name_and_team_sizes() {
-        assertTrue(ModeCatalog.modes.size >= 4)
-        val blitz = ModeCatalog.byKey("blitz")!!
-        assertEquals(
-            "Blitz Royale. Team sizes: Solo, one player, Duo, two players, Squads, four players.",
-            blitz.spoken
-        )
-        assertEquals("playlist_forbiddenfruitnobuildbrsquad", blitz.codeFor(TeamSize.SQUAD))
-        assertEquals("Reload. Team sizes: Solo, one player.", ModeCatalog.byKey("reload")!!.spoken)
-    }
-
-    @Test
     fun a_team_the_mode_does_not_offer_is_refused_before_the_post() {
         val transport = FakeTransport(200 to LINKS_SOLO)
-        val result = ModeSwitch({ TOKEN }, transport).launch("blitz", "duo")
+        val result = ModeSwitch({ TOKEN }, transport)
+            .launchCode("playlist_forbiddenfruitnobuildbrduo", "duo", "Blitz Royale")
         assertFalse(result.ok)
         assertEquals(
             "Blitz Royale allows at most 1 on a team. Duo needs 2 players. " +
@@ -92,7 +81,8 @@ class ModeSwitchTest {
     @Test
     fun one_post_with_an_empty_object_and_a_spoken_result() {
         val transport = FakeTransport(200 to LINKS_SQUAD, 200 to NOTIFIED)
-        val result = ModeSwitch({ TOKEN }, transport).launch("zero-build", "squad")
+        val result = ModeSwitch({ TOKEN }, transport)
+            .launchCode("playlist_nobuildbr_squad", "squad", "Zero Build")
         assertTrue(result.ok)
         assertEquals("Epic told the game to switch. The lobby should change now.", result.spoken)
         assertEquals(2, transport.requests.size)
@@ -167,7 +157,7 @@ class ModeSwitchTest {
     @Test
     fun a_playlist_switch_and_an_island_start_block_each_other() {
         val first = FakeTransport(200 to LINKS_SOLO, 200 to NOTIFIED)
-        assertTrue(ModeSwitch({ TOKEN }, first).launch("reload", "solo").ok)
+        assertTrue(ModeSwitch({ TOKEN }, first).launchCode("experience_reload", "solo").ok)
         val island = ModeSwitch({ TOKEN }, first)
             .startCreativeIsland("5003-9856-3648", "Star Wars Droid Tycoon")
         assertEquals(LaunchGuard.BUSY_SENTENCE, island.spoken)
@@ -179,7 +169,7 @@ class ModeSwitchTest {
             ModeSwitch({ TOKEN }, second)
                 .startCreativeIsland("5003-9856-3648", "Star Wars Droid Tycoon").ok
         )
-        val playlist = ModeSwitch({ TOKEN }, second).launch("reload", "solo")
+        val playlist = ModeSwitch({ TOKEN }, second).launchCode("experience_reload", "solo")
         assertEquals(LaunchGuard.BUSY_SENTENCE, playlist.spoken)
         assertEquals("the island's one POST, then nothing", 1, second.requests.size)
     }
@@ -250,17 +240,18 @@ class ModeSwitchTest {
     }
 
     @Test
-    fun an_unknown_mode_or_team_sends_nothing() {
+    fun an_empty_code_or_an_unknown_team_sends_nothing() {
         val transport = FakeTransport()
-        assertFalse(ModeSwitch({ TOKEN }, transport).launch("creative", "solo").ok)
-        assertFalse(ModeSwitch({ TOKEN }, transport).launch("br", "trio").ok)
+        val empty = ModeSwitch({ TOKEN }, transport).launchCode("   ", "solo")
+        assertEquals("A mode needs a link code. Nothing was sent.", empty.spoken)
+        assertFalse(ModeSwitch({ TOKEN }, transport).launchCode("experience_br", "five").ok)
         assertTrue(transport.requests.isEmpty())
     }
 
     @Test
     fun a_missing_live_team_size_sends_nothing() {
         val transport = FakeTransport(200 to """{"metadata":{"matchmaking":{"override_playlist":"x"}}}""")
-        val result = ModeSwitch({ TOKEN }, transport).launch("br", "solo")
+        val result = ModeSwitch({ TOKEN }, transport).launchCode("experience_br", "solo")
         assertFalse(result.ok)
         assertTrue(result.spoken.contains("did not report the team sizes"))
         assertEquals(1, transport.requests.size)
@@ -269,7 +260,7 @@ class ModeSwitchTest {
     @Test
     fun no_token_sends_nothing() {
         val transport = FakeTransport()
-        val result = ModeSwitch({ null }, transport).launch("br", "solo")
+        val result = ModeSwitch({ null }, transport).launchCode("experience_br", "solo")
         assertFalse(result.ok)
         assertEquals(
             "Not signed in to Epic. Sign in to Epic, then try the switch again. Nothing was sent.",
@@ -281,7 +272,7 @@ class ModeSwitchTest {
     @Test
     fun a_queued_reply_says_it_waits_for_the_next_start() {
         val transport = FakeTransport(200 to LINKS_SOLO, 200 to """{"status":"queued"}""")
-        val result = ModeSwitch({ TOKEN }, transport).launch("reload", "solo")
+        val result = ModeSwitch({ TOKEN }, transport).launchCode("experience_reload", "solo")
         assertTrue(result.ok)
         assertEquals("Epic saved the switch. The game will use it the next time it starts.", result.spoken)
     }
@@ -292,7 +283,7 @@ class ModeSwitchTest {
             200 to LINKS_SQUAD,
             403 to """{"errorCode":"errors.com.epicgames.common.missing_permission","errorMessage":"missing permission"}"""
         )
-        val result = ModeSwitch({ TOKEN }, transport).launch("br", "squad")
+        val result = ModeSwitch({ TOKEN }, transport).launchCode("experience_br", "squad")
         assertFalse(result.ok)
         assertTrue(result.spoken.contains("missing permission"))
         assertTrue(result.spoken.startsWith("The mode did not change."))
@@ -303,7 +294,7 @@ class ModeSwitchTest {
         val transport = object : EpicTransport {
             override fun send(request: EpicRequest): EpicResponse = throw IllegalStateException("no network")
         }
-        val result = ModeSwitch({ TOKEN }, transport).launch("br", "solo")
+        val result = ModeSwitch({ TOKEN }, transport).launchCode("experience_br", "solo")
         assertFalse(result.ok)
         assertTrue(result.spoken.contains("no network"))
     }

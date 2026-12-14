@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 private const val SELF = "0123456789abcdef0123456789abcdef"
@@ -40,6 +41,24 @@ private fun party(meta: Map<String, Any?>): PartyState = PartyState(
  * party.
  */
 class FillSwitchAndModeSpeechTest {
+
+    /**
+     * The names the app may say are the ones Fortnite's reply gave. The party
+     * record carries a code and no name, so the read that lists the modes keeps
+     * each code with its own name.
+     */
+    @Before
+    fun remember_the_names_epic_sent() {
+        DiscoverNames.reset()
+        DiscoverNames.remember(
+            listOf(
+                DiscoverPanel(
+                    "Battle Royale",
+                    listOf(DiscoverRow("playlist_nobuildbr_solo", "Zero Build", 12_000, teamSize = 1))
+                )
+            )
+        )
+    }
 
     @Test
     fun the_fill_switch_says_what_on_does_and_what_off_does() {
@@ -80,10 +99,16 @@ class FillSwitchAndModeSpeechTest {
         assertEquals("Duo, two players", TeamSize.DUO.spoken)
         assertEquals("Trio, three players", TeamSize.TRIO.spoken)
         assertEquals("Squads, four players", TeamSize.SQUAD.spoken)
-        // Battle Royale offers all four, and Zero Build offers three.
-        val br = ModeCatalog.byKey("br")!!
-        assertEquals(4, br.teams.size)
-        assertTrue(br.spoken.contains("Trio"))
+    }
+
+    @Test
+    fun a_party_code_no_reply_named_is_said_as_not_known() {
+        assertEquals(
+            "Mode, not known from the party.",
+            PartyStatusLine.modeLabel(PartyStatusLine.describe("playlist_unknown_code")?.first, null)
+        )
+        assertNull(PartyStatusLine.describe("playlist_unknown_code"))
+        assertEquals("Zero Build" to null, PartyStatusLine.describe("playlist_nobuildbr_solo"))
     }
 
     @Test
@@ -96,7 +121,12 @@ class FillSwitchAndModeSpeechTest {
 
     @Test
     fun a_party_that_names_no_mode_is_not_given_his_saved_one() {
-        val saved = UsualMode(modeKey = "zero-build", teamKey = "squad", fill = true)
+        val saved = UsualMode(
+            code = "playlist_nobuildbr_squad",
+            name = "Zero Build",
+            teamKey = "squad",
+            fill = true
+        )
         val now = PartyNowReader.of(party(emptyMap()), saved, SELF)
         assertEquals("a saved mode stood in for the live party", "", now.modeName)
         assertEquals("", now.teamWord)

@@ -15,12 +15,14 @@ import org.junit.Test
  */
 class ChangeStepsTest {
 
-    private val zeroBuild = ModeCatalog.byKey("zero-build")!!
-    private val battleRoyale = ModeCatalog.byKey("br")!!
+    /** A row Fortnite listed, with its own code, name and team sizes. */
+    private val zeroBuild = ChangeTarget.row(
+        DiscoverRow("playlist_nobuildbr_squad", "Zero Build", null, teamSize = 4)
+    )
 
     private fun chooseTeam(teamKey: String): PendingChange =
         ShellState()
-            .choose(ChangeTarget.playlist(zeroBuild))
+            .choose(zeroBuild)
             .startChange(teamKey)
             .pendingChange!!
 
@@ -61,7 +63,7 @@ class ChangeStepsTest {
         )
         val outcome = runner.run(
             ChangeRequest(
-                modeKey = zeroBuild.key,
+                modeKey = zeroBuild.code.orEmpty(),
                 modeName = zeroBuild.name,
                 teamKey = "solo",
                 fill = null,
@@ -95,7 +97,7 @@ class ChangeStepsTest {
         )
         val outcome = runner.run(
             ChangeRequest(
-                modeKey = zeroBuild.key,
+                modeKey = zeroBuild.code.orEmpty(),
                 modeName = zeroBuild.name,
                 teamKey = "solo",
                 fill = Fill.ON,
@@ -135,7 +137,7 @@ class ChangeStepsTest {
         )
         assertEquals(
             "Zero Build, a playlist.",
-            ChangeTarget.playlist(zeroBuild).kindSpoken
+            zeroBuild.kindSpoken
         )
         assertEquals(
             "Star Wars Droid Tycoon, a Creative island.",
@@ -162,19 +164,14 @@ class ChangeStepsTest {
     }
 
     @Test
-    fun trio_is_offered_where_the_target_has_a_code_for_it() {
-        // Battle Royale has one code for every team size, so Trio is allowed.
-        assertTrue(battleRoyale.teams.contains(TeamSize.TRIO))
-        assertEquals("experience_br", battleRoyale.codeFor(TeamSize.TRIO))
+    fun a_target_offers_only_the_team_sizes_its_own_reply_named() {
+        // The row's record said four players on a team, so all four are offered.
         assertEquals(
-            "Battle Royale. Team sizes: Solo, one player, Duo, two players, " +
-                "Trio, three players, Squads, four players.",
-            battleRoyale.spoken
+            listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO, TeamSize.SQUAD),
+            zeroBuild.teams
         )
-
-        // Zero Build keeps the codes it has: no trio code, so no trio button.
-        assertFalse(zeroBuild.teams.contains(TeamSize.TRIO))
-        assertNull(zeroBuild.codeFor(TeamSize.TRIO))
+        // The code is the row's own, and the app keeps no code of its own.
+        assertEquals("playlist_nobuildbr_squad", zeroBuild.code)
     }
 
     @Test

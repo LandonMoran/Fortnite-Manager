@@ -71,6 +71,8 @@ internal class LockerArchived(
             say(plan.sentence)
             return
         }
+        // One line when it starts, one when it ends.
+        say("Unarchiving $name now.")
         unarchiveIds((plan as UnarchivePlan.Send).ids, null) {
             say("$name is unarchived. It can be equipped again.")
         }
@@ -87,6 +89,7 @@ internal class LockerArchived(
             return
         }
         val count = ids.size
+        say("Unarchiving $count archived items now.")
         unarchiveIds(ids, null) {
             say(lockerUnarchivedSentence(count))
         }

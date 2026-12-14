@@ -17,7 +17,6 @@ internal fun shellActions(
     resumed = { viewModel.shellResumed() },
     paused = { viewModel.shellPaused() },
     refreshParty = { viewModel.refreshParty() },
-    chooseMode = { mode -> viewModel.chooseMode(mode) },
     cancelModeChoice = { viewModel.cancelModeChoice() },
     chooseTeam = { team -> viewModel.chooseTeam(team) },
     chooseFill = { fill -> viewModel.chooseFill(fill) },

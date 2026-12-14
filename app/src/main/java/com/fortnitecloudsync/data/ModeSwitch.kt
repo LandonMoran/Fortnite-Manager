@@ -70,20 +70,6 @@ class HttpUrlConnectionTransport : EpicTransport {
     }
 }
 
-/** A game mode, and the link code for each team size it offers. */
-data class GameMode(
-    val key: String,
-    val name: String,
-    val teams: List<TeamSize>
-) {
-    fun codeFor(team: TeamSize): String? =
-        if (teams.contains(team)) ModeCatalog.codes[key]?.get(team.key) else null
-
-    /** What TalkBack says for this mode, team sizes included. */
-    val spoken: String
-        get() = "$name. Team sizes: " + teams.joinToString(", ") { it.spoken } + "."
-}
-
 /**
  * A team size the game knows, and its player count.
  *
@@ -108,47 +94,6 @@ enum class TeamSize(val key: String, val players: Int, val spoken: String) {
     companion object {
         fun byKey(key: String): TeamSize? = values().firstOrNull { it.key == key }
     }
-}
-
-/**
- * The mode table. It is the same table as `modetest/launch_mode.py`; the app keeps
- * its own copy because it cannot run that script.
- */
-object ModeCatalog {
-
-    val codes: Map<String, Map<String, String>> = mapOf(
-        // Battle Royale has one code for every team size, so it offers all four.
-        "br" to mapOf(
-            "solo" to "experience_br",
-            "duo" to "experience_br",
-            "trio" to "experience_br",
-            "squad" to "experience_br"
-        ),
-        "zero-build" to mapOf(
-            "solo" to "playlist_nobuildbr_solo",
-            "duo" to "playlist_nobuildbr_duo",
-            "squad" to "playlist_nobuildbr_squad"
-        ),
-        "reload" to mapOf("solo" to "experience_reload"),
-        "blitz" to mapOf(
-            "solo" to "playlist_forbiddenfruitnobuildbrsolo",
-            "duo" to "playlist_forbiddenfruitnobuildbrduo",
-            "squad" to "playlist_forbiddenfruitnobuildbrsquad"
-        )
-    )
-
-    val modes: List<GameMode> = listOf(
-        GameMode(
-            "br",
-            "Battle Royale",
-            listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO, TeamSize.SQUAD)
-        ),
-        GameMode("zero-build", "Zero Build", listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.SQUAD)),
-        GameMode("reload", "Reload", listOf(TeamSize.SOLO)),
-        GameMode("blitz", "Blitz Royale", listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.SQUAD))
-    )
-
-    fun byKey(key: String): GameMode? = modes.firstOrNull { it.key == key }
 }
 
 /** What one launch attempt did, in words a player can hear. */
@@ -209,37 +154,6 @@ class ModeSwitch(
             java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
     }
 
-    /** Switch to a mode and team from the table. Blocked while a launch is out. */
-    fun launch(modeKey: String, teamKey: String?): SwitchReport =
-        guarded { launchNow(modeKey, teamKey) }
-
-    private fun launchNow(modeKey: String, teamKey: String?): SwitchReport {
-        val mode = ModeCatalog.byKey(modeKey)
-            ?: return SwitchReport(
-                false,
-                "That game mode is not in the app's list. Nothing was sent.",
-                "mode=$modeKey"
-            )
-        val team = if (teamKey == null) TeamSize.SOLO else TeamSize.byKey(teamKey)
-        if (team == null) {
-            return SwitchReport(
-                false,
-                "That team size is not in the app's list. Nothing was sent.",
-                "team=$teamKey"
-            )
-        }
-        val code = mode.codeFor(team)
-        if (code == null) {
-            return SwitchReport(
-                false,
-                "${mode.name} does not offer ${team.key}. " +
-                    "Choose another team size. Nothing was sent.",
-                "mode=${mode.key} team=${team.key}"
-            )
-        }
-        return send(code, mode.name, team)
-    }
-
     /**
      * Start one Creative island by its code, with the words for an island.
      *
@@ -268,17 +182,27 @@ class ModeSwitch(
     private fun islandLabel(name: String?): String =
         name?.trim()?.takeIf { it.isNotEmpty() } ?: "the island"
 
-    /** Switch to any live link code, passed through as given. */
-    fun launchIsland(code: String, teamKey: String?): SwitchReport =
-        guarded { launchIslandNow(code, teamKey) }
+    /**
+     * Switch to any live link code, passed through as given.
+     *
+     * The code and its team size come from the reply that listed the row; the app
+     * keeps no mode of its own. [name] is the row's own name, said only when the
+     * links service refuses the team size, so the words can name the mode.
+     */
+    fun launchCode(code: String, teamKey: String?, name: String? = null): SwitchReport =
+        guarded { launchCodeNow(code, teamKey, name) }
 
-    private fun launchIslandNow(code: String, teamKey: String?): SwitchReport {
+    /** Switch to a code with no name of its own. */
+    fun launchIsland(code: String, teamKey: String?): SwitchReport =
+        launchCode(code, teamKey, null)
+
+    private fun launchCodeNow(code: String, teamKey: String?, name: String?): SwitchReport {
         val trimmed = code.trim()
         if (trimmed.isEmpty()) {
             return SwitchReport(
                 false,
-                "An island needs a link code. Nothing was sent.",
-                "island empty"
+                "A mode needs a link code. Nothing was sent.",
+                "code empty"
             )
         }
         val team = if (teamKey == null) null else TeamSize.byKey(teamKey)
@@ -289,7 +213,8 @@ class ModeSwitch(
                 "team=$teamKey"
             )
         }
-        return send(trimmed, "island", team)
+        val label = name?.trim()?.takeIf { it.isNotEmpty() } ?: "This mode"
+        return send(trimmed, label, team)
     }
 
     /**

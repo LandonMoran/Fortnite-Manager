@@ -95,18 +95,6 @@ object HomeLines {
         party(partyCount, leader, partyRead)
     )
 
-    /**
-     * One row of the Change the mode picker.
-     *
-     * The team sizes in it are the app's own typed list, not Epic's live mode
-     * list, so the row says whose list it is. A row that said `Team sizes: Solo,
-     * Duo` alone read as a fact from Epic.
-     */
-    fun modePickerRow(name: String, teams: List<String>): String =
-        "$name. This app's own list of team sizes: " +
-            teams.joinToString(", ") +
-            ". Choose it, then choose the team size."
-
     /** Every sentence in one text, each with its full stop kept. */
     private fun sentences(text: String): List<String> = text
         .split(Regex("(?<=[.!?])\\s+"))

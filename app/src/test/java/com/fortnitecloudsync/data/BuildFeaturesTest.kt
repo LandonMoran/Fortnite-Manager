@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -28,6 +29,11 @@ import org.junit.Test
  * two chats rewrote the same files from their own stale copies.
  */
 class BuildFeaturesTest {
+
+    @Before
+    fun rememberTheNames() {
+        rememberDiscoverNamesFixture()
+    }
 
     /** A solo party record, with the mode that his console wrote into it. */
     private val me = "0123456789abcdef0123456789abcdef"

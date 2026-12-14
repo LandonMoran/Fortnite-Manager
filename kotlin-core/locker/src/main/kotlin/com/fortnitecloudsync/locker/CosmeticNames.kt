@@ -27,12 +27,38 @@ object CosmeticNames {
 
     private const val RESOURCE = "/locker/cosmetic-names.txt"
 
-    /** Read once, on the first name asked for. */
-    private val names: Map<String, String> by lazy { load() }
+    /**
+     * A reader the app installs, for Android.
+     *
+     * `getResourceAsStream` on a jar entry is not reliable inside an Android
+     * package, so the app hands in a reader for its own copy of the same file.
+     * The JVM tests keep the jar reader below.
+     */
+    @Volatile
+    private var installed: (() -> java.io.InputStream?)? = null
+
+    @Volatile
+    private var loaded: Map<String, String>? = null
+
+    /** Install the app's own reader, and forget any map read before it. */
+    fun useLoader(loader: () -> java.io.InputStream?) {
+        installed = loader
+        loaded = null
+    }
+
+    /** The name map. Read once, on the first name asked for. */
+    private val names: Map<String, String>
+        get() = loaded ?: synchronized(this) {
+            loaded ?: load().also { loaded = it }
+        }
+
+    private fun open(): java.io.InputStream? =
+        runCatching { installed?.invoke() }.getOrNull()
+            ?: CosmeticNames::class.java.getResourceAsStream(RESOURCE)
 
     private fun load(): Map<String, String> {
         val out = HashMap<String, String>(20_000)
-        val stream = CosmeticNames::class.java.getResourceAsStream(RESOURCE) ?: return out
+        val stream = open() ?: return out
         stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
             for (line in lines) {
                 if (line.isBlank() || line.startsWith("#")) continue

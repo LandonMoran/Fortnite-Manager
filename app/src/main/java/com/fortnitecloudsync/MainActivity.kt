@@ -199,6 +199,8 @@ class MainActivity : ComponentActivity() {
                                     pickRow = { row -> lockerViewModel.pickRow(row) },
                                     query = { text -> lockerViewModel.query(text) },
                                     equip = { id -> lockerViewModel.equip(id) },
+                                    openItem = { id -> lockerViewModel.openItem(id) },
+                                    tryAgain = { lockerViewModel.tryAgain() },
                                     openStyles = { id -> lockerViewModel.openStyles(id) },
                                     chooseStyle = { channel, tag -> lockerViewModel.chooseStyle(channel, tag) },
                                     closeStyles = { lockerViewModel.closeStyles() },

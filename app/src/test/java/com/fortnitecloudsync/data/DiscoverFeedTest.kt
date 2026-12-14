@@ -3,7 +3,6 @@ package com.fortnitecloudsync.data
 import com.fortnitecloud.discovery.DiscoveryRequest
 import com.fortnitecloud.discovery.DiscoveryResponse
 import com.fortnitecloud.discovery.DiscoveryTransport
-import com.fortnitecloud.discovery.ModeSearch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,7 +22,7 @@ private const val ASSETS_BODY = """{"elements":[
 {"appName":"Fortnite","buildVersion":"++Fortnite+Release-43.00-CL-60000000-Windows"},
 {"appName":"Fortnite","buildVersion":"++Fortnite+Release-44.00-CL-61384392-Windows"}]}"""
 
-// A build list whose live branch is the one that is refused.
+// A build list whose live version is the one that is refused.
 private const val ASSETS_43 =
     """{"elements":[{"appName":"Fortnite","buildVersion":"++Fortnite+Release-43.00-CL-60000000-Windows"}]}"""
 
@@ -43,21 +42,21 @@ private const val SURFACE_BODY = """{"panels":[
 {"linkCode":"playlist_forbiddenfruitnobuildbrsolo","globalCCU":12400}]}}]}"""
 
 /**
- * The saved branch, kept in a map. Two stores over the same map are one app that
+ * The kept version, in a map. Two stores over the same map are one app that
  * stopped and started again.
  */
-private class MemoryBranchStore(
+private class MemoryVersionStore(
     private val data: MutableMap<String, String?> = mutableMapOf()
-) : BranchStore {
-    override fun read(): String? = data["branch"]
-    override fun write(branch: String?) {
-        data["branch"] = branch
+) : VersionStore {
+    override fun read(): String? = data["version"]
+    override fun write(version: String?) {
+        data["version"] = version
     }
 }
 
 private class FakeDiscovery(
-    private val refusedBranches: Set<String> = emptySet(),
-    private val surfaceBody: String = SURFACE_BODY,
+    private val refusedVersions: Set<String> = emptySet(),
+    private val emptyVersions: Set<String> = emptySet(),
     private val launcherStatus: Int = 200,
     private val assetsBody: String = ASSETS_BODY
 ) : DiscoveryTransport {
@@ -77,7 +76,9 @@ private class FakeDiscovery(
             request.url == LauncherClient.ASSETS_URL -> DiscoveryResponse(200, assetsBody)
 
             request.url.contains("/discovery/accessToken/") -> {
-                val refused = refusedBranches.any { request.url.endsWith(encode(it)) }
+                val refused = refusedVersions.any { version ->
+                    request.url.endsWith(encode(DiscoverVersions.tokenBranchOf(version)))
+                }
                 if (refused) {
                     DiscoveryResponse(
                         403,
@@ -88,7 +89,16 @@ private class FakeDiscovery(
                 }
             }
 
-            request.url.contains("/discovery/surface/") -> DiscoveryResponse(200, surfaceBody)
+            request.url.contains("/discovery/surface/") -> {
+                val empty = emptyVersions.any { version ->
+                    request.url.endsWith(encode(version))
+                }
+                if (empty) {
+                    DiscoveryResponse(200, """{"panels":[]}""")
+                } else {
+                    DiscoveryResponse(200, SURFACE_BODY)
+                }
+            }
 
             request.url.contains("/links/api/fn/mnemonic/7865-8305-9184") ->
                 DiscoveryResponse(
@@ -113,16 +123,22 @@ private class FakeDiscovery(
     }
 }
 
+/**
+ * The version rule he set: the version that worked last time is tried first, and
+ * only when it fails does the app read the newest version from the Epic Games
+ * Store launcher and keep that one. There is no list of modes inside the app to
+ * fall back to.
+ */
 class DiscoverFeedTest {
 
     @Before
-    fun forgetTheBranch() {
-        DiscoverBranch.reset()
+    fun forgetTheVersion() {
+        DiscoverVersion.reset()
     }
 
     private fun feed(
         transport: DiscoveryTransport,
-        store: BranchStore = MemoryBranchStore(),
+        store: VersionStore = MemoryVersionStore(),
         token: String? = TOKEN
     ) = DiscoverFeed(
         tokenProvider = { token },
@@ -140,152 +156,122 @@ class DiscoverFeedTest {
         }
 
     @Test
-    fun a_saved_branch_is_used_with_no_launcher_call() {
-        val transport = FakeDiscovery()
-        val store = MemoryBranchStore(mutableMapOf("branch" to DiscoverFeed.BRANCH_44))
-        val feed = feed(transport, store)
-
-        feed.load()
-
-        assertTrue("the launcher is never asked", launcherCalls(transport).isEmpty())
-        assertEquals(DiscoverFeed.BRANCH_44, feed.branchUsed)
-        assertEquals(BranchSource.SAVED, feed.branchSource)
-        assertEquals(1, tokenCalls(transport).size)
-        assertTrue(tokenCalls(transport)[0].url.endsWith(encode(DiscoverFeed.BRANCH_44)))
-    }
-
-    @Test
-    fun a_refused_saved_branch_asks_the_launcher_once_and_keeps_the_new_branch() {
-        val transport = FakeDiscovery(refusedBranches = setOf(DiscoverFeed.BRANCH_37))
-        val store = MemoryBranchStore(mutableMapOf("branch" to DiscoverFeed.BRANCH_37))
-        val feed = feed(transport, store)
-
-        feed.load()
-
-        assertEquals("one launcher token and one build list", 2, launcherCalls(transport).size)
-        assertEquals(DiscoverFeed.BRANCH_44, feed.branchUsed)
-        assertEquals(BranchSource.LIVE, feed.branchSource)
-        assertEquals("the new branch is saved", DiscoverFeed.BRANCH_44, store.read())
-    }
-
-    @Test
-    fun the_new_branch_is_used_on_the_next_read_with_no_launcher_call() {
-        val shared = mutableMapOf<String, String?>()
-        val first = FakeDiscovery(refusedBranches = setOf(DiscoverFeed.BRANCH_37))
-        feed(first, MemoryBranchStore(shared)).load()
-
-        val second = FakeDiscovery()
-        val feed = feed(second, MemoryBranchStore(shared))
-        feed.load()
-
-        assertTrue("the second read asks the launcher nothing", launcherCalls(second).isEmpty())
-        assertEquals(BranchSource.SAVED, feed.branchSource)
-        assertEquals(DiscoverFeed.BRANCH_44, feed.branchUsed)
-    }
-
-    @Test
-    fun both_failing_falls_to_the_list_with_no_error() {
-        val transport = FakeDiscovery(
-            refusedBranches = setOf(DiscoverFeed.BRANCH_37),
-            launcherStatus = 403
-        )
-        val store = MemoryBranchStore(mutableMapOf("branch" to DiscoverFeed.BRANCH_37))
-        val feed = feed(transport, store)
-
-        val panels = feed.load()
-
-        assertTrue("the list still loads", panels.isNotEmpty())
-        assertEquals(BranchSource.FALLBACK, feed.branchSource)
-        assertEquals(DiscoverFeed.BRANCH_44, feed.branchUsed)
-        assertEquals("one launcher token try, and no build list", 1, launcherCalls(transport).size)
-        assertEquals(DiscoverFeed.BRANCH_44, store.read())
-    }
-
-    @Test
-    fun a_live_branch_that_also_fails_falls_to_the_list_without_looping() {
-        val transport = FakeDiscovery(
-            refusedBranches = setOf(DiscoverFeed.BRANCH_37, DiscoverFeed.BRANCH_43),
-            assetsBody = ASSETS_43
-        )
-        val store = MemoryBranchStore(mutableMapOf("branch" to DiscoverFeed.BRANCH_37))
-        val feed = feed(transport, store)
-
-        feed.load()
-
-        assertEquals("the launcher is asked once", 2, launcherCalls(transport).size)
-        val branches = tokenCalls(transport).map { it.url.substringAfterLast("/") }
-        assertEquals(
-            listOf(
-                encode(DiscoverFeed.BRANCH_37),
-                encode(DiscoverFeed.BRANCH_43),
-                encode(DiscoverFeed.BRANCH_44)
-            ),
-            branches
-        )
-        assertEquals(BranchSource.FALLBACK, feed.branchSource)
-    }
-
-    @Test
-    fun the_saved_branch_survives_a_restart() {
-        val shared = mutableMapOf<String, String?>()
-        val first = FakeDiscovery()
-        feed(first, MemoryBranchStore(shared)).load()
-        assertEquals(DiscoverFeed.BRANCH_44, shared["branch"])
-
-        // A new store over the same storage is the app started again.
-        val second = FakeDiscovery()
-        val feed = feed(second, MemoryBranchStore(shared))
-        feed.load()
-
-        assertTrue(launcherCalls(second).isEmpty())
-        assertEquals(DiscoverFeed.BRANCH_44, feed.branchUsed)
-        assertEquals(BranchSource.SAVED, feed.branchSource)
-    }
-
-    @Test
-    fun a_first_start_with_nothing_saved_asks_the_launcher_once() {
+    fun a_first_start_tries_the_version_that_worked_live_and_asks_the_launcher_nothing() {
         val transport = FakeDiscovery()
         val feed = feed(transport)
 
         feed.load()
 
-        assertEquals(2, launcherCalls(transport).size)
-        assertEquals(BranchSource.LIVE, feed.branchSource)
-    }
-
-    @Test
-    fun the_token_call_keeps_the_exact_request_shape() {
-        val transport = FakeDiscovery()
-        feed(
-            transport,
-            MemoryBranchStore(mutableMapOf("branch" to DiscoverFeed.BRANCH_44))
-        ).load()
-
-        val first = tokenCalls(transport).first()
-        assertEquals("GET", first.method)
+        assertTrue("the launcher is never asked", launcherCalls(transport).isEmpty())
+        assertEquals(DiscoverVersion.PROVEN, feed.versionUsed)
+        assertEquals(BranchSource.SAVED, feed.branchSource)
+        assertEquals(1, tokenCalls(transport).size)
         assertEquals(
+            "the access token is asked for with the build branch the version names",
             "https://fngw-mcp-gc-livefn.ol.epicgames.com/fortnite/api/discovery/accessToken/" +
-                "%2B%2BFortnite%2BRelease-44.00",
-            first.url
+                encode("++Fortnite+Release-37.30"),
+            tokenCalls(transport)[0].url
         )
-        assertEquals(listOf("Authorization" to "bearer $TOKEN"), first.headers)
-        assertEquals("", first.body)
     }
 
     @Test
-    fun the_browse_surface_keeps_the_exact_request_shape() {
+    fun a_kept_version_is_used_with_no_launcher_call() {
         val transport = FakeDiscovery()
-        feed(
-            transport,
-            MemoryBranchStore(mutableMapOf("branch" to DiscoverFeed.BRANCH_44))
-        ).load()
+        val store = MemoryVersionStore(mutableMapOf("version" to "++Fortnite+Release-44.00"))
+        val feed = feed(transport, store)
+
+        feed.load()
+
+        assertTrue("the launcher is never asked", launcherCalls(transport).isEmpty())
+        assertEquals("++Fortnite+Release-44.00", feed.versionUsed)
+        assertEquals(BranchSource.SAVED, feed.branchSource)
+        assertTrue(
+            tokenCalls(transport)[0].url.endsWith(encode("++Fortnite+Release-44.00"))
+        )
+    }
+
+    @Test
+    fun a_refused_kept_version_asks_the_launcher_once_and_keeps_the_new_one() {
+        val transport = FakeDiscovery(refusedVersions = setOf(DiscoverVersion.PROVEN))
+        val store = MemoryVersionStore()
+        val feed = feed(transport, store)
+
+        feed.load()
+
+        assertEquals("one launcher token and one build list", 2, launcherCalls(transport).size)
+        assertEquals("++Fortnite+Release-44.00", feed.versionUsed)
+        assertEquals(BranchSource.LIVE, feed.branchSource)
+        assertEquals(
+            "the new version replaced the old one",
+            "++Fortnite+Release-44.00",
+            store.read()
+        )
+    }
+
+    @Test
+    fun the_new_version_is_kept_and_used_next_time_with_no_launcher_call() {
+        val shared = mutableMapOf<String, String?>()
+        val first = FakeDiscovery(refusedVersions = setOf(DiscoverVersion.PROVEN))
+        feed(first, MemoryVersionStore(shared)).load()
+        assertEquals("++Fortnite+Release-44.00", shared["version"])
+
+        val second = FakeDiscovery()
+        val feed = feed(second, MemoryVersionStore(shared))
+        feed.load()
+
+        assertTrue("the second read asks the launcher nothing", launcherCalls(second).isEmpty())
+        assertEquals(BranchSource.SAVED, feed.branchSource)
+        assertEquals("++Fortnite+Release-44.00", feed.versionUsed)
+    }
+
+    @Test
+    fun a_refused_version_and_no_launcher_is_a_failed_read_with_no_list() {
+        val transport = FakeDiscovery(
+            refusedVersions = setOf(DiscoverVersion.PROVEN),
+            launcherStatus = 403
+        )
+        val feed = feed(transport)
+
+        val result = runCatching { feed.load() }
+
+        assertTrue("a read with no rows is a failure", result.isFailure)
+        assertEquals(BranchSource.NONE, feed.branchSource)
+        assertTrue("no list of the app's own was drawn", feed.versionUsed == null)
+        assertEquals("one launcher token try, and no build list", 1, launcherCalls(transport).size)
+    }
+
+    @Test
+    fun a_live_version_that_also_fails_does_not_loop() {
+        val transport = FakeDiscovery(
+            refusedVersions = setOf(DiscoverVersion.PROVEN, "++Fortnite+Release-43.00"),
+            assetsBody = ASSETS_43
+        )
+        val feed = feed(transport)
+
+        runCatching { feed.load() }
+
+        assertEquals("the launcher is asked once", 2, launcherCalls(transport).size)
+        assertEquals(
+            listOf(
+                encode("++Fortnite+Release-37.30"),
+                encode("++Fortnite+Release-43.00")
+            ),
+            tokenCalls(transport).map { it.url.substringAfterLast("/") }
+        )
+        assertEquals(BranchSource.NONE, feed.branchSource)
+    }
+
+    @Test
+    fun the_browse_surface_request_keeps_the_exact_shape_and_sends_the_version() {
+        val transport = FakeDiscovery()
+        feed(transport).load()
 
         val surface = transport.requests.first { it.url.contains("/discovery/surface/") }
         assertEquals("POST", surface.method)
         assertEquals(
             "https://fn-service-discovery-live-public.ogs.live.on.epicgames.com" +
                 "/api/v2/discovery/surface/CreativeDiscoverySurface_Browse" +
-                "?appId=Fortnite&stream=%2B%2BFortnite%2BRelease-44.00",
+                "?appId=Fortnite&stream=" + encode(DiscoverVersion.PROVEN),
             surface.url
         )
         assertEquals(
@@ -298,6 +284,23 @@ class DiscoverFeedTest {
         )
         assertTrue(
             surface.body.startsWith("""{"playerId":"$ACCOUNT","partyMemberIds":["$ACCOUNT"]""")
+        )
+    }
+
+    @Test
+    fun the_version_maps_to_the_build_branch_the_token_call_wants() {
+        assertEquals(
+            "++Fortnite+Release-37.30",
+            DiscoverVersions.tokenBranchOf("37.30.1-Release")
+        )
+        assertEquals(
+            "++Fortnite+Release-44.00",
+            DiscoverVersions.tokenBranchOf("++Fortnite+Release-44.00")
+        )
+        // The patch number is not part of the branch name.
+        assertEquals(
+            "++Fortnite+Release-37.30",
+            DiscoverVersions.tokenBranchOf("37.30.7-Release")
         )
     }
 
@@ -347,18 +350,17 @@ class DiscoverFeedTest {
     }
 
     @Test
-    fun an_empty_surface_tries_every_branch_and_then_gives_up() {
-        val transport = FakeDiscovery(surfaceBody = """{"panels":[]}""")
+    fun an_empty_surface_is_a_failed_read_and_is_not_filled_in() {
+        val transport = FakeDiscovery(
+            emptyVersions = setOf(DiscoverVersion.PROVEN, "++Fortnite+Release-44.00")
+        )
         val feed = feed(transport)
 
         val result = runCatching { feed.load() }
+
         assertTrue("an empty list is a failed read", result.isFailure)
         assertEquals(BranchSource.NONE, feed.branchSource)
-        assertEquals(
-            "the live branch and the three that are left",
-            4,
-            tokenCalls(transport).size
-        )
+        assertEquals("the kept version and the live one, and no more", 2, tokenCalls(transport).size)
     }
 
     @Test
@@ -370,19 +372,5 @@ class DiscoverFeedTest {
         } catch (_: IllegalStateException) {
             assertTrue(transport.requests.isEmpty())
         }
-    }
-
-    @Test
-    fun the_branch_is_encoded_the_way_the_python_call_encodes_it() {
-        assertEquals(
-            "%2B%2BFortnite%2BRelease-44.00",
-            encode(DiscoverFeed.BRANCH_44)
-        )
-        assertEquals(
-            "%2B%2BFortnite%2BRelease-44.00",
-            ModeSearch.EXAMPLE_BRANCH
-                .let { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
-                .replace("37.00", "44.00")
-        )
     }
 }
