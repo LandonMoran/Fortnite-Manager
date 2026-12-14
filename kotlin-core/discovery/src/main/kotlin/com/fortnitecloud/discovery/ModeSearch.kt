@@ -38,12 +38,6 @@ class ModeSearch(
     private val accountId: String,
     private val locale: String = "en-US-POSIX",
 ) {
-    /** Epic's main modes. No network call, and no player count. */
-    fun modes(): List<ModeResult> = EpicModes.all.map(::fixedResult)
-
-    /** Epic's main modes whose name matches [query]. No network call. */
-    fun searchLocal(query: String): List<ModeResult> = EpicModes.search(query).map(::fixedResult)
-
     /** The discovery token for [branch], for example `++Fortnite+Release-37.00`. */
     fun fetchDiscoveryAccessToken(branch: String): String {
         val request = DiscoveryRequest(
@@ -108,10 +102,9 @@ class ModeSearch(
         )
         val results = objectOf(send(request)).get("results").array()
 
-        // Keep the local order, but let a live record replace its local copy so the player count
-        // and the sizes come from Epic.
+        // Every row is one Epic sent. The app holds no mode of its own, so a search
+        // that finds nothing says so instead of showing a built-in list.
         val merged = LinkedHashMap<String, ModeResult>()
-        for (mode in searchLocal(query)) merged[mode.code] = mode
         var looked = 0
         for (result in results) {
             if (looked >= limit) break
@@ -174,14 +167,12 @@ class ModeSearch(
         val metadata = root.get("metadata")?.takeIf { it.isJsonObject }?.asJsonObject
         val matchmakingV2 = metadata?.get("matchmakingV2")?.takeIf { it.isJsonObject }?.asJsonObject
         val matchmaking = metadata?.get("matchmaking")?.takeIf { it.isJsonObject }?.asJsonObject
-        val fixed = EpicModes.byCode(code)
 
         // A mnemonic is a code, not a title, so a record with no title says
         // nothing rather than reading its own code out. The screen then says the
         // row has no name.
         val title = metadata?.string("title")?.trim()?.takeIf { it.isNotEmpty() }
             ?: metadata?.get("alt_title")?.takeIf { it.isJsonObject }?.asJsonObject?.string("en")
-            ?: fixed?.name
             ?: ""
 
         return ModeResult(
@@ -189,7 +180,6 @@ class ModeSearch(
             title = title,
             teamSize = matchmakingV2?.number("maxTeamSize")
                 ?: matchmaking?.number("playersPerTeam")
-                ?: fixed?.teamSize
                 ?: 0,
             maxPlayers = matchmakingV2?.number("maxPlayers")
                 ?: matchmaking?.number("maximumNumberOfPlayers")
@@ -203,13 +193,6 @@ class ModeSearch(
             linkType = root.string("linkType") ?: "",
         )
     }
-
-    private fun fixedResult(mode: EpicMode) = ModeResult(
-        code = mode.code,
-        title = mode.name,
-        teamSize = mode.teamSize,
-        creator = "Epic",
-    )
 
     private fun send(request: DiscoveryRequest): String {
         val response = transport.send(request)

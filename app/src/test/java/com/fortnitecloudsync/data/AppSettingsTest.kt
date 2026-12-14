@@ -170,7 +170,7 @@ class AppSettingsTest {
     fun the_friendly_wording_says_the_same_facts_in_its_own_words() {
         // The old line was the short one word for word, so the setting did
         // nothing when there was no party.
-        val line = PartyStatusLine.noParty(UsualMode("blitz", "duo", true), Wording.FRIENDLY)
+        val line = PartyStatusLine.noParty(UsualMode(teamKey = "duo", fill = true), Wording.FRIENDLY)
         assertEquals("You are not in a party. Join one and I will say the mode.", line)
         assertFalse("the friendly line is the short one again", line == PartyStatusLine.noParty(UsualMode(), Wording.SHORT))
         assertFalse("the usual mode was said as a live one", line.contains("Blitz") || line.contains("Duos"))

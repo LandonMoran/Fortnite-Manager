@@ -18,8 +18,6 @@ import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
-import com.fortnitecloudsync.data.ModeCatalog
-import com.fortnitecloudsync.data.GameMode
 import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.PartyChanges
 import com.fortnitecloudsync.data.PartyPrivacy
@@ -165,8 +163,16 @@ object PartyWords {
 /** The two groups at the top of the Settings tab. */
 enum class SettingsPane { CHOICE, FORTNITE, APP, LOG }
 
-/** A switch he asked for, held until he confirms it. */
-data class PendingSwitch(val modeKey: String, val teamKey: String, val spoken: String)
+/**
+ * A switch he asked for, held until he confirms it. The code and the name are the
+ * ones the Fortnite reply gave for the row he picked.
+ */
+data class PendingSwitch(
+    val code: String,
+    val name: String,
+    val teamKey: String,
+    val spoken: String
+)
 
 /** Where a chat goes: the party, or one friend. */
 data class ChatTarget(val title: String, val conversationId: String?, val friendId: String?)

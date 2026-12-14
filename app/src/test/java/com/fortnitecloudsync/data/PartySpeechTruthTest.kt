@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -19,6 +20,11 @@ private const val ME_ACCOUNT = "eb996fd7339542dbb00ffc511a8ba7fd"
 private const val FRIEND_ACCOUNT = "0123456789abcdef0123456789abcdef"
 
 class PartySpeechTruthTest {
+
+    @Before
+    fun rememberTheNames() {
+        rememberDiscoverNamesFixture()
+    }
 
     @Test
     fun a_failed_friends_read_is_never_an_empty_list() {

@@ -1,6 +1,5 @@
 package com.fortnitecloudsync.data
 
-import com.fortnitecloud.discovery.EpicModes
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.SurfaceEntry
 import org.junit.Assert.assertEquals
@@ -98,10 +97,10 @@ class DiscoverListTest {
     }
 
     @Test
-    fun a_title_comes_from_the_record_then_the_known_mode_then_says_it_has_none() {
+    fun a_title_comes_from_the_reply_and_a_row_without_one_says_so() {
         val entries = listOf(
             entry("Playlist", "Playlists", "playlist_named", 10),
-            entry("Playlist", "Playlists", EpicModes.ZERO_BUILD_SOLO, 20),
+            entry("Playlist", "Playlists", "playlist_nobuildbr_solo", 20),
             entry("Playlist", "Playlists", "playlist_mystery_mode", 30)
         )
         val records = mapOf("playlist_named" to record("playlist_named", "Reload Rally"))
@@ -109,8 +108,9 @@ class DiscoverListTest {
         val rows = DiscoverList.panels(entries, records).single().rows
 
         assertEquals("Reload Rally", rows[0].title)
-        assertEquals("Zero Build", rows[1].title)
-        // The code is a mnemonic, so a row with no real title says it has none.
+        // No name came for this code, so the app does not put a known mode's name
+        // on it: a name he hears is never one this app made up.
+        assertEquals(DiscoverList.UNNAMED_ROW, rows[1].title)
         assertEquals(DiscoverList.UNNAMED_ROW, rows[2].title)
         assertFalse("a mnemonic was read out", rows[2].title.contains("mystery", ignoreCase = true))
         for (row in rows) {
@@ -245,13 +245,14 @@ class DiscoverListTest {
     }
 
     @Test
-    fun the_fallback_sentence_is_one_plain_line() {
-        val line = DiscoverList.FALLBACK_SENTENCE
+    fun the_failed_sentence_is_one_plain_line_that_offers_the_read_again() {
+        val line = DiscoverList.FAILED_SENTENCE
 
         assertTrue("says the live list could not be loaded", line.contains("could not be loaded"))
+        assertTrue("says what he can do next: $line", line.contains(DiscoverList.TRY_AGAIN))
         assertFalse("no status code: $line", line.contains("HTTP"))
         assertFalse("no raw code: $line", line.contains("playlist_"))
-        assertEquals("one sentence", 2, line.count { it == '.' })
+        assertFalse("no promise of an app list: $line", line.contains("own modes"))
     }
 
     @Test
@@ -263,11 +264,10 @@ class DiscoverListTest {
     }
 
     @Test
-    fun the_fallback_list_is_the_apps_own_modes() {
-        // The list the Mode screen shows when the live read fails.
-        assertEquals(
-            listOf("Battle Royale", "Zero Build", "Reload", "Blitz Royale"),
-            ModeCatalog.modes.map { it.name }
-        )
+    fun a_failed_read_draws_no_row_at_all() {
+        // No reply, no row, and nothing of the app's own to put in its place.
+        val after = afterFailedRefresh(emptyList())
+        assertTrue(after.panels.isEmpty())
+        assertEquals(DiscoverList.FAILED_SENTENCE, after.note)
     }
 }

@@ -34,17 +34,18 @@ class DiscoverTruthTest {
     }
 
     @Test
-    fun a_row_with_no_title_never_reads_its_mnemonic_and_a_known_mode_keeps_its_name() {
-        // An unknown code has no name at all, so the row says it has none.
+    fun a_row_with_no_title_never_reads_its_mnemonic_and_borrows_no_name() {
+        // A reply that named nothing leaves the row without a name at all.
         val unknown = DiscoverList.titleOf("playlist_unknownthing_solo", null)
         assertEquals(DiscoverList.UNNAMED_ROW, unknown)
         assertFalse("the mnemonic was read out: $unknown", unknown.contains("unknownthing"))
         assertFalse("a file name was read out: $unknown", unknown.contains('_'))
 
-        // A mode the app knows is named from its own table, which is a true name.
-        val known = DiscoverList.titleOf("playlist_forbiddenfruitnobuildbrsolo", null)
-        assertEquals("Blitz Royale", known)
-        assertFalse("a file name was read out: $known", known.contains('_'))
+        // The app holds no mode table, so even a code with a well-known mode gets
+        // no name the reply did not send.
+        val knownCode = DiscoverList.titleOf("playlist_forbiddenfruitnobuildbrsolo", null)
+        assertEquals(DiscoverList.UNNAMED_ROW, knownCode)
+        assertFalse("the app filled in a name: $knownCode", knownCode.contains("Blitz"))
     }
 
     @Test

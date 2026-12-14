@@ -29,15 +29,16 @@ class DiscoverRefreshTest {
         assertEquals(DiscoverList.REFRESH_FAILED_SENTENCE, after.note)
         assertFalse(
             "a kept list is still called the app's own modes",
-            after.note == DiscoverList.FALLBACK_SENTENCE
+            after.note.contains("own modes")
         )
         assertTrue("the sentence does not say the list stays", after.note.contains("stays"))
     }
 
     @Test
-    fun a_failed_refresh_with_no_list_shows_the_apps_own_modes() {
+    fun a_failed_refresh_with_no_list_shows_no_row_and_offers_try_again() {
         val after = afterFailedRefresh(emptyList())
-        assertTrue(after.panels.isEmpty())
-        assertEquals(DiscoverList.FALLBACK_SENTENCE, after.note)
+        assertTrue("the app has no list to fall back to", after.panels.isEmpty())
+        assertEquals(DiscoverList.FAILED_SENTENCE, after.note)
+        assertTrue(after.note.contains(DiscoverList.TRY_AGAIN))
     }
 }

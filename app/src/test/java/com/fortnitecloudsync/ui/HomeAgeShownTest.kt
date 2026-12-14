@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.ui
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -33,10 +34,14 @@ class HomeAgeShownTest {
     }
 
     @Test
-    fun the_mode_picker_row_uses_the_sentence_that_names_the_apps_own_list() {
+    fun the_mode_picker_has_no_list_of_its_own() {
+        assertFalse(
+            "the picker shows a list the app typed in",
+            screen.contains("ModeCatalog") || screen.contains("HomeLines.modePickerRow(")
+        )
         assertTrue(
-            "the picker row builds its own words",
-            screen.contains("HomeLines.modePickerRow(")
+            "the picker draws Fortnite's own reply",
+            screen.contains("actions.switchDiscover(row)")
         )
     }
 }

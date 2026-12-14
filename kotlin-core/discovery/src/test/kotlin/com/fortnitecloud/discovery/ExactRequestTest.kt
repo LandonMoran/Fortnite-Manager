@@ -92,7 +92,7 @@ Content-Type: application/json
     @Test
     fun `lookup reads link entries then the mnemonic record`() {
         val transport = routed()
-        search(transport).lookup(EpicModes.BLITZ_ROYALE_SOLO)
+        search(transport).lookup("playlist_forbiddenfruitnobuildbrsolo")
 
         assertEquals(
             """

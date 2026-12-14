@@ -26,9 +26,10 @@ import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
-import com.fortnitecloudsync.data.LauncherClient
-import com.fortnitecloudsync.data.ModeCatalog
-import com.fortnitecloudsync.data.GameMode
+import com.fortnitecloudsync.data.DiscoverNames
+import com.fortnitecloudsync.data.DiscoverVersion
+import com.fortnitecloudsync.data.DiscoverVersions
+import com.fortnitecloudsync.data.TargetKind
 import com.fortnitecloudsync.data.ModeChange
 import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.PartyChanges
@@ -113,17 +114,6 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
     }
 
-    /**
-     * A playlist was picked. The kind is said first, before the team-size question:
-     * `Zero Build, a playlist.`
-     */
-    fun chooseMode(modeKey: String) {
-        val mode = ModeCatalog.byKey(modeKey) ?: return
-        val target = ChangeTarget.playlist(mode)
-        _state.value = _state.value.copy(shell = _state.value.shell.choose(target))
-        speak(target.kindSpoken)
-    }
-
     fun cancelModeChoice() {
         _state.value = _state.value.copy(shell = _state.value.shell.stopChoosing())
     }
@@ -177,29 +167,35 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         speak("No change made.")
     }
 
-    fun switchMode(modeKey: String, teamKey: String?) {
-        val mode = ModeCatalog.byKey(modeKey)
-        if (mode == null) {
-            speak("Unknown mode. Nothing was sent.")
+    /**
+     * Switch to the mode he picked last, by its own link code and its own name.
+     *
+     * Nothing is chosen here: the code and the name came from the reply that
+     * listed the row. With no code kept, one sentence says so and nothing is sent.
+     */
+    fun switchMode(teamKey: String?) {
+        val code = usual.code
+        if (code.isBlank()) {
+            speak(NO_MODE_KEPT)
             return
         }
+        val name = usual.name.ifBlank { "this mode" }
         if (settings.askBeforeSwitch) {
             val team = TeamSize.byKey(teamKey ?: usual.teamKey) ?: TeamSize.SOLO
             _state.value = _state.value.copy(
-                pendingSwitch = PendingSwitch(mode.key, team.key, "${mode.name}, ${team.key}")
+                pendingSwitch = PendingSwitch(code, name, team.key, "$name, ${team.key}")
             )
-            speak("Switch to ${mode.name}, ${team.key}?")
+            speak("Switch to $name, ${team.key}?")
             return
         }
-        launchSwitch(mode, teamKey)
+        launchSwitch(code, name, teamKey)
     }
 
     /** He said yes to the switch question. */
     fun confirmSwitch() {
         val pending = _state.value.pendingSwitch ?: return
         _state.value = _state.value.copy(pendingSwitch = null)
-        val mode = ModeCatalog.byKey(pending.modeKey) ?: return
-        launchSwitch(mode, pending.teamKey)
+        launchSwitch(pending.code, pending.name, pending.teamKey)
     }
 
     /** He said no. Nothing is sent. */
@@ -210,9 +206,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     }
 
     /** A shortcut, a search result or a yes: switch with no questions. */
-    internal fun launchSwitch(mode: GameMode, teamKey: String?) {
+    internal fun launchSwitch(code: String, name: String, teamKey: String?) {
         val team = TeamSize.byKey(teamKey ?: usual.teamKey) ?: TeamSize.SOLO
-        val target = ChangeTarget.playlist(mode)
+        val target = ChangeTarget(name = name, kind = TargetKind.PLAYLIST, code = code)
         runChange(PendingChange(target, team.key), privacy = null)
     }
 
@@ -278,9 +274,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                             tokenProvider = { Session.launchToken() },
                             failure = { Session.launchFailureSentence() }
                         )
-                        val code = target.code
-                        if (code != null) switcher.launchIsland(code, chosenTeam)
-                        else switcher.launch(key, chosenTeam)
+                        // The code the reply gave for this row, and its own name.
+                        switcher.launchCode(target.code ?: key, chosenTeam, target.name)
                     },
                     setFill = { fill ->
                         PartyFill({ Session.epicToken() }, { account }).set(fill)
@@ -296,7 +291,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 val outcome = withContext(Dispatchers.IO) {
                     runner.run(
                         ChangeRequest(
-                            modeKey = target.modeKey ?: target.code.orEmpty(),
+                            modeKey = target.code.orEmpty(),
                             modeName = target.name,
                             teamKey = team.key,
                             fill = chosenFill,
@@ -311,10 +306,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     log(outcome.detail)
                     return@launchWithLoading
                 }
-                val modeKey = target.modeKey
-                if (modeKey != null) {
+                val code = target.code
+                if (!code.isNullOrBlank()) {
                     usual = UsualMode(
-                        modeKey = modeKey,
+                        code = code,
+                        name = target.name,
                         teamKey = team.key,
                         fill = if (pending.hasFillStep) pending.fill?.on ?: usual.fill else usual.fill
                     )
@@ -431,20 +427,15 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
 
     /** The widget button and the home screen shortcut land here. */
     fun switchUsualMode() {
-        switchMode(usual.modeKey, usual.teamKey)
+        switchMode(usual.teamKey)
     }
 
+    /**
+     * He typed in the search box. Nothing is sent and no list is typed in here:
+     * the rows arrive only when he asks Fortnite for them.
+     */
     fun searchModes(query: String) {
-        _state.value = _state.value.copy(searchQuery = query)
-        if (query.isBlank()) {
-            _state.value = _state.value.copy(searchResults = emptyList(), searchBusy = false)
-            return
-        }
-        val account = Session.accountId() ?: return
-        // The local list needs no token. Asking for one here could renew it on the typing
-        // thread, so typing stays offline and instant.
-        val local = ModeSearch(DiscoveryTransport(), "", "", account).searchLocal(query)
-        _state.value = _state.value.copy(searchResults = local, searchBusy = false)
+        _state.value = _state.value.copy(searchResults = emptyList(), searchBusy = false, searchQuery = query)
     }
 
     /** Ask Epic for live matches, with their player counts. Typing stays offline. */
@@ -469,7 +460,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     // no auth; when Epic gives none, nothing is sent and one
                     // sentence says why.
                     val discoveryToken = if (ModeSearch.looksLikeCode(query)) {
-                        val branch = LauncherClient(transport).liveBranch() ?: DiscoverFeed.BRANCH_44
+                        val version = DiscoverVersion.read() ?: DiscoverVersion.PROVEN
+                        val branch = DiscoverVersions.tokenBranchOf(version)
                         ModeSearch(transport, token, "", account).fetchDiscoveryAccessToken(branch)
                     } else {
                         ""
@@ -520,7 +512,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             }.orEmpty()
             if (panels.isEmpty()) {
                 // A failed refresh keeps the good list from before, and the
-                // sentence says which of the two it is.
+                // sentence says which of the two it is. With no list at all the
+                // screen shows no row and offers Try again.
                 val kept = afterFailedRefresh(_state.value.discoverPanels)
                 log(kept.note)
                 _state.value = _state.value.copy(
@@ -530,6 +523,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     discoverNote = kept.note
                 )
             } else {
+                // Keep each code with the name Epic gave it, so the party line can
+                // name its own code without a list typed in here.
+                DiscoverNames.remember(panels)
                 _state.value = _state.value.copy(
                     discoverPanels = panels,
                     discoverLoading = false,
@@ -537,8 +533,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     discoverNote = ""
                 )
                 log(
-                    "Fortnite's live mode list is loaded. Branch " +
-                        "${feed.branchUsed ?: "unknown"} (${feed.branchSource.spoken})."
+                    "Fortnite's live mode list is loaded. Version " +
+                        "${feed.versionUsed ?: "unknown"} (${feed.branchSource.spoken})."
                 )
             }
         }
@@ -683,6 +679,13 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         )
     }
 }
+
+/**
+ * Said by the mode shortcut when no mode has been picked on this install. No code
+ * is kept, so nothing can be sent and the app does not choose one itself.
+ */
+internal const val NO_MODE_KEPT =
+    "No mode is saved yet. Pick one from Fortnite's mode list once, then the shortcut works."
 
 /**
  * The Fill value a team change is sent with.

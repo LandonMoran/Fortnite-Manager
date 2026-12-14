@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 private const val ME = "0f0e0d0c0b0a09080706050403020100"
@@ -46,6 +47,11 @@ private fun party(
 
 class StatusLineTest {
 
+    @Before
+    fun rememberTheNames() {
+        rememberDiscoverNamesFixture()
+    }
+
     @Test
     fun the_wording_is_the_agreed_one() {
         val state = party(
@@ -59,7 +65,7 @@ class StatusLineTest {
         val line = PartyStatusLine.text(
             state = state,
             selfAccountId = ME,
-            usual = UsualMode("zero-build", "solo", false)
+            usual = UsualMode(teamKey = "solo", fill = false)
         )
         assertEquals("Mode, Zero Build Solos. No fill. Party of one. You are the leader.", line)
     }
@@ -72,7 +78,7 @@ class StatusLineTest {
             leader = ME,
             meta = mapOf("Default:PlaylistName_s" to "playlist_nobuildbr_solo")
         )
-        val line = PartyStatusLine.text(state, ME, UsualMode("zero-build", "solo", false))
+        val line = PartyStatusLine.text(state, ME, UsualMode(teamKey = "solo", fill = false))
         assertTrue(line, line.startsWith("Mode, Zero Build Solos. Fill not known."))
     }
 
@@ -115,7 +121,7 @@ class StatusLineTest {
 
     @Test
     fun no_party_says_so_and_never_names_a_mode() {
-        val line = PartyStatusLine.text(PartyState.NONE, ME, UsualMode("blitz", "squad", true))
+        val line = PartyStatusLine.text(PartyState.NONE, ME, UsualMode(teamKey = "squad", fill = true))
         assertEquals("Mode, not in a party.", line)
     }
 
@@ -131,7 +137,8 @@ class StatusLineTest {
                         "Default:PlaylistName_s" to "playlist_forbiddenfruitnobuildbrduo",
                         "Default:PreferredPrivacy_s" to "NoFill"
                     )
-                )
+                ),
+                member(FRIEND, "Friend")
             ),
             leader = ME
         )
@@ -298,7 +305,7 @@ class StatusLineTest {
             leader = ME,
             meta = mapOf("Default:PlaylistName_s" to "playlist_something_new")
         )
-        val line = PartyStatusLine.text(state, ME, UsualMode("reload", "solo", false))
+        val line = PartyStatusLine.text(state, ME, UsualMode(teamKey = "solo", fill = false))
         assertTrue(line.startsWith("Mode, not known from the party."))
     }
 }

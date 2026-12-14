@@ -86,16 +86,6 @@ class HomeLinesTest {
         assertEquals("Party, 3 players. You are the leader.", lines[4])
     }
 
-    /** The picker's team sizes are the app's own typed list, and it says so. */
-    @Test
-    fun the_mode_picker_row_says_the_team_list_is_the_apps_own() {
-        assertEquals(
-            "Zero Build. This app's own list of team sizes: Solo, Duo, Trio, Squads. " +
-                "Choose it, then choose the team size.",
-            HomeLines.modePickerRow("Zero Build", listOf("Solo", "Duo", "Trio", "Squads"))
-        )
-    }
-
     @Test
     fun no_party_says_so_and_names_no_mode() {
         assertEquals("Mode, not in a party.", HomeLines.mode("", inParty = false, partyRead = true))

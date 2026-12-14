@@ -6,17 +6,20 @@ import com.fortnitecloudsync.eosparties.PartyState
 import java.util.Locale
 
 /**
- * The mode he last picked, kept so the status line still has a mode when the party
- * record does not say one (no party, or a party that has not named a playlist yet).
+ * The mode he last picked, kept so the mode shortcut can send it again.
+ *
+ * [code] is the link code the reply gave for the row he picked, and [name] is the
+ * name that reply gave it. Neither comes from a list inside the app: a fresh
+ * install holds no code, and the shortcut then says so and sends nothing.
  */
 data class UsualMode(
-    val modeKey: String = "zero-build",
+    val code: String = "",
+    val name: String = "",
     val teamKey: String = "solo",
     val fill: Boolean = false
 ) {
-    val mode: GameMode get() = ModeCatalog.byKey(modeKey) ?: ModeCatalog.byKey("zero-build")!!
     val team: TeamSize get() = TeamSize.byKey(teamKey) ?: TeamSize.SOLO
-    val modeName: String get() = mode.name
+    val modeName: String get() = name
     val teamWord: String get() = team.key
 }
 
@@ -176,19 +179,17 @@ object PartyStatusLine {
         .singleOrNull()
 
     /**
-     * A mode name and team size from a link code. A code that covers every team
-     * size (Battle Royale) names only the mode, and the team comes from the party.
+     * A mode name from a link code, or null when the app holds no name for it.
+     *
+     * The only name the app may say is one Fortnite's Discover reply gave, so the
+     * read that lists the modes keeps each code with its own name. A code no reply
+     * named is unknown, and the party line then says the mode is not known.
      */
     fun describe(code: String): Pair<String, String?>? {
-        // Battle Royale has one code for every team size, so its team comes from
-        // the party, not from the code.
-        if (code == "experience_br") return "Battle Royale" to null
-        for (mode in ModeCatalog.modes) {
-            for (team in mode.teams) {
-                if (mode.codeFor(team) == code) return mode.name to team.key
-            }
-        }
-        return null
+        if (DiscoverRow.isIslandCode(code)) return null
+        val name = DiscoverNames.title(code) ?: return null
+        // The code no longer carries the team size, so the party size gives it.
+        return name to null
     }
 
     /** The spoken team size for a party of [size] players. */

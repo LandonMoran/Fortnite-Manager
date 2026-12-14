@@ -1,12 +1,14 @@
 package com.fortnitecloudsync.ui
 
 import com.fortnitecloudsync.data.Fill
+import com.fortnitecloudsync.data.rememberDiscoverNamesFixture
 import com.fortnitecloudsync.eosparties.PartyInfo
 import com.fortnitecloudsync.eosparties.PartyState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 private const val ME = "0123456789abcdef0123456789abcdef"
@@ -19,6 +21,11 @@ private const val ME = "0123456789abcdef0123456789abcdef"
  * so instead of guessing.
  */
 class HomeStateTest {
+
+    @Before
+    fun rememberTheNames() {
+        rememberDiscoverNamesFixture()
+    }
 
     private fun party(code: String?, fill: String?, members: Int = 3): PartyState {
         val meta = LinkedHashMap<String, Any?>()

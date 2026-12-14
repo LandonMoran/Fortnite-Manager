@@ -78,18 +78,18 @@ class LauncherClientTest {
     }
 
     @Test
-    fun the_branch_is_cut_at_the_first_cl() {
+    fun the_version_is_cut_at_the_first_cl() {
         assertEquals(
             "++Fortnite+Release-44.00",
-            LauncherClient.branchOf("++Fortnite+Release-44.00-CL-61384392-Windows")
+            LauncherClient.versionOf("++Fortnite+Release-44.00-CL-61384392-Windows")
         )
         assertEquals(
             "++Fortnite+Release-44.00",
-            LauncherClient.branchOf("  ++Fortnite+Release-44.00-CL-61384392-Windows  ")
+            LauncherClient.versionOf("  ++Fortnite+Release-44.00-CL-61384392-Windows  ")
         )
         assertEquals(
             "++Fortnite+Release-44.00",
-            LauncherClient.branchOf("++Fortnite+Release-44.00")
+            LauncherClient.versionOf("++Fortnite+Release-44.00")
         )
     }
 
@@ -100,27 +100,27 @@ class LauncherClientTest {
         {"appName":"Fortnite","buildVersion":"++Fortnite+Release-44.00-CL-61384392-Windows"},
         {"appName":"Fortnite_Studio","buildVersion":"++Fortnite+Release-99.00-CL-9-Windows"}]}"""
 
-        assertEquals("++Fortnite+Release-44.00", LauncherClient.branchFrom(body))
+        assertEquals("++Fortnite+Release-44.00", LauncherClient.versionFrom(body))
     }
 
     @Test
-    fun a_reply_with_no_fortnite_element_has_no_branch() {
+    fun a_reply_with_no_fortnite_element_has_no_version() {
         val body = """{"elements":[{"appName":"Other","buildVersion":"1-CL-2"}]}"""
-        assertNull(LauncherClient.branchFrom(body))
+        assertNull(LauncherClient.versionFrom(body))
     }
 
     @Test
-    fun a_malformed_reply_has_no_branch() {
-        assertNull(LauncherClient.branchFrom("not json at all"))
-        assertNull(LauncherClient.branchFrom("""{"elements":[{"appName":"Fortnite"}]}"""))
-        assertNull(LauncherClient.branchFrom("""{"elements":[]}"""))
+    fun a_malformed_reply_has_no_version() {
+        assertNull(LauncherClient.versionFrom("not json at all"))
+        assertNull(LauncherClient.versionFrom("""{"elements":[{"appName":"Fortnite"}]}"""))
+        assertNull(LauncherClient.versionFrom("""{"elements":[]}"""))
     }
 
     @Test
-    fun the_live_branch_comes_from_the_build_list() {
+    fun the_live_version_comes_from_the_build_list() {
         val transport = FakeLauncher()
 
-        assertEquals("++Fortnite+Release-44.00", LauncherClient(transport).liveBranch())
+        assertEquals("++Fortnite+Release-44.00", LauncherClient(transport).liveVersion())
         assertEquals(2, transport.requests.size)
         assertEquals(LauncherClient.TOKEN_URL, transport.requests[0].url)
         assertEquals(LauncherClient.ASSETS_URL, transport.requests[1].url)
@@ -129,14 +129,14 @@ class LauncherClientTest {
     @Test
     fun a_403_on_the_build_list_returns_null() {
         val transport = FakeLauncher(assetsStatus = 403)
-        assertNull(LauncherClient(transport).liveBranch())
+        assertNull(LauncherClient(transport).liveVersion())
     }
 
     @Test
     fun a_403_on_the_token_returns_null_and_asks_for_no_build_list() {
         val transport = FakeLauncher(tokenStatus = 403)
 
-        assertNull(LauncherClient(transport).liveBranch())
+        assertNull(LauncherClient(transport).liveVersion())
         assertEquals(1, transport.requests.size)
     }
 
@@ -146,15 +146,15 @@ class LauncherClientTest {
         var clock = 0L
         val client = LauncherClient(transport) { clock }
 
-        client.liveBranch()
+        client.liveVersion()
         assertEquals("a token and a build list", 2, transport.requests.size)
 
         clock = 14_340_000L - 1
-        client.liveBranch()
+        client.liveVersion()
         assertEquals("the token is reused", 3, transport.requests.size)
 
         clock = 14_340_000L
-        client.liveBranch()
+        client.liveVersion()
         assertEquals("a new token is asked for", 5, transport.requests.size)
         assertEquals(LauncherClient.TOKEN_URL, transport.requests[3].url)
     }

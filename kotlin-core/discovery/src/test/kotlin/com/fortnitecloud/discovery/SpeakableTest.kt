@@ -7,7 +7,7 @@ class SpeakableTest {
     @Test
     fun `the reference line reads as one sentence`() {
         val result = ModeResult(
-            code = EpicModes.BLITZ_ROYALE_SOLO,
+            code = "playlist_forbiddenfruitnobuildbrsolo",
             title = "Blitz Royale",
             teamSize = 1,
             maxPlayers = 32,
@@ -19,7 +19,7 @@ class SpeakableTest {
 
     @Test
     fun `a code without a player count says only what it knows`() {
-        val result = ModeResult(code = EpicModes.RELOAD, title = "Reload")
+        val result = ModeResult(code = "experience_reload", title = "Reload")
 
         assertEquals("Reload", result.speakable)
     }

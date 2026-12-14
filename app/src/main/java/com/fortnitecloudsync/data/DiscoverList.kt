@@ -1,6 +1,5 @@
 package com.fortnitecloudsync.data
 
-import com.fortnitecloud.discovery.EpicModes
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.SurfaceEntry
 import java.util.Locale
@@ -102,11 +101,12 @@ data class DiscoverRefresh(val panels: List<DiscoverPanel>, val note: String)
  * The result of a refresh that brought no panels.
  *
  * A good list from before stays: a failed refresh never throws it away. With no
- * list at all the app shows its own modes and says so.
+ * list at all the screen draws no rows and says the read failed, and it offers
+ * Try again. There is no list inside the app to fall back to.
  */
 fun afterFailedRefresh(kept: List<DiscoverPanel>): DiscoverRefresh =
     if (kept.isEmpty()) {
-        DiscoverRefresh(emptyList(), DiscoverList.FALLBACK_SENTENCE)
+        DiscoverRefresh(emptyList(), DiscoverList.FAILED_SENTENCE)
     } else {
         DiscoverRefresh(kept, DiscoverList.REFRESH_FAILED_SENTENCE)
     }
@@ -137,9 +137,15 @@ sealed class DiscoverTap {
  */
 object DiscoverList {
 
-    /** Said when the live list cannot be read. One sentence, no code and no status. */
-    const val FALLBACK_SENTENCE =
-        "Fortnite's live mode list could not be loaded. Showing the app's own modes."
+    /**
+     * Said when the live list cannot be read and nothing is on screen. One
+     * sentence, no code and no status, and no list of the app's own to show.
+     */
+    const val FAILED_SENTENCE =
+        "Fortnite's live mode list could not be loaded. Tap Try again."
+
+    /** The control that asks Fortnite for the list once more. */
+    const val TRY_AGAIN = "Try again"
 
     /**
      * Said when a Refresh failed but the list from before is still on screen. The
@@ -255,18 +261,20 @@ object DiscoverList {
     }
 
     /**
-     * The mode's name: the links record first, then a mode the app already knows,
-     * then the code made readable. The raw code is never the name.
+     * The mode's name, from the reply alone: the record's own title, then the words
+     * for an island that gave none.
+     *
+     * The app fills in no gap. A row the reply did not name says it has no name, so
+     * no name he hears was made up by this app.
      */
     fun titleOf(code: String, record: ModeResult?): String {
         record?.title?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-        EpicModes.byCode(code)?.name?.let { return it }
         if (DiscoverRow.isIslandCode(code)) return ISLAND_NAME
         // A mnemonic is a code, not a name. A row with no real title says so.
         return UNNAMED_ROW
     }
 
-    /** A code as words: `playlist_forbiddenfruitnobuildbrsolo` becomes a readable name. */
+    /** A panel name as words: a panel code is only used when the reply gave no display name. */
     fun spokenName(code: String): String {
         val bare = code
             .removePrefix("playlist_")
