@@ -81,16 +81,18 @@ class LogScreenTest {
     }
 
     @Test
-    fun there_is_one_copy_button_and_both_screens_use_it() {
+    fun there_is_one_copy_button_and_the_log_screen_uses_it() {
         // The Log screen draws the one button; it must not draw a second copy of its own.
         assertTrue("the log screen does not use the one copy button", screen().contains("CopyLogButton("))
         assertFalse(
             "the log screen has its own copy button again",
             screen().contains("setText(AnnotatedString")
         )
-        assertTrue("the login screen does not use the one copy button", login().contains("CopyLogButton("))
+        // The sign-in screen draws no log list, so it has no copy control either. The
+        // whole log stays in Settings, behind its own row, with the one copy button.
+        assertFalse("the sign-in screen offers the copy control again", login().contains("CopyLogButton("))
         assertFalse(
-            "the login screen has its own clipboard code again",
+            "the sign-in screen has its own clipboard code again",
             login().contains("setPrimaryClip")
         )
         // One sentence, in one place, so the two screens cannot drift apart.

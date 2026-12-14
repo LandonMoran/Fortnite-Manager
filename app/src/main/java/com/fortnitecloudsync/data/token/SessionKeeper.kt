@@ -10,6 +10,10 @@ import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.PartyException
 import com.fortnitecloudsync.eosparties.PartyTransport
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** What a saved sign-in turned out to be. */
 enum class SignInProof {
@@ -67,7 +71,9 @@ class SessionKeeper(
     private val clientSecret: String = EPIC_CLIENT_SECRET,
     private val deploymentId: String = EosPartyApi.FORTNITE_DEPLOYMENT_ID,
     private val now: () -> Long = System::currentTimeMillis,
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    /** The hard limit on one launch check. Tests make it short; the app uses 15 seconds. */
+    private val proveLimitMs: Long = PROVE_LIMIT_MS
 ) {
 
     /** The last Epic sign-in failure, as one sentence TalkBack can read. Null when there was none. */
@@ -200,6 +206,44 @@ class SessionKeeper(
      * no answer does not clear anything: the sign-in is only unproved.
      */
     fun prove(): SignInProof {
+        // The check makes up to three blocking calls (the saved key, the refresh token
+        // and the verify), and one blocked call never returns on its own. A coroutine
+        // timeout cannot stop a blocked call either, so the check runs on its own
+        // thread and this waits at most [proveLimitMs] for it. Past that the check is
+        // given up on: the sign-in is only unproved, never ended, and the screen says
+        // so in one line instead of holding the button for ever.
+        val done = CountDownLatch(1)
+        val answer = AtomicReference<SignInProof?>(null)
+        val abandoned = AtomicBoolean(false)
+        val worker = Thread({
+            try {
+                answer.set(proveOnThisThread(abandoned))
+            } catch (e: Throwable) {
+                // A check that fails proves nothing, and must never close the app.
+            } finally {
+                done.countDown()
+            }
+        }, "launch-check")
+        worker.isDaemon = true
+        worker.start()
+
+        val finished = try {
+            done.await(proveLimitMs, TimeUnit.MILLISECONDS)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        if (!finished) {
+            // A late answer is thrown away, and nothing it says may clear the sign-in.
+            abandoned.set(true)
+            log("Launch check: Epic did not answer in ${proveLimitMs / 1000} seconds.")
+            return SignInProof.UNREACHABLE
+        }
+        return answer.get() ?: SignInProof.UNREACHABLE
+    }
+
+    /** The check itself. [abandoned] is set when [prove] gave up, so no clear happens late. */
+    private fun proveOnThisThread(abandoned: AtomicBoolean): SignInProof {
         endedSentence = null
         if (!hasSignIn()) {
             lastFailure = null
@@ -207,6 +251,7 @@ class SessionKeeper(
         }
         val token = epicToken() ?: return when (lastFailure) {
             SIGN_IN_AGAIN, SIGN_IN_DEVICE_DEAD -> {
+                if (abandoned.get()) return SignInProof.UNREACHABLE
                 // Kept before the clear, so the sign-in screen can say why.
                 endedSentence = lastFailure
                 signOut()
@@ -231,6 +276,7 @@ class SessionKeeper(
                     log("Launch check: the saved key answered with a new token.")
                     SignInProof.WORKING
                 } else {
+                    if (abandoned.get()) return SignInProof.UNREACHABLE
                     log("Launch check: the saved key did not answer. The sign-in is cleared.")
                     signOut()
                     SignInProof.REJECTED
@@ -497,6 +543,9 @@ class SessionKeeper(
         const val VERIFY_PATH = "/account/api/oauth/verify"
         const val EXPIRY_MARGIN_MS = 60_000L
         const val DEFAULT_ACCESS_SECONDS = 7_200L
+
+        /** The longest one launch check may take. Epic normally answers in under a second. */
+        const val PROVE_LIMIT_MS = 15_000L
 
         /** Epic answered that the saved sign-in is not valid any more. */
         const val SIGN_IN_AGAIN = "Your saved Epic sign-in is no longer valid. Sign in again."
