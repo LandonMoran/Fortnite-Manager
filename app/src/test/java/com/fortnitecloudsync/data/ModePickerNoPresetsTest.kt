@@ -35,16 +35,21 @@ class ModePickerNoPresetsTest {
 
     @Test
     fun the_mode_list_files_hold_no_preset_code_or_mode_name() {
+        // Battle Royale is the one exception, and it lives in its own table in
+        // DiscoverList.kt: Epic merged it into one entry and does not send it in the
+        // Discover reply, so the app has to hold its eight pair codes. Every other
+        // file here holds no code of its own.
         val files = listOf(
-            "com/fortnitecloudsync/data/DiscoverList.kt",
             "com/fortnitecloudsync/data/DiscoverFeed.kt",
             "com/fortnitecloudsync/data/ModeSwitch.kt",
             "com/fortnitecloudsync/data/ShellTabs.kt",
             "com/fortnitecloudsync/ui/ModeDiscoverList.kt",
+            "com/fortnitecloudsync/ui/ModeTabScreen.kt",
             "com/fortnitecloudsync/ui/HomeScreen.kt"
         )
         val presetCodes = listOf(
             "playlist_nobuildbr_",
+            "playlist_default",
             "playlist_forbiddenfruitnobuildbr",
             "experience_br",
             "experience_reload"
@@ -54,6 +59,31 @@ class ModePickerNoPresetsTest {
             for (code in presetCodes) {
                 assertFalse("$name holds the preset code $code", text.contains(code))
             }
+        }
+    }
+
+    @Test
+    fun the_battle_royale_codes_live_in_one_file_and_nowhere_else() {
+        val pairCodes = BattleRoyale.pairs.map { it.code }
+        assertEquals("one code for each Battle Royale pair", 7, pairCodes.size)
+
+        val others = mainSources().filter { it.name != "DiscoverList.kt" }
+        for (file in others) {
+            val text = file.readText()
+            for (code in pairCodes) {
+                assertFalse("${file.name} holds the code $code", text.contains(code))
+            }
+        }
+
+        // The one file that holds them names every pair once.
+        val table = File("src/main/java/com/fortnitecloudsync/data/DiscoverList.kt").readText()
+        for (code in pairCodes) {
+            val literal = Regex("\"" + Regex.escape(code) + "\"")
+            assertEquals(
+                "DiscoverList.kt names $code once",
+                1,
+                literal.findAll(table).count()
+            )
         }
     }
 

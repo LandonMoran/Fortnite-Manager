@@ -12,6 +12,8 @@ import com.fortnitecloudsync.data.AppBackend
 import com.fortnitecloudsync.data.AppSettings
 import com.fortnitecloudsync.data.AppSettingsStore
 import com.fortnitecloudsync.data.AuthRepository
+import com.fortnitecloudsync.data.BattleRoyale
+import com.fortnitecloudsync.data.BattleRoyalePair
 import com.fortnitecloudsync.data.ChangeGate
 import com.fortnitecloudsync.data.ChangeRequest
 import com.fortnitecloudsync.data.ChangeTarget
@@ -547,6 +549,79 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
      */
     fun switchToDiscover(row: DiscoverRow) {
         openTarget(row)
+    }
+
+    /**
+     * One tap on a Battle Royale team size.
+     *
+     * The pair names its own playlist code and its own team size, so no team-size
+     * question is asked and Fill and privacy are left as they are. The code goes on
+     * the launch link, and then the party record is read back for that same code:
+     * the change is only said to have taken when the party itself carries it.
+     */
+    fun startBattleRoyale(pair: BattleRoyalePair) {
+        if (!changeGate.begin()) {
+            speak(ChangeGate.LOADING)
+            return
+        }
+        launchWithLoading {
+            try {
+                val account = Session.accountId()
+                val api = partyApi() ?: return@launchWithLoading
+                val report = withContext(Dispatchers.IO) {
+                    ModeSwitch(
+                        tokenProvider = { Session.launchToken() },
+                        failure = { Session.launchFailureSentence() }
+                    ).launchCode(pair.code, pair.team.key, pair.modeName)
+                }
+                logDetail("Battle Royale ${pair.mode.name} ${pair.team.key}: ${report.detail}")
+                speak(report.spoken)
+                if (!report.ok) return@launchWithLoading
+                // The proof is the party record, not the reply: the code has to be
+                // the one the party carries now.
+                val held = withContext(Dispatchers.IO) { readPartyCodeNow(api, account) }
+                when {
+                    held == null -> speak(BattleRoyale.NOT_READ)
+                    held.equals(pair.code, ignoreCase = true) -> {
+                        speak(BattleRoyale.confirmed(pair))
+                        usual = UsualMode(
+                            code = pair.code,
+                            name = pair.modeName,
+                            teamKey = pair.team.key,
+                            fill = usual.fill
+                        )
+                        _state.value = _state.value.copy(usualMode = usual)
+                        if (settings.vibrateOnSwitch) vibrate()
+                    }
+                    else -> speak(BattleRoyale.notHeld(pair))
+                }
+                afterModeSwitch()
+            } finally {
+                changeGate.end()
+            }
+        }
+    }
+
+    /**
+     * The playlist code the party record carries now, read up to four times.
+     *
+     * The game writes its own record a moment after the launch link reaches it, so
+     * a first read that names no code is not a failure. Null means no read answered
+     * a party at all, which is said as not read.
+     */
+    private fun readPartyCodeNow(api: EosPartyApi, account: String?): String? {
+        var last: String? = null
+        repeat(4) { attempt ->
+            val state = runCatching { FetchPartyState(api).state() }.getOrNull() ?: return last
+            partyState = state
+            val code = state.party?.let {
+                PartyStatusLine.playlistCode(it, account.orEmpty())
+            }
+            last = code
+            if (code != null) return code
+            if (attempt < 3) Thread.sleep(900)
+        }
+        return last
     }
 
     /** Says which kind of target it is, then starts that target's own steps. */

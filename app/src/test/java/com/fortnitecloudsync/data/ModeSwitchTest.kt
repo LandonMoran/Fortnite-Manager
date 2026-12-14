@@ -80,13 +80,16 @@ class ModeSwitchTest {
 
     @Test
     fun one_post_with_an_empty_object_and_a_spoken_result() {
-        val transport = FakeTransport(200 to LINKS_SQUAD, 200 to NOTIFIED)
+        // A Battle Royale pair code carries its own team size, and the links
+        // service holds no record of it (a 404, proved live on 2026-12-14), so the
+        // pair is one POST and no links read.
+        val transport = FakeTransport(200 to NOTIFIED)
         val result = ModeSwitch({ TOKEN }, transport)
             .launchCode("playlist_nobuildbr_squad", "squad", "Zero Build")
         assertTrue(result.ok)
         assertEquals("Epic told the game to switch. The lobby should change now.", result.spoken)
-        assertEquals(2, transport.requests.size)
-        val post = transport.requests[1]
+        assertEquals("one POST only", 1, transport.requests.size)
+        val post = transport.requests[0]
         assertEquals("POST", post.method)
         assertTrue(post.url.endsWith("/launch/link/playlist_nobuildbr_squad"))
         assertEquals("{}", post.body)

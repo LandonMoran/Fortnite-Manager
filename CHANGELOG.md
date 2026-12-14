@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.60] - 2026-12-14
+
+The Mode tab now starts the way Discover does: Battle Royale is the top row, one
+entry, and a tap walks down to Build or Zero Build and then to a team size.
+
+- **Battle Royale is the first row of the Mode tab, as one entry.** Epic did some
+stuff where they merged it into one little entry, so the tab shows one row named
+Battle Royale and does not start on a Creative panel.
+- **A tap on Battle Royale gives Build, then Zero Build.** A tap on one of those
+gives the team sizes that mode has, in Fortnite's order: Solo, Duos, Trios and
+Squads for Build, and Solo, Duos and Squads for Zero Build.
+- **A tap on a team size starts that exact pair.** Each pair sends its own playlist
+code, and the party record is read back for that same code before the change is
+said to have taken.
+- **Every step has one Back row, and the phone's back gesture goes up one step.**
+- **The Creative list is still under the entry,** in Epic's order, with the same
+rows and the same one-tap start.
+
 ## [1.0.59] - 2026-12-14
 
 Eighteen fixes from the fault hunt: three app crashes, nine dead ends that said

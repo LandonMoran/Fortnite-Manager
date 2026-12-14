@@ -88,6 +88,291 @@ data class DiscoverRow(
     }
 }
 
+/**
+ * The two Battle Royale modes Epic now shows under the one Battle Royale entry.
+ *
+ * Epic merged Battle Royale into one entry, and the game offers Build and Zero
+ * Build inside it. The order is Build first, then Zero Build.
+ */
+enum class BattleRoyaleMode(val label: String) {
+    BUILD("Build"),
+    ZERO_BUILD("Zero Build")
+}
+
+/**
+ * One Battle Royale pair: a mode and a team size, with the playlist code that
+ * starts exactly that pair.
+ *
+ * The mode and the team size are both in the code, so one code starts one pair.
+ * [modeName] is the name the party record gives that code, and it is the name a
+ * change speaks.
+ */
+data class BattleRoyalePair internal constructor(
+    val mode: BattleRoyaleMode,
+    val team: TeamSize,
+    val code: String
+) {
+
+    /** The name the party record gives this code: `Battle Royale` or `Zero Build`. */
+    val modeName: String get() = BattleRoyale.modeName(mode)
+
+    /** The whole mode said in a row: `Battle Royale Build` or `Zero Build`. */
+    val fullName: String get() = BattleRoyale.fullName(mode)
+
+    /** The word on the row: `Solo`, `Duos`, `Trios` or `Squads`. */
+    val label: String get() = BattleRoyale.teamLabel(team)
+
+    /** One short line: the team size, the mode, and what a tap does. */
+    val spoken: String get() = "$label, $fullName. Choose this to start it."
+}
+
+/**
+ * Battle Royale, as Epic shows it now: one entry, then Build and Zero Build, then
+ * the team sizes that mode offers, each with its own playlist code.
+ *
+ * Epic does not send Battle Royale in its Discover reply, and the links service
+ * holds no record of these playlist codes, so the eight codes live here and
+ * nowhere else. A code is used only for the pair it names: a tap on Duos sends
+ * the Duos code, never another size.
+ */
+object BattleRoyale {
+
+    /** The one name Epic gives the merged entry. */
+    const val NAME = "Battle Royale"
+
+    /** The one sentence for the merged entry: what a tap opens. */
+    const val ENTRY_SPOKEN = "Battle Royale. Opens Build and Zero Build."
+
+    /** Said for a mode row: the mode, then the sizes its own codes cover. */
+    fun modeSpoken(mode: BattleRoyaleMode): String =
+        "${mode.label}. Opens ${sizesSpoken(teamsFor(mode))}."
+
+    /** Build and Zero Build, in that order. */
+    val modes: List<BattleRoyaleMode> = listOf(BattleRoyaleMode.BUILD, BattleRoyaleMode.ZERO_BUILD)
+
+    /** Every team size each mode has a code for, in Fortnite's order. */
+    private val teamsByMode = mapOf(
+        BattleRoyaleMode.BUILD to listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO, TeamSize.SQUAD),
+        // Zero Build has no Trios: no live code names that pair.
+        BattleRoyaleMode.ZERO_BUILD to listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.SQUAD)
+    )
+
+    /** The playlist code of each pair. One code, one mode, one team size. */
+    private val codes = mapOf(
+        (BattleRoyaleMode.BUILD to TeamSize.SOLO) to "playlist_defaultsolo",
+        (BattleRoyaleMode.BUILD to TeamSize.DUO) to "playlist_defaultduo",
+        (BattleRoyaleMode.BUILD to TeamSize.TRIO) to "playlist_defaulttrios",
+        (BattleRoyaleMode.BUILD to TeamSize.SQUAD) to "playlist_defaultsquad",
+        (BattleRoyaleMode.ZERO_BUILD to TeamSize.SOLO) to "playlist_nobuildbr_solo",
+        (BattleRoyaleMode.ZERO_BUILD to TeamSize.DUO) to "playlist_nobuildbr_duo",
+        (BattleRoyaleMode.ZERO_BUILD to TeamSize.SQUAD) to "playlist_nobuildbr_squad"
+    )
+
+    /** The pairs, in Fortnite's order: Build first, then Zero Build. */
+    val pairs: List<BattleRoyalePair> = modes.flatMap { mode ->
+        teamsFor(mode).mapNotNull { team -> pair(mode, team) }
+    }
+
+    /** The team sizes [mode] has a code for, in Fortnite's order. */
+    fun teamsFor(mode: BattleRoyaleMode?): List<TeamSize> =
+        teamsByMode[mode] ?: emptyList()
+
+    /** The pair for one mode and one size, or null when that pair has no code. */
+    fun pair(mode: BattleRoyaleMode?, team: TeamSize): BattleRoyalePair? {
+        val key = mode ?: return null
+        val code = codes[key to team] ?: return null
+        return BattleRoyalePair(key, team, code)
+    }
+
+    /**
+     * The pair a playlist code starts, or null when the code is not one of ours.
+     *
+     * The party record carries the code in either case, so the lookup ignores
+     * case: `Playlist_DefaultSolo` finds the same pair as `playlist_defaultsolo`.
+     */
+    fun pairOf(code: String?): BattleRoyalePair? {
+        val key = code?.trim()?.lowercase(Locale.US) ?: return null
+        if (key.isEmpty()) return null
+        return pairs.firstOrNull { it.code == key }
+    }
+
+    /** True when [code] is one of the eight Battle Royale playlist codes. */
+    fun isPairCode(code: String?): Boolean = pairOf(code) != null
+
+    /** `Battle Royale` for Build, `Zero Build` for Zero Build. */
+    fun modeName(mode: BattleRoyaleMode?): String = when (mode) {
+        BattleRoyaleMode.BUILD -> NAME
+        BattleRoyaleMode.ZERO_BUILD -> "Zero Build"
+        null -> NAME
+    }
+
+    /** The mode said with its own word: `Battle Royale Build`, `Zero Build`. */
+    fun fullName(mode: BattleRoyaleMode?): String = when (mode) {
+        BattleRoyaleMode.BUILD -> "$NAME Build"
+        BattleRoyaleMode.ZERO_BUILD -> "Zero Build"
+        null -> NAME
+    }
+
+    /** The word on a team row: `Solo`, `Duos`, `Trios`, `Squads`. */
+    fun teamLabel(team: TeamSize): String = when (team) {
+        TeamSize.SOLO -> "Solo"
+        TeamSize.DUO -> "Duos"
+        TeamSize.TRIO -> "Trios"
+        TeamSize.SQUAD -> "Squads"
+    }
+
+    /**
+     * The one line said when the party record carries this pair's own code:
+     * `Battle Royale Build, Squads. The party holds it now.`
+     */
+    fun confirmed(pair: BattleRoyalePair): String =
+        "${pair.fullName}, ${pair.label}. The party holds it now."
+
+    /**
+     * Said when the party record carries a different code after the launch: what
+     * happened, and what he can do.
+     */
+    fun notHeld(pair: BattleRoyalePair): String =
+        "${pair.fullName}, ${pair.label} did not take. " +
+            "The party still holds another mode, so try again."
+
+    /** Said when the party could not be read back, so nothing is claimed. */
+    const val NOT_READ =
+        "The change is not confirmed. The party could not be read back, so say Refresh the party."
+
+    /** The one line the Back row reads: where it goes. */
+    fun backSpoken(nav: ModeNav): String = when (nav.step) {
+        ModeStep.TEAMS -> "Back to Build and Zero Build."
+        ModeStep.MODES -> "Back to Battle Royale."
+        ModeStep.ROOT -> ""
+    }
+
+    /** The heading a step shows, or empty at the top. */
+    fun heading(nav: ModeNav): String = when (nav.step) {
+        ModeStep.ROOT -> ""
+        ModeStep.MODES -> "$NAME, Build and Zero Build"
+        ModeStep.TEAMS -> fullName(nav.mode) + ", " + sizesSpoken(teamsFor(nav.mode))
+    }
+
+    private fun sizesSpoken(teams: List<TeamSize>): String = when (teams.size) {
+        0 -> "no team size"
+        1 -> teamLabel(teams[0])
+        2 -> "${teamLabel(teams[0])} and ${teamLabel(teams[1])}"
+        else -> teams.dropLast(1).joinToString(", ") { teamLabel(it) } +
+            " and " + teamLabel(teams.last())
+    }
+}
+
+/** Which step of the Battle Royale entry is open. */
+enum class ModeStep { ROOT, MODES, TEAMS }
+
+/**
+ * The step the Mode tab is on, and the mode whose team sizes it lists.
+ *
+ * The tab is three steps deep at most: the list, then Build and Zero Build, then
+ * the team sizes of one mode. [back] goes one step up and never past the top, so
+ * the Back row is never a dead end.
+ */
+data class ModeNav(val step: ModeStep = ModeStep.ROOT, val mode: BattleRoyaleMode? = null) {
+
+    /** A tap on the Battle Royale entry. */
+    fun openBattleRoyale(): ModeNav =
+        if (step == ModeStep.ROOT) ModeNav(ModeStep.MODES) else this
+
+    /** A tap on Build or Zero Build. */
+    fun openMode(chosen: BattleRoyaleMode): ModeNav =
+        if (step == ModeStep.MODES) ModeNav(ModeStep.TEAMS, chosen) else this
+
+    /** A tap on Back: one step up, and no further. */
+    fun back(): ModeNav = when (step) {
+        ModeStep.ROOT -> this
+        ModeStep.MODES -> ModeNav(ModeStep.ROOT)
+        ModeStep.TEAMS -> ModeNav(ModeStep.MODES)
+    }
+
+    /** True when there is a step to go back to. */
+    val canGoBack: Boolean get() = step != ModeStep.ROOT
+
+    /** The step as one saved word, so a rotation keeps the place he was in. */
+    fun encode(): String = when (step) {
+        ModeStep.ROOT -> "root"
+        ModeStep.MODES -> "modes"
+        ModeStep.TEAMS -> "teams:" + mode?.name?.lowercase(Locale.US).orEmpty()
+    }
+
+    companion object {
+        /** The step a saved word names, and the top of the tab for anything else. */
+        fun decode(text: String?): ModeNav {
+            val saved = text?.trim()?.lowercase(Locale.US).orEmpty()
+            return when {
+                saved == "modes" -> ModeNav(ModeStep.MODES)
+                saved.startsWith("teams:") -> {
+                    val mode = BattleRoyaleMode.values().firstOrNull {
+                        it.name.lowercase(Locale.US) == saved.removePrefix("teams:")
+                    }
+                    if (mode == null) ModeNav() else ModeNav(ModeStep.TEAMS, mode)
+                }
+                else -> ModeNav()
+            }
+        }
+    }
+}
+
+/** One row of the Mode tab, in the order it is drawn. */
+sealed class ModeRow {
+
+    /** The one merged Battle Royale entry. It is the first row of the tab. */
+    data object BattleRoyaleEntry : ModeRow()
+
+    /** `Build` or `Zero Build`, under the entry. */
+    data class BattleRoyaleModeRow(val mode: BattleRoyaleMode) : ModeRow()
+
+    /** One team size of one mode, with its own code. */
+    data class TeamRow(val pair: BattleRoyalePair) : ModeRow()
+
+    /** The one row that goes a step back. */
+    data object Back : ModeRow()
+
+    /** A Creative panel heading, with the number of rows under it. */
+    data class PanelHeading(val heading: String, val count: Int) : ModeRow()
+
+    /** One Creative row, exactly as the list already shows it. */
+    data class Creative(val row: DiscoverRow) : ModeRow()
+}
+
+/**
+ * The rows of the Mode tab for one step.
+ *
+ * The top step is the Battle Royale entry first, then Fortnite's own panels, in
+ * Epic's order, with every Creative row in its own place. The two steps under it
+ * hold the Battle Royale choices alone, and every one of them ends in one Back
+ * row, so a screen reader can always go up one step.
+ */
+object ModeList {
+
+    fun rows(nav: ModeNav, panels: List<DiscoverPanel>): List<ModeRow> = when (nav.step) {
+        ModeStep.ROOT -> buildList {
+            add(ModeRow.BattleRoyaleEntry)
+            for (panel in panels) {
+                add(ModeRow.PanelHeading(panel.heading, panel.rows.size))
+                panel.rows.forEach { add(ModeRow.Creative(it)) }
+            }
+        }
+
+        ModeStep.MODES -> buildList {
+            BattleRoyale.modes.forEach { add(ModeRow.BattleRoyaleModeRow(it)) }
+            add(ModeRow.Back)
+        }
+
+        ModeStep.TEAMS -> buildList {
+            BattleRoyale.teamsFor(nav.mode).forEach { team ->
+                BattleRoyale.pair(nav.mode, team)?.let { add(ModeRow.TeamRow(it)) }
+            }
+            add(ModeRow.Back)
+        }
+    }
+}
+
 /** One panel of the Discover page: the heading Fortnite gives, and its rows in order. */
 data class DiscoverPanel(
     val heading: String,
