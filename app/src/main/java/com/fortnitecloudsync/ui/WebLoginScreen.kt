@@ -1,16 +1,17 @@
 package com.fortnitecloudsync.ui
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
-import android.os.Message
 import android.os.SystemClock
 import android.webkit.CookieManager
-import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -49,9 +51,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.fortnitecloud.epic.codeFromAuthUrl
 import com.fortnitecloud.epic.isRedirectEndpoint
@@ -75,15 +75,15 @@ private const val JS_READ_PAGE = "(function(){" +
     "var s=(document.documentElement&&document.documentElement.outerHTML)||'';" +
     "return JSON.stringify({t:t,s:s});})();"
 
-/** What the page reader saw, in words that never hold a sign-in code. */
+/** What the page reader saw, for the log only. Never drawn and never holds a code. */
 private fun readWords(text: String, source: String): String =
     "${text.length} characters of text and ${source.length} of source"
 
-/** The sentences of the sign-in screen, in one place. */
+/** The few words the screen says, in one place. */
 private object SignInWordsOnScreen {
     const val LEAVE = "Leave sign-in and go back to the app. This stops the Epic sign-in."
     const val LEAVE_TEXT = "Leave sign-in"
-    const val COPY = "Copy the sign-in steps"
+    const val COPY = CopyLogWords.LABEL
     const val WAITING = "Finish signing in on Epic's page. The app carries on by itself."
     const val SIGNING_IN = "Signing in to Epic. Wait for the app."
 }
@@ -152,32 +152,15 @@ fun WebLoginScreen(
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.setSupportMultipleWindows(true)
-            settings.javaScriptCanOpenWindowsAutomatically = true
+            // No new windows: the WebView keeps the page it was given. A new-window handler
+            // that hands this same WebView to the popup replaces its content with a blank
+            // popup, which is what left this screen empty in 1.0.50.
+            settings.setSupportMultipleWindows(false)
             // Present as a normal mobile Chrome browser (not an "; wv" WebView) so
             // Epic serves its standard mobile login page.
             settings.userAgentString =
                 "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/120.0.0.0 Mobile Safari/537.36"
-
-            webChromeClient = object : WebChromeClient() {
-                /**
-                 * A sign-in with Google, Apple or Facebook asks for a new window. FA11y loads
-                 * that page in the same window, because a new window here would go nowhere and
-                 * leave him on a page that does nothing.
-                 */
-                override fun onCreateWindow(
-                    view: WebView?,
-                    isDialog: Boolean,
-                    isUserGesture: Boolean,
-                    resultMsg: Message?
-                ): Boolean {
-                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                    transport.webView = view
-                    resultMsg.sendToTarget()
-                    return true
-                }
-            }
 
             webViewClient = object : WebViewClient() {
                 // The page currently being read. A new page load makes an older reader stop,
@@ -296,7 +279,7 @@ fun WebLoginScreen(
                         } else {
                             val text = page.optString("t", "")
                             val source = page.optString("s", "")
-                            step("Epic's page says: ${readWords(text, source)}.")
+                            step("Epic's page was read: ${readWords(text, source)}.")
                             ask(view, url, text, source)
                         }
                         if (codePage) {
@@ -399,16 +382,30 @@ fun WebLoginScreen(
                     IconButton(onClick = { leave() }) {
                         Icon(Icons.Default.Close, contentDescription = SignInWordsOnScreen.LEAVE)
                     }
+                },
+                actions = {
+                    // The steps log stays, for a report. It is copied, never drawn.
+                    IconButton(onClick = {
+                        val clipboard =
+                            context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(
+                            ClipData.newPlainText(
+                                CopyLogWords.CLIP_LABEL,
+                                steps.joinToString("\n")
+                            )
+                        )
+                        Toast.makeText(context, CopyLogWords.COPIED, Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(
+                            Icons.Default.ContentCopy,
+                            contentDescription = SignInWordsOnScreen.COPY
+                        )
+                    }
                 }
             )
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Text(
-                text = "Epic's own sign-in page. It signs in your Epic account.",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-            )
             banner?.let { message ->
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
@@ -456,28 +453,13 @@ fun WebLoginScreen(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
-            // The last step, so a helper can see it, and the two controls that never go away.
-            if (steps.isNotEmpty()) {
-                Text(
-                    text = steps.last(),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite }
-                )
-            }
+            // One control under the page, always there: the way out.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CopyLogButton(messages = steps.toList())
                 Button(
                     onClick = { leave() },
                     modifier = Modifier

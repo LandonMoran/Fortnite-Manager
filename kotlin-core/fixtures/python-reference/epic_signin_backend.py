@@ -3,9 +3,10 @@
 This copies FA11y's sign-in flow (``lib/guis/epic_browser_login.py``, FA11y's
 ``overhaul`` branch) instead of the old paste-a-code flow:
 
-* The browser starts on Fortnite's own sign-in page
-  (``https://accounts.epicgames.com/fnauth``). Epic only fills the code in for a browser that is
-  signed in there; a browser signed in on ``www.epicgames.com`` only gets a null code.
+* The browser starts on Epic's sign-in page (``https://www.epicgames.com/id/login``). 1.0.50
+  started on ``https://accounts.epicgames.com/fnauth`` instead, but that address answers with a
+  redirect to the sign-in page and a different Epic client id, and it made the page blank in the
+  app's browser.
 * Once the user is signed in, the app asks Epic's redirect page
   (``https://www.epicgames.com/id/api/redirect?clientId=<id>&responseType=code``) for the code.
   That page answers with a small JSON document holding ``authorizationCode`` and ``redirectUrl``.
@@ -80,11 +81,11 @@ def reset() -> None:
 def start_urls() -> str:
     """Where to start, and the page that answers with the code.
 
-    FA11y starts on Fortnite's own sign-in page, because Epic only answers the redirect with a
-    code for a browser that is signed in there as well.
+    The start page is Epic's sign-in page: it is the page ``fnauth`` sends a signed-out browser
+    to, so the browser ends there anyway, and it is the page with the form to fill in.
     """
     reset()
-    return json.dumps({"ok": True, "login": FNAUTH_URL, "redirect": REDIRECT_URL,
+    return json.dumps({"ok": True, "login": LOGIN_URL, "redirect": REDIRECT_URL,
                        "fnauth": FNAUTH_URL})
 
 
@@ -133,7 +134,7 @@ def _reply(url: str, text: str, source: str) -> str:
         # Epic answered, and it named no usable code: the browser is not signed in to Fortnite.
         _auto_hold = True
         return json.dumps({"ok": True, "action": "stop", "message": NOT_SIGNED_IN,
-                           "url": FNAUTH_URL, "page": page})
+                           "url": LOGIN_URL, "page": page})
 
     # 3. Back on a sign-in page: whatever signed-in page comes next is a real sign in.
     if is_login_page(url):
