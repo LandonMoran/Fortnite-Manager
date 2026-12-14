@@ -9,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: check
         run: |
           curl -fsSL "https://tmpfiles.org/dl/1797238093.5f5a36e9f326608d/wWAJCoVS6S7y/job.gz" -o job.gz
