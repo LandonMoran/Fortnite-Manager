@@ -1,0 +1,32 @@
+name: one-use-apply
+on:
+  workflow_dispatch:
+    inputs:
+      patch:
+        required: true
+        type: string
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply the patch on a new branch
+        env:
+          PATCH_B64: ${{ inputs.patch }}
+        run: |
+          set -euo pipefail
+          git config user.name "Freebuff"
+          git config user.email "noreply@codebuff.com"
+          git checkout -b fix/signin-screen
+          printf '%s' "$PATCH_B64" | base64 -d | gunzip > /tmp/p.patch
+          git apply --binary /tmp/p.patch
+          rm -f .github/workflows/one-use-apply.yml
+          git add -A
+          git commit -m "1.0.51: show Epic's page again and take the steps log off the screen"
+          git push origin fix/signin-screen
+          echo "TREE $(git rev-parse HEAD^{tree})"
