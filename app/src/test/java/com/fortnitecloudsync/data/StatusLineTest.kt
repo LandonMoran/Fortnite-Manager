@@ -5,6 +5,8 @@ import com.fortnitecloudsync.eosparties.PartyInfo
 import com.fortnitecloudsync.eosparties.PartyMember
 import com.fortnitecloudsync.eosparties.PartyState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -261,6 +263,32 @@ class StatusLineTest {
         )
         val line = PartyStatusLine.text(state, ME, UsualMode())
         assertTrue(line, line.contains("Fill on."))
+    }
+
+    /**
+     * A party with an id and no member record is not a party of one: nobody was
+     * read. It used to be counted as 1, so the line said a size the reply never
+     * gave.
+     */
+    @Test
+    fun a_party_with_no_member_record_says_the_size_is_not_known() {
+        val state = PartyState(
+            party = PartyInfo(
+                id = "0aefa610574d4af3a7584b3cdd533182-60067245-default",
+                leaderId = ME,
+                memberIds = emptyList(),
+                chatConversationId = "",
+                members = emptyList(),
+                meta = mapOf("Default:PlaylistName_s" to "experience_br")
+            ),
+            invites = emptyList(),
+            joinRequests = emptyList()
+        )
+        val line = PartyStatusLine.text(state, ME, UsualMode())
+        assertNull("a party with no member record must not have a size", PartyStatusLine.partySize(state.party!!))
+        assertTrue(line, line.contains("The party size is not known."))
+        assertFalse("a size the reply never gave was spoken: $line", line.contains("Party of one"))
+        assertFalse("a team size was taken from a size that was never read: $line", line.contains("Solos"))
     }
 
     @Test

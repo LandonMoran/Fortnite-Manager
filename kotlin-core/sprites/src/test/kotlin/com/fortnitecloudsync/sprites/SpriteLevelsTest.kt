@@ -37,7 +37,18 @@ class SpriteLevelsTest {
     fun a_his_sprite_at_zero_xp_is_level_one() {
         // The ceiling is said only when the catalogue gave it. Without it the
         // line says the level and no top level at all.
-        assertEquals("Water Sprite, level 1, not mastered.", SpritesText.sprite("Water Sprite", 1, false))
-        assertEquals("Water Sprite, level 1 of 4, not mastered.", SpritesText.sprite("Water Sprite", 1, false, 4))
+        assertEquals(
+            "Water Sprite, level 1, $WORKED_OUT, not mastered.",
+            SpritesText.sprite("Water Sprite", 1, false)
+        )
+        assertEquals(
+            "Water Sprite, level 1 of 4, $WORKED_OUT, not mastered.",
+            SpritesText.sprite("Water Sprite", 1, false, 4)
+        )
+    }
+
+    private companion object {
+        /** The app's own words for where a Sprite's level comes from. */
+        const val WORKED_OUT = "worked out by this app from the Sprite XP it read"
     }
 }

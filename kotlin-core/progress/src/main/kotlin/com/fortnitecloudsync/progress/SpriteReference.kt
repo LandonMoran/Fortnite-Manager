@@ -48,9 +48,17 @@ object SpritesText {
     /** Said while the one call runs. */
     const val READING = "Reading the Sprite list."
 
-    /** How many Sprites this season holds, counted from the reply. */
-    fun countLine(count: Int): String =
-        if (count == 1) "1 Sprite in Infinite Season 1." else "$count Sprites in Infinite Season 1."
+    /**
+     * How many Sprites this season holds, counted from the reply.
+     *
+     * The season name is the one the reply gave, in the reply's own words. No
+     * season name is typed here: with no name the line says `this season`, so a
+     * season the app never read is never said.
+     */
+    fun countLine(count: Int, season: String?): String {
+        val where = season?.trim()?.takeIf { it.isNotEmpty() }?.let { "in $it" } ?: "this season"
+        return if (count == 1) "1 Sprite $where." else "$count Sprites $where."
+    }
 
     /**
      * One card, in one breath:
@@ -133,13 +141,22 @@ object SpritesText {
             "each level needs, so no XP number is said."
     }
 
-    /** What Sprite Dust is, and how a mastery changes it. */
-    const val DUST = "Sprite Dust is what you spend to summon a Sprite. " +
-        "A mastered Sprite costs half as much to summon."
+    /**
+     * What Sprite Dust is, and how a mastery changes it.
+     *
+     * This is the app's own reference note. `half` is not in any reply, so the
+     * note says where it comes from instead of reading as Epic's answer.
+     */
+    const val DUST = "This app's own reference note, not Epic's: Sprite Dust is what " +
+        "you spend to summon a Sprite. A mastered Sprite costs half as much to summon."
 
-    /** What a Gizmo is, and when it ends. */
-    const val GIZMOS = "A Gizmo is a one-use item. Hold the pickaxe button to open the " +
-        "Gizmo wheel. A Gizmo expires at the end of the season."
+    /**
+     * What a Gizmo is, and when it ends. This is the app's own reference note, not
+     * a fact from a reply, so it says so.
+     */
+    const val GIZMOS = "This app's own reference note, not Epic's: a Gizmo is a one-use " +
+        "item. Hold the pickaxe button to open the Gizmo wheel. A Gizmo expires at the " +
+        "end of the season."
 
     fun grouped(value: Int): String = String.format(Locale.US, "%,d", value)
 }

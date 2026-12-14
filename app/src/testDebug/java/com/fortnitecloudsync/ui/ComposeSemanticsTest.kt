@@ -3,6 +3,7 @@ package com.fortnitecloudsync.ui
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +23,9 @@ import com.fortnitecloudsync.data.OwnedSpriteGroupLine
 import com.fortnitecloudsync.data.OwnedSpriteLine
 import com.fortnitecloudsync.data.OwnedSpritesActions
 import com.fortnitecloudsync.data.OwnedSpritesUiState
+import com.fortnitecloudsync.data.model.FortniteSetting
+import com.fortnitecloudsync.data.model.SettingChoice
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -294,5 +298,46 @@ class ComposeSemanticsTest {
         )
         row.assertIsDisplayed()
         rule.onNodeWithText("Peely").assertDoesNotExist()
+    }
+
+    @Test
+    fun the_copy_log_button_says_its_sentence_once() {
+        rule.setContent { CopyLogButton(messages = listOf("Line one.", "Line two.")) }
+        rule.onNodeWithContentDescription(CopyLogWords.LABEL).assertIsDisplayed()
+        // The short words drawn on the button are cleared, so they are not a
+        // second thing said after the sentence.
+        rule.onNodeWithText(CopyLogWords.SHORT).assertDoesNotExist()
+    }
+
+    @Test
+    fun a_settings_choice_is_one_focus_stop() {
+        val setting = FortniteSetting(
+            id = "Graphics/MotionBlur",
+            section = "Graphics",
+            key = "MotionBlur",
+            label = "Motion blur",
+            description = "",
+            showDescription = false,
+            kind = "choice",
+            value = "Off",
+            choices = listOf(
+                SettingChoice(value = "On", label = "On"),
+                SettingChoice(value = "Off", label = "Off")
+            ),
+            gameDefault = null,
+            min = 0.0,
+            max = 0.0,
+            step = 1.0,
+            decimals = 0,
+            changed = false
+        )
+        rule.setContent {
+            ChoiceSettingDialog(setting = setting, onApply = { _, _ -> }, onDismiss = {})
+        }
+        // The row is the choice: it carries the name and the state.
+        rule.onNodeWithContentDescription("Off. Selected.").assertIsDisplayed()
+        rule.onNodeWithContentDescription("On. Choose this value.").assertIsDisplayed()
+        // The drawn circle is not a second stop that fires the same change.
+        assertEquals(0, rule.onAllNodes(isSelectable()).fetchSemanticsNodes().size)
     }
 }

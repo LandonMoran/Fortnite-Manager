@@ -38,8 +38,8 @@ class SpriteViewsTest {
         assertEquals(listOf("Chapter 7 Season 3, 2 Sprites"), groups.map { it.heading })
         assertEquals(
             listOf(
-                "Fire Sprite, level 1, not mastered.",
-                "Water Sprite, level 1, not mastered."
+                "Fire Sprite, level 1, $WORKED_OUT, not mastered.",
+                "Water Sprite, level 1, $WORKED_OUT, not mastered."
             ),
             groups[0].sprites.map { it.sentence }
         )
@@ -66,8 +66,8 @@ class SpriteViewsTest {
         )
         assertEquals(
             listOf(
-                "Mystery, level 1, not mastered.",
-                "Old Sock, level 5, mastered."
+                "Mystery, level 1, $WORKED_OUT, not mastered.",
+                "Old Sock, level 5, $WORKED_OUT, mastered."
             ),
             groups.last().sprites.map { it.sentence }
         )
@@ -95,8 +95,8 @@ class SpriteViewsTest {
         assertEquals(listOf("Sprites the catalogue did not name, 2 Sprites"), groups.map { it.heading })
         assertEquals(
             listOf(
-                "Spitfire, level 1, not mastered.",
-                "Water, level 1, not mastered."
+                "Spitfire, level 1, $WORKED_OUT, not mastered.",
+                "Water, level 1, $WORKED_OUT, not mastered."
             ),
             groups.single().sprites.map { it.sentence }
         )
@@ -145,6 +145,11 @@ class SpriteViewsTest {
         assertEquals("1 Sprite", SpritesText.countSprites(1))
         assertEquals("2 Sprites in 1 group.", SpritesText.allCount(2, 1))
         assertEquals("7 Sprites in 3 groups.", SpritesText.allCount(7, 3))
+    }
+
+    private companion object {
+        /** The app's own words for where a Sprite's level comes from. */
+        const val WORKED_OUT = "worked out by this app from the Sprite XP it read"
     }
 }
 

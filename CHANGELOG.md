@@ -2,6 +2,52 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.54] - 2026-12-14
+
+Sixteen truth fixes, one line each. Every number, name, size and state now comes
+from a read, or says it is the app's own reference, or says it is not known. The
+sign-in screen, the Epic code read, the settings editor save path and everything
+1.0.52 and 1.0.53 changed are untouched.
+
+- **The Home level now says how old it is.** It says "Level 23. Updated 4 minutes
+  ago.", in the same words the Quests tab uses, so a number from an hour ago is
+  never said as now.
+- **A party with no member record says the size is not known.** A party that had
+  an id and no players used to be said as "1 player." It now says the size is not
+  known.
+- **The mode picker says whose team list it is.** It says "This app's own list of
+  team sizes", because that list is typed into the app, not read from Epic.
+- **A quest with no count says the count is not known.** A text record with no
+  count used to become a target of 1, so one completion said "1 of 1.
+  Completed." Now it says the count is not known and never calls the quest done.
+- **The saved copy of a quest text keeps a missing count missing.** It used to
+  become 0 and the target was dropped. It now stays not known, the same way.
+- **"Resets soon" says it is the app's own rule.** The heading says the quest is
+  due within two days by this app's rule, and the time left still comes only from
+  the expiry time Epic sent.
+- **"A level costs 80,000 XP" says it is the app's figure.** The line now ends
+  "That is this app's own reference figure, not Epic's."
+- **The Sprite level says the app worked it out.** Each Sprite line now says
+  "worked out by this app from the Sprite XP it read", because the XP steps are
+  the app's own table.
+- **The Sprite season comes from the reply.** The count line says the season the
+  Sprite service named, and says "this season" when it named none.
+- **The Sprite Dust note says it is the app's own reference.** It opens "This
+  app's own reference note, not Epic's".
+- **The Gizmo note says the same.** It is the app's own reference note too.
+- **A setting you never saved is said as the app's default.** The Settings page
+  says "At its default, on" until you save a value, on the tabs and on the party
+  link switch on the Party tab.
+- **A Discover row with no team size says so.** It says the row does not name a
+  team size and that the app starts it with your saved size.
+- **The Copy log button is read once.** It said its long name and its short label.
+  Now it says its name once.
+- **A settings choice is one stop, not two.** The row and its circle both took
+  focus and both made the same change. The row is the only stop now.
+- **A refused Save, Discard, Open or Invite only says why.** Save says there is
+  nothing to save yet or to wait for the file, and the two who-can-join choices
+  say the party is not read yet.
+
 ## [1.0.53] - 2026-12-14
 
 Four faults fixed, one line each. The sign-in screen, the Epic code read, the

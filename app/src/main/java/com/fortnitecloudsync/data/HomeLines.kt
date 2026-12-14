@@ -16,13 +16,21 @@ object HomeLines {
     const val NOT_READ = "Not read yet."
 
     /**
-     * `Level 23.` from the profile's own text. A cap in the text (`23 of 200`) is
-     * removed: he asked for the plain number, because the cap is not a fact he can
-     * act on.
+     * `Level 23.` from the profile's own text, then how old the read is, in the
+     * same words the Quests tab uses: `Level 23. Updated 4 minutes ago.` A cap in
+     * the text (`23 of 200`) is removed: he asked for the plain number, because the
+     * cap is not a fact he can act on.
+     *
+     * The age is said because the level and the XP come from one read, and that
+     * read can be an hour old. A blank age adds nothing: the line then says only
+     * what it knows.
      */
-    fun level(text: String): String {
+    fun level(text: String, age: String = ""): String {
         val digits = Regex("[0-9][0-9,]*").find(text)?.value
-        return if (digits.isNullOrBlank()) "The level is not read yet." else "Level $digits."
+        if (digits.isNullOrBlank()) return "The level is not read yet."
+        val line = "Level $digits."
+        val said = age.trim()
+        return if (said.isBlank()) line else "$line $said"
     }
 
     /** `XP, 39,398.` from the profile's own number. */
@@ -76,14 +84,28 @@ object HomeLines {
         partyRead: Boolean,
         inParty: Boolean,
         partyCount: Int?,
-        leader: Boolean?
+        leader: Boolean?,
+        /** `Updated 4 minutes ago.` The age of the read, in the Quests tab's words. */
+        ageText: String = ""
     ): List<String> = listOf(
-        level(levelText),
+        level(levelText, ageText),
         xp(xpText),
         mode(statusLine, inParty, partyRead),
         connection(connectionLine),
         party(partyCount, leader, partyRead)
     )
+
+    /**
+     * One row of the Change the mode picker.
+     *
+     * The team sizes in it are the app's own typed list, not Epic's live mode
+     * list, so the row says whose list it is. A row that said `Team sizes: Solo,
+     * Duo` alone read as a fact from Epic.
+     */
+    fun modePickerRow(name: String, teams: List<String>): String =
+        "$name. This app's own list of team sizes: " +
+            teams.joinToString(", ") +
+            ". Choose it, then choose the team size."
 
     /** Every sentence in one text, each with its full stop kept. */
     private fun sentences(text: String): List<String> = text

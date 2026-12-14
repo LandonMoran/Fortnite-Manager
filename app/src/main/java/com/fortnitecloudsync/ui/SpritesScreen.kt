@@ -158,7 +158,9 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
             item { ReferenceLine(SpritesText.READING) }
         } else {
             item {
-                val count = SpritesText.countLine(season.cards.size)
+                // The season's name is the one the reply gave. No name here means
+                // the line says `this season`.
+                val count = SpritesText.countLine(season.cards.size, season.seasonLabel)
                 Text(
                     count,
                     style = MaterialTheme.typography.bodyMedium,

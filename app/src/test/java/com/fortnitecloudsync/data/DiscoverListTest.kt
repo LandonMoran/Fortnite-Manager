@@ -171,6 +171,32 @@ class DiscoverListTest {
     }
 
     @Test
+    fun a_row_that_names_no_team_size_says_the_saved_size_is_used() {
+        val row = DiscoverList.panels(
+            listOf(entry("Playlist", "Playlists", "playlist_blitz", 12_000)),
+            mapOf("playlist_blitz" to record("playlist_blitz", "Blitz Royale"))
+        ).single().rows.single()
+
+        assertNull("the row names no size", row.teamKey)
+        assertEquals(
+            "Blitz Royale, 12 thousand players playing now. Choose this mode to switch to it. " +
+                "The row does not name a team size, so this app starts it with your saved " +
+                "size, Duos.",
+            DiscoverList.rowSpoken(row, savedTeam = "duo")
+        )
+
+        // A row that names its own size never hears these words.
+        val solo = DiscoverList.panels(
+            listOf(entry("Playlist", "Playlists", "playlist_other", 900)),
+            mapOf("playlist_other" to record("playlist_other", "Other Mode", team = 1))
+        ).single().rows.single()
+        assertFalse(
+            "a row with its own size was told about the saved one",
+            DiscoverList.rowSpoken(solo, savedTeam = "duo").contains("does not name")
+        )
+    }
+
+    @Test
     fun a_tap_on_a_playlist_launches_its_code_and_team() {
         val entries = listOf(entry("Playlist", "Playlists", "playlist_blitz", 12_000))
         val records = mapOf("playlist_blitz" to record("playlist_blitz", "Blitz Royale", team = 4))

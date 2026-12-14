@@ -10,6 +10,9 @@ package com.fortnitecloudsync.progress
  *
  * `book_xp` is XP inside the level, not a season total. The remainder is
  * `cost - book_xp`, and the next level is `book_level + 1`.
+ *
+ * The cost is this app's own reference figure, taken from the Fortnite Wiki. No
+ * reply from Epic carries it, so the sentence that says it says so.
  */
 object LevelXpCost {
 
@@ -30,8 +33,10 @@ object LevelXpText {
     fun remaining(xpLeft: Int, nextLevel: Int): String =
         "${ProgressText.grouped(xpLeft)} XP to level $nextLevel."
 
-    /** `A level costs 80,000 XP this season.` */
-    fun cost(cost: Int): String = "A level costs ${ProgressText.grouped(cost)} XP this season."
+    /** `A level costs 80,000 XP this season. That is this app's own reference figure, not Epic's.` */
+    fun cost(cost: Int): String =
+        "A level costs ${ProgressText.grouped(cost)} XP this season. " +
+            "That is this app's own reference figure, not Epic's."
 
     /** Said instead of a number when a read does not fit the flat rule. */
     const val UNKNOWN = "XP to the next level is not known right now."

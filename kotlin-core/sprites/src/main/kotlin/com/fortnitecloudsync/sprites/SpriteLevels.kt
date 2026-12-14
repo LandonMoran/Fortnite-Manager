@@ -34,6 +34,13 @@ object SpriteLevels {
     /** The XP a Sprite holds at the start of each level, index 0 being level 1. */
     val XP_TO_REACH: List<Int> = runningTotal(XP_PER_LEVEL)
 
+    /**
+     * The level of a Sprite at some XP.
+     *
+     * This is the app's own arithmetic on the typed table above, never a level
+     * the reply named: the reply carries XP and no steps. The sprite line says so
+     * in its own words, so the level is never heard as Epic's number.
+     */
     fun level(xp: Int): Int {
         val safe = if (xp < 0) 0 else xp
         var level = 1

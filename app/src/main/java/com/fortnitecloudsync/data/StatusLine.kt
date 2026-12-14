@@ -59,7 +59,9 @@ object PartyStatusLine {
         val size = partySize(party)
         // The mode comes from the party's playlist and from nowhere else. A party
         // that names no known playlist says so, instead of a remembered mode.
-        val teamWord = named?.second ?: if (named != null) teamFromSize(size) else ""
+        // A party record with no member record says no size, so it also says no
+        // team size: the size it would take one from was never read.
+        val teamWord = named?.second ?: if (named != null && size != null) teamFromSize(size) else ""
         // Fill comes from the live party and from nowhere else. A party that does
         // not say is said as not known, never as a saved value.
         val fill = fillSetting(party, selfAccountId)
@@ -113,17 +115,21 @@ object PartyStatusLine {
     }
 
     /**
-     * The party size, counting each account once.
+     * The party size, counting each account once, or null when the record names no
+     * player at all.
      *
      * The members list and the ids list are both read, because a record may hold a
      * player in one and not the other. The union is distinct, so the count is never
      * larger than the number of real players.
+     *
+     * A party with an id and no member record is not a party of one: nobody was
+     * read. It used to be counted as 1, which said a size the reply never gave.
      */
-    fun partySize(party: PartyInfo): Int {
+    fun partySize(party: PartyInfo): Int? {
         val accounts = (party.memberIds + party.members.map { it.accountId })
             .filter { it.isNotBlank() }
             .distinct()
-        return accounts.size.takeIf { it > 0 } ?: 1
+        return accounts.size.takeIf { it > 0 }
     }
 
     /**
@@ -200,8 +206,9 @@ object PartyStatusLine {
         null -> "Fill not known"
     }
 
-    /** `2` -> `Party of two`; a larger party keeps its number. */
-    private fun partyWord(size: Int): String = when (size) {
+    /** `2` -> `Party of two`; a larger party keeps its number; null says so. */
+    private fun partyWord(size: Int?): String = when (size) {
+        null -> "The party size is not known"
         1 -> "Party of one"
         2 -> "Party of two"
         3 -> "Party of three"

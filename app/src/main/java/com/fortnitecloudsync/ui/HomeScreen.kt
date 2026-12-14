@@ -32,6 +32,7 @@ import com.fortnitecloudsync.data.ModeCatalog
 import com.fortnitecloudsync.data.ProgressActions
 import com.fortnitecloudsync.data.ProgressUiState
 import com.fortnitecloudsync.data.ShellTab
+import kotlinx.coroutines.delay
 
 /**
  * The Home tab. It says the state of his account in one fixed order: the level,
@@ -57,6 +58,15 @@ internal fun HomeTab(
     // The level and the XP come from the athena profile read, which is the same
     // read the Quests tab uses. One call, and only when nothing was read yet.
     LaunchedEffect(Unit) { progressActions.load() }
+    // The age of that read is kept true while Home is open, in the same words the
+    // Quests tab uses, so a read from ten minutes ago never reads as fresh.
+    LaunchedEffect(progress.loaded) {
+        if (!progress.loaded) return@LaunchedEffect
+        while (true) {
+            delay(30_000)
+            progressActions.refreshAge()
+        }
+    }
 
     val connection by ConnectionLine.line.collectAsStateWithLifecycle()
     val top = rememberTabTop()
@@ -73,7 +83,8 @@ internal fun HomeTab(
         partyRead = partyRead,
         inParty = inParty,
         partyCount = if (partyRead) state.partyMembers.size else null,
-        leader = if (partyRead) state.isLeader else null
+        leader = if (partyRead) state.isLeader else null,
+        ageText = progress.ageText
     )
 
     LazyColumn(
@@ -160,9 +171,10 @@ internal fun HomeTab(
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .semantics {
-                                    contentDescription = "${mode.name}. Team sizes: " +
-                                        mode.teams.joinToString(", ") { it.label } +
-                                        ". Choose it, then choose the team size."
+                                    contentDescription = HomeLines.modePickerRow(
+                                        mode.name,
+                                        mode.teams.map { it.label }
+                                    )
                                 }
                         ) { Text(mode.name) }
                     }

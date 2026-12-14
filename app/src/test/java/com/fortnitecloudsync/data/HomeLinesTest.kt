@@ -45,6 +45,57 @@ class HomeLinesTest {
         assertEquals("The level is not read yet.", HomeLines.level(""))
     }
 
+    /**
+     * The level and the XP come from one read, and that read can be an hour old.
+     * Home says the age in the Quests tab's own words, and a blank age adds
+     * nothing.
+     */
+    @Test
+    fun the_level_line_carries_how_old_the_read_is() {
+        assertEquals(
+            "Level 23. Updated 4 minutes ago.",
+            HomeLines.level("Level 23 of 200", "Updated 4 minutes ago.")
+        )
+        assertEquals(
+            "Level 23. This list is old. Updated 3 hours ago.",
+            HomeLines.level("Level 23", "This list is old. Updated 3 hours ago.")
+        )
+        assertEquals("Level 23.", HomeLines.level("Level 23", ""))
+        assertEquals(
+            "The level is not read yet.",
+            HomeLines.level("", "Updated 4 minutes ago.")
+        )
+    }
+
+    /** One read, one age: the age rides on the level line and the XP stays plain. */
+    @Test
+    fun the_age_is_said_once_on_the_level_line() {
+        val lines = HomeLines.all(
+            levelText = "Level 23 of 200",
+            xpText = "39,398 XP",
+            statusLine = "",
+            connectionLine = connection,
+            partyRead = true,
+            inParty = true,
+            partyCount = 3,
+            leader = true,
+            ageText = "Updated 2 minutes ago."
+        )
+        assertEquals("Level 23. Updated 2 minutes ago.", lines[0])
+        assertEquals("XP, 39,398.", lines[1])
+        assertEquals("Party, 3 players. You are the leader.", lines[4])
+    }
+
+    /** The picker's team sizes are the app's own typed list, and it says so. */
+    @Test
+    fun the_mode_picker_row_says_the_team_list_is_the_apps_own() {
+        assertEquals(
+            "Zero Build. This app's own list of team sizes: Solo, Duo, Trio, Squads. " +
+                "Choose it, then choose the team size.",
+            HomeLines.modePickerRow("Zero Build", listOf("Solo", "Duo", "Trio", "Squads"))
+        )
+    }
+
     @Test
     fun no_party_says_so_and_names_no_mode() {
         assertEquals("Mode, not in a party.", HomeLines.mode("", inParty = false, partyRead = true))

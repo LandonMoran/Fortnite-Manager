@@ -132,7 +132,11 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
                         panel.rows,
                         key = { row -> "row:${panel.heading}:${row.code}" }
                     ) { row ->
-                        DiscoverRowCard(row) { actions.switchDiscover(row) }
+                        // The size he plays now is passed in, so a row that names
+                        // none can say whose size it will use.
+                        DiscoverRowCard(row, savedTeam = state.usualMode.teamKey) {
+                            actions.switchDiscover(row)
+                        }
                     }
                 }
             }
@@ -152,8 +156,8 @@ internal fun startTeam(row: DiscoverRow, usualTeamKey: String): String =
 
 /** One Discover row. TalkBack reads the whole row as one sentence. */
 @Composable
-private fun DiscoverRowCard(row: DiscoverRow, onClick: () -> Unit) {
-    val spoken = DiscoverList.rowSpoken(row)
+private fun DiscoverRowCard(row: DiscoverRow, savedTeam: String?, onClick: () -> Unit) {
+    val spoken = DiscoverList.rowSpoken(row, savedTeam)
     Card(
         modifier = Modifier
             .fillMaxWidth()

@@ -210,8 +210,10 @@ fun SettingsScreen(
                             onClick = onDiscard,
                             enabled = state.settingsChanges.isNotEmpty() && !state.isLoading,
                             modifier = Modifier.semantics {
-                                contentDescription = "Discard all changes. The file returns to " +
-                                    "how it was downloaded."
+                                contentDescription = settingsDiscardName(
+                                    changes = state.settingsChanges.isNotEmpty(),
+                                    loading = state.isLoading
+                                )
                             }
                         ) { Text("Discard all changes") }
                         Spacer(Modifier.weight(1f))
@@ -219,8 +221,10 @@ fun SettingsScreen(
                             onClick = { showSaveDialog = true },
                             enabled = state.settingsChanges.isNotEmpty() && !state.isLoading,
                             modifier = Modifier.semantics {
-                                contentDescription =
-                                    "Save these settings to Epic. Close Fortnite first."
+                                contentDescription = settingsSaveName(
+                                    changes = state.settingsChanges.isNotEmpty(),
+                                    loading = state.isLoading
+                                )
                             }
                         ) { Text("Save these settings to Epic") }
                     }
@@ -414,4 +418,21 @@ private fun SettingsFilePicker(
             }
         }
     }
+}
+
+/**
+ * The name of the Save button, with the reason it cannot be pressed when it
+ * cannot. A disabled control that says nothing is a control he cannot explain.
+ */
+internal fun settingsSaveName(changes: Boolean, loading: Boolean): String = when {
+    loading -> "Save these settings to Epic. Wait for the settings file to finish loading."
+    !changes -> "Save these settings to Epic. There is nothing to save yet; change a setting first."
+    else -> "Save these settings to Epic. Close Fortnite first."
+}
+
+/** The name of the Discard button, with the same reason when it is refused. */
+internal fun settingsDiscardName(changes: Boolean, loading: Boolean): String = when {
+    loading -> "Discard all changes. Wait for the settings file to finish loading."
+    !changes -> "Discard all changes. There is nothing to discard yet."
+    else -> "Discard all changes. The file returns to how it was downloaded."
 }

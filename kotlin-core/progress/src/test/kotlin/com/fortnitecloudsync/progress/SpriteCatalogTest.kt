@@ -108,6 +108,20 @@ class SpriteCatalogTest {
     }
 
     @Test
+    fun the_season_name_is_the_replys_own_words() {
+        // The reply marks Ch8S1 as the season played now and calls it
+        // `Chapter 8 Season 1`. The read carries those words, so the screen never
+        // types a season name of its own.
+        assertEquals("Chapter 8 Season 1", season.seasonLabel)
+
+        val noWords = REPLY.replace("\"released\":\"Chapter 8 Season 1\",", "")
+        assertNull(
+            "a season name the reply did not give",
+            SpriteCatalog.read(noWords)?.seasonLabel
+        )
+    }
+
+    @Test
     fun only_this_seasons_sprites_are_kept() {
         assertEquals(listOf("Nox", "Fin"), season.cards.map { it.name })
         assertEquals(listOf(70, 79), season.cards.map { it.dexNumber })

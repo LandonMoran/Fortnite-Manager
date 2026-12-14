@@ -216,7 +216,10 @@ private fun SettingsChoiceTab(
 private fun CountdownSwitch() {
     val context = LocalContext.current
     var on by remember { mutableStateOf(CountdownSetting.isOn(context)) }
-    val stateWord = if (on) "On." else "Off."
+    var stored by remember { mutableStateOf(CountdownSetting.isStored(context)) }
+    // A switch he never saved is the app's default, and it says so.
+    val stateWord = AppSettings.switchWord(on, stored).replaceFirstChar { it.uppercase() } + "."
+    val stateSpoken = AppSettings.switchWord(on, stored)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -249,6 +252,7 @@ private fun CountdownSwitch() {
             onCheckedChange = { checked ->
                 on = checked
                 CountdownSetting.setOn(context, checked)
+                stored = true
             },
             modifier = Modifier
                 .heightIn(min = 48.dp)
@@ -258,7 +262,7 @@ private fun CountdownSwitch() {
                     contentDescription =
                         "Countdown speech. Say how many players are left in your match " +
                             "at fixed counts."
-                    stateDescription = if (on) "On" else "Off"
+                    stateDescription = stateSpoken
                 }
         )
     }
@@ -336,6 +340,7 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
             OnOffRow(
                 name = "the opening status line",
                 on = settings.announceStatusOnOpen,
+                stored = settings.isStored(AppSettings.ANNOUNCE_ON_OPEN),
                 onClick = { actions.announceOnOpen(!settings.announceStatusOnOpen) }
             )
         }
@@ -349,7 +354,11 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
                         selected = settings.resultDetail == detail,
                         spoken = SettingsVoice.sentence(
                             name = "Search result detail",
-                            value = detail.spoken,
+                            value = AppSettings.choiceWord(
+                                detail.spoken,
+                                current = settings.resultDetail == detail,
+                                stored = settings.isStored(AppSettings.RESULT_DETAIL)
+                            ),
                             change = "Double tap to change it to this"
                         ) + if (settings.resultDetail == detail) " Selected." else "",
                         onClick = { actions.resultDetail(detail) }
@@ -367,7 +376,11 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
                         selected = settings.pageSize == size,
                         spoken = SettingsVoice.sentence(
                             name = "Results per page",
-                            value = "$size",
+                            value = AppSettings.choiceWord(
+                                "$size",
+                                current = settings.pageSize == size,
+                                stored = settings.isStored(AppSettings.RESULTS_PER_PAGE)
+                            ),
                             change = "Double tap to change it to this"
                         ) + if (settings.pageSize == size) " Selected." else "",
                         onClick = { actions.resultsPerPage(size) }
@@ -381,6 +394,7 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
             OnOffRow(
                 name = "the mode switch question",
                 on = settings.askBeforeSwitch,
+                stored = settings.isStored(AppSettings.ASK_BEFORE_SWITCH),
                 onClick = { actions.askBeforeSwitch(!settings.askBeforeSwitch) }
             )
         }
@@ -395,6 +409,7 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
             OnOffRow(
                 name = "party join, leave, leader and ready speech",
                 on = settings.announceJoinLeave,
+                stored = settings.isStored(AppSettings.ANNOUNCE_JOIN_LEAVE),
                 onClick = { actions.announceJoinLeave(!settings.announceJoinLeave) }
             )
         }
@@ -409,6 +424,7 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
             OnOffRow(
                 name = "the switch vibration",
                 on = settings.vibrateOnSwitch,
+                stored = settings.isStored(AppSettings.VIBRATE_ON_SWITCH),
                 onClick = { actions.vibrateOnSwitch(!settings.vibrateOnSwitch) }
             )
         }
@@ -418,6 +434,7 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
             OnOffRow(
                 name = "the party link",
                 on = settings.partyLinkOn,
+                stored = settings.isStored(AppSettings.PARTY_LINK),
                 onClick = { actions.partyLink(!settings.partyLinkOn) }
             )
         }
@@ -431,7 +448,11 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
                         selected = settings.wording == wording,
                         spoken = SettingsVoice.sentence(
                             name = "Wording",
-                            value = wording.label,
+                            value = AppSettings.choiceWord(
+                                wording.label,
+                                current = settings.wording == wording,
+                                stored = settings.isStored(AppSettings.WORDING)
+                            ),
                             change = "Double tap to change it to this"
                         ) + if (settings.wording == wording) " Selected." else "",
                         onClick = { actions.wording(wording) }
@@ -482,13 +503,14 @@ private fun SettingLabel(title: String, value: String) {
 }
 
 @Composable
-private fun OnOffRow(name: String, on: Boolean, onClick: () -> Unit) {
+private fun OnOffRow(name: String, on: Boolean, stored: Boolean, onClick: () -> Unit) {
     val action = if (on) "Turn off $name" else "Turn on $name"
     // The name, the state, then what this row does: never a row that looks
-    // editable and does nothing.
+    // editable and does nothing. A value that was never saved is said as the
+    // app's default, not as a state he chose.
     val spoken = SettingsVoice.sentence(
         name = name.replaceFirstChar { it.uppercase() },
-        value = if (on) "On" else "Off",
+        value = AppSettings.switchWord(on, stored),
         change = if (on) "Double tap to turn it off" else "Double tap to turn it on"
     )
     OutlinedButton(

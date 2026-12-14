@@ -19,7 +19,12 @@ data class SpritesUiState(
     val cards: List<SpriteCard> = emptyList(),
     val loading: Boolean = false,
     val loaded: Boolean = false,
-    val failed: Boolean = false
+    val failed: Boolean = false,
+    /**
+     * The season's name in the reply's own words, or null when the reply named no
+     * season. The screen says `this season` when it is null, never a typed name.
+     */
+    val seasonLabel: String? = null
 )
 
 /**
@@ -64,7 +69,13 @@ object SpriteCatalogController {
                     api = null
                     _state.value = SpritesUiState(loading = false, loaded = false, failed = true)
                 } else {
-                    _state.value = SpritesUiState(cards = season.cards, loading = false, loaded = true, failed = false)
+                    _state.value = SpritesUiState(
+                        cards = season.cards,
+                        loading = false,
+                        loaded = true,
+                        failed = false,
+                        seasonLabel = season.seasonLabel
+                    )
                 }
             } catch (e: Exception) {
                 // No list, and no crash.

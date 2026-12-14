@@ -36,6 +36,16 @@ object CountdownSetting {
         return enabled
     }
 
+    /**
+     * True when he has saved this switch. False means it still holds the app's
+     * own default, so the screen says `At its default` instead of a state he
+     * never chose.
+     */
+    fun isStored(context: Context): Boolean {
+        attach(context)
+        return prefs?.contains(KEY) == true
+    }
+
     fun setOn(context: Context, on: Boolean) {
         attach(context)
         enabled = on

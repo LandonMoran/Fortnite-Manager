@@ -40,7 +40,46 @@ class AppSettingsTest {
             vibrateOnSwitch = true,
             wording = Wording.FRIENDLY
         )
-        assertEquals(written, AppSettings.from(written.toMap()))
+        val loaded = AppSettings.from(written.toMap())
+        assertEquals(written.toMap(), loaded.toMap())
+        assertEquals(written.toMap().keys, loaded.stored)
+    }
+
+    @Test
+    fun a_setting_he_never_saved_is_spoken_as_the_apps_default() {
+        // A fresh install has an empty store, so no key is his own value yet.
+        val fresh = AppSettings.from(emptyMap())
+        assertFalse(fresh.isStored(AppSettings.PARTY_LINK))
+        assertEquals("At its default, on", AppSettings.switchWord(fresh.partyLinkOn, stored = false))
+        assertEquals(
+            "At its default, off",
+            AppSettings.switchWord(fresh.askBeforeSwitch, stored = false)
+        )
+        assertEquals(
+            "Name, team size and players, at its default",
+            AppSettings.choiceWord(fresh.resultDetail.spoken, current = true, stored = false)
+        )
+
+        // A value he saved is said as it is, with no default in front of it.
+        val saved = AppSettings.from(mapOf(AppSettings.PARTY_LINK to "false"))
+        assertTrue(saved.isStored(AppSettings.PARTY_LINK))
+        assertFalse(saved.partyLinkOn)
+        assertEquals("Off", AppSettings.switchWord(saved.partyLinkOn, stored = true))
+        assertEquals(
+            "Name, team size and players",
+            AppSettings.choiceWord(saved.resultDetail.spoken, current = true, stored = true)
+        )
+
+        // A change made this session is his value, even before the next read.
+        val changed = AppSettings(partyLinkOn = false)
+        assertTrue(changed.isStored(AppSettings.PARTY_LINK))
+        assertEquals(
+            "Off",
+            AppSettings.switchWord(
+                changed.partyLinkOn,
+                stored = changed.isStored(AppSettings.PARTY_LINK)
+            )
+        )
     }
 
     @Test

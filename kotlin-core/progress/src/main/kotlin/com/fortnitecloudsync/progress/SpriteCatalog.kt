@@ -41,10 +41,18 @@ data class SpriteCard(
     val isStarter: Boolean
 )
 
-/** The current season's Sprites, and how many Sprites the whole reply carried. */
+/**
+ * The current season's Sprites, how many Sprites the whole reply carried, and the
+ * season's name in the reply's own words.
+ *
+ * [seasonLabel] is the `released` text of the season the reply marks as the one
+ * played now, such as `Chapter 8 Season 1`. It is null when the reply carries no
+ * words for the season, so the screen can say `this season` and never a typed name.
+ */
 data class SpriteSeason(
     val cards: List<SpriteCard>,
-    val replyTotal: Int
+    val replyTotal: Int,
+    val seasonLabel: String? = null
 )
 
 /**
@@ -105,10 +113,17 @@ object SpriteCatalog {
         if (entries.isEmpty()) return null
         val filter = season ?: markedSeason(entries) ?: return null
         val cards = ArrayList<SpriteCard>()
+        // The season's words come from the same reply, from the `released` text of
+        // its own entries. Nothing is typed in, so a season the reply does not name
+        // is said as `this season`.
+        var label: String? = null
         for (raw in entries) {
             val entry = Json.mapOrNull(raw) ?: continue
             val code = Json.text(entry["season"])?.trim()
             if (!code.equals(filter, ignoreCase = true)) continue
+            if (label == null) {
+                label = Json.text(entry["released"])?.trim()?.takeIf { it.isNotEmpty() }
+            }
             cards.add(card(entry) ?: continue)
         }
         val total = Numbers.int(root["count"]) ?: entries.size
@@ -116,7 +131,7 @@ object SpriteCatalog {
         // order the reply happens to use. A Sprite with no dex number goes last,
         // by name.
         cards.sortWith(compareBy({ it.dexNumber == 0 }, { it.dexNumber }, { it.name }))
-        return SpriteSeason(cards = cards, replyTotal = total)
+        return SpriteSeason(cards = cards, replyTotal = total, seasonLabel = label)
     }
 
     private fun card(entry: Map<String, Any?>): SpriteCard? {

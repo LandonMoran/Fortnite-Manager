@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -59,13 +61,13 @@ internal fun ChoiceSettingDialog(
                                 },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(
-                                selected = selected,
-                                onClick = {
-                                    onApply(setting.id, choice.value)
-                                    onDismiss()
-                                }
-                            )
+                            // The row above is the one control for this choice. The
+                            // circle is drawn only: it takes no click and its
+                            // semantics are cleared here, so one choice is never
+                            // landed on twice.
+                            Box(modifier = Modifier.clearAndSetSemantics { }) {
+                                RadioButton(selected = selected, onClick = null)
+                            }
                             Text(
                                 text = choice.label,
                                 style = MaterialTheme.typography.bodyMedium,

@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -70,7 +71,14 @@ fun CopyLogButton(
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(8.dp))
-        Text(CopyLogWords.SHORT, fontSize = 13.sp)
+        // The button's own name is the whole sentence. The short words drawn on
+        // it are cleared here, so TalkBack says the sentence once and never the
+        // short label after it.
+        Text(
+            CopyLogWords.SHORT,
+            fontSize = 13.sp,
+            modifier = Modifier.clearAndSetSemantics { }
+        )
     }
 }
 
