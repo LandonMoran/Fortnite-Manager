@@ -17,7 +17,7 @@ private class FillTransport(vararg answers: Pair<Int, String>) : EpicTransport {
     }
 }
 
-private const val ACCOUNT = "eb996fd7339542dbb00ffc511a8ba7fd"
+private const val ACCOUNT = "0123456789abcdef0123456789abcdef"
 private const val PARTY = "e5ebb42431c649b68887369cb5b3c3d4-60067245-default"
 private const val TOKEN = "TOKEN"
 

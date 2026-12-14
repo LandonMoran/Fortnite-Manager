@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private const val SELF = "eb996fd7339542dbb00ffc511a8ba7fd"
+private const val SELF = "0123456789abcdef0123456789abcdef"
 
 /** A party with one member (him, the leader) and the meta the test gives it. */
 private fun party(meta: Map<String, Any?>): PartyState = PartyState(

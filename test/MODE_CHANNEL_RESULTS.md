@@ -1,6 +1,6 @@
 # What the Fortnite client obeys when the mode is set from outside
 
-Live test, 2026-12-11. Account `eb996fd7339542dbb00ffc511a8ba7fd`,
+Live test, 2026-12-11. Account `0123456789abcdef0123456789abcdef`,
 party `0aefa610574d4af3a7584b3cdd533182-60067245-default`.
 Tool: `python3 test/mode_experiments.py` (see its docstring).
 

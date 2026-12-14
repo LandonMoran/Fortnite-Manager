@@ -4,6 +4,7 @@ import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.eosparties.PartyTransport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,6 +55,16 @@ class LoadoutGroupTest {
         assertEquals("AthenaCharacter:character_lethalpoison", slots[0].equippedItemId)
         assertEquals(listOf(LockerVariant("Material", "Lethal Poisons")), slots[0].customizations)
         assertEquals("AthenaBackpack:backpack_sizetribe", slots[1].equippedItemId)
+    }
+
+    @Test
+    fun a_reply_with_no_loadouts_gives_no_group_at_all() {
+        // An unreadable answer is not an empty locker: his account holds items.
+        assertNull(LockerGroup.parseOrNull("{}"))
+        assertNull(LockerGroup.parseOrNull("not json at all"))
+        assertNull(LockerGroup.parseOrNull("""{"loadouts":[]}"""))
+        // A loadouts map that is there but empty is a readable answer.
+        assertTrue(LockerGroup.parseOrNull("""{"loadouts":{}}""")!!.isEmpty)
     }
 
     @Test

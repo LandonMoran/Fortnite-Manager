@@ -16,7 +16,7 @@ private class ScriptedTransport(vararg answers: Pair<Int, String>) : EpicTranspo
     }
 }
 
-private const val ACCOUNT = "eb996fd7339542dbb00ffc511a8ba7fd"
+private const val ACCOUNT = "0123456789abcdef0123456789abcdef"
 private const val PARTY = "0aefa610574d4af3a7584b3cdd533182-60067245-default"
 private const val TOKEN = "TOKEN"
 

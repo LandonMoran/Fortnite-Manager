@@ -124,6 +124,16 @@ internal fun lockerPresetLines(presets: List<LockerPreset>): List<LockerPresetLi
         )
     }
 
+/**
+ * The profile record for one template id.
+ *
+ * The profile map is keyed by the item's guid, so asking it by template id always
+ * missed and an unarchive did nothing at all. The record is found by searching the
+ * values, and its own itemId is the guid the batch call needs.
+ */
+internal fun lockerProfileItem(profile: Map<String, ProfileItem>?, templateId: String): ProfileItem? =
+    profile?.itemFor(templateId)
+
 /** How many items the profile marks archived. */
 internal fun lockerArchivedCount(profile: Map<String, ProfileItem>?): Int =
     profile?.values?.count { it.archived } ?: 0

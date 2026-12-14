@@ -85,10 +85,24 @@ class LockerGroup(
         /** What the service says when a schema was never asked to shuffle. */
         const val DEFAULT_SHUFFLE = "DISABLED"
 
-        /** Read GET /active-loadout-group. A body with no loadouts is an empty group. */
-        fun parse(text: String): LockerGroup {
-            val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull() ?: return EMPTY
-            val loadouts = Json.mapOrNull(root["loadouts"]) ?: return EMPTY
+        /**
+         * Said when the reply holds no loadouts. His account always holds items,
+         * so an answer like that is a failed read, not an empty locker.
+         */
+        const val NOT_READ =
+            "Your loadout did not load, so nothing was changed. Refresh the locker and try again."
+
+        /**
+         * Read GET /active-loadout-group. Null when the reply holds no `loadouts`
+         * map: that is an unreadable answer, and it is not an empty locker.
+         *
+         * The parse used to answer an empty group for a reply like that, and one
+         * equip then wrote that empty group back: his skin, back bling, pickaxe,
+         * glider, contrail, shoes and aura went, and the backup copy was empty too.
+         */
+        fun parseOrNull(text: String): LockerGroup? {
+            val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull() ?: return null
+            val loadouts = Json.mapOrNull(root["loadouts"]) ?: return null
             val schemas = LinkedHashMap<String, List<LockerSlot>>()
             val shuffles = LinkedHashMap<String, String>()
             for ((schema, raw) in loadouts) {
@@ -114,6 +128,16 @@ class LockerGroup(
             }
             return LockerGroup(schemas, shuffles)
         }
+
+        /**
+         * The same read, for a caller that will write.
+         *
+         * A write replaces a whole schema, so an unreadable answer is refused with
+         * one sentence here, before a slot list is built from it and before the
+         * backup is saved. Nothing is sent.
+         */
+        fun parse(text: String): LockerGroup =
+            parseOrNull(text) ?: throw LockerException.fromMessage(null, NOT_READ)
 
         /**
          * The PUT body for one schema. The service replaces that schema whole, so

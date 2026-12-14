@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private const val ME = "eb996fd7339542dbb00ffc511a8ba7fd"
+private const val ME = "0f0e0d0c0b0a09080706050403020100"
 private const val FRIEND = "0123456789abcdef0123456789abcdef"
 
 private fun member(
