@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
@@ -110,12 +111,32 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
             // before any signed-in screen opens, because a stored token can be dead
             // while every stored field still looks right. The call is network work,
             // so it runs off the main thread.
-            _state.value = _state.value.copy(isLoading = true)
+            //
+            // The check never owns the sign-in button. It does not set `isLoading`, so
+            // the button stays tappable and keeps its own name while the check runs,
+            // and a blind user is never locked out of the only way in. If the check
+            // gives no answer at all, the one line below says so and the button still
+            // works.
             viewModelScope.launch {
                 // The store is read before the proof, so "the sign-in never started"
                 // and "the sign-in is gone" are never said with the same words.
                 val ready = Session.isReady()
-                val proof = withContext(Dispatchers.IO) { authRepository.startSession() }
+                val proof = withTimeoutOrNull(START_CHECK_LIMIT_MS) {
+                    withContext(Dispatchers.IO) { authRepository.startSession() }
+                }
+                if (proof == null) {
+                    // The check did not answer in time. The saved sign-in is kept, and
+                    // the screen says what to do. Nothing here can leave a spinner up.
+                    log(SignInWords.NOT_ANSWERED_YET)
+                    if (!_state.value.isAuthenticated) {
+                        _state.value = _state.value.copy(
+                            isLoading = false,
+                            signInLine = SignInWords.NOT_CHECKED,
+                            signInError = SignInWords.NOT_ANSWERED_YET
+                        )
+                    }
+                    return@launch
+                }
                 val signInLine = when {
                     !ready -> SignInWords.NOT_READY
                     // A stored key means Epic will not ask him for a code again.
@@ -160,6 +181,13 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
 
         companion object {
             const val SETTINGS_FILE_NAME = SETTINGS_FILE_NAME_VALUE
+
+            /**
+             * The longest the start check may hold anything up. Past this the screen says
+             * its one line, keeps the sign-in, and the Sign in button still works. The
+             * check itself gives up after `SessionKeeper.PROVE_LIMIT_MS`.
+             */
+            const val START_CHECK_LIMIT_MS = 20_000L
 
             /** A settings file the editor can open: ClientSettings*.Sav, except the Switch one. */
             fun isSettingsFile(name: String): Boolean =

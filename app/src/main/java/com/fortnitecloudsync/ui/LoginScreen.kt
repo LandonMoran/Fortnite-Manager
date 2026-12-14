@@ -2,7 +2,6 @@ package com.fortnitecloudsync.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,9 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -21,7 +17,6 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -30,37 +25,35 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.fortnitecloudsync.R
 
 /**
- * The sign-in screen: one way in, and one state line.
+ * The sign-in screen: what it is, one state line, and the one button.
+ *
+ * The sign-in steps are not drawn here. They stay in the Log screen in Settings,
+ * behind its own row, with its Copy control. This screen says one thing at a
+ * time, because it is heard, never seen.
  *
  * On a first run it says only that nobody is signed in yet. It never says a
  * sign-in ended, because nothing ended. The one sentence in [signInError] is
- * shown only when a saved sign-in really failed, and it says what to do next.
+ * shown only when a saved sign-in really failed, or when the start check gave no
+ * answer, and it says what to do next.
+ *
+ * The button is never disabled by the start check: a blind user must never be
+ * locked out of the only way in.
  */
 @Composable
 fun LoginScreen(
     onSignIn: () -> Unit,
     isLoading: Boolean,
-    statusMessages: List<String>,
     /** The one sentence a failed saved sign-in needs. Null when there is none. */
     signInError: String? = null
 ) {
-    val logListState = rememberLazyListState()
     val intro = stringResource(R.string.login_intro)
     val signInName = stringResource(R.string.login_button)
     val signingInName = stringResource(R.string.login_state_signing_in)
-
-    LaunchedEffect(statusMessages.size) {
-        if (statusMessages.isNotEmpty()) {
-            logListState.animateScrollToItem(statusMessages.size - 1)
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -159,43 +152,6 @@ fun LoginScreen(
                             stringResource(R.string.login_button),
                             modifier = Modifier.clearAndSetSemantics {}
                         )
-                    }
-                }
-            }
-        }
-
-        if (statusMessages.isNotEmpty()) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = stringResource(R.string.login_log_heading),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.semantics { heading() }
-                        )
-                        CopyLogButton(messages = statusMessages)
-                    }
-                    LazyColumn(state = logListState) {
-                        items(statusMessages) { message ->
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
                 }
             }

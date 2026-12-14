@@ -162,7 +162,6 @@ class MainActivity : ComponentActivity() {
                                     showWebLogin = true
                                 },
                                 isLoading = state.isLoading,
-                                statusMessages = state.statusMessages,
                                 signInError = state.signInError ?: sessionSentence
                             )
                         } else if (!check.working) {
