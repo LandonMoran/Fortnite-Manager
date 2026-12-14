@@ -77,8 +77,8 @@ class ShopAnswerTruthTest {
         assertTrue("a NotSent failure says so", (error as ShopException).nothingSent)
         assertTrue("no request went out", transport.sent.isEmpty())
         assertTrue(
-            "the sentence must not say the outcome is not known: ${error.message}",
-            !error.message.orEmpty().contains("I do not know")
+            "the sentence must not say the outcome is not known: ${error?.message}",
+            !error?.message.orEmpty().contains("I do not know")
         )
     }
 
