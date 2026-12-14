@@ -51,7 +51,9 @@ jobs:
         if: steps.have.outputs.already == 'false'
         run: |
           set -e
-          gunzip -f job.gz
+          gunzip -f -c job.gz > job.bundle
+          ls -l job.bundle
+          git bundle verify job.bundle
           git fetch ./job.bundle fix/friends-shop:refs/heads/fix/friends-shop
           git push origin refs/heads/fix/friends-shop:refs/heads/fix/friends-shop
           git --no-pager log --oneline -1 refs/heads/fix/friends-shop
