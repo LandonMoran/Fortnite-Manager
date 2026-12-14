@@ -1,9 +1,9 @@
 package com.fortnitecloud.epic
 
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 /**
  * Epic's page is unescaped even when the entity table files are not in the APK.
@@ -14,7 +14,7 @@ import org.junit.Test
  */
 class HtmlCoreEntityTest {
 
-    @After
+    @AfterEach
     fun restore() {
         Html.useCoreEntitiesOnlyForTest(false)
     }
