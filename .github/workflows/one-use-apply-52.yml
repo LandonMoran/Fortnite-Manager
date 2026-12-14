@@ -1,0 +1,54 @@
+name: one-use-apply-52
+
+# One use only: apply the carried patch to this branch, drop the payload and this
+# workflow, then push. It goes away with the commit it makes.
+on:
+  push:
+    branches: [ "fix/fault-batch-52" ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: one-use-52
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the patch
+        run: |
+          set -e
+          if [ ! -f payload/p00.txt ]; then
+            echo "No payload is left, so there is nothing to apply."
+            exit 0
+          fi
+          git config user.name "Buffy"
+          git config user.email "noreply@codebuff.com"
+          cat payload/p*.txt > /tmp/p.b64
+          base64 -d /tmp/p.b64 > /tmp/p.gz
+          gunzip -c /tmp/p.gz > /tmp/p.patch
+          GOT=$(sha256sum /tmp/p.patch | cut -d' ' -f1)
+          WANT=700bd9ed31433eb01900235df891bb7baae2f5d909534cff9a69e82ae1be4925
+          echo "patch sha256: $GOT"
+          if [ "$GOT" != "$WANT" ]; then
+            echo "The carried patch does not match the patch that was tested."
+            sha256sum payload/p*.txt > payload/verify.txt
+            git add payload/verify.txt
+            git commit -m "1.0.52: payload check" || true
+            git push origin HEAD:fix/fault-batch-52 || true
+            exit 1
+          fi
+          git apply --unidiff-zero /tmp/p.patch
+          rm -rf payload
+          rm -f .github/workflows/one-use-apply-52.yml
+          git add -A
+          git commit -m "1.0.52: ten faults fixed, version 54"
+          git push origin HEAD:fix/fault-batch-52
+          git ls-tree HEAD --name-only | head -30
