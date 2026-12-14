@@ -84,9 +84,14 @@ object PartyStatusLine {
     /**
      * The line when there is no party. No mode is said, because the party is the
      * only place a mode comes from.
+     *
+     * The friendly wording says the same fact in its own words, so the "Friendly
+     * lines" setting changes what he hears here too.
      */
-    fun noParty(usual: UsualMode, wording: Wording = Wording.SHORT): String =
-        "Mode, not in a party."
+    fun noParty(usual: UsualMode, wording: Wording = Wording.SHORT): String = when (wording) {
+        Wording.SHORT -> "Mode, not in a party."
+        Wording.FRIENDLY -> "You are not in a party. Join one and I will say the mode."
+    }
 
     /** `Mode, Zero Build Solos.` A party that names no known playlist says so. */
     fun modeLabel(modeName: String?, teamWord: String?): String {

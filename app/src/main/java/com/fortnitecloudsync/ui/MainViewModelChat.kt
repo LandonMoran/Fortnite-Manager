@@ -145,12 +145,15 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                         ?: target.friendId?.let { tools.chat.conversationIdOrNull(it) }
                     if (id == null) {
                         // No conversation yet: a first whisper starts it when he sends.
-                        return@runCatching Triple("", emptyList<ChatMessage>(), 0)
+                        // No record was read, so the unread count stays unknown.
+                        return@runCatching Triple("", emptyList<ChatMessage>(), null)
                     }
                     val type = if (partyChat) "party" else "dm"
                     val messages = tools.chat.messages(id, type)
+                    // A conversation the list does not name has no count to read,
+                    // so the count stays unknown. It is never said as 0.
                     val unread = tools.chat.conversations()
-                        .firstOrNull { it.id == id }?.unread ?: 0
+                        .firstOrNull { it.id == id }?.unread
                     Triple(id, messages, unread)
                 }
             }
@@ -187,10 +190,25 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
     }
 
     fun sendChat() {
-        val target = _state.value.chatTarget ?: return
-        val text = _state.value.chatText.trim()
-        if (text.isEmpty()) return
-        val tools = chatTools() ?: return
+        val state = _state.value
+        val target = state.chatTarget
+        val text = state.chatText.trim()
+        // A message with nowhere to go is never sent, so "Message sent." is never
+        // said for it. The screen says what stopped it instead.
+        val refusal = chatSendRefusal(
+            target = target,
+            text = text,
+            partyConversationId = target?.conversationId ?: state.chatConversationId,
+            partyRecipients = state.partyMembers.map { it.accountId }
+        )
+        if (refusal != null || target == null) {
+            speak(refusal ?: "No chat is open, so the message was not sent.")
+            return
+        }
+        val tools = chatTools() ?: run {
+            speak("You are not signed in, so the message was not sent.")
+            return
+        }
         val self = Session.accountId().orEmpty()
         _state.value = _state.value.copy(chatBusy = true)
         viewModelScope.launch {
@@ -205,6 +223,8 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                         // sent." is never said for it.
                         chatRecipientRefusal(recipients)?.let { throw ChatException(null, it) }
                         tools.chat.send(id, recipients, text, party = true)
+                        // A send that came back is the only thing that makes the
+                        // next line say the message left.
                     } else {
                         // A chat that already exists takes the normal route. A first
                         // message needs the game's whisper route.
@@ -238,6 +258,27 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
         return if (!said.isNullOrBlank()) said else
             "Chat could not be reached. Check your connection, then try again."
     }
+}
+
+/**
+ * Why a message cannot be sent: no open chat, no text, no party chat, or nobody
+ * in the party. Null means the message has somewhere to go, so it is sent.
+ *
+ * These are the words he hears instead of "Message sent." when nothing can
+ * leave.
+ */
+internal fun chatSendRefusal(
+    target: ChatTarget?,
+    text: String,
+    partyConversationId: String,
+    partyRecipients: List<String>
+): String? = when {
+    target == null -> "No chat is open, so the message was not sent."
+    text.isBlank() -> "There is no message yet, so nothing was sent."
+    // A whisper names its friend, so it always has a target.
+    target.friendId != null -> null
+    partyConversationId.isBlank() -> "There is no party chat yet, so the message was not sent."
+    else -> chatRecipientRefusal(partyRecipients)
 }
 
 /**

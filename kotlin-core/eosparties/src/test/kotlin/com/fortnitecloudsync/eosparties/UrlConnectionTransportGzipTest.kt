@@ -166,6 +166,43 @@ class UrlConnectionTransportGzipTest {
     }
 
     @Test
+    fun a_big_read_gets_a_longer_timeout_than_a_small_one() {
+        // A reply that takes two seconds: a small read is cut, a big read is kept.
+        val handler: (com.sun.net.httpserver.HttpExchange) -> Unit = { exchange ->
+            Thread.sleep(2_000)
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        val small = UrlConnectionTransport(readTimeoutMs = 400)
+        val first = serve(handler)
+        try {
+            val cut = runCatching {
+                small.send(PartyRequest(method = "GET", url = url(first), headers = emptyMap(), body = null))
+            }
+            assertTrue("a small read timeout did not cut a slow reply", cut.isFailure)
+        } finally {
+            first.stop(0)
+        }
+
+        val big = UrlConnectionTransport(readTimeoutMs = 20_000)
+        assertTrue(
+            "the big read timeout is not longer than the small one",
+            UrlConnectionTransport.BIG_READ_TIMEOUT_MS > UrlConnectionTransport.SMALL_READ_TIMEOUT_MS
+        )
+        val second = serve(handler)
+        try {
+            val kept = big.send(
+                PartyRequest(method = "GET", url = url(second), headers = emptyMap(), body = null)
+            )
+            assertEquals(200, kept.status)
+            assertEquals(body, kept.body)
+        } finally {
+            second.stop(0)
+        }
+    }
+
+    @Test
     fun an_error_reply_that_is_compressed_is_unzipped_too() {
         val error = """{"errorCode":"errors.com.epicgames.not_found"}"""
         val server = serve { exchange ->

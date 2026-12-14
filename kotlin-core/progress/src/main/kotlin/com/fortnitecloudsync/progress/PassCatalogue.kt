@@ -8,7 +8,8 @@ import java.util.Locale
 data class PassReward(
     val offerId: String,
     val currency: String,
-    val cost: Int,
+    /** The price, or null when the catalogue sent none. Null is never a zero. */
+    val cost: Int?,
     val isFree: Boolean,
     val itemName: String,
     val itemDescription: String,
@@ -29,7 +30,7 @@ data class PassReward(
     val costKnown: Boolean = true
 ) {
     /** A free reward, or one the catalogue priced at nothing, costs nothing. */
-    val freeForPlayer: Boolean get() = isFree || (costKnown && cost <= 0)
+    val freeForPlayer: Boolean get() = isFree || (costKnown && cost != null && cost <= 0)
 }
 
 // One group of rewards. The catalogue groups its rewards by set, and each
@@ -127,7 +128,9 @@ object SeasonPassCatalogue {
         return PassReward(
             offerId = offerId,
             currency = Json.text(offer["currency"]).orEmpty(),
-            cost = cost ?: 0,
+            // A missing cost stays missing: it is never stored as 0, and every
+            // row checks costKnown before it prints a cost.
+            cost = cost,
             // The flag is a JSON boolean in most replies, and a number or a word
             // in some, so it is read the way the profile reads its own flags.
             isFree = Numbers.flag(offer["isFreeReward"]) == true,

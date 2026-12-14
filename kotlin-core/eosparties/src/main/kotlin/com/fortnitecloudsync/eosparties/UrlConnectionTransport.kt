@@ -16,9 +16,15 @@ import java.util.zip.GZIPInputStream
 // 2026-12-13). Every call without gzip sends exactly the bytes it sent before,
 // so no request of the Python reference changes. The decode lives here, so no
 // caller has to know. A caller that sets its own Accept-Encoding keeps it.
+//
+// A big body also gets a longer read timeout than a small one. A small reply (a
+// party read, a chat line, a friend list) is due in [SMALL_READ_TIMEOUT_MS];
+// the shop catalog, the sprite catalogue and the sprite list are read whole, so
+// their caller passes [BIG_READ_TIMEOUT_MS] and a slow link is not cut at 20
+// seconds.
 class UrlConnectionTransport(
-    private val connectTimeoutMs: Int = 15_000,
-    private val readTimeoutMs: Int = 20_000
+    private val connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+    private val readTimeoutMs: Int = SMALL_READ_TIMEOUT_MS
 ) : PartyTransport {
 
     override fun send(request: PartyRequest): PartyResponse {
@@ -77,6 +83,19 @@ class UrlConnectionTransport(
     }
 
     companion object {
+        /** Time to reach the service at all. */
+        const val CONNECT_TIMEOUT_MS = 15_000
+
+        /** A small reply: one party read, one chat line, one friend list. */
+        const val SMALL_READ_TIMEOUT_MS = 20_000
+
+        /**
+         * A big reply, read whole: the 9,456,958-byte quest list, the 1.7 MB shop
+         * catalog, the 1.4 MB sprite catalogue. Two minutes covers a slow link
+         * that 20 seconds would cut, and the reply is asked for compressed.
+         */
+        const val BIG_READ_TIMEOUT_MS = 120_000
+
         const val ACCEPT_ENCODING = "Accept-Encoding"
         const val GZIP = "gzip"
 

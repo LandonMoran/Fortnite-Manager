@@ -40,7 +40,11 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
     private val _state = MutableStateFlow(OwnedSpritesUiState())
     val state: StateFlow<OwnedSpritesUiState> = _state.asStateFlow()
 
-    private val service = SpritesService(UrlConnectionTransport())
+    // The catalogue this read keeps is about 1.4 MB, so the read may take longer
+    // than a small call.
+    private val service = SpritesService(
+        UrlConnectionTransport(readTimeoutMs = UrlConnectionTransport.BIG_READ_TIMEOUT_MS)
+    )
     private var noticeSeq = 0L
 
     /** The one answer both views are drawn from. */

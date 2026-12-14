@@ -55,7 +55,8 @@ data class RewardRowLine(
     /** `free`, or the cost in stars or pass currency. */
     val priceText: String,
     val isFree: Boolean,
-    val cost: Int,
+    /** The price, or null when the catalogue sent none. Null is never a zero. */
+    val cost: Int?,
     val claimed: Boolean,
     /** Said only when it adds words the name does not hold. */
     val description: String,

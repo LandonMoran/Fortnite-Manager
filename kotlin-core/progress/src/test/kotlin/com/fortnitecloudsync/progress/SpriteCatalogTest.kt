@@ -15,7 +15,7 @@ import org.junit.Test
 // The reply carried 79 Sprites in all, across CH7S3, Ch7MS, Ch7S4 and Ch8S1.
 private const val REPLY = """
 {"status":200,"count":79,"data":[
- {"name":"Nox","dexNumber":70,"season":"Ch8S1","released":"Chapter 8 Season 1",
+ {"name":"Nox","dexNumber":70,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,
   "description":"All cooldown and recharge times are reduced! Reduction increases with each Level Up!",
   "summonCost":100,"isStarter":true,"rarity":{"displayValue":"Legendary"},
   "perks":[{"name":"Nox Haste","scaling":[
@@ -26,14 +26,14 @@ private const val REPLY = """
               {"variant":"I","name":"Infinite Nox","minInfiniteLevel":null,"infiniteLevels":null},
               {"variant":"SpecialEvent","name":"Nox (Out of Time)","minInfiniteLevel":null,"infiniteLevels":null}],
   "minInfiniteLevel":null,"maxInfiniteLevel":null,"infiniteLevels":null},
- {"name":"Fin","dexNumber":79,"season":"Ch8S1","released":"Chapter 8 Season 1",
+ {"name":"Fin","dexNumber":79,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,
   "description":"While you're an Infinite and at max level, you can equip 2 Infinite rarity items. Eliminating other Infinites levels this sprite up to max.",
   "summonCost":2000,"isStarter":false,"rarity":{"displayValue":"Mythic"},
   "perks":[{"name":"Surpassing Infinity","scaling":[]}],
   "variants":[{"variant":"Base","name":"Fin","minInfiniteLevel":null,"infiniteLevels":null},
               {"variant":"I","name":"Infinite Fin","minInfiniteLevel":10,"infiniteLevels":"10+"}],
   "minInfiniteLevel":null,"maxInfiniteLevel":null,"infiniteLevels":null},
- {"name":"Llama Sprite","dexNumber":12,"season":"CH7S3","released":"Chapter 7 Season 3",
+ {"name":"Llama Sprite","dexNumber":12,"season":"CH7S3","released":"Chapter 7 Season 3","fromPreviousSeason":true,
   "description":"","summonCost":1750,"isStarter":false,"rarity":{"displayValue":"Legendary"},
   "perks":[],"variants":[],"minInfiniteLevel":null,"maxInfiniteLevel":null,"infiniteLevels":null}
 ]}
@@ -41,7 +41,7 @@ private const val REPLY = """
 
 private const val NO_PERK = """
 {"status":200,"count":79,"data":[
- {"name":"Specks","dexNumber":71,"season":"Ch8S1","released":"Chapter 8 Season 1",
+ {"name":"Specks","dexNumber":71,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,
   "description":"Sprites in your inventory gain a percentage of the Sprite XP you gain. Percentage increases with each Level Up!",
   "summonCost":1250,"isStarter":false,"rarity":{"displayValue":"Rare"},
   "perks":[],"variants":[{"variant":"Base","name":"Specks","minInfiniteLevel":null,"infiniteLevels":null},
@@ -54,7 +54,7 @@ private const val NO_PERK = """
 // is known about what it costs to summon.
 private const val NO_COST = """
 {"status":200,"count":79,"data":[
- {"name":"Ghost","dexNumber":72,"season":"Ch8S1","released":"Chapter 8 Season 1",
+ {"name":"Ghost","dexNumber":72,"season":"Ch8S1","released":"Chapter 8 Season 1","fromPreviousSeason":false,
   "description":"","isStarter":false,"rarity":{"displayValue":"Rare"},
   "perks":[],"variants":[],"minInfiniteLevel":null,"maxInfiniteLevel":null,"infiniteLevels":null}
 ]}
@@ -128,6 +128,33 @@ class SpriteCatalogTest {
         assertTrue(SpritesText.card(specks), !SpritesText.card(specks).contains("Ability"))
         // A variant that needs level 1 is not worth a sentence.
         assertTrue(SpritesText.card(specks), !SpritesText.card(specks).contains("needs level"))
+    }
+
+    @Test
+    fun the_season_comes_from_the_reply_and_not_from_a_typed_code() {
+        // The same three Sprites, with an older season marked as the one played
+        // now. The filter follows the mark, so no chapter is typed in here.
+        val older = REPLY
+            .replace("\"fromPreviousSeason\":false", "\"fromPreviousSeason\":true")
+            .replace(
+                "\"released\":\"Chapter 7 Season 3\",\"fromPreviousSeason\":true",
+                "\"released\":\"Chapter 7 Season 3\",\"fromPreviousSeason\":false"
+            )
+
+        val read = SpriteCatalog.read(older)
+        assertTrue("the reply was not read", read != null)
+        assertEquals(listOf("Llama Sprite"), read!!.cards.map { it.name })
+        assertEquals("CH7S3", SpriteCatalog.markedSeason(older))
+    }
+
+    @Test
+    fun a_reply_that_marks_no_season_names_no_season() {
+        val unmarked = REPLY
+            .replace(",\"fromPreviousSeason\":false", "")
+            .replace(",\"fromPreviousSeason\":true", "")
+
+        assertNull(SpriteCatalog.markedSeason(unmarked))
+        assertNull("a season was guessed from the newest number it saw", SpriteCatalog.read(unmarked))
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.fortnitecloudsync.progress
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,6 +42,19 @@ class PassCostKnownTest {
             "The cost of Golden Chest is not known, so it cannot be claimed. Refresh your passes.",
             ClaimText.costUnknown("Golden Chest")
         )
+    }
+
+    @Test
+    fun a_tier_with_no_cost_keeps_no_cost_at_all() {
+        val tier = reward(catalogue(cost = ""))
+
+        assertNull("a missing cost was stored as 0", tier.cost)
+        assertFalse(tier.costKnown)
+        assertEquals(
+            "The cost is not known",
+            PassesText.price(tier.cost, tier.currency, tier.isFree, tier.costKnown)
+        )
+        assertTrue(tier.cost != 0)
     }
 
     @Test

@@ -21,13 +21,24 @@ class LaunchGuardTest {
     }
 
     @Test
-    fun the_gate_clears_after_the_quiet_period() {
+    fun a_send_that_never_answers_holds_the_gate() {
         assertTrue(LaunchGuard.take(1_000L))
 
+        // No release: the send is still out. The clock alone must not open the
+        // gate, or a second launch starts while the first one is still out.
         assertFloat(LaunchGuard.QUIET_MS)
+        assertTrue(LaunchGuard.isHeld(1_000L + LaunchGuard.QUIET_MS + 1))
+        assertFalse("a second launch started behind an unanswered one", LaunchGuard.take(1_000L + LaunchGuard.QUIET_MS + 1))
+        assertFalse(LaunchGuard.take(1_000L + 10 * LaunchGuard.QUIET_MS))
+    }
 
-        assertFalse(LaunchGuard.take(1_000L + LaunchGuard.QUIET_MS - 1))
-        assertTrue("a tap after the quiet time goes through", LaunchGuard.take(1_000L + LaunchGuard.QUIET_MS + 1))
+    @Test
+    fun the_quiet_period_starts_when_the_send_answers() {
+        assertTrue(LaunchGuard.take(1_000L))
+        LaunchGuard.release(9_000L)
+
+        assertFalse("the game is still loading", LaunchGuard.take(9_000L + LaunchGuard.QUIET_MS - 1))
+        assertTrue(LaunchGuard.take(9_000L + LaunchGuard.QUIET_MS + 1))
     }
 
     @Test

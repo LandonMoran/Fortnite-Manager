@@ -52,7 +52,11 @@ object SpriteCatalogController {
         _state.value = current.copy(loading = true, failed = false)
         Thread({
             try {
-                val service = api ?: SpriteCatalogApi(UrlConnectionTransport()).also { api = it }
+                // The whole list is read in one reply, so it gets the big read
+                // timeout instead of the 20-second small one.
+                val service = api ?: SpriteCatalogApi(
+                    UrlConnectionTransport(readTimeoutMs = UrlConnectionTransport.BIG_READ_TIMEOUT_MS)
+                ).also { api = it }
                 val season = service.fetch()
                 if (season == null) {
                     // A failed read is not kept: the helper is dropped so the next

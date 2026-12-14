@@ -69,11 +69,11 @@ object PassesText {
             ". The claim is not proved for this pass."
 
     /** A reward's price: free, or its cost in its own currency. */
-    fun price(cost: Int, currency: String, isFree: Boolean, known: Boolean = true): String {
+    fun price(cost: Int?, currency: String, isFree: Boolean, known: Boolean = true): String {
         if (isFree) return "free"
         // A reward whose cost the catalogue did not send is not free and not
         // priced: saying `free` there was the lie that made a tier claimable.
-        if (!known) return "The cost is not known"
+        if (!known || cost == null) return "The cost is not known"
         if (cost <= 0) return "free"
         val unit = when (currency) {
             "AthenaBattleStar" -> if (cost == 1) "Battle Star" else "Battle Stars"

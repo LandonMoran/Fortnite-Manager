@@ -552,9 +552,10 @@ class PassesViewModel(
             speak(ClaimText.costUnknown(row.name))
             return
         }
-        val cost = row.cost
+        // A row with no cost printed no number, so no number is compared here.
+        val cost = if (row.isFree) null else row.cost
         val held = SeasonOffers.currency(progress, chosen)
-        if (!row.isFree && held != null && held < cost) {
+        if (cost != null && held != null && held < cost) {
             speak(ClaimText.tooDear(row.name, cost, held, chosen))
             return
         }

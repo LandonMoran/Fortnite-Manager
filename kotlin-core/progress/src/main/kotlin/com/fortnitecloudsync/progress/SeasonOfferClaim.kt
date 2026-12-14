@@ -84,10 +84,11 @@ object SeasonOffers {
     fun affordable(reward: PassReward, stars: Int?): Boolean {
         if (reward.isFree) return true
         // A tier with no cost in the catalogue is never a free tier.
-        if (!reward.costKnown) return false
-        if (reward.cost <= 0) return true
+        val cost = reward.cost
+        if (!reward.costKnown || cost == null) return false
+        if (cost <= 0) return true
         val held = stars ?: return false
-        return held >= reward.cost
+        return held >= cost
     }
 }
 
@@ -101,12 +102,17 @@ object ClaimText {
     fun freeReward(): String = "free reward"
 
     /** The spoken name of an unclaimed row. It says exactly what the tap does. */
-    fun label(name: String, reward: PassReward, stars: Int?): String = when {
-        reward.isFree -> "Claim $name, ${freeReward()}."
-        !reward.costKnown -> "$name. The cost is not known, so it cannot be claimed."
-        else -> {
-            val cost = stars?.let { ", $it available" }.orEmpty()
-            "Claim $name, ${stars(reward.cost)}$cost."
+    fun label(name: String, reward: PassReward, stars: Int?): String {
+        val price = reward.cost
+        return when {
+            reward.isFree -> "Claim $name, ${freeReward()}."
+            // A row whose cost is not known says so, and never prints a number.
+            !reward.costKnown || price == null ->
+                "$name. The cost is not known, so it cannot be claimed."
+            else -> {
+                val held = stars?.let { ", $it available" }.orEmpty()
+                "Claim $name, ${stars(price)}$held."
+            }
         }
     }
 
