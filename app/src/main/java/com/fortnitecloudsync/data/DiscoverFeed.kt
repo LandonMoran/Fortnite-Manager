@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.discovery.BattleRoyaleLinks
 import com.fortnitecloud.discovery.DiscoveryFailure
 import com.fortnitecloud.discovery.DiscoveryHttpException
 import com.fortnitecloud.discovery.DiscoverySurface
@@ -26,21 +27,22 @@ enum class BranchSource(val spoken: String) {
 }
 
 /**
- * Reads Fortnite's own Discover page for the Mode screen.
+ * Reads Fortnite's own mode list for the Mode screen.
  *
- * The calls are the ones `kotlin-core/discovery` already makes, so every request
- * keeps the same method, URL, header names and order, and body:
+ * Two reads, and each one has its own source:
  *
- * 1. `GET /fortnite/api/discovery/accessToken/{branch}` for the discovery token;
- * 2. `POST /api/v2/discovery/surface/CreativeDiscoverySurface_Browse` for the
- *    panels, in Discover's order, with `linkCode` and `globalCCU` per row;
- * 3. `GET /links/api/fn/mnemonic/{code}` once per code, for the real name.
+ * 1. The Battle Royale family, from `GET /links/api/fn/mnemonic/{experience}/related`
+ *    for each experience that exists. This call takes no version. His order is
+ *    kept: Battle Royale first, then Build or Zero Build, then the team size.
+ *    Only the experiences that answer are in the list, and a playlist a reply no
+ *    longer sends is not in the list.
+ * 2. The Creative panels, from the discovery surface. That call takes the game
+ *    version, so the version that worked last time is tried first, and only when
+ *    it fails does the app ask the launcher once and keep the new build version.
+ *    The stream keeps the `-CL-` number and loses only `-Windows`.
  *
- * The version that worked last time is tried first, so most starts ask Epic
- * nothing for it. Only when that version fails does the app read the newest
- * version from the Epic Games Store launcher, once, and keep it in place of the
- * old one. There is no list of modes inside the app to fall back to: a read that
- * brings no rows is a failed read.
+ * A 200 with nothing usable is never drawn as an empty list: it is one sentence
+ * that names the call and the status.
  *
  * Nothing here polls. The screen asks once when it opens, and again only when he
  * presses Refresh or Try again.
@@ -52,6 +54,8 @@ class DiscoverFeed(
     private val nameThreads: Int = 8,
     private val launcher: LauncherClient = LauncherClient(transport),
     private val store: VersionStore = DiscoverVersion,
+    /** Where the live Battle Royale family is kept for the Mode tab. */
+    private val battleRoyale: BattleRoyaleSource = BattleRoyaleModes,
     /** Renews the saved Epic sign-in once when Epic refuses the token. */
     private val renewSignIn: () -> Boolean = { Session.renewNow() }
 ) {
@@ -65,9 +69,19 @@ class DiscoverFeed(
         private set
 
     /**
-     * The panels to draw, in Epic's order. Empty rows are never returned as a list:
-     * a read with no rows is a failed read, and it throws, so the screen says so and
-     * shows nothing.
+     * One sentence per links call that carried no playlist, in the order the
+     * experiences were read. Empty when every experience answered. For the log.
+     */
+    var notes: List<String> = emptyList()
+        private set
+
+    /**
+     * The Creative panels to draw, in Epic's order.
+     *
+     * The Battle Royale family is kept in [battleRoyale] for the Mode tab, so the
+     * player can reach it with one tap from the top of the tab. A read with no
+     * Battle Royale playlist, or no Creative row, is a failed read: it throws one
+     * sentence, so the screen never draws an empty list without words.
      */
     fun load(): List<DiscoverPanel> {
         val token = tokenProvider().orEmpty()
@@ -76,8 +90,41 @@ class DiscoverFeed(
             throw IllegalStateException("No Epic sign-in, so the live list was not asked for")
         }
 
-        // 1. The version that worked last time, when one is stored. There is no
-        //    seed: a version this app was built with is never tried first.
+        return TokenRepair.once(
+            statusOf = { error -> (error as? DiscoveryHttpException)?.response?.status },
+            renew = renewSignIn
+        ) {
+            // A repaired sign-in brings a new token, so every attempt reads it again.
+            val fresh = tokenProvider().orEmpty()
+            if (fresh.isBlank()) throw DiscoveryFailure(DiscoverList.NO_SIGN_IN_SENTENCE)
+            readBattleRoyale(fresh)
+            readCreative(fresh, account)
+        }
+    }
+
+    /**
+     * The Battle Royale family, experience by experience.
+     *
+     * No version is asked for and none is sent: the links service does not take
+     * one. When no experience sends a playlist, the read fails with the one
+     * sentence that names the call and the status it answered.
+     */
+    private fun readBattleRoyale(token: String) {
+        val read = BattleRoyaleLinks.read(transport, token)
+        notes = read.notes
+        // One line per call that carried no playlist, for the Log screen: a short
+        // mode list always says which experience answered and what status it sent.
+        for (line in read.notes) SessionLog.add(line)
+        if (read.isEmpty) throw DiscoveryFailure(BattleRoyaleLinks.noPlaylistSentence(read))
+        battleRoyale.remember(read.playlists)
+    }
+
+    /**
+     * The version rule he set: the version that worked last time is tried first,
+     * and only when it fails does the app read the newest build version from the
+     * launcher, keep that one and drop the old.
+     */
+    private fun readCreative(token: String, account: String): List<DiscoverPanel> {
         val saved = store.read()?.takeIf { it.isNotBlank() }
         var last: Exception? = null
         if (saved != null) {
@@ -89,8 +136,6 @@ class DiscoverFeed(
             }
         }
 
-        // 2. The launcher, once, for the version Epic serves now. What it returns
-        //    is stored, and the old version is dropped.
         val live = launcher.liveVersion()
         if (live != null && live != saved) {
             val fresh = attempt(live, token, account) { last = it }
@@ -115,7 +160,7 @@ class DiscoverFeed(
     ): List<DiscoverPanel>? = try {
         read(token, account, version).takeIf { it.isNotEmpty() }
             ?: run {
-                remember(IllegalStateException("No rows for $version"))
+                remember(DiscoveryFailure(DiscoverList.EMPTY_SURFACE_SENTENCE))
                 null
             }
     } catch (e: Exception) {
@@ -124,36 +169,26 @@ class DiscoverFeed(
     }
 
     private fun read(token: String, account: String, version: String): List<DiscoverPanel> {
-        // The access token and the surface both take the build branch: the version
-        // the launcher names maps to `++Fortnite+Release-44.00`, and that branch is
-        // the `stream` the discovery service proved live. Sending the version string
-        // there is what made the surface answer for the wrong build.
+        // The access token and the surface both take the build stream: the whole
+        // build version loses only `-Windows`, so `-CL-61384392` stays. That is
+        // the stream proved live on 2026-12-15.
         val branch = DiscoverVersions.tokenBranchOf(version)
-        return TokenRepair.once(
-            statusOf = { error -> (error as? DiscoveryHttpException)?.response?.status },
-            renew = renewSignIn
-        ) {
-            // A repaired sign-in brings a new token, so every attempt reads it again.
-            val token = tokenProvider().orEmpty()
-            if (token.isBlank()) throw DiscoveryFailure(DiscoverList.NO_SIGN_IN_SENTENCE)
-            val cold = ModeSearch(transport, token, "", account)
-            val discoveryToken = cold.fetchDiscoveryAccessToken(branch)
-            val search = ModeSearch(transport, token, discoveryToken, account)
-            val modes = search.surface(
-                DiscoverySurface.BROWSE,
-                PlayerContext(playerId = account, branch = branch)
-            ).filter(DiscoverList::isMode)
-            // A 200 with no startable row is not a good list, and it is not the
-            // same as a refusal: he hears that Epic sent none, not that the read
-            // failed.
-            if (modes.isEmpty()) throw DiscoveryFailure(DiscoverList.NO_ROWS_SENTENCE)
+        val cold = ModeSearch(transport, token, "", account)
+        val discoveryToken = cold.fetchDiscoveryAccessToken(branch)
+        val search = ModeSearch(transport, token, discoveryToken, account)
+        val modes = search.surface(
+            DiscoverySurface.BROWSE,
+            PlayerContext(playerId = account, branch = branch)
+        ).filter(DiscoverList::isMode)
+        // A 200 with no startable row is not a good list, and it is not a bare
+        // refusal: he hears that the call answered, with its status.
+        if (modes.isEmpty()) throw DiscoveryFailure(DiscoverList.EMPTY_SURFACE_SENTENCE)
 
-            // One links call per code, so a code that sits on two panels is read
-            // once. The player count already came from the surface reply, so only
-            // the name is asked for, and the link-entries call is not made again.
-            val records = names(search, modes.map { it.code }.distinct())
-            DiscoverList.panels(modes, records)
-        }
+        // One links call per code, so a code that sits on two panels is read
+        // once. The player count already came from the surface reply, so only
+        // the name is asked for, and the link-entries call is not made again.
+        val records = names(search, modes.map { it.code }.distinct())
+        return DiscoverList.panels(modes, records)
     }
 
     /**

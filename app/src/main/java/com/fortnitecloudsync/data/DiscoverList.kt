@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.discovery.BrPlaylist
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.SurfaceEntry
 import java.util.Locale
@@ -110,7 +111,9 @@ enum class BattleRoyaleMode(val label: String) {
 data class BattleRoyalePair internal constructor(
     val mode: BattleRoyaleMode,
     val team: TeamSize,
-    val code: String
+    val code: String,
+    /** The name the links reply gave this playlist, for example `Solo`. */
+    val title: String = ""
 ) {
 
     /** The name the party record gives this code: `Battle Royale` or `Zero Build`. */
@@ -119,8 +122,8 @@ data class BattleRoyalePair internal constructor(
     /** The whole mode said in a row: `Battle Royale Build` or `Zero Build`. */
     val fullName: String get() = BattleRoyale.fullName(mode)
 
-    /** The word on the row: `Solo`, `Duos`, `Trios` or `Squads`. */
-    val label: String get() = BattleRoyale.teamLabel(team)
+    /** The word on the row: Epic's own name for the playlist, then the team size. */
+    val label: String get() = title.trim().ifEmpty { BattleRoyale.teamLabel(team) }
 
     /** One short line: the team size, the mode, and what a tap does. */
     val spoken: String get() = "$label, $fullName. Choose this to start it."
@@ -130,10 +133,10 @@ data class BattleRoyalePair internal constructor(
  * Battle Royale, as Epic shows it now: one entry, then Build and Zero Build, then
  * the team sizes that mode offers, each with its own playlist code.
  *
- * Epic does not send Battle Royale in its Discover reply, and the links service
- * holds no record of these playlist codes, so the eight codes live here and
- * nowhere else. A code is used only for the pair it names: a tap on Duos sends
- * the Duos code, never another size.
+ * Every pair comes from the last live links read, so the app holds no playlist
+ * list of its own. A playlist the reply stops sending leaves the list at once,
+ * and a code that no reply named is never shown. A tap sends the playlist's own
+ * mnemonic, which is the code Epic sent for that mode and that team size.
  */
 object BattleRoyale {
 
@@ -150,53 +153,48 @@ object BattleRoyale {
     /** Build and Zero Build, in that order. */
     val modes: List<BattleRoyaleMode> = listOf(BattleRoyaleMode.BUILD, BattleRoyaleMode.ZERO_BUILD)
 
-    /** Every team size each mode has a code for, in Fortnite's order. */
-    private val teamsByMode = mapOf(
-        BattleRoyaleMode.BUILD to listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO, TeamSize.SQUAD),
-        // Zero Build has no Trios: no live code names that pair.
-        BattleRoyaleMode.ZERO_BUILD to listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.SQUAD)
-    )
+    /** The pairs of the last live read, in his order: Build first, then Zero Build. */
+    val pairs: List<BattleRoyalePair>
+        get() = BattleRoyaleModes.playlists().mapNotNull { playlist ->
+            val mode = when (playlist.modeKey) {
+                BrPlaylist.BUILD -> BattleRoyaleMode.BUILD
+                BrPlaylist.ZERO_BUILD -> BattleRoyaleMode.ZERO_BUILD
+                else -> null
+            } ?: return@mapNotNull null
+            val team = when (playlist.teamKey) {
+                "solo" -> TeamSize.SOLO
+                "duo" -> TeamSize.DUO
+                "trio" -> TeamSize.TRIO
+                "squad" -> TeamSize.SQUAD
+                else -> null
+            } ?: return@mapNotNull null
+            BattleRoyalePair(mode, team, playlist.mnemonic, playlist.name)
+        }
 
-    /** The playlist code of each pair. One code, one mode, one team size. */
-    private val codes = mapOf(
-        (BattleRoyaleMode.BUILD to TeamSize.SOLO) to "playlist_defaultsolo",
-        (BattleRoyaleMode.BUILD to TeamSize.DUO) to "playlist_defaultduo",
-        (BattleRoyaleMode.BUILD to TeamSize.TRIO) to "playlist_defaulttrios",
-        (BattleRoyaleMode.BUILD to TeamSize.SQUAD) to "playlist_defaultsquad",
-        (BattleRoyaleMode.ZERO_BUILD to TeamSize.SOLO) to "playlist_nobuildbr_solo",
-        (BattleRoyaleMode.ZERO_BUILD to TeamSize.DUO) to "playlist_nobuildbr_duo",
-        (BattleRoyaleMode.ZERO_BUILD to TeamSize.SQUAD) to "playlist_nobuildbr_squad"
-    )
-
-    /** The pairs, in Fortnite's order: Build first, then Zero Build. */
-    val pairs: List<BattleRoyalePair> = modes.flatMap { mode ->
-        teamsFor(mode).mapNotNull { team -> pair(mode, team) }
-    }
-
-    /** The team sizes [mode] has a code for, in Fortnite's order. */
+    /** The team sizes [mode] has a live playlist for, in Fortnite's order. */
     fun teamsFor(mode: BattleRoyaleMode?): List<TeamSize> =
-        teamsByMode[mode] ?: emptyList()
+        pairs.filter { it.mode == mode }.map { it.team }.distinct()
 
-    /** The pair for one mode and one size, or null when that pair has no code. */
+    /** The pair for one mode and one size, or null when no live playlist names it. */
     fun pair(mode: BattleRoyaleMode?, team: TeamSize): BattleRoyalePair? {
         val key = mode ?: return null
-        val code = codes[key to team] ?: return null
-        return BattleRoyalePair(key, team, code)
+        return pairs.firstOrNull { it.mode == key && it.team == team }
     }
 
     /**
-     * The pair a playlist code starts, or null when the code is not one of ours.
+     * The pair a playlist code starts, or null when the last read did not send it.
      *
      * The party record carries the code in either case, so the lookup ignores
-     * case: `Playlist_DefaultSolo` finds the same pair as `playlist_defaultsolo`.
+     * case: a code that Epic wrote with capital letters finds the same pair as
+     * the lowercase one the links reply sent.
      */
     fun pairOf(code: String?): BattleRoyalePair? {
-        val key = code?.trim()?.lowercase(Locale.US) ?: return null
+        val key = code?.trim() ?: return null
         if (key.isEmpty()) return null
-        return pairs.firstOrNull { it.code == key }
+        return pairs.firstOrNull { it.code.equals(key, ignoreCase = true) }
     }
 
-    /** True when [code] is one of the eight Battle Royale playlist codes. */
+    /** True when [code] is one of the live Battle Royale playlist codes. */
     fun isPairCode(code: String?): Boolean = pairOf(code) != null
 
     /** `Battle Royale` for Build, `Zero Build` for Zero Build. */
@@ -429,9 +427,9 @@ object DiscoverList {
     const val FAILED_SENTENCE =
         "Fortnite's live mode list could not be loaded. Tap Try again."
 
-    /** Said when Epic answered a good read but sent no mode he can start. */
-    const val NO_ROWS_SENTENCE =
-        "Fortnite sent no modes to start. Try again after Fortnite updates."
+    /** Said when a call answered 200 but sent nothing to start. Names the call and the status. */
+    const val EMPTY_SURFACE_SENTENCE =
+        "Fortnite's Discover surface call answered 200 with no modes to show."
 
     /** Said when there is no saved sign-in, so nothing was sent. */
     const val NO_SIGN_IN_SENTENCE =

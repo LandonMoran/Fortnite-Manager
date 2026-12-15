@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.discovery.BattleRoyaleLinks
 import com.fortnitecloud.discovery.DiscoveryRequest
 import com.fortnitecloud.discovery.DiscoveryResponse
 import com.fortnitecloud.discovery.DiscoveryTransport
@@ -18,24 +19,61 @@ private const val LAUNCHER_TOKEN_BODY =
     """{"access_token":"launcher-token","expires_in":14400,"token_type":"bearer",""" +
         """"client_id":"34a02cf8f4414e29b15921876da36f9a"}"""
 
-private const val ASSETS_BODY = """{"elements":[
-{"appName":"Fortnite","buildVersion":"++Fortnite+Release-43.00-CL-60000000-Windows"},
-{"appName":"Fortnite","buildVersion":"++Fortnite+Release-44.00-CL-61384392-Windows"}]}"""
+// The build list the launcher answers with today. The app keeps the whole build
+// version: the `-CL-` number is part of the stream the surface needs.
+private const val LIVE_BUILD = "++Fortnite+Release-44.00-CL-61384392-Windows"
+private const val LIVE_STREAM = "++Fortnite+Release-44.00-CL-61384392"
+private const val OLD_BUILD = "++Fortnite+Release-43.00-CL-60000000-Windows"
+private const val OLD_STREAM = "++Fortnite+Release-43.00-CL-60000000"
 
-// A build list whose live version is the one that is refused.
-// The build the launcher answers with today. The app keeps the branch part:
-// the launcher sends `++Fortnite+Release-44.00-CL-61384392-Windows`.
-private const val LIVE_VERSION = "++Fortnite+Release-44.00"
+private const val ASSETS_BODY = """{"elements":[
+{"appName":"Fortnite","buildVersion":"$OLD_BUILD"},
+{"appName":"Fortnite","buildVersion":"$LIVE_BUILD"}]}"""
 
 private const val ASSETS_43 =
-    """{"elements":[{"appName":"Fortnite","buildVersion":"++Fortnite+Release-43.00-CL-60000000-Windows"}]}"""
+    """{"elements":[{"appName":"Fortnite","buildVersion":"$OLD_BUILD"}]}"""
 
 private fun encode(value: String): String =
     java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
+// One playlist link, in the shape the live links call sends.
+private fun link(mnemonic: String, title: String, tag: String, type: String = "BR:Playlist") =
+    """{"linkType":"$type","mnemonic":"$mnemonic","metadata":""" +
+        """{"title":"$title","product_tag":"$tag","parent_experience":"experience_br"},""" +
+        """"linkState":"ACTIVE"}"""
+
+private fun relatedBody(vararg links: String) = """{"links":[${links.joinToString(",")}]}"""
+
+// The whole Battle Royale family, plus one playlist Epic stops sending.
+private val BR_RELATED = relatedBody(
+    link("playlist_defaultsolo", "Solo", "Product.BR.Solo"),
+    link("playlist_defaultduo", "Duos", "Product.BR.Duo"),
+    link("playlist_defaulttrios", "Trios", "Product.BR.Trio"),
+    link("playlist_defaultsquad", "Squads", "Product.BR.Squad"),
+    link("playlist_nobuildbr_solo", "Solo", "Product.BR.NoBuild.Solo"),
+    link("playlist_nobuildbr_duo", "Duos", "Product.BR.NoBuild.Duo"),
+    link("playlist_nobuildbr_squad", "Squads", "Product.BR.NoBuild.Squad"),
+    link("playlist_retired", "Retired", "Product.BR.Squad")
+)
+
+// The next read: the retired playlist is no longer in the family.
+private val BR_RELATED_WITHOUT_RETIRED = relatedBody(
+    link("playlist_defaultsolo", "Solo", "Product.BR.Solo"),
+    link("playlist_defaultduo", "Duos", "Product.BR.Duo"),
+    link("playlist_defaulttrios", "Trios", "Product.BR.Trio"),
+    link("playlist_defaultsquad", "Squads", "Product.BR.Squad"),
+    link("playlist_nobuildbr_solo", "Solo", "Product.BR.NoBuild.Solo"),
+    link("playlist_nobuildbr_duo", "Duos", "Product.BR.NoBuild.Duo"),
+    link("playlist_nobuildbr_squad", "Squads", "Product.BR.NoBuild.Squad")
+)
+
+// The one-panel answer the surface sent while the stream had no `-CL-` number:
+// 200, one panel named "Live - Battle Royale", and no result at all.
+private const val ONE_EMPTY_PANEL = """{"panels":[
+{"panelName":"Live - Battle Royale","panelDisplayName":"Live - Battle Royale",""" +
+    """"firstPage":{"results":[]}}]}"""
+
 // The shape the Browse surface answers with, cut to the fields the app reads.
-// It carries the three rows that are not modes: a category link, a negative
-// count, and a code that appears twice.
 private const val SURFACE_BODY = """{"panels":[
 {"panelName":"Featured","panelDisplayName":"Featured","firstPage":{"results":[
 {"linkCode":"7865-8305-9184","globalCCU":11116},
@@ -45,10 +83,7 @@ private const val SURFACE_BODY = """{"panels":[
 {"linkCode":"reference_panel_1v1","globalCCU":-1},
 {"linkCode":"playlist_forbiddenfruitnobuildbrsolo","globalCCU":12400}]}}]}"""
 
-/**
- * The kept version, in a map. Two stores over the same map are one app that
- * stopped and started again.
- */
+/** The kept version, in a map. Two stores over the same map are one app restarted. */
 private class MemoryVersionStore(
     private val data: MutableMap<String, String?> = mutableMapOf()
 ) : VersionStore {
@@ -59,10 +94,12 @@ private class MemoryVersionStore(
 }
 
 private class FakeDiscovery(
-    private val refusedVersions: Set<String> = emptySet(),
-    private val emptyVersions: Set<String> = emptySet(),
+    private val refusedStreams: Set<String> = emptySet(),
+    private val emptyStreams: Set<String> = emptySet(),
     private val launcherStatus: Int = 200,
-    private val assetsBody: String = ASSETS_BODY
+    private val assetsBody: String = ASSETS_BODY,
+    private val relatedBody: String = BR_RELATED,
+    private val relatedStatus: Int = 200
 ) : DiscoveryTransport {
 
     val requests: MutableList<DiscoveryRequest> = Collections.synchronizedList(mutableListOf())
@@ -79,9 +116,16 @@ private class FakeDiscovery(
 
             request.url == LauncherClient.ASSETS_URL -> DiscoveryResponse(200, assetsBody)
 
+            request.url.contains("/mnemonic/experience_br/related") ->
+                DiscoveryResponse(relatedStatus, relatedBody)
+
+            // Every other experience is read too, and answers with no playlist.
+            request.url.contains("/mnemonic/") && request.url.endsWith("/related") ->
+                DiscoveryResponse(200, """{"links":[]}""")
+
             request.url.contains("/discovery/accessToken/") -> {
-                val refused = refusedVersions.any { version ->
-                    request.url.endsWith(encode(DiscoverVersions.tokenBranchOf(version)))
+                val refused = refusedStreams.any { stream ->
+                    request.url.endsWith(encode(stream))
                 }
                 if (refused) {
                     DiscoveryResponse(
@@ -94,11 +138,9 @@ private class FakeDiscovery(
             }
 
             request.url.contains("/discovery/surface/") -> {
-                val empty = emptyVersions.any { version ->
-                    request.url.endsWith(encode(version))
-                }
+                val empty = emptyStreams.any { stream -> request.url.endsWith(encode(stream)) }
                 if (empty) {
-                    DiscoveryResponse(200, """{"panels":[]}""")
+                    DiscoveryResponse(200, ONE_EMPTY_PANEL)
                 } else {
                     DiscoveryResponse(200, SURFACE_BODY)
                 }
@@ -127,7 +169,7 @@ private class FakeDiscovery(
     }
 }
 
-/** A discovery read that refuses the token once, then answers like the live service. */
+/** A discovery read whose sign-in is refused once, then answers like the live service. */
 private class RefuseOnceDiscovery : DiscoveryTransport {
     val requests: MutableList<DiscoveryRequest> = Collections.synchronizedList(mutableListOf())
     private var refused = false
@@ -148,34 +190,41 @@ private class RefuseOnceDiscovery : DiscoveryTransport {
     }
 }
 
-/** A discovery read whose token is refused every time. */
+/** A discovery read whose sign-in is refused every time. */
 private class AlwaysRefusedDiscovery : DiscoveryTransport {
     val requests: MutableList<DiscoveryRequest> = Collections.synchronizedList(mutableListOf())
 
     override fun send(request: DiscoveryRequest): DiscoveryResponse {
         requests.add(request)
         return when {
-            // The launcher answers, so a version is tried and refused every time.
             request.url == LauncherClient.TOKEN_URL -> DiscoveryResponse(200, LAUNCHER_TOKEN_BODY)
             request.url == LauncherClient.ASSETS_URL -> DiscoveryResponse(200, ASSETS_BODY)
+            request.url.contains("/mnemonic/") && request.url.endsWith("/related") ->
+                DiscoveryResponse(200, BR_RELATED)
+
             request.url.contains("/discovery/accessToken/") ->
                 DiscoveryResponse(401, """{"errorCode":"errors.com.epicgames.unauthorized"}""")
+
             else -> DiscoveryResponse(401, "{}")
         }
     }
 }
 
 /**
- * The version rule he set: the version that worked last time is tried first, and
- * only when it fails does the app read the newest version from the Epic Games
- * Store launcher and keep that one. There is no list of modes inside the app to
- * fall back to.
+ * The version rule and the Battle Royale family.
+ *
+ * The version that worked last time is tried first, and only when it fails does
+ * the app read the newest build version from the launcher and keep that one. The
+ * stream keeps the `-CL-` number and loses only `-Windows`. The mode list itself
+ * comes from the links call, in his order, and never from a list typed into the
+ * app.
  */
 class DiscoverFeedTest {
 
     @Before
     fun forgetTheVersion() {
         DiscoverVersion.reset()
+        BattleRoyaleModes.reset()
     }
 
     private fun feed(
@@ -199,8 +248,14 @@ class DiscoverFeedTest {
             it.url == LauncherClient.TOKEN_URL || it.url == LauncherClient.ASSETS_URL
         }
 
+    private fun surfaceCalls(transport: FakeDiscovery) =
+        transport.requests.filter { it.url.contains("/discovery/surface/") }
+
+    private fun relatedCalls(transport: FakeDiscovery) =
+        transport.requests.filter { it.url.endsWith("/related") }
+
     @Test
-    fun a_first_start_asks_the_launcher_and_keeps_what_it_returns() {
+    fun a_first_start_asks_the_launcher_and_keeps_the_whole_build_version() {
         val transport = FakeDiscovery()
         val store = MemoryVersionStore()
         val feed = feed(transport, store)
@@ -208,14 +263,13 @@ class DiscoverFeedTest {
         feed.load()
 
         assertEquals("one launcher token and one build list", 2, launcherCalls(transport).size)
-        assertEquals(LIVE_VERSION, feed.versionUsed)
+        assertEquals(LIVE_BUILD, feed.versionUsed)
         assertEquals(BranchSource.LIVE, feed.branchSource)
-        assertEquals("the launcher's version is stored", LIVE_VERSION, store.read())
-        assertEquals(1, tokenCalls(transport).size)
+        assertEquals("the whole build version is stored", LIVE_BUILD, store.read())
         assertEquals(
-            "the access token is asked for with the build branch the launcher named",
+            "the access token is asked for with the stream, `-CL-` and all",
             "https://fngw-mcp-gc-livefn.ol.epicgames.com/fortnite/api/discovery/accessToken/" +
-                encode(LIVE_VERSION),
+                encode(LIVE_STREAM),
             tokenCalls(transport)[0].url
         )
         assertFalse(
@@ -225,46 +279,39 @@ class DiscoverFeedTest {
     }
 
     @Test
-    fun a_kept_version_is_used_with_no_launcher_call() {
+    fun a_kept_build_version_is_used_with_no_launcher_call() {
         val transport = FakeDiscovery()
-        val store = MemoryVersionStore(mutableMapOf("version" to "++Fortnite+Release-44.00"))
+        val store = MemoryVersionStore(mutableMapOf("version" to LIVE_BUILD))
         val feed = feed(transport, store)
 
         feed.load()
 
         assertTrue("the launcher is never asked", launcherCalls(transport).isEmpty())
-        assertEquals("++Fortnite+Release-44.00", feed.versionUsed)
+        assertEquals(LIVE_BUILD, feed.versionUsed)
         assertEquals(BranchSource.SAVED, feed.branchSource)
-        assertTrue(
-            tokenCalls(transport)[0].url.endsWith(encode("++Fortnite+Release-44.00"))
-        )
+        assertTrue(tokenCalls(transport)[0].url.endsWith(encode(LIVE_STREAM)))
     }
 
     @Test
     fun a_refused_kept_version_asks_the_launcher_once_and_keeps_the_new_one() {
-        // What an old build kept: a branch Epic refuses now.
-        val transport = FakeDiscovery(refusedVersions = setOf("++Fortnite+Release-43.00"))
-        val store = MemoryVersionStore(mutableMapOf("version" to "++Fortnite+Release-43.00"))
+        val transport = FakeDiscovery(refusedStreams = setOf(OLD_STREAM))
+        val store = MemoryVersionStore(mutableMapOf("version" to OLD_BUILD))
         val feed = feed(transport, store)
 
         feed.load()
 
         assertEquals("one launcher token and one build list", 2, launcherCalls(transport).size)
-        assertEquals("++Fortnite+Release-44.00", feed.versionUsed)
+        assertEquals(LIVE_BUILD, feed.versionUsed)
         assertEquals(BranchSource.LIVE, feed.branchSource)
-        assertEquals(
-            "the new version replaced the old one",
-            "++Fortnite+Release-44.00",
-            store.read()
-        )
+        assertEquals("the new build version replaced the old one", LIVE_BUILD, store.read())
     }
 
     @Test
     fun the_new_version_is_kept_and_used_next_time_with_no_launcher_call() {
-        val shared = mutableMapOf<String, String?>("version" to "++Fortnite+Release-43.00")
-        val first = FakeDiscovery(refusedVersions = setOf("++Fortnite+Release-43.00"))
+        val shared = mutableMapOf<String, String?>("version" to OLD_BUILD)
+        val first = FakeDiscovery(refusedStreams = setOf(OLD_STREAM))
         feed(first, MemoryVersionStore(shared)).load()
-        assertEquals("++Fortnite+Release-44.00", shared["version"])
+        assertEquals(LIVE_BUILD, shared["version"])
 
         val second = FakeDiscovery()
         val feed = feed(second, MemoryVersionStore(shared))
@@ -272,13 +319,147 @@ class DiscoverFeedTest {
 
         assertTrue("the second read asks the launcher nothing", launcherCalls(second).isEmpty())
         assertEquals(BranchSource.SAVED, feed.branchSource)
-        assertEquals("++Fortnite+Release-44.00", feed.versionUsed)
+        assertEquals(LIVE_BUILD, feed.versionUsed)
+    }
+
+    @Test
+    fun the_build_version_keeps_its_cl_in_the_stream_and_loses_only_windows() {
+        val transport = FakeDiscovery()
+        feed(transport).load()
+
+        val surface = surfaceCalls(transport).single()
+        val token = tokenCalls(transport).single()
+
+        assertEquals(
+            "https://fn-service-discovery-live-public.ogs.live.on.epicgames.com" +
+                "/api/v2/discovery/surface/CreativeDiscoverySurface_Browse" +
+                "?appId=Fortnite&stream=" + encode(LIVE_STREAM),
+            surface.url
+        )
+        assertTrue("the stream keeps the -CL- number", surface.url.contains("-CL-61384392"))
+        assertFalse("the stream loses -Windows", surface.url.contains("-Windows"))
+        assertTrue(token.url.contains("-CL-61384392"))
+        assertFalse("the cut-at-CL stream is never sent", surface.url.contains(encode("++Fortnite+Release-44.00&")))
+    }
+
+    @Test
+    fun the_links_answer_gives_battle_royale_in_his_order() {
+        feed(FakeDiscovery()).load()
+
+        val pairs = BattleRoyale.pairs
+
+        assertEquals(
+            listOf(
+                "playlist_defaultsolo",
+                "playlist_defaultduo",
+                "playlist_defaulttrios",
+                "playlist_retired",
+                "playlist_defaultsquad",
+                "playlist_nobuildbr_solo",
+                "playlist_nobuildbr_duo",
+                "playlist_nobuildbr_squad"
+            ),
+            pairs.map { it.code }
+        )
+        assertEquals(
+            "Battle Royale first, then Zero Build",
+            listOf(
+                BattleRoyaleMode.BUILD, BattleRoyaleMode.BUILD,
+                BattleRoyaleMode.BUILD, BattleRoyaleMode.BUILD,
+                BattleRoyaleMode.BUILD, BattleRoyaleMode.ZERO_BUILD,
+                BattleRoyaleMode.ZERO_BUILD, BattleRoyaleMode.ZERO_BUILD
+            ),
+            pairs.map { it.mode }
+        )
+        assertEquals(
+            listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO, TeamSize.SQUAD),
+            pairs.filter { it.mode == BattleRoyaleMode.BUILD }.take(4).map { it.team }
+        )
+        assertEquals(
+            "the name is the links reply's own metadata.title",
+            "Solo",
+            BattleRoyale.pair(BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)?.title
+        )
+        assertEquals(
+            "the mnemonic is what a tap sends",
+            "playlist_nobuildbr_duo",
+            BattleRoyale.pair(BattleRoyaleMode.ZERO_BUILD, TeamSize.DUO)?.code
+        )
+    }
+
+    @Test
+    fun a_playlist_epic_no_longer_returns_is_not_shown() {
+        val first = FakeDiscovery()
+        feed(first).load()
+        assertTrue(
+            "the first reply named it",
+            BattleRoyale.pairs.any { it.code == "playlist_retired" }
+        )
+
+        val second = FakeDiscovery(relatedBody = BR_RELATED_WITHOUT_RETIRED)
+        feed(second).load()
+
+        assertFalse(
+            "a playlist the live reply dropped is not shown",
+            BattleRoyale.pairs.any { it.code == "playlist_retired" }
+        )
+        assertEquals(7, BattleRoyale.pairs.size)
+    }
+
+    @Test
+    fun the_one_panel_empty_answer_is_reported_as_empty_not_as_a_list() {
+        val transport = FakeDiscovery(emptyStreams = setOf(LIVE_STREAM))
+        val feed = feed(transport, MemoryVersionStore(mutableMapOf("version" to LIVE_BUILD)))
+
+        val result = runCatching { feed.load() }
+
+        assertTrue("an empty surface is a failed read", result.isFailure)
+        val message = result.exceptionOrNull()?.message.orEmpty()
+        assertEquals(DiscoverList.EMPTY_SURFACE_SENTENCE, message)
+        assertTrue("the call is named", message.contains("surface call"))
+        assertTrue("the status is named", message.contains("200"))
+        assertEquals(BranchSource.NONE, feed.branchSource)
+    }
+
+    @Test
+    fun a_links_call_with_no_playlist_says_the_call_and_the_status() {
+        val transport = FakeDiscovery(relatedBody = """{"links":[]}""")
+
+        val result = runCatching { feed(transport).load() }
+
+        val message = result.exceptionOrNull()?.message.orEmpty()
+        assertTrue("the call is named: $message", message.contains("links call"))
+        assertTrue("the status is named: $message", message.contains("200"))
+        assertTrue("the experience is named: $message", message.contains("experience_br"))
+        assertTrue("no version was asked for a call that takes none", tokenCalls(transport).isEmpty())
+    }
+
+    @Test
+    fun every_experience_is_read_and_only_the_ones_that_answer_are_kept() {
+        val transport = FakeDiscovery()
+        val feed = feed(transport)
+
+        feed.load()
+
+        assertEquals(
+            BattleRoyaleLinks.EXPERIENCES.size,
+            relatedCalls(transport).size
+        )
+        assertEquals(
+            "only the answering experience is in the list",
+            8,
+            BattleRoyale.pairs.size
+        )
+        assertTrue(
+            "a call with no playlist is said in the log",
+            feed.notes.isNotEmpty()
+        )
     }
 
     @Test
     fun a_refused_version_and_no_launcher_is_a_failed_read_with_no_list() {
         val transport = FakeDiscovery(
-            refusedVersions = setOf(LIVE_VERSION),
+            refusedStreams = setOf(LIVE_STREAM),
             launcherStatus = 403
         )
         val feed = feed(transport)
@@ -294,7 +475,7 @@ class DiscoverFeedTest {
     @Test
     fun a_live_version_that_also_fails_does_not_loop() {
         val transport = FakeDiscovery(
-            refusedVersions = setOf("++Fortnite+Release-43.00"),
+            refusedStreams = setOf(OLD_STREAM),
             assetsBody = ASSETS_43
         )
         val feed = feed(transport)
@@ -303,25 +484,19 @@ class DiscoverFeedTest {
 
         assertEquals("the launcher is asked once", 2, launcherCalls(transport).size)
         assertEquals(
-            listOf(encode("++Fortnite+Release-43.00")),
+            listOf(encode(OLD_STREAM)),
             tokenCalls(transport).map { it.url.substringAfterLast("/") }
         )
         assertEquals(BranchSource.NONE, feed.branchSource)
     }
 
     @Test
-    fun the_browse_surface_request_keeps_the_exact_shape_and_sends_the_version() {
+    fun the_browse_surface_request_keeps_the_exact_shape() {
         val transport = FakeDiscovery()
         feed(transport).load()
 
-        val surface = transport.requests.first { it.url.contains("/discovery/surface/") }
+        val surface = surfaceCalls(transport).single()
         assertEquals("POST", surface.method)
-        assertEquals(
-            "https://fn-service-discovery-live-public.ogs.live.on.epicgames.com" +
-                "/api/v2/discovery/surface/CreativeDiscoverySurface_Browse" +
-                "?appId=Fortnite&stream=" + encode(LIVE_VERSION),
-            surface.url
-        )
         assertEquals(
             listOf(
                 "Authorization" to "bearer $TOKEN",
@@ -336,16 +511,16 @@ class DiscoverFeedTest {
     }
 
     @Test
-    fun the_version_maps_to_the_build_branch_the_token_call_wants() {
+    fun the_version_maps_to_the_build_stream_the_token_call_wants() {
         assertEquals(
             "++Fortnite+Release-37.30",
             DiscoverVersions.tokenBranchOf("37.30.1-Release")
         )
         assertEquals(
-            "++Fortnite+Release-44.00",
-            DiscoverVersions.tokenBranchOf("++Fortnite+Release-44.00")
+            LIVE_STREAM,
+            DiscoverVersions.tokenBranchOf(LIVE_BUILD)
         )
-        // The patch number is not part of the branch name.
+        // The patch number is not part of the branch name of the old short form.
         assertEquals(
             "++Fortnite+Release-37.30",
             DiscoverVersions.tokenBranchOf("37.30.7-Release")
@@ -393,18 +568,20 @@ class DiscoverFeedTest {
         val transport = FakeDiscovery()
         feed(transport).load()
 
-        val links = transport.requests.count { it.url.contains("/links/api/fn/mnemonic/") }
+        val links = transport.requests.count {
+            it.url.contains("/links/api/fn/mnemonic/") && !it.url.endsWith("/related")
+        }
         assertEquals("three mode codes, three lookups", 3, links)
     }
 
     @Test
     fun an_empty_surface_is_a_failed_read_and_is_not_filled_in() {
         val transport = FakeDiscovery(
-            emptyVersions = setOf("++Fortnite+Release-43.00", "++Fortnite+Release-44.00")
+            emptyStreams = setOf(OLD_STREAM, LIVE_STREAM)
         )
         val feed = feed(
             transport,
-            MemoryVersionStore(mutableMapOf("version" to "++Fortnite+Release-43.00"))
+            MemoryVersionStore(mutableMapOf("version" to OLD_BUILD))
         )
 
         val result = runCatching { feed.load() }
@@ -412,19 +589,6 @@ class DiscoverFeedTest {
         assertTrue("an empty list is a failed read", result.isFailure)
         assertEquals(BranchSource.NONE, feed.branchSource)
         assertEquals("the kept version and the live one, and no more", 2, tokenCalls(transport).size)
-    }
-
-    @Test
-    fun the_surface_stream_is_the_build_branch_not_the_version_string() {
-        val transport = FakeDiscovery()
-        feed(transport).load()
-
-        val surface = transport.requests.first { it.url.contains("/discovery/surface/") }
-        assertTrue(
-            "the stream is the branch Epic proved live",
-            surface.url.endsWith("&stream=" + encode(DiscoverVersions.tokenBranchOf(LIVE_VERSION)))
-        )
-        assertFalse(surface.url.contains("&stream=" + encode("37.30.1-Release")))
     }
 
     @Test
@@ -455,15 +619,6 @@ class DiscoverFeedTest {
             com.fortnitecloudsync.data.token.TokenRepair.REFUSED_AGAIN,
             result.exceptionOrNull()?.message
         )
-    }
-
-    @Test
-    fun a_surface_with_nothing_to_start_says_epic_sent_none() {
-        val transport = FakeDiscovery(emptyVersions = setOf(LIVE_VERSION))
-
-        val result = runCatching { feed(transport).load() }
-
-        assertEquals(DiscoverList.NO_ROWS_SENTENCE, result.exceptionOrNull()?.message)
     }
 
     @Test

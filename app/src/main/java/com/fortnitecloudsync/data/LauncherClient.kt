@@ -15,10 +15,12 @@ import com.fortnitecloud.discovery.UrlConnectionTransport
  * 2. `GET /launcher/api/public/assets/v2/platform/Windows/namespace/fn/...` for
  *    the Live build list, whose last Fortnite element carries `buildVersion`.
  *
- * The version is that `buildVersion` cut at the first `-CL-`:
- * `++Fortnite+Release-44.00-CL-61384392-Windows` becomes
- * `++Fortnite+Release-44.00`. It is read only when the version that worked last
- * time fails.
+ * The version is that whole `buildVersion`:
+ * `++Fortnite+Release-44.00-CL-61384392-Windows`, `-CL-` part and all. The
+ * stream the Discovery call asks for cuts only the `-Windows` suffix:
+ * `++Fortnite+Release-44.00-CL-61384392`. Cutting the `-CL-` part made the
+ * surface answer one empty panel. It is read only when the version that worked
+ * last time fails.
  *
  * The token stays in memory until 60 seconds before `expires_in` runs out. It is
  * never stored, and there is no refresh token.
@@ -96,12 +98,32 @@ class LauncherClient(
             body = ""
         )
 
-                /** `++Fortnite+Release-44.00-CL-61384392-Windows` becomes `++Fortnite+Release-44.00`. */
-        fun versionOf(buildVersion: String): String = buildVersion.substringBefore("-CL-").trim()
+        /** The one suffix the stream drops, and nothing else. */
+        const val WINDOWS_SUFFIX = "-Windows"
 
         /**
-         * The version of the last element whose `appName` is `Fortnite`, or null
-         * when the reply has no such element or no build version.
+         * The version kept and tried first: the whole build version Epic names,
+         * `++Fortnite+Release-44.00-CL-61384392-Windows`. The `-CL-` part stays.
+         */
+        fun versionOf(buildVersion: String): String = buildVersion.trim()
+
+        /**
+         * The stream the Discovery call takes: the same build version with only
+         * the `-Windows` suffix cut, so `++Fortnite+Release-44.00-CL-61384392`.
+         */
+        fun streamOf(buildVersion: String): String {
+            val value = buildVersion.trim()
+            return if (value.endsWith(WINDOWS_SUFFIX, ignoreCase = true)) {
+                value.dropLast(WINDOWS_SUFFIX.length).trim()
+            } else {
+                value
+            }
+        }
+
+        /**
+         * The whole build version of the last element whose `appName` is
+         * `Fortnite`, or null when the reply has no such element or no build
+         * version. The `-CL-` number is part of it.
          */
         fun versionFrom(json: String): String? {
             val element = elementsOf(json).lastOrNull { element ->
