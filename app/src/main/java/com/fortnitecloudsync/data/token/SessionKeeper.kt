@@ -7,6 +7,7 @@ import com.fortnitecloud.epic.EPIC_LAUNCHER_CLIENT_SECRET
 import com.fortnitecloudsync.data.EpicTransport
 import com.fortnitecloudsync.data.HttpUrlConnectionTransport
 import com.fortnitecloudsync.data.SignInWords
+import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.data.field
 import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.PartyException
@@ -273,6 +274,8 @@ class SessionKeeper(
         val status = try {
             epicTransport.send(SessionRequests.verify(token)).status
         } catch (e: Exception) {
+            // The proof says unreachable; the reason is kept for the copy log.
+            StatusLog.detail("sign-in proof failed: " + (e.message ?: e.javaClass.simpleName))
             return SignInProof.UNREACHABLE
         }
         return when (status) {
