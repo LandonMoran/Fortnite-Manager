@@ -1,0 +1,28 @@
+name: apply-nocatch3
+
+on:
+  push:
+    branches: [ "chore/no-silent-catch-3" ]
+    paths: [ "nocatch3.b64" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: chore/no-silent-catch-3
+      - name: Apply the diff and commit
+        run: |
+          set -e
+          base64 -d nocatch3.b64 | gunzip > /tmp/nocatch3.diff
+          git apply --index /tmp/nocatch3.diff
+          git config user.name "Buffy"
+          git config user.email "buffy@users.noreply.github.com"
+          git rm -q nocatch3.b64 .github/workflows/apply-nocatch3.yml
+          git add -A
+          git commit -m "Keep the reason the Sprite read and the sign-in proof failed"
+          git push origin HEAD:chore/no-silent-catch-3
