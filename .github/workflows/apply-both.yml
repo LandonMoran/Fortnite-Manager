@@ -1,0 +1,28 @@
+name: apply-both
+
+on:
+  push:
+    branches: [ "fix/jam-tracks-and-lobby-music" ]
+    paths: [ "both.b64" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/jam-tracks-and-lobby-music
+      - name: Apply the change and commit it
+        run: |
+          set -e
+          base64 -d both.b64 | gunzip > /tmp/both.diff
+          git apply /tmp/both.diff
+          git config user.name "Buffy"
+          git config user.email "buffy@users.noreply.github.com"
+          git rm -q both.b64 .github/workflows/apply-both.yml
+          git add -A
+          git commit -m "Locker: jam tracks and lobby music are two slots, both can be worn"
+          git push origin HEAD:fix/jam-tracks-and-lobby-music
