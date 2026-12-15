@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloudsync.eosparties.Json
 import com.fortnitecloudsync.eosparties.PartyInfo
 import com.fortnitecloudsync.eosparties.PartyMember
 import com.fortnitecloudsync.eosparties.PartyState
@@ -44,6 +45,12 @@ object PartyStatusLine {
     // The one key his party carries, proved live on 2026-12-12: Fill / NoFill.
     // No other fill key is read, so the line never repeats a key the game ignores.
     private val fillKeys = listOf("Default:PreferredPrivacy_s")
+
+    // The member matchmaking record that carries the live playlist code.
+    private val matchmakingKeys = listOf(
+        "Default:MatchmakingData2_j",
+        "Default:MatchmakingData1_j"
+    )
 
     /** The line for a party state, or for no party. */
     fun text(
@@ -145,7 +152,37 @@ object PartyStatusLine {
      */
     fun playlistCode(party: PartyInfo, selfAccountId: String): String? {
         value(party.meta, playlistKeys)?.let { return it }
-        return agreed(party.members.map { value(it.meta, playlistKeys) })
+        agreed(party.members.map { value(it.meta, playlistKeys) })?.let { return it }
+        // The live party record carries the mode in the member's matchmaking
+        // record, proved live on 2026-12-15: `Default:MatchmakingData2_j` holds
+        // `islandSelection.island`, a JSON string whose `LinkId` is the playlist
+        // code (example: `playlist_nobuildbr_solo`). The island itself is read as
+        // JSON text inside JSON text, so each layer is parsed before the next.
+        return agreed(party.members.map { nestedPlaylist(it.meta) })
+    }
+
+    /** The playlist code inside one member's matchmaking record, or null. */
+    private fun nestedPlaylist(meta: Map<String, Any?>): String? {
+        for (key in matchmakingKeys) {
+            val outer = objectOf(meta[key]) ?: continue
+            val data = objectOf(outer["MatchmakingData2"])
+                ?: objectOf(outer["MatchmakingData1"])
+                ?: continue
+            val selection = objectOf(data["islandSelection"]) ?: continue
+            val island = objectOf(selection["island"]) ?: continue
+            val link = Json.text(island["LinkId"])?.trim().orEmpty()
+            if (link.isNotEmpty() && !link.startsWith("experience_")) return link
+        }
+        return null
+    }
+
+    /** A meta value that is a JSON object, or a string holding one. */
+    private fun objectOf(raw: Any?): Map<String, Any?>? {
+        val parsed = when (raw) {
+            is String -> runCatching { Json.parse(raw) }.getOrNull()
+            else -> raw
+        }
+        return Json.mapOrNull(parsed)
     }
 
     /**
@@ -157,11 +194,29 @@ object PartyStatusLine {
      */
     fun fillSetting(party: PartyInfo, selfAccountId: String): Boolean? {
         value(party.meta, fillKeys)?.let { return fillWord(it) }
-        return party.members
+        party.members
             .mapNotNull { value(it.meta, fillKeys) }
             .map { fillWord(it) }
             .distinct()
             .singleOrNull()
+            ?.let { return it }
+        // The same matchmaking record names Fill as `SquadFill` (Fill or NoFill)
+        // inside the island's MatchmakingSettingsV2, proved live on 2026-12-15.
+        return party.members
+            .mapNotNull { nestedFill(it.meta) }
+            .distinct()
+            .singleOrNull()
+    }
+
+    /** The Fill value inside one member's matchmaking info, or null. */
+    private fun nestedFill(meta: Map<String, Any?>): Boolean? {
+        val outer = objectOf(meta["Default:MatchmakingInfo_j"]) ?: return null
+        val info = objectOf(outer["MatchmakingInfo"]) ?: return null
+        val selection = objectOf(info["islandSelection"]) ?: return null
+        val island = objectOf(selection["island"]) ?: return null
+        val settings = objectOf(island["MatchmakingSettingsV2"]) ?: return null
+        val raw = Json.text(settings["/Fortnite.com/Matchmaking:SquadFill"])?.trim().orEmpty()
+        return fillWord(raw)
     }
 
     private fun fillWord(raw: String): Boolean? = when (raw.trim().lowercase()) {
@@ -250,10 +305,10 @@ object PartyStatusLine {
             "XSX" in text || "XBOX" in text -> "Xbox"
             "PS5" in text -> "PlayStation 5"
             "PS4" in text -> "PlayStation 4"
-            "SWT" in text || "SWITCH" in text -> "Switch"
+            "SWT" in text || "SWITCH in text -> "Switch"
             "AND" in text || "ANDROID" in text -> "Android"
             "IOS" in text || "IPHONE" in text -> "iPhone"
-            "WIN" in text || "PC" in text || "WINDOWS" in text -> "PC"
+            "WIN" in text || "PC" in text || "WIDOWS" in text -> "PC"
             else -> null
         }
     }
