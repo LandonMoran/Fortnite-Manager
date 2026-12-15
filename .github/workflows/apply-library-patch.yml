@@ -1,7 +1,9 @@
 name: Apply library patch
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - chore/libraries
 
 permissions:
   contents: write
