@@ -1,0 +1,28 @@
+name: apply-rel167
+
+on:
+  push:
+    branches: [ "chore/release-1.0.67" ]
+    paths: [ "rel167.b64" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: chore/release-1.0.67
+      - name: Apply the diff and commit
+        run: |
+          set -e
+          base64 -d rel167.b64 | gunzip > /tmp/rel167.diff
+          git apply --index /tmp/rel167.diff
+          git config user.name "Buffy"
+          git config user.email "buffy@users.noreply.github.com"
+          git rm -q rel167.b64 .github/workflows/apply-rel167.yml
+          git add -A
+          git commit -m "Release 1.0.67"
+          git push origin HEAD:chore/release-1.0.67
