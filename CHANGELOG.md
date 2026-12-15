@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.68] - 2026-12-15
+
+The locker reads every emote and jam track, the party mode is known at start, and a key the phone cannot keep says so.
+
+- **All emote and jam slots.** The locker reads all eight emote slots and all
+  eight jam track slots, and each row names the item it holds. A group with more
+  than one row says how many of its slots are set.
+- **Party mode at start.** The mode names from the last live read are kept on
+  the phone. The party mode is named straight after a restart, so the app can
+  move the party and change its mode without the Mode tab opened first.
+- **An honest device key line.** A key Epic made but the phone could not keep
+  is no longer called saved. The copy log also keeps the answer code from the
+  key create call.
+
 ## [1.0.67] - 2026-12-15
 
 Party privacy is yours to set, the code is tidier, and the tests catch more.

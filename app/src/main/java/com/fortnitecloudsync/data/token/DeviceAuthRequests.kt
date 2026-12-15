@@ -7,7 +7,7 @@ import java.util.Base64
 /**
  * The two device-key requests and the Android refresh, proved live on 2026-12-12.
  *
- * * create: `POST /account/public/account/{accountId}/deviceAuth` with the login
+ * * create: `POST /account/api/public/account/{accountId}/deviceAuth` with the login
  *   token as a bearer, and `{}` as the body. Epic answers with `deviceId`,
  *   `accountId` and `secret`.
  * * renew: `POST /account/api/oauth/token` with `grant_type=device_auth` and the
@@ -26,7 +26,7 @@ internal object DeviceAuthRequests {
     const val ANDROID_CLIENT_ID = "3f69e56c7649492c8cc29f1af08a8a12"
     const val ANDROID_CLIENT_SECRET = "b51ee9cb12234f50a69efa67ef53812e"
 
-    private const val DEVICE_PATH = "/account/public/account/"
+    private const val DEVICE_PATH = "/account/api/public/account/"
     private const val DEVICE_TAIL = "/deviceAuth"
 
     fun createUrl(accountId: String): String =
