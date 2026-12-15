@@ -36,7 +36,9 @@ class LockerJamTracksTest {
         assertEquals(listOf("LoadoutSlot_LobbyMusic"), music.slots)
         assertEquals("AthenaMusicPack:", music.itemType)
         assertTrue(music.fits("AthenaMusicPack:musicpack_random"))
-        assertFalse(music.fits("SparksSong:sid_placeholder_795"))
+        // A jam track can also play as lobby music.
+        assertTrue(music.fits("SparksSong:sid_placeholder_795"))
+        assertFalse(music.fits("AthenaCharacter:character_skye"))
         assertEquals(LockerSlots.lobbyMusic, LockerSlots.byKey("music"))
     }
 

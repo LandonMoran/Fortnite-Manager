@@ -18,7 +18,12 @@ data class LockerSlotKind(
      * True for a list the app can only read. A read-only kind holds no schema and
      * no slot, so it never sends a write.
      */
-    val readOnly: Boolean = false
+    val readOnly: Boolean = false,
+    /**
+     * Other item types this slot also takes. The lobby music slot takes music
+     * packs and jam tracks: in the game a jam track can play as lobby music.
+     */
+    val alsoFits: List<String> = emptyList()
 ) {
 
     /** True only for a kind the app can really equip: a schema, a slot and no read-only flag. */
@@ -34,7 +39,8 @@ data class LockerSlotKind(
     fun slotTemplate(row: Int): String =
         if (slots.isEmpty()) "" else slots[row.coerceIn(0, slots.lastIndex)]
 
-    fun fits(templateId: String): Boolean = templateId.startsWith(itemType, ignoreCase = true)
+    fun fits(templateId: String): Boolean =
+        (listOf(itemType) + alsoFits).any { templateId.startsWith(it, ignoreCase = true) }
 }
 
 object LockerSlots {
@@ -75,7 +81,8 @@ object LockerSlots {
      * screen. A write replaces the whole schema, so those three go back unchanged.
      */
     val lobbyMusic: LockerSlotKind = LockerSlotKind(
-        "music", "Lobby Music", PLATFORM_SCHEMA, listOf("LoadoutSlot_LobbyMusic"), MUSIC_ITEM
+        "music", "Lobby Music", PLATFORM_SCHEMA, listOf("LoadoutSlot_LobbyMusic"), MUSIC_ITEM,
+        alsoFits = listOf(JAM_TRACK_ITEM)
     )
 
     /** The eleven groups, in the order the Locker tab speaks them. */
