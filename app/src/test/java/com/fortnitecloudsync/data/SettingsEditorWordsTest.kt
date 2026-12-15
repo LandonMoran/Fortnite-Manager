@@ -130,6 +130,9 @@ class SettingsEditorWordsTest {
         val source = File(
             "src/main/java/com/fortnitecloudsync/ui/MainViewModelFortniteSettings.kt"
         ).readText()
+        val flow = File(
+            "src/main/java/com/fortnitecloudsync/data/SettingsSaveFlow.kt"
+        ).readText()
         // The doc comment may name the console file as history; only code counts.
         val code = source.lines()
             .filterNot { line ->
@@ -158,11 +161,11 @@ class SettingsEditorWordsTest {
         assertTrue("the save warns first", code.contains("SettingsEditorWords.beforeSave()"))
         assertTrue(
             "the read-back is not checked",
-            code.contains("SettingsSaveGuard.NOT_PROVEN")
+            flow.contains("SettingsSaveGuard.notProven(")
         )
         assertTrue(
             "the stored hash is not compared with the bytes sent",
-            code.contains("SettingsSaveGuard.sha1(bytes)")
+            flow.contains("SettingsSaveGuard.sha1(bytes)")
         )
         assertFalse("a console file is hard-coded again", code.contains("ClientSettingsXSX"))
     }

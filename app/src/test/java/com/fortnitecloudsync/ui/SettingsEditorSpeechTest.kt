@@ -19,6 +19,10 @@ class SettingsEditorSpeechTest {
         "src/main/java/com/fortnitecloudsync/ui/MainViewModelFortniteSettings.kt"
     ).readText()
 
+    private val flow: String = File(
+        "src/main/java/com/fortnitecloudsync/data/SettingsSaveFlow.kt"
+    ).readText()
+
     private fun sentence(text: String): Boolean =
         text.isNotBlank() && text.first().isUpperCase() && text.trim().last() in ".!?" &&
             !text.contains("  ")
@@ -89,7 +93,7 @@ class SettingsEditorSpeechTest {
 
     @Test
     fun a_file_that_could_not_be_built_says_nothing_was_saved() {
-        assertTrue(source.contains("SettingsEditorWords.BUILD_FAILED"))
+        assertTrue(flow.contains("SettingsEditorWords.BUILD_FAILED"))
         assertTrue(SettingsEditorWords.BUILD_FAILED.contains("nothing was saved"))
         assertTrue(sentence(SettingsEditorWords.BUILD_FAILED))
     }

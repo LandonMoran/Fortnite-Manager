@@ -96,15 +96,16 @@ class SettingsFilePickerTest {
     fun the_file_he_picked_is_the_file_saved_back_to() {
         assertTrue(pickCode().contains("settingsFileName = file.uniqueFilename"))
         val save = editorCode().substringAfter("fun saveSettings(")
+        val flow = flowCode()
         assertTrue(
             "the save does not write the picked file",
             save.contains("_state.value.settingsFileName.ifBlank"),
         )
-        assertTrue("the save does not name the file", save.contains("SettingsEditorWords.savedFrom("))
+        assertTrue("the save does not name the file", flow.contains("SettingsEditorWords.savedFrom("))
         assertTrue("the save does not warn first", save.contains("SettingsEditorWords.beforeSave()"))
         assertTrue(
             "the stored hash is not checked",
-            save.contains("SettingsSaveGuard.sha1(bytes)")
+            flow.contains("SettingsSaveGuard.sha1(bytes)")
         )
     }
 
@@ -117,6 +118,10 @@ class SettingsFilePickerTest {
 
     private fun editorCode(): String = File(
         "src/main/java/com/fortnitecloudsync/ui/MainViewModelFortniteSettings.kt"
+    ).readText()
+
+    private fun flowCode(): String = File(
+        "src/main/java/com/fortnitecloudsync/data/SettingsSaveFlow.kt"
     ).readText()
 
     private fun pickCode(): String = editorCode()

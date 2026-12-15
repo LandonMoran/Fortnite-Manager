@@ -101,7 +101,8 @@ object AppBackend {
             success = json.optBoolean("success"),
             message = json.optString("message"),
             files = files,
-            filteredCount = json.optInt("filtered_count", 0)
+            filteredCount = json.optInt("filtered_count", 0),
+            failure = parseCloudFailure(json.optJSONObject("failure"))
         )
     }
 

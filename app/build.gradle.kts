@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.Test
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -22,8 +24,8 @@ android {
         applicationId = "com.fortnitecloudsync"
         minSdk = 26
         targetSdk = 34
-        versionCode = 66
-        versionName = "1.0.64"
+        versionCode = 67
+        versionName = "1.0.65"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The app has one language and no translated resources.
         resourceConfigurations += listOf("en")
@@ -111,6 +113,15 @@ if (System.getenv("REQUIRE_RELEASE_SIGNING") == "1" && !releaseSigningReady) {
     throw GradleException(
         "Release signing key is missing: set KEYSTORE_FILE, KEYSTORE_PASSWORD, " +
             "KEY_ALIAS and KEY_PASSWORD (see docs/RELEASE_SIGNING.md)."
+    )
+}
+
+// Maven Central rate-limits Robolectric's large android-all jar per IP with HTTP 429.
+// The JVM tests fetch that jar from Google's Maven Central mirror instead.
+tasks.withType<Test>().configureEach {
+    systemProperty(
+        "robolectric.dependency.repo.url",
+        "https://maven-central.storage-download.googleapis.com/maven2",
     )
 }
 

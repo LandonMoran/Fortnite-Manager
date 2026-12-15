@@ -27,14 +27,24 @@ object CloudBridge {
     /** `list_files_json`: the same keys, in the same order, as Python writes them. */
     fun listFilesJson(accessToken: String, accountId: String, filterRestricted: Boolean): String {
         val result = storage(accessToken, accountId).listFilesData(filterRestricted)
-        return Json.text(
-            linkedMapOf(
-                "success" to result.success,
-                "message" to result.message,
-                "files" to result.files,
-                "filtered_count" to result.filteredCount,
-            )
+        val payload = linkedMapOf<String, Any?>(
+            "success" to result.success,
+            "message" to result.message,
+            "files" to result.files,
+            "filtered_count" to result.filteredCount,
         )
+        result.failure?.let { failure ->
+            payload["failure"] = linkedMapOf<String, Any?>(
+                "method" to failure.method,
+                "path" to failure.path,
+                "status" to failure.status,
+                "errorCode" to failure.errorCode,
+                "body" to failure.body,
+                "source" to failure.source,
+                "detail" to failure.detail,
+            )
+        }
+        return Json.text(payload)
     }
 
     /** `download_file_bytes`: the bytes of one file, or an exception with Python's message. */

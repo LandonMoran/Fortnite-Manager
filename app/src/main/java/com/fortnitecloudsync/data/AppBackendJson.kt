@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.cloudsync.EpicCloudFailure
 import com.fortnitecloudsync.data.model.CloudFile
 import com.fortnitecloudsync.data.model.FortniteSetting
 import com.fortnitecloudsync.data.model.FortniteSettingsDelta
@@ -140,6 +141,22 @@ internal fun parseSetting(json: JSONObject, changedLabels: Set<String>): Fortnit
         step = json.optDouble("step", 1.0),
         decimals = json.optInt("decimals", 0),
         changed = label in changedLabels
+    )
+}
+
+internal fun parseCloudFailure(json: JSONObject?): EpicCloudFailure? {
+    if (json == null) return null
+    fun optionalText(key: String): String? =
+        if (json.has(key) && !json.isNull(key)) json.optString(key) else null
+    val status = if (json.has("status") && !json.isNull("status")) json.optInt("status") else null
+    return EpicCloudFailure(
+        method = json.optString("method", ""),
+        path = json.optString("path", ""),
+        status = status,
+        errorCode = optionalText("errorCode"),
+        body = json.optString("body", ""),
+        source = json.optString("source", ""),
+        detail = optionalText("detail"),
     )
 }
 

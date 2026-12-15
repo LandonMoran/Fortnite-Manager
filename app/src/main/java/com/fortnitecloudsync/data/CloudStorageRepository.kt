@@ -1,6 +1,8 @@
 package com.fortnitecloudsync.data
 
 import android.util.Log
+import com.fortnitecloud.cloudsync.CloudOperationException
+import com.fortnitecloud.cloudsync.EpicCloudFailure
 import com.fortnitecloudsync.data.model.CloudFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -8,10 +10,19 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.regex.Pattern
 
+/** One failed cloud call, with the HTTP details the settings save writes to the log. */
+class CloudCallException(
+    message: String,
+    val failure: EpicCloudFailure? = null,
+) : Exception(message)
+
 class CloudStorageRepository(private val auth: AuthRepository) {
 
     companion object {
         private const val TAG = "CloudStorageRepo"
+        private const val LISTING_PATH = "/fortnite/api/cloudstorage/user/{account}"
+        private fun filePath(filename: String): String =
+            "/fortnite/api/cloudstorage/user/{account}/$filename"
     }
 
     private val restrictedFiles = setOf("ClientSettingsSwitch.Sav")
@@ -52,12 +63,34 @@ class CloudStorageRepository(private val auth: AuthRepository) {
 
     private fun account(): String? = auth.accountId?.takeIf { it.isNotBlank() }
 
+    private fun localFailure(method: String, path: String, source: String, detail: String?) =
+        EpicCloudFailure(method = method, path = path, source = source, detail = detail)
+
+    private fun failureFrom(
+        method: String,
+        path: String,
+        source: String,
+        e: Exception,
+    ): EpicCloudFailure {
+        if (e is CloudCallException) return e.failure ?: localFailure(method, path, source, e.message)
+        if (e is CloudOperationException) return e.failure ?: localFailure(method, path, source, e.message)
+        return localFailure(method, path, source, e.message ?: e.javaClass.simpleName)
+    }
+
     suspend fun listFiles(filterRestricted: Boolean = true): Result<Pair<List<CloudFile>, Int>> =
         withContext(Dispatchers.IO) {
             val token = token()
             val account = account()
             if (token == null || account == null) {
-                return@withContext Result.failure(Exception(CloudSentences.AUTHENTICATION_REQUIRED))
+                val failure = localFailure(
+                    "GET",
+                    LISTING_PATH,
+                    "CloudStorageRepository.listFiles -> auth check",
+                    CloudSentences.AUTHENTICATION_REQUIRED,
+                )
+                return@withContext Result.failure(
+                    CloudCallException(CloudSentences.AUTHENTICATION_REQUIRED, failure)
+                )
             }
             try {
                 val result = AppBackend.listFiles(token, account, filterRestricted)
@@ -65,11 +98,25 @@ class CloudStorageRepository(private val auth: AuthRepository) {
                 if (result.success) {
                     Result.success(result.files to result.filteredCount)
                 } else {
-                    Result.failure(Exception(result.message.ifBlank { "Failed to list files" }))
+                    val failure = result.failure ?: localFailure(
+                        "GET",
+                        LISTING_PATH,
+                        "CloudStorageRepository.listFiles -> AppBackend.listFiles",
+                        result.message,
+                    )
+                    Result.failure(
+                        CloudCallException(result.message.ifBlank { "Failed to list files" }, failure)
+                    )
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Exception during listFiles", e)
-                Result.failure(Exception(failureText(e)))
+                val failure = failureFrom(
+                    "GET",
+                    LISTING_PATH,
+                    "CloudStorageRepository.listFiles -> AppBackend.listFiles",
+                    e,
+                )
+                Result.failure(CloudCallException(e.message ?: failureText(e), failure))
             }
         }
 
@@ -97,18 +144,45 @@ class CloudStorageRepository(private val auth: AuthRepository) {
             val token = token()
             val account = account()
             if (token == null || account == null) {
-                return@withContext Result.failure(Exception(CloudSentences.AUTHENTICATION_REQUIRED))
+                val failure = localFailure(
+                    "PUT",
+                    filePath(filename),
+                    "CloudStorageRepository.uploadFile -> auth check",
+                    CloudSentences.AUTHENTICATION_REQUIRED,
+                )
+                return@withContext Result.failure(
+                    CloudCallException(CloudSentences.AUTHENTICATION_REQUIRED, failure)
+                )
             }
             if (!isFileAllowed(filename)) {
-                return@withContext Result.failure(
-                    Exception(CloudSentences.restricted(filename, "modified"))
+                val message = CloudSentences.restricted(filename, "modified")
+                val failure = localFailure(
+                    "PUT",
+                    filePath(filename),
+                    "CloudStorageRepository.uploadFile -> restricted file check",
+                    message,
                 )
+                return@withContext Result.failure(CloudCallException(message, failure))
             }
             try {
                 Result.success(AppBackend.uploadFile(token, account, filename, data))
+            } catch (e: CloudOperationException) {
+                val failure = failureFrom(
+                    "PUT",
+                    filePath(filename),
+                    "FortniteCloudStorage.uploadFileFromBytes -> CloudHttpClient.put",
+                    e,
+                )
+                Result.failure(CloudCallException(e.message ?: failureText(e), failure))
             } catch (e: Exception) {
                 Log.e(TAG, "Upload exception", e)
-                Result.failure(Exception(failureText(e)))
+                val failure = failureFrom(
+                    "PUT",
+                    filePath(filename),
+                    "CloudStorageRepository.uploadFile -> AppBackend.uploadFile -> CloudBridge.uploadFileBytes",
+                    e,
+                )
+                Result.failure(CloudCallException(e.message ?: failureText(e), failure))
             }
         }
 

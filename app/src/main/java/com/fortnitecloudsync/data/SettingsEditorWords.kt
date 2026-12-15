@@ -159,8 +159,9 @@ object SettingsEditorWords {
         "Saved. Epic now holds your edited file, ${spokenSize(bytes)}."
 
     /** The read-back proved the save of the file he picked, and names that file. */
+    @Suppress("UNUSED_PARAMETER")
     fun savedFrom(fileName: String, bytes: Int): String =
-        "Saved. Epic now holds your edited $fileName, ${spokenSize(bytes)}."
+        "$fileName saved to your Epic account."
 
     /**
      * One changed setting: its name in full words, the value it had, and the

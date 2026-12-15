@@ -344,10 +344,11 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     /**
      * Write the edited file to Epic's cloud storage, in the order FA11y's upload uses.
      *
-     * 1. Fortnite must be closed. 2. Epic's copy must still be the file the editor loaded.
-     * 3. The replaced file is kept as a backup, before the upload. 4. One upload.
-     * 5. The stored hash must be the hash of the bytes sent. 6. The game's own copy is
-     * updated when that folder exists. Nothing is written on this phone except the backup.
+     * 1. Fortnite must be closed. 2. Epic's copy must still be the file the editor loaded,
+     * checked by its hash before the save. 3. The replaced file is kept as a backup, before
+     * the upload. 4. One upload. 5. The stored hash must be the hash of the bytes sent, read
+     * back from the listing. 6. The game's own copy is updated when that folder exists.
+     * Nothing is written on this phone except the backup.
      */
     fun saveSettings(context: Context) {
         if (_state.value.settingsChanges.isEmpty()) {
@@ -358,79 +359,58 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
         speak(com.fortnitecloudsync.data.SettingsEditorWords.beforeSave())
         launchWithLoading {
             val fileName = _state.value.settingsFileName.ifBlank { SETTINGS_FILE_NAME_VALUE }
-            // 1. The game must be closed: while it runs, it writes its own copy back.
+            // The game must be closed: while it runs, it writes its own copy back.
             val running = com.fortnitecloudsync.data.FortniteRunning.isRunning()
             if (com.fortnitecloudsync.data.SettingsSaveGuard.refusal(running, null, null) != null) {
                 speak(com.fortnitecloudsync.data.SettingsSaveGuard.FORTNITE_RUNNING)
                 log("The save was refused: Fortnite is running.")
                 return@launchWithLoading
             }
-            // 2. Epic's copy must still be the file the editor loaded, or a change made in
-            // the game would be overwritten.
-            val listed = cloudRepository.listFiles(filterRestricted = true)
-            val cloudSha1 = listed.getOrNull()?.first
-                ?.firstOrNull { it.uniqueFilename.equals(fileName, ignoreCase = true) }
-                ?.hash
-            val refusal = com.fortnitecloudsync.data.SettingsSaveGuard.refusal(
-                fortniteRunning = false,
-                loadedSha1 = baseSettingsSha1,
-                cloudSha1 = cloudSha1
-            )
-            if (refusal != null) {
-                speak(refusal)
-                log("The save was refused: Epic's copy is not the file the editor loaded.")
-                return@launchWithLoading
-            }
-            val bytes = try {
-                withContext(Dispatchers.IO) { AppBackend.buildFortniteSettingsFile() }
-            } catch (e: Exception) {
-                speak(com.fortnitecloudsync.data.SettingsEditorWords.BUILD_FAILED)
-                log("The settings file was not built: ${e.message ?: "unknown error"}")
-                return@launchWithLoading
-            }
-            // 3. The file that is about to be replaced is kept before the upload, so a
-            // failed save still leaves him the file he had.
             val base = baseSettingsBytes
-            if (base != null) {
-                val store = com.fortnitecloudsync.data.SettingsBackupStore(
-                    File(context.filesDir, com.fortnitecloudsync.data.SettingsBackupStore.FOLDER)
-                )
-                runCatching {
-                    store.save(base, baseSettingsSha1 ?: com.fortnitecloudsync.data.SettingsSaveGuard.sha1(base))
-                }
-                    .onSuccess { log("Your previous settings are backed up at: ${it.absolutePath}") }
-                    .onFailure { e -> log("The backup was not written: ${e.message}") }
-            }
-            // 4. One upload, and only one.
-            val upload = cloudRepository.uploadFile(fileName, bytes)
-            if (upload.isFailure) {
-                // Nothing was replaced: his account still holds the old file and the
-                // editor keeps his changes, so he can try again.
-                speak(com.fortnitecloudsync.data.SettingsEditorWords.SAVE_FAILED)
-                val reason = upload.exceptionOrNull()?.message
-                if (!reason.isNullOrBlank()) log("The service said: $reason")
-                return@launchWithLoading
-            }
-            // 5. A write is not a result. Read the stored hash back and compare it with the
-            // hash of the bytes that were sent, and say saved only when they are the same.
-            val after = cloudRepository.listFiles(filterRestricted = true)
-            val storedSha1 = after.getOrNull()?.first
-                ?.firstOrNull { it.uniqueFilename.equals(fileName, ignoreCase = true) }
-                ?.hash
-            if (storedSha1 == null ||
-                !storedSha1.equals(com.fortnitecloudsync.data.SettingsSaveGuard.sha1(bytes), ignoreCase = true)
-            ) {
-                speak(com.fortnitecloudsync.data.SettingsSaveGuard.NOT_PROVEN)
-                log("The upload was not proved: the stored hash does not match the bytes sent.")
-                return@launchWithLoading
-            }
-            // 6. The game's own copy, so it does not download the old file again. On Android
+            val outcome = com.fortnitecloudsync.data.SettingsSaveFlow().run(
+                fileName = fileName,
+                loadedSha1 = baseSettingsSha1,
+                listFiles = { cloudRepository.listFiles(filterRestricted = true) },
+                beforeUpload = {
+                    // The file that is about to be replaced is kept before the upload, so a
+                    // failed save still leaves him the file he had.
+                    if (base != null) {
+                        val store = com.fortnitecloudsync.data.SettingsBackupStore(
+                            File(context.filesDir, com.fortnitecloudsync.data.SettingsBackupStore.FOLDER)
+                        )
+                        runCatching {
+                            store.save(
+                                base,
+                                baseSettingsSha1
+                                    ?: com.fortnitecloudsync.data.SettingsSaveGuard.sha1(base)
+                            )
+                        }
+                            .onSuccess {
+                                log("Your previous settings are backed up at: ${it.absolutePath}")
+                            }
+                            .onFailure { e -> log("The backup was not written: ${e.message}") }
+                    }
+                },
+                buildBytes = { withContext(Dispatchers.IO) { AppBackend.buildFortniteSettingsFile() } },
+                upload = { name, bytes -> cloudRepository.uploadFile(name, bytes) },
+                secrets = listOfNotNull(
+                    Session.accountId(),
+                    authRepository.accountId,
+                    authRepository.accessToken,
+                ).filter { it.isNotBlank() },
+            )
+            // Every failed step writes its call, file, status, body prefix and location to
+            // the log screen, with no token, account id or device key.
+            outcome.logLines.forEach { line -> log(line) }
+            speak(outcome.sentence)
+            if (!outcome.saved) return@launchWithLoading
+            val bytes = outcome.bytes ?: return@launchWithLoading
+            // The game's own copy, so it does not download the old file again. On Android
             // that folder does not exist, and then this does nothing and says nothing.
             com.fortnitecloudsync.data.SettingsLocalCache.update(
                 Session.accountId().orEmpty(),
                 bytes
             )
-            speak(com.fortnitecloudsync.data.SettingsEditorWords.savedFrom(fileName, bytes.size))
             // The save is proved, so the close must not warn about unsaved changes.
             closeSettingsEditor(afterSave = true)
             refreshFilesInternal()

@@ -7,6 +7,22 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
+/**
+ * The details of one failed Epic cloud call: what was called, what Epic answered, and where.
+ *
+ * [path] never carries the account id: the path uses the literal `{account}` placeholder so a
+ * failure can be written to the log without a token or an account id.
+ */
+data class EpicCloudFailure(
+    val method: String,
+    val path: String,
+    val status: Int? = null,
+    val errorCode: String? = null,
+    val body: String = "",
+    val source: String = "",
+    val detail: String? = null,
+)
+
 /** The four values Python returns from `list_files_data`. */
 data class ListFilesResult(
     val success: Boolean,
@@ -14,6 +30,8 @@ data class ListFilesResult(
     /** The file objects as the response gave them, in the response's key order. */
     val files: List<Any?>,
     val filteredCount: Int,
+    /** The HTTP failure details, when the call failed, for the save log. */
+    val failure: EpicCloudFailure? = null,
 )
 
 /**
@@ -139,8 +157,50 @@ class FortniteCloudStorage(
             if (exc is CloudHttpStatusException) {
                 errorMessage += "\nStatus: ${exc.response.status}\nResponse: ${exc.response.text}"
             }
-            ListFilesResult(false, errorMessage, emptyList(), 0)
+            ListFilesResult(
+                false,
+                errorMessage,
+                emptyList(),
+                0,
+                cloudFailure(
+                    "GET",
+                    "/fortnite/api/cloudstorage/user/{account}",
+                    "FortniteCloudStorage.listFilesData -> CloudHttpClient.get",
+                    exc,
+                ),
+            )
         }
+    }
+
+    /** The first `errorCode` in Epic's JSON body, or null when the body has none. */
+    private fun errorCodeOf(body: String): String? = runCatching {
+        val map = JsonValue.asStringMap(JsonValue.parse(body))
+        (map?.get("errorCode") as? String)?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    /** One failure record, with the status and `errorCode` when Epic answered. */
+    private fun cloudFailure(
+        method: String,
+        path: String,
+        source: String,
+        exc: CloudRequestException,
+    ): EpicCloudFailure = if (exc is CloudHttpStatusException) {
+        val body = exc.response.text
+        EpicCloudFailure(
+            method = method,
+            path = path,
+            status = exc.response.status,
+            errorCode = errorCodeOf(body),
+            body = body,
+            source = source,
+        )
+    } else {
+        EpicCloudFailure(
+            method = method,
+            path = path,
+            source = source,
+            detail = exc.message,
+        )
     }
 
     fun listFiles(filterRestricted: Boolean = true): Triple<Boolean, String, List<Any?>> {
@@ -243,22 +303,55 @@ class FortniteCloudStorage(
 
     /** `upload_file_from_bytes`: list first (to say Replaced or Uploaded), then PUT. */
     fun uploadFileFromBytes(uniqueFilename: String, fileData: ByteArray): String {
-        val (success, message) = uploadFileBytes(uniqueFilename, fileData)
-        if (!success) throw CloudOperationException(message)
-        return message
+        val outcome = uploadOutcome(uniqueFilename, fileData)
+        if (!outcome.success) throw CloudOperationException(outcome.message, outcome.failure)
+        return outcome.message
     }
+
+    private data class UploadOutcome(
+        val success: Boolean,
+        val message: String,
+        val failure: EpicCloudFailure? = null,
+    )
 
     private fun uploadFileBytes(
         uniqueFilename: String,
         fileData: ByteArray,
     ): Pair<Boolean, String> {
+        val outcome = uploadOutcome(uniqueFilename, fileData)
+        return outcome.success to outcome.message
+    }
+
+    private fun uploadOutcome(
+        uniqueFilename: String,
+        fileData: ByteArray,
+    ): UploadOutcome {
         val token = auth.accessToken
         val accountId = auth.accountId
         if (token.isNullOrEmpty() || accountId.isNullOrEmpty()) {
-            return false to "Authentication required"
+            return UploadOutcome(
+                false,
+                "Authentication required",
+                EpicCloudFailure(
+                    method = "PUT",
+                    path = "/fortnite/api/cloudstorage/user/{account}",
+                    source = "FortniteCloudStorage.uploadFileBytes -> auth check",
+                    detail = "Authentication required",
+                ),
+            )
         }
         if (!isFileAllowed(uniqueFilename)) {
-            return false to "File $uniqueFilename is restricted and cannot be modified"
+            val message = "File $uniqueFilename is restricted and cannot be modified"
+            return UploadOutcome(
+                false,
+                message,
+                EpicCloudFailure(
+                    method = "PUT",
+                    path = "/fortnite/api/cloudstorage/user/{account}/$uniqueFilename",
+                    source = "FortniteCloudStorage.uploadFileBytes -> restricted file check",
+                    detail = message,
+                ),
+            )
         }
 
         val encodedFilename = PyCompat.quote(uniqueFilename)
@@ -278,14 +371,26 @@ class FortniteCloudStorage(
             response.raiseForStatus()
 
             val action = if (fileExists) "Replaced" else "Uploaded"
-            true to "$action $uniqueFilename (${formatSize(fileData.size.toLong())})\n" +
-                "Status: ${response.status}"
+            UploadOutcome(
+                true,
+                "$action $uniqueFilename (${formatSize(fileData.size.toLong())})\n" +
+                    "Status: ${response.status}",
+            )
         } catch (exc: CloudRequestException) {
             var errorMessage = "Upload failed: ${exc.message}"
             if (exc is CloudHttpStatusException) {
                 errorMessage += "\nStatus: ${exc.response.status}\nResponse: ${exc.response.text}"
             }
-            false to errorMessage
+            UploadOutcome(
+                false,
+                errorMessage,
+                cloudFailure(
+                    "PUT",
+                    "/fortnite/api/cloudstorage/user/{account}/$encodedFilename",
+                    "FortniteCloudStorage.uploadFileBytes -> CloudHttpClient.put",
+                    exc,
+                ),
+            )
         }
     }
 
@@ -331,7 +436,11 @@ class FortniteCloudStorage(
 }
 
 /** Python's `RuntimeError` from `download_file_to_bytes`, `upload_file_from_bytes`, `delete_file`. */
-class CloudOperationException(message: String) : RuntimeException(message)
+class CloudOperationException(
+    message: String,
+    /** The HTTP failure details, when the failure came from Epic's answer. */
+    val failure: EpicCloudFailure? = null,
+) : RuntimeException(message)
 
 val RESTRICTED_FILES: Set<String> = setOf("ClientSettingsSwitch.Sav")
 
