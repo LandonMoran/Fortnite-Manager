@@ -3,7 +3,7 @@ name: apply-music-extra
 on:
   push:
     branches: [ "fix/jam-tracks-and-lobby-music" ]
-    paths: [ "both2.b64" ]
+    paths: [ "slots.b64" ]
 
 permissions:
   contents: write
@@ -15,14 +15,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: fix/jam-tracks-and-lobby-music
-      - name: Apply the change and commit it
+      - name: Write the files and commit
         run: |
           set -e
-          base64 -d both2.b64 | gunzip > /tmp/both2.diff
-          git apply /tmp/both2.diff
+          base64 -d slots.b64 | gunzip > kotlin-core/locker/src/main/kotlin/com/fortnitecloudsync/locker/LockerSlots.kt
+          base64 -d jamtest.b64 | gunzip > kotlin-core/locker/src/test/kotlin/com/fortnitecloudsync/locker/LockerJamTracksTest.kt
           git config user.name "Buffy"
           git config user.email "buffy@users.noreply.github.com"
-          git rm -q both2.b64 .github/workflows/apply-music-extra.yml
+          git rm -q slots.b64 jamtest.b64 both2.b64 .github/workflows/apply-music-extra.yml
           git add -A
           git commit -m "Locker: lobby music takes a music pack or a jam track"
           git push origin HEAD:fix/jam-tracks-and-lobby-music
