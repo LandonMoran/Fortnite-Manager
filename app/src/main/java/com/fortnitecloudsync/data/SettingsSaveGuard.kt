@@ -31,6 +31,18 @@ object SettingsSaveGuard {
         "Epic took the upload, but its copy does not match. Reload the settings to see what " +
             "Epic has."
 
+    /** Said when the stored hash does not match, and shows the hash Epic actually holds. */
+    fun notProven(storedSha1: String?): String {
+        val held = storedSha1?.takeIf { it.isNotBlank() }
+        return if (held == null) {
+            "Epic took the upload, but its copy does not match. Epic holds no copy of that " +
+                "file. Reload the settings to see what Epic has."
+        } else {
+            "Epic took the upload, but its copy does not match. Epic holds hash $held. " +
+                "Reload the settings to see what Epic has."
+        }
+    }
+
     /**
      * The sentence that stops the save before anything is written, or null to go on.
      *

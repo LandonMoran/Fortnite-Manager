@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.65] - 2026-12-15
+
+The settings save now reads Epic's hash before and after the upload, and it only says saved when the hash matches the file it sent.
+
+- **A save checks Epic's copy before it writes.** The app reads the file's hash from the cloud listing first and refuses when Epic's copy changed since the editor loaded it, so a change made in the game is never overwritten.
+- **A save is proved after the upload.** The app builds the edited bytes, sends one PUT, then reads the listing again and compares Epic's hash with the SHA-1 of the bytes it sent. When the hash does not match, it says Epic's copy does not match and shows the hash Epic holds. It never says saved.
+- **A proved save names the file.** Only after the stored hash matches does it say "ClientSettingsXSX.Sav saved to your Epic account." with the file he picked.
+- **A failed save says what Epic answered.** A refused or failed call says the HTTP status and Epic's errorCode, and it never tells him to check his connection when Epic answered.
+- **The log shows the failing step.** It names the call, the file, the status, the first 200 characters of the body and where the code failed, with no token, account id or device key.
+
 ## [1.0.64] - 2026-12-15
 
 The game settings screen says the setting, not the tour. A row used to speak

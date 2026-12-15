@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.cloudsync.EpicCloudFailure
 import com.fortnitecloudsync.data.model.CloudFile
 
 data class AuthResult(
@@ -16,7 +17,9 @@ data class ListFilesResult(
     val success: Boolean,
     val message: String,
     val files: List<CloudFile>,
-    val filteredCount: Int
+    val filteredCount: Int,
+    /** The HTTP failure details, when the list call failed, for the save log. */
+    val failure: EpicCloudFailure? = null
 )
 
 /** Where Epic's sign-in starts, and the page that answers with the authorization code. */
