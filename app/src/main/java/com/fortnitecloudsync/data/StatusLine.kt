@@ -156,7 +156,7 @@ object PartyStatusLine {
         // The live party record carries the mode in the member's matchmaking
         // record, proved live on 2026-12-15: `Default:MatchmakingData2_j` holds
         // `islandSelection.island`, a JSON string whose `LinkId` is the playlist
-        // code (example: `playlist_nobuildbr_solo`). The island itself is read as
+        // code (a live Battle Royale Zero Build solo code). The island is read as
         // JSON text inside JSON text, so each layer is parsed before the next.
         return agreed(party.members.map { nestedPlaylist(it.meta) })
     }
@@ -305,10 +305,10 @@ object PartyStatusLine {
             "XSX" in text || "XBOX" in text -> "Xbox"
             "PS5" in text -> "PlayStation 5"
             "PS4" in text -> "PlayStation 4"
-            "SWT" in text || "SWITCH in text -> "Switch"
+            "SWT" in text || "SWITCH" in text -> "Switch"
             "AND" in text || "ANDROID" in text -> "Android"
             "IOS" in text || "IPHONE" in text -> "iPhone"
-            "WIN" in text || "PC" in text || "WIDOWS" in text -> "PC"
+            "WIN" in text || "PC" in text || "WINDOWS" in text -> "PC"
             else -> null
         }
     }
