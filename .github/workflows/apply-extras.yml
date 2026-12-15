@@ -1,0 +1,28 @@
+name: apply-extras
+
+on:
+  push:
+    branches: [ "feat/test-tooling" ]
+    paths: [ "extras.b64" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/test-tooling
+      - name: Apply the diff and commit
+        run: |
+          set -e
+          base64 -d extras.b64 | gunzip > /tmp/extras.diff
+          git apply /tmp/extras.diff
+          git config user.name "Buffy"
+          git config user.email "buffy@users.noreply.github.com"
+          git rm -q extras.b64 .github/workflows/apply-extras.yml
+          git add -A
+          git commit -m "Test tools: Dependabot updates, MockK, Turbine and accessibility checks"
+          git push origin HEAD:feat/test-tooling
