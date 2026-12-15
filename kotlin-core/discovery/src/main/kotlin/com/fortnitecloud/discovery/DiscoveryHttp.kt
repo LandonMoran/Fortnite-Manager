@@ -6,7 +6,9 @@
  */
 package com.fortnitecloud.discovery
 
-import java.net.HttpURLConnection
+import com.fortnitecloud.http.EpicHttpClient
+import com.fortnitecloud.http.HttpFailure
+import com.fortnitecloud.http.HttpRequestSpec
 import java.net.URI
 
 /** One request, in the order the headers must go out. */
@@ -71,29 +73,28 @@ interface DiscoveryTransport {
     fun send(request: DiscoveryRequest): DiscoveryResponse
 }
 
-/** The real transport: one request per connection, no redirects followed. */
-class UrlConnectionTransport(
-    private val connectTimeoutMillis: Int = 10_000,
-    private val readTimeoutMillis: Int = 20_000,
-) : DiscoveryTransport {
+/**
+ * The real transport, on the app's one shared OkHttp client.
+ *
+ * The old rule is kept: one request per connection shape and no redirects
+ * followed. The shared client's single timeout policy and one retry apply.
+ */
+class UrlConnectionTransport : DiscoveryTransport {
     override fun send(request: DiscoveryRequest): DiscoveryResponse {
-        val connection = URI(request.url).toURL().openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = request.method
-            connection.connectTimeout = connectTimeoutMillis
-            connection.readTimeout = readTimeoutMillis
-            connection.instanceFollowRedirects = false
-            for ((name, value) in request.headers) connection.setRequestProperty(name, value)
-            if (request.body.isNotEmpty()) {
-                connection.doOutput = true
-                connection.outputStream.use { it.write(request.body.toByteArray(Charsets.UTF_8)) }
-            }
-            val status = connection.responseCode
-            val stream = if (status >= 400) connection.errorStream else connection.inputStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            return DiscoveryResponse(status, text)
-        } finally {
-            connection.disconnect()
+        val spec = HttpRequestSpec(
+            method = request.method,
+            url = request.url,
+            headers = request.headers,
+            bodyBytes = request.body.ifEmpty { null }?.toByteArray(Charsets.UTF_8),
+            followRedirects = false,
+        )
+        val response = try {
+            EpicHttpClient.shared.send(spec)
+        } catch (failure: HttpFailure) {
+            throw DiscoveryFailure(
+                failure.message ?: "The request to Fortnite did not finish. Try again in a moment."
+            )
         }
+        return DiscoveryResponse(response.status, response.bodyText)
     }
 }

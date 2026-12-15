@@ -1,33 +1,37 @@
 package com.fortnitecloudsync.data
 
 import android.content.Context
-import android.content.SharedPreferences
 
 /**
  * The one switch for the countdown speech, on by default.
  *
- * The value is kept in its own small preferences file, so the switch works
- * without a round trip through the main view model. [enabled] is the value the
- * presence reader checks before it speaks; it is always the stored value.
+ * The value is kept in the app's Preferences DataStore under the old
+ * countdown-speech key, so the switch works without a round trip through the
+ * main view model. [enabled] is the value the presence reader checks before it
+ * speaks; it is always the stored value.
  */
 object CountdownSetting {
 
-    private const val PREFS = "countdown-speech"
+    private const val FILE = "countdown-speech"
     private const val KEY = "enabled"
 
     @Volatile
-    private var prefs: SharedPreferences? = null
+    private var attached = false
 
     @Volatile
     var enabled: Boolean = true
         private set
 
-    /** Read the stored value once, and keep the file for later writes. */
+    /** Read the stored value once. */
     fun attach(context: Context) {
-        val store = prefs ?: context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .also { prefs = it }
-        enabled = store.getBoolean(KEY, true)
+        if (attached) return
+        val on = SettingsDataStore.readBoolean(context, FILE, KEY, true)
+        synchronized(this) {
+            if (!attached) {
+                enabled = on
+                attached = true
+            }
+        }
     }
 
     /** The stored value, or on when nothing is stored yet. */
@@ -41,14 +45,12 @@ object CountdownSetting {
      * own default, so the screen says `At its default` instead of a state he
      * never chose.
      */
-    fun isStored(context: Context): Boolean {
-        attach(context)
-        return prefs?.contains(KEY) == true
-    }
+    fun isStored(context: Context): Boolean =
+        SettingsDataStore.contains(context, FILE, KEY)
 
     fun setOn(context: Context, on: Boolean) {
-        attach(context)
         enabled = on
-        prefs?.edit()?.putBoolean(KEY, on)?.apply()
+        attached = true
+        SettingsDataStore.writeBoolean(context, FILE, KEY, on)
     }
 }

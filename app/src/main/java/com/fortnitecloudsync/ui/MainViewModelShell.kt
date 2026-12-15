@@ -39,7 +39,7 @@ import com.fortnitecloudsync.data.PendingChange
 import com.fortnitecloudsync.data.PartyPrivacy
 import com.fortnitecloudsync.data.PartyStatusLine
 import com.fortnitecloudsync.data.ResultDetail
-import com.fortnitecloudsync.data.SharedPreferencesAppSettingsStore
+import com.fortnitecloudsync.data.DataStoreAppSettingsStore
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.service.LinkService
 import com.fortnitecloudsync.data.ShellState
@@ -86,9 +86,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.ParsePosition
-import java.text.SimpleDateFormat
-import java.util.Date
+import com.fortnitecloud.http.EpicTime
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -346,7 +344,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     internal fun vibrate() {
         runCatching {
             val vibrator = getApplication<Application>()
-                .getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+                .getSystemService(Vibrator::class.java) ?: return
             vibrator.vibrate(VibrationEffect.createOneShot(40L, VibrationEffect.DEFAULT_AMPLITUDE))
         }
     }
@@ -626,7 +624,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 _state.value = _state.value.copy(
                     cloudFiles = files,
                     cloudStatus = "Cloud sync: ${files.size} files, checked at " +
-                        timestampFormat.format(Date())
+                        EpicTime.formatHourMinuteSecond(EpicTime.nowMillis())
                 )
             }
             .onFailure { e ->

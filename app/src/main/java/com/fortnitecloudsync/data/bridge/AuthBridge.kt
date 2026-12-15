@@ -158,8 +158,8 @@ object AuthBridge {
         val message = jsonStringValue(json, "message") ?: ""
         when {
             json.contains("\"success\": true") -> trace("Epic answered with status 200")
-            message.startsWith("Network error during authentication: ") -> {
-                val reason = message.removePrefix("Network error during authentication: ")
+            message.startsWith("The sign-in request failed: ") -> {
+                val reason = message.removePrefix("The sign-in request failed: ")
                 trace("the request failed: $reason")
             }
             message.startsWith("Authentication failed: ") -> {

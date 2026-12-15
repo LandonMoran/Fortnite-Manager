@@ -21,7 +21,7 @@ import com.fortnitecloudsync.data.PartyChanges
 import com.fortnitecloudsync.data.PartyPrivacy
 import com.fortnitecloudsync.data.PartyStatusLine
 import com.fortnitecloudsync.data.ResultDetail
-import com.fortnitecloudsync.data.SharedPreferencesAppSettingsStore
+import com.fortnitecloudsync.data.DataStoreAppSettingsStore
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.SessionLog
 import com.fortnitecloudsync.service.LinkService
@@ -67,9 +67,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.ParsePosition
-import java.text.SimpleDateFormat
-import java.util.Date
+import com.fortnitecloud.http.EpicTime
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -113,9 +111,9 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
             // The exchange is one blocking call, and a coroutine timeout cannot stop a
             // blocked call. Give it its own thread and a hard limit, so the screen always
             // gets an answer instead of waiting on a request that never returns.
-            val startedAt = System.currentTimeMillis()
+            val startedAt = EpicTime.nowMillis()
             val exchange = withContext(Dispatchers.IO) { exchangeOnOwnThread(code) }
-            val seconds = "%.1f".format((System.currentTimeMillis() - startedAt) / 1000.0)
+            val seconds = "%.1f".format((EpicTime.nowMillis() - startedAt) / 1000.0)
 
             // The request writes each step to a file, so a request that stops says where.
             exchange.steps.forEach { step -> log("Epic step: $step") }
@@ -191,14 +189,14 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         worker.start()
 
         val steps = ArrayList<String>()
-        val deadline = System.currentTimeMillis() + EXCHANGE_LIMIT_MS
+        val deadline = EpicTime.nowMillis() + EXCHANGE_LIMIT_MS
         while (true) {
             val finished = done.await(1000, TimeUnit.MILLISECONDS)
             for (step in readTraceSteps()) {
                 if (step !in steps) steps.add(step)
             }
             if (finished) return ExchangeAnswer(answer.get(), steps)
-            if (System.currentTimeMillis() >= deadline) return ExchangeAnswer(null, steps)
+            if (EpicTime.nowMillis() >= deadline) return ExchangeAnswer(null, steps)
         }
     }
 

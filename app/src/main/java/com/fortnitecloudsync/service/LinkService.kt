@@ -12,6 +12,7 @@ import android.provider.Settings
 import com.fortnitecloudsync.data.ConnectionLine
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.SessionLog
+import com.fortnitecloudsync.data.SettingsDataStore
 
 /**
  * The small front door to [PartyLinkService]: start it, stop it, and ask for the
@@ -21,9 +22,6 @@ import com.fortnitecloudsync.data.SessionLog
  */
 object LinkService {
 
-    /** Ask for the notification permission Android 13 and later needs. */
-    const val NOTIFICATION_REQUEST = 4_102
-
     /** The one line written when he refuses the notification permission. */
     const val NOTIFICATIONS_OFF = "Notifications are off, so the connection notice is hidden."
 
@@ -31,7 +29,7 @@ object LinkService {
     const val NOTIFICATIONS_ASK =
         "Allow notifications, so the party link can show its notice in the shade."
 
-    private const val PREFS = "party-link"
+    private const val FILE = "party-link"
     private const val ASKED = "notifications-asked"
 
     /**
@@ -81,7 +79,6 @@ object LinkService {
 
     /** True when Android already lets the app ignore battery optimisation. */
     fun isExemptFromBatteryOptimisation(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
         val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         return power.isIgnoringBatteryOptimizations(context.packageName)
     }
@@ -95,7 +92,6 @@ object LinkService {
      * connection line still tells the truth.
      */
     fun askBatteryOptimisation(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         if (isExemptFromBatteryOptimisation(context)) return
         val intent = Intent(
             Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
@@ -117,21 +113,18 @@ object LinkService {
     /**
      * Ask for notifications once, in a plain sentence, so the service's notice is
      * not hidden. The answer is handled in [onNotificationAnswer].
+     *
+     * [ask] launches the system prompt through the caller's activity result
+     * launcher, so no deprecated permission callback is needed.
      */
-    fun requestNotifications(activity: Activity) {
+    fun requestNotifications(activity: Activity, ask: (String) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (notificationsAllowed(activity)) return
         // One ask only. A refusal is his answer, and the app does not ask again.
-        val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(ASKED, false)) return
-        prefs.edit().putBoolean(ASKED, true).apply()
+        if (SettingsDataStore.readBoolean(activity, FILE, ASKED, false)) return
+        SettingsDataStore.writeBoolean(activity, FILE, ASKED, true)
         SessionLog.add(NOTIFICATIONS_ASK)
-        runCatching {
-            activity.requestPermissions(
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                NOTIFICATION_REQUEST
-            )
-        }
+        runCatching { ask(Manifest.permission.POST_NOTIFICATIONS) }
     }
 
     /**

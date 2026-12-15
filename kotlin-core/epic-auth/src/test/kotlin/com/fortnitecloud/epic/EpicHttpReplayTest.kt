@@ -51,7 +51,7 @@ class EpicHttpReplayTest {
                         assertEquals(expected[1].asString, message, "${case.get("name").asString}: message")
                     } else {
                         assertTrue(
-                            message.startsWith("Network error during authentication: "),
+                            message.startsWith("The sign-in request failed: "),
                             "${case.get("name").asString}: network failure, was $message",
                         )
                     }

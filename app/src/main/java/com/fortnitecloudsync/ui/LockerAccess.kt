@@ -15,20 +15,16 @@ import com.fortnitecloudsync.locker.LockerException
  * The ViewModel hands in the sentence it wants said, so the read and the write
  * paths say the same words as before.
  *
- * Two transports. A small call (the connect token, the loadout group, the saved
- * presets) is due in [UrlConnectionTransport.SMALL_READ_TIMEOUT_MS]. A big read
- * (one page of the whole cosmetic catalogue, and the whole athena profile) gets
- * [UrlConnectionTransport.BIG_READ_TIMEOUT_MS], because 20 seconds cut it and the
- * tab then said it could not reach the locker.
+ * Every call (the connect token, the loadout group, the saved presets, one page
+ * of the whole cosmetic catalogue and the whole athena profile) uses the shared
+ * client's one timeout policy.
  */
 internal class LockerAccess(private val say: (String) -> Unit) {
 
     private val transport = UrlConnectionTransport()
 
-    /** The long-limit transport for a big read. Nothing small is sent on it. */
-    private val bigTransport = UrlConnectionTransport(
-        readTimeoutMs = UrlConnectionTransport.BIG_READ_TIMEOUT_MS
-    )
+    /** The big reads use the same shared client and the same timeout policy. */
+    private val bigTransport = transport
 
     private val connect = ConnectToken(
         transport = transport,

@@ -30,7 +30,7 @@ class SignInWordsTest {
 
     @Test
     fun a_network_error_keeps_the_connection_words() {
-        val message = "Network error during authentication: could not connect to " +
+        val message = "The sign-in request failed: could not connect to " +
             "account-public-service-prod03.ol.epicgames.com:443"
         assertEquals(SignInWords.CODE_NO_ANSWER, SignInWords.exchangeFailed(message))
     }

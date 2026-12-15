@@ -166,40 +166,18 @@ class UrlConnectionTransportGzipTest {
     }
 
     @Test
-    fun a_big_read_gets_a_longer_timeout_than_a_small_one() {
-        // A reply that takes two seconds: a small read is cut, a big read is kept.
-        val handler: (com.sun.net.httpserver.HttpExchange) -> Unit = { exchange ->
-            Thread.sleep(2_000)
-            val bytes = body.toByteArray(Charsets.UTF_8)
-            exchange.sendResponseHeaders(200, bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
-        }
-        val small = UrlConnectionTransport(readTimeoutMs = 400)
-        val first = serve(handler)
-        try {
-            val cut = runCatching {
-                small.send(PartyRequest(method = "GET", url = url(first), headers = emptyMap(), body = null))
-            }
-            assertTrue("a small read timeout did not cut a slow reply", cut.isFailure)
-        } finally {
-            first.stop(0)
-        }
-
-        val big = UrlConnectionTransport(readTimeoutMs = 20_000)
+    fun every_call_uses_the_one_shared_timeout_policy() {
+        // There is one client and one policy. Every limit is a real positive
+        // time, and the total call limit is not shorter than one read.
+        val policy = com.fortnitecloud.http.EpicHttpClient.shared.policy
+        assertTrue("connect timeout is not real: ${policy.connectMs}", policy.connectMs > 0)
+        assertTrue("read timeout is not real: ${policy.readMs}", policy.readMs > 0)
+        assertTrue("write timeout is not real: ${policy.writeMs}", policy.writeMs > 0)
+        assertTrue("call timeout is not real: ${policy.callMs}", policy.callMs > 0)
         assertTrue(
-            "the big read timeout is not longer than the small one",
-            UrlConnectionTransport.BIG_READ_TIMEOUT_MS > UrlConnectionTransport.SMALL_READ_TIMEOUT_MS
+            "the total call limit is shorter than one read",
+            policy.callMs >= policy.readMs
         )
-        val second = serve(handler)
-        try {
-            val kept = big.send(
-                PartyRequest(method = "GET", url = url(second), headers = emptyMap(), body = null)
-            )
-            assertEquals(200, kept.status)
-            assertEquals(body, kept.body)
-        } finally {
-            second.stop(0)
-        }
     }
 
     @Test

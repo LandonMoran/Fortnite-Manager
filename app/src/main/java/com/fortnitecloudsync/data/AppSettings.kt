@@ -173,35 +173,36 @@ interface AppSettingsStore {
     fun write(settings: AppSettings)
 }
 
-/** The one place the app keeps its settings: its own private preferences. */
-class SharedPreferencesAppSettingsStore(context: Context) : AppSettingsStore {
+/** The one place the app keeps its settings: Preferences DataStore, in private storage. */
+class DataStoreAppSettingsStore(context: Context) : AppSettingsStore {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        .also { it.edit().putBoolean(SEEDED, true).apply() }
+    private val context = context.applicationContext
 
-    override fun read(): AppSettings = AppSettings.from(
-        AppSettings.ANNOUNCE_ON_OPEN.let { key -> prefs.getString(key, null)?.let { mapOf(key to it) } }
-            .orEmpty() + listOf(
-                AppSettings.RESULT_DETAIL,
-                AppSettings.RESULTS_PER_PAGE,
-                AppSettings.ASK_BEFORE_SWITCH,
-                AppSettings.ANNOUNCE_JOIN_LEAVE,
-                AppSettings.VIBRATE_ON_SWITCH,
-                AppSettings.WORDING,
-                AppSettings.SETTINGS_LAST_FILE,
-                AppSettings.PARTY_LINK
-            ).mapNotNull { key -> prefs.getString(key, null)?.let { key to it } }
-    )
+    override fun read(): AppSettings {
+        val stored = SettingsDataStore.readFile(context, PREFS)
+        val known = LinkedHashMap<String, String>()
+        for (key in KEYS) {
+            stored[key]?.let { known[key] = it }
+        }
+        return AppSettings.from(known)
+    }
 
     override fun write(settings: AppSettings) {
-        val editor = prefs.edit()
-        settings.toMap().forEach { (key, value) -> editor.putString(key, value) }
-        editor.apply()
+        SettingsDataStore.writeFile(context, PREFS, settings.toMap())
     }
 
     private companion object {
         const val PREFS = "app-settings"
-        const val SEEDED = "seeded"
+        val KEYS = listOf(
+            AppSettings.ANNOUNCE_ON_OPEN,
+            AppSettings.RESULT_DETAIL,
+            AppSettings.RESULTS_PER_PAGE,
+            AppSettings.ASK_BEFORE_SWITCH,
+            AppSettings.ANNOUNCE_JOIN_LEAVE,
+            AppSettings.VIBRATE_ON_SWITCH,
+            AppSettings.WORDING,
+            AppSettings.SETTINGS_LAST_FILE,
+            AppSettings.PARTY_LINK,
+        )
     }
 }

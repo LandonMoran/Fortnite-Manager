@@ -5,6 +5,7 @@ import com.fortnitecloudsync.eosparties.Json
 import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.eosparties.PartyTransport
+import kotlinx.datetime.Clock
 import java.util.UUID
 
 /**
@@ -288,7 +289,7 @@ class LockerCatalog(
             java.time.ZonedDateTime.parse(raw, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
         }.getOrNull()
         if (date != null) {
-            val ms = date.toInstant().toEpochMilli() - System.currentTimeMillis()
+            val ms = date.toInstant().toEpochMilli() - Clock.System.now().toEpochMilliseconds()
             return ms.coerceIn(0L, MAX_WAIT_MS)
         }
         return DEFAULT_WAIT_MS

@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.http.EpicTime
+
 import com.fortnitecloudsync.eosparties.PartyState
 
 /** One member as the party watch remembers them. [name] is "" when the read has none. */
@@ -26,7 +28,7 @@ data class PartySnapshot(
  */
 class PartyChanges(
     private val quietMs: Long = 60_000L,
-    private val clock: () -> Long = { System.currentTimeMillis() }
+    private val clock: () -> Long = { EpicTime.nowMillis() }
 ) {
 
     private var last: PartySnapshot? = null

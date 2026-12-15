@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.progress
 
+import kotlinx.datetime.Clock
+
 import com.fortnitecloudsync.eosparties.EpicUserAgent
 import com.fortnitecloudsync.eosparties.Json
 import com.fortnitecloudsync.eosparties.PartyException
@@ -79,7 +81,7 @@ class QuestTextApi(
     /** How long a failed list waits before it is tried again without a Refresh. */
     private val listRetryMs: Long = DEFAULT_LIST_RETRY_MS,
     /** The clock, so a test can move time forward. */
-    private val clock: () -> Long = { System.currentTimeMillis() }
+    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) {
 
     /** template id, in any case and with or without `Quest:`, -> its words. */

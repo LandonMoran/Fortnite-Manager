@@ -129,7 +129,7 @@ class EpicGamesAuth(
         val response = try {
             RawHttpClient.request("POST", url, headers, body)
         } catch (error: EpicHttpException) {
-            return false to "Network error during authentication: ${error.message}"
+            return false to "The sign-in request failed: ${error.message}"
         }
 
         if (response.status == 200) {

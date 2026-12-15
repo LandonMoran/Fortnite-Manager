@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.ui
 
+import com.fortnitecloud.http.EpicTime
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -134,7 +136,7 @@ class PassesViewModel(
         _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
     }
 
-    private fun now(): Long = System.currentTimeMillis()
+    private fun now(): Long = EpicTime.nowMillis()
 
     private fun token(): String? {
         val epic = Session.epicToken()

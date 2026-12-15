@@ -85,7 +85,8 @@ object SignInWords {
      */
     fun exchangeFailed(message: String): String {
         val text = message.lowercase(Locale.ROOT)
-        val network = text.contains("network error") ||
+        val network = text.contains("sign-in request failed") ||
+            text.contains("could not reach") ||
             text.contains("could not connect") ||
             text.contains("timed out") ||
             text.contains("timeout") ||

@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.eosparties
 
+import kotlinx.datetime.Clock
+
 import java.util.Base64
 
 // TWO TOKENS, TWO ROUTES. See [TokenRoutes]. This class makes the party token
@@ -51,7 +53,7 @@ class EasToken(
     private val scope: String = DEFAULT_SCOPE,
     private val accountBaseUrl: String = DEFAULT_ACCOUNT_BASE_URL,
     private val easBaseUrl: String = DEFAULT_EAS_BASE_URL,
-    private val nowMs: () -> Long = { System.currentTimeMillis() }
+    private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) {
 
     var accessToken: String? = null

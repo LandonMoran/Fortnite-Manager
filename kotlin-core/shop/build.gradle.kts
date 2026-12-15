@@ -12,7 +12,7 @@ dependencies {
     implementation(project(":eosparties"))
     // Item names are said the same way in the shop and in the locker.
     implementation(project(":locker"))
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit4)
 }
 
 tasks.test {

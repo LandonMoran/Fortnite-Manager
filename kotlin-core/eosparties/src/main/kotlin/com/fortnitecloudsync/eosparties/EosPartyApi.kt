@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.eosparties
 
+import com.fortnitecloud.http.TokenRepair
 import java.util.UUID
 
 // One place that knows the party service address, the auth header and the JSON
@@ -52,18 +53,19 @@ class EosPartyApi(
             )
         }
 
-        var response = send(token, method, path, body, operation)
-        if (response.tokenExpired) {
-            val renewed = runCatching { renewToken?.invoke() }.getOrNull()
-            if (!renewed.isNullOrBlank() && renewed != token) {
+        val response = TokenRepair.onceResponse(
+            statusOf = { it.status },
+            oldToken = token,
+            renew = { runCatching { renewToken?.invoke() }.getOrNull() },
+            call = { attempt -> send(attempt, method, path, body, operation) },
+            onRenewed = { first ->
                 log(
                     "Party call: $operation ($method $path) was refused " +
-                        "(HTTP ${response.status})" + epicCode(response) +
+                        "(HTTP ${first.status})" + epicCode(first) +
                         ". Trying once more with a fresh party token."
                 )
-                response = send(renewed, method, path, body, operation)
             }
-        }
+        )
         if (response.refused) {
             log(
                 "Party call: $operation ($method $path) failed " +

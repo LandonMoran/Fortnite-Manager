@@ -11,7 +11,8 @@ plugins {
 // and no buy anywhere in this module.
 dependencies {
     implementation(project(":eosparties"))
-    testImplementation("junit:junit:4.13.2")
+    implementation(libs.kotlinx.datetime)
+    testImplementation(libs.junit4)
 }
 
 tasks.test {

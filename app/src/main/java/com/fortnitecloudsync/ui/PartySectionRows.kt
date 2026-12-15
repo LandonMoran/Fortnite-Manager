@@ -10,7 +10,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -52,7 +52,7 @@ internal fun LazyListScope.partyMembersSection(
     onKick: (PartyMemberLine) -> Unit
 ) {
     item {
-        Divider(modifier = Modifier.padding(vertical = 4.dp))
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         val line = playersHeading(state.partyMembers.size, state.partyLoaded)
         Text(
             line,
@@ -136,7 +136,7 @@ internal fun LazyListScope.partyMembersSection(
 internal fun LazyListScope.partyInvitesSection(state: AppState, actions: ShellActions) {
     if (state.invites.isNotEmpty()) {
         item {
-            Divider(modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             val count = state.invites.size
             val line = "Invitations to you, " +
                 if (count == 1) "1 invitation" else "$count invitations"
@@ -167,7 +167,7 @@ internal fun LazyListScope.partyInvitesSection(state: AppState, actions: ShellAc
 internal fun LazyListScope.partyJoinRequestsSection(state: AppState, actions: ShellActions) {
     if (state.joinRequests.isNotEmpty()) {
         item {
-            Divider(modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             val count = state.joinRequests.size
             val line = "Requests to join you, " +
                 if (count == 1) "1 request" else "$count requests"

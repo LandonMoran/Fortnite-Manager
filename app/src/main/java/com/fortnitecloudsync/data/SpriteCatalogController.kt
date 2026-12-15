@@ -57,10 +57,10 @@ object SpriteCatalogController {
         _state.value = current.copy(loading = true, failed = false)
         Thread({
             try {
-                // The whole list is read in one reply, so it gets the big read
-                // timeout instead of the 20-second small one.
+                // The whole list is read in one reply on the shared client and
+                // its one timeout policy.
                 val service = api ?: SpriteCatalogApi(
-                    UrlConnectionTransport(readTimeoutMs = UrlConnectionTransport.BIG_READ_TIMEOUT_MS)
+                    UrlConnectionTransport()
                 ).also { api = it }
                 val season = service.fetch()
                 if (season == null) {

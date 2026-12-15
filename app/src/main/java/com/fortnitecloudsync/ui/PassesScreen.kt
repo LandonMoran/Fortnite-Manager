@@ -18,7 +18,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -155,7 +155,7 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
         if (state.passName.isNotBlank()) {
             item {
                 val title = passTitle(state.passName, state.seasonName)
-                Divider(modifier = Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
                     title,
                     style = MaterialTheme.typography.titleMedium,
@@ -189,7 +189,7 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
         // The rewards, grouped by the catalogue's own categories.
         if (state.rewardGroups.isNotEmpty()) {
             item {
-                Divider(modifier = Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 val heading = rewardsHeading(state.rewardGroups, state.rewardsLine)
                 Text(
                     heading,
@@ -214,7 +214,7 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
             }
         } else if (state.rewardsNotice.isNotBlank()) {
             item {
-                Divider(modifier = Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
                     "Rewards",
                     style = MaterialTheme.typography.titleMedium,

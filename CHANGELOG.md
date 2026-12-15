@@ -11,6 +11,12 @@ The settings save now reads Epic's hash before and after the upload, and it only
 - **A proved save names the file.** Only after the stored hash matches does it say "ClientSettingsXSX.Sav saved to your Epic account." with the file he picked.
 - **A failed save says what Epic answered.** A refused or failed call says the HTTP status and Epic's errorCode, and it never tells him to check his connection when Epic answered.
 - **The log shows the failing step.** It names the call, the file, the status, the first 200 characters of the body and where the code failed, with no token, account id or device key.
+- **One shared HTTP client.** The party, discovery, quest-text and endpoint calls now go through one OkHttp client with one timeout policy, one retry on a dropped call or 5xx (never a loop), one 401 token repair and one redacted log. MockWebServer tests cover header order, body bytes, gzip, retry, timeout and redaction. Calls proved byte-identical to the Python reference that OkHttp would change stay on their old path: the raw cloud client, the raw sign-in client and the launch-link client.
+- **Failures are plain sentences.** A failed call says what happened and why, never "Network error", and a log line never holds a token, device key or account id.
+- **Gson and kotlinx-datetime.** New JSON parsing uses Gson, while the wire-exact party/chat writers stay byte-for-byte. Dates, times and timestamps use kotlinx-datetime through one helper instead of `SimpleDateFormat` and `System.currentTimeMillis`.
+- **Settings live in DataStore.** The six saved-setting files move to Preferences DataStore and are migrated once on first use. The token store and the device key stay in private storage and are encrypted with an Android keystore key.
+- **WorkManager, baseline profiles and a version catalog.** A daily WorkManager job prunes old settings backups (the 15-second party link stays a foreground service). `profileinstaller` and a baseline profile ship with the app, the Gradle build uses a version catalog and build cache, and Compose's deprecated `Divider` and the old notification builder are replaced.
+- **Research and clear wins.** LeakCanary (debug only) and Truth (test only) were added; no release APK bytes. See `docs/LIBRARY_RESEARCH.md` for the short list and rejections.
 
 ## [1.0.64] - 2026-12-15
 

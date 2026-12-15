@@ -16,7 +16,7 @@ import com.fortnitecloudsync.R
 import com.fortnitecloudsync.data.PresenceController
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.SessionLog
-import com.fortnitecloudsync.data.SharedPreferencesAppSettingsStore
+import com.fortnitecloudsync.data.DataStoreAppSettingsStore
 import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.FetchPartyState
 import com.fortnitecloudsync.eosparties.PartyException
@@ -121,7 +121,7 @@ class PartyLinkService : Service() {
 
     /** True when the switch in Settings is on. */
     private fun linkEnabled(): Boolean =
-        SharedPreferencesAppSettingsStore(this).read().partyLinkOn
+        DataStoreAppSettingsStore(this).read().partyLinkOn
 
     /** The screen is on, so the fast interval applies. */
     private fun isScreenOn(): Boolean {
@@ -276,12 +276,7 @@ class PartyLinkService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
+        val builder = Notification.Builder(this, CHANNEL_ID)
         return builder
             .setContentTitle("Fortnite Manager")
             .setContentText(line)
@@ -307,7 +302,6 @@ class PartyLinkService : Service() {
 
         /** The channel is made once; a second call is harmless. */
         fun createChannel(context: Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (manager.getNotificationChannel(CHANNEL_ID) != null) return
             val channel = NotificationChannel(
