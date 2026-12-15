@@ -13,6 +13,7 @@ import com.fortnitecloudsync.data.QuestRowLine
 import com.fortnitecloudsync.data.RewardGroupLine
 import com.fortnitecloudsync.data.RewardRowLine
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.eosparties.PartyTransport
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
@@ -106,6 +107,7 @@ class PassesViewModel(
     private var xp: Map<String, Int>? = null
 
     private var progress: AthenaProgress? = null
+    private var profileReadFailed = false
     private var claimJob: Job? = null
     private var loadJob: Job? = null
 
@@ -164,16 +166,31 @@ class PassesViewModel(
                 val kind = chosen
                 val season = catalogueOf(kind)
                 readXp()
-                val account = Session.accountId()
+                val account = withContext(Dispatchers.IO) { Session.accountId() }
                 val bearer = withContext(Dispatchers.IO) { token() }
                 // This read is the section's opening read, so the watch waits a
                 // minute before it reads again.
                 if (account != null && bearer != null) watchGate.markRead(now())
-                val athena = if (account != null && bearer != null) {
-                    withContext(Dispatchers.IO) { AthenaQuery.read(transport, bearer, account) }
+                val answer = if (account != null && bearer != null) {
+                    withContext(Dispatchers.IO) { AthenaQuery.answer(transport, bearer, account) }
                 } else {
                     null
                 }
+                val athena = answer?.progress
+                if (answer != null && athena == null) {
+                    // The read was refused, unreachable or unreadable. No pass is
+                    // shown: an empty pass would look like a real one.
+                    profileReadFailed = true
+                    progress = null
+                    entries = emptyList()
+                    _state.value = failedReadState(_state.value)
+                    speak("The passes read failed. " + SignInWords.profileFailure(
+                        refused = answer.refused,
+                        unreadable = answer.unreadable
+                    ))
+                    return@launch
+                }
+                profileReadFailed = false
                 progress = athena
                 publish(kind, season, athena)
 
@@ -199,6 +216,8 @@ class PassesViewModel(
         val kind = SeasonPassKind.ofMode(modeId) ?: return
         if (kind == chosen) return
         chosen = kind
+        // After a refused profile read there is no pass to show until Refresh works.
+        if (profileReadFailed) return
         publish(kind, catalogues[kind], progress)
         if (catalogues.containsKey(kind)) return
         _state.value = _state.value.copy(busy = true)
@@ -600,7 +619,7 @@ class PassesViewModel(
         }
         claimJob = viewModelScope.launch {
             try {
-                val account = Session.accountId()
+                val account = withContext(Dispatchers.IO) { Session.accountId() }
                 val bearer = withContext(Dispatchers.IO) { token() }
                 if (account == null || bearer == null) {
                     _state.value = _state.value.copy(claimBusy = false)
@@ -656,6 +675,32 @@ class PassesViewModel(
 
         /** Said once when the passes screen fails. The app stays open. */
         const val PASSES_FAILED = "The passes did not load. Refresh your passes."
+
+        /**
+         * The state after a failed profile read. Every pass field is cleared, so
+         * the screen says the read failed and draws no empty or fake pass.
+         */
+        fun failedReadState(state: PassesUiState): PassesUiState = state.copy(
+            loaded = true,
+            busy = false,
+            questsBusy = false,
+            passChoices = emptyList(),
+            passName = "",
+            seasonName = "",
+            levelText = "",
+            currencyText = "",
+            passLine = "",
+            claimLine = "",
+            rewardsNotice = "",
+            rewardGroups = emptyList(),
+            rewardsLine = "",
+            poolLine = "",
+            questGroups = emptyList(),
+            questLine = "",
+            questFilterLine = "",
+            questAgeText = "",
+            questNotice = ""
+        )
 
         /** How often the age line is said again while the section is open. */
         const val AGE_TICK_MS = 15_000L

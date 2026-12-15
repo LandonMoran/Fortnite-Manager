@@ -88,7 +88,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      * The shell is a subclass, so it cannot be called from here by name. Home's
      * mode line is filled in by the override, from this same read.
      */
-    internal open fun onPartyRead(party: PartyState) {}
+    internal open fun onPartyRead(party: PartyState, accountId: String = Session.accountId().orEmpty()) {}
 
 
     companion object {
@@ -107,13 +107,18 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         launchWithLoading { refreshPartyInternal() }
     }
 
-    internal fun partyApi(): EosPartyApi? {
-        val account = Session.accountId() ?: return null
-        val token = Session.partyToken()
+    internal suspend fun partyApi(): EosPartyApi? {
+        // The token read and mint use the Keystore and the network, so they never
+        // run on the UI thread.
+        val (account, token, failure) = withContext(Dispatchers.IO) {
+            val id = Session.accountId()
+            val partyToken = if (id != null) Session.partyToken() else null
+            Triple(id, partyToken, Session.partyFailureSentence() ?: Session.lastFailureSentence())
+        }
+        if (account == null) return null
         if (token == null) {
             speak(
-                Session.partyFailureSentence()
-                    ?: Session.lastFailureSentence()
+                failure
                     ?: "Not signed in to Epic. Sign in to Epic, then open the Party tab."
             )
             return null
@@ -138,14 +143,22 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     )
 
     internal suspend fun refreshPartyInternal() {
-        val account = Session.accountId() ?: return
+        val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
         _state.value = _state.value.copy(partyBusy = true)
         try {
-            val api = partyApi()
-            if (api == null) {
+            val token = withContext(Dispatchers.IO) { Session.partyToken() }
+            if (token == null) {
+                val failure = withContext(Dispatchers.IO) {
+                    Session.partyFailureSentence() ?: Session.lastFailureSentence()
+                }
+                speak(
+                    failure
+                        ?: "Not signed in to Epic. Sign in to Epic, then open the Party tab."
+                )
                 _state.value = _state.value.copy(partyBusy = false)
                 return
             }
+            val api = partyClient(UrlConnectionTransport(), token, account)
             val state = withContext(Dispatchers.IO) { FetchPartyState(api).state() }
             partyState = state
             val privacy = withContext(Dispatchers.IO) {
@@ -183,7 +196,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             // Home's mode line comes from this read: the playlist, the team size
             // and the fill the party itself holds. Never from a saved value. The
             // shell above this class owns that line, so the hook carries it up.
-            onPartyRead(state)
+            onPartyRead(state, account)
             if (settings.announceJoinLeave) sayPartyChanges(changes)
             // The Party tab is open, so the watch keeps reading it after this one.
             if (_state.value.shell.tab == ShellTab.PARTY) startPartyWatch()
@@ -280,8 +293,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      * while the party changed under it.
      */
     private suspend fun watchPartyOnce() {
-        val account = Session.accountId() ?: return
-        val api = watchApi() ?: return
+        val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
+        val api = watchApi(account) ?: return
         val state = withContext(Dispatchers.IO) {
             runCatching { FetchPartyState(api).state() }.getOrNull()
         } ?: return
@@ -314,9 +327,13 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      */
     fun loadFriends() {
         if (_state.value.friendsBusy) return
-        val account = Session.accountId() ?: return
         _state.value = _state.value.copy(friendsBusy = true)
         viewModelScope.launch {
+            val account = withContext(Dispatchers.IO) { Session.accountId() }
+            if (account == null) {
+                _state.value = _state.value.copy(friendsBusy = false)
+                return@launch
+            }
             var list = withContext(Dispatchers.IO) {
                 readFriends(account) { Session.epicToken() }
             }
@@ -358,9 +375,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         FriendFilter.of(all, query)
 
     /** The party read's token, with no sentence when it is missing. */
-    private fun watchApi(): EosPartyApi? {
-        val account = Session.accountId() ?: return null
-        val token = Session.partyToken() ?: return null
+    private suspend fun watchApi(account: String): EosPartyApi? {
+        val token = withContext(Dispatchers.IO) { Session.partyToken() } ?: return null
         return partyClient(UrlConnectionTransport(), token, account)
     }
 

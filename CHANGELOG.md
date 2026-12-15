@@ -17,6 +17,11 @@ The settings save now reads Epic's hash before and after the upload, and it only
 - **Settings live in DataStore.** The six saved-setting files move to Preferences DataStore and are migrated once on first use. The token store and the device key stay in private storage and are encrypted with an Android keystore key.
 - **WorkManager, baseline profiles and a version catalog.** A daily WorkManager job prunes old settings backups (the 15-second party link stays a foreground service). `profileinstaller` and a baseline profile ship with the app, the Gradle build uses a version catalog and build cache, and Compose's deprecated `Divider` and the old notification builder are replaced.
 - **Research and clear wins.** LeakCanary (debug only) and Truth (test only) were added; no release APK bytes. See `docs/LIBRARY_RESEARCH.md` for the short list and rejections.
+- **Sign-in stays off the UI thread.** The token exchange, the Keystore reads and the store writes all run on worker threads, so the sign-in screen stays responsive. The device key is created or kept right after a successful sign-in and on the first run with a saved session; one retry and one plain sentence cover a failure.
+- **Party reads keep Epic's answer.** A failed party read speaks the HTTP status and Epic's errorCode. A refused presence token is repaired once, the 7,200 s token-life fallback runs, and a refused token is said plainly.
+- **Passes show no fake pass.** A refused profile read says the read failed and clears every pass field. Replies over 16 MiB fail with one plain sentence, and cloud sync now uses the phone's proxy without changing request bytes.
+- **Android 15.** The dataSync foreground service has an `onTimeout` handler with one spoken line, the app targets SDK 35, edge-to-edge keeps content inside the system bars, and the safe-mode relaunch stays on the inexact alarm.
+- **Party writes stay on the proved call.** Fill and privacy keep the old party PATCH, and the party token fallback and 60 s keep-alive are unchanged, because the internal v2 write shape was not proved live.
 
 ## [1.0.64] - 2026-12-15
 

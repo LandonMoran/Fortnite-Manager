@@ -1,0 +1,117 @@
+package com.fortnitecloudsync.data.token
+
+import com.fortnitecloudsync.data.EpicRequest
+import com.fortnitecloudsync.data.EpicResponse
+import com.fortnitecloudsync.data.EpicTransport
+import com.fortnitecloudsync.eosparties.PartyRequest
+import com.fortnitecloudsync.eosparties.PartyResponse
+import com.fortnitecloudsync.eosparties.PartyTransport
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private class DeviceAnsweringEpic(vararg answers: Pair<Int, String>) : EpicTransport {
+    private val queue = answers.toMutableList()
+    val requests = mutableListOf<EpicRequest>()
+
+    override fun send(request: EpicRequest): EpicResponse {
+        requests.add(request)
+        val answer = if (queue.isEmpty()) 500 to "" else queue.removeAt(0)
+        return EpicResponse(answer.first, answer.second)
+    }
+}
+
+private class DeviceKeySilentParty : PartyTransport {
+    override fun send(request: PartyRequest): PartyResponse = PartyResponse(500, "")
+}
+
+private const val KEY_ACCOUNT = "0123456789abcdef0123456789abcdef"
+private const val KEY_DEVICE = "dev-sign-in-only"
+private const val KEY_SECRET = "secret-sign-in-only"
+private const val KEY_CREATED =
+    """{"deviceId":"$KEY_DEVICE","accountId":"$KEY_ACCOUNT","secret":"$KEY_SECRET"}"""
+private const val KEY_VERIFIED = """{"token":"eg1~old"}"""
+
+/**
+ * The device key at sign-in and on the first run with a saved session: create or
+ * keep it, retry once on failure, and say one plain sentence.
+ */
+class DeviceKeySignInTest {
+
+    private var clock = 1_700_000_000_000L
+    private val logs = mutableListOf<String>()
+
+    private fun keeper(
+        store: MemoryTokenStore,
+        keys: MemoryDeviceKeyStore,
+        epic: EpicTransport
+    ) = SessionKeeper(
+        store = store,
+        deviceKeyStore = keys,
+        epicTransport = epic,
+        partyTransport = DeviceKeySilentParty(),
+        now = { clock },
+        log = { logs.add(it) }
+    )
+
+    @Test
+    fun a_failed_sign_in_key_is_tried_once_more_then_said_in_one_sentence() {
+        val store = MemoryTokenStore()
+        val keys = MemoryDeviceKeyStore()
+        val epic = DeviceAnsweringEpic(400 to "{}", 400 to "{}")
+        val keeper = keeper(store, keys, epic)
+
+        keeper.saveSignIn("eg1~new", "rt-1", KEY_ACCOUNT, 7200, 86400)
+
+        assertEquals("one create and one retry", 2, epic.requests.size)
+        assertNull(keys.read())
+        assertTrue(keeper.hasSignIn())
+        assertEquals(SessionKeeper.DEVICE_KEY_FAILED, keeper.takeDeviceKeySentence())
+        assertTrue(logs.any { it.contains("could not be made") })
+        assertTrue("the secret must never be logged: $logs", logs.none { it.contains(KEY_SECRET) })
+    }
+
+    @Test
+    fun a_failed_sign_in_key_that_works_on_the_retry_is_kept() {
+        val store = MemoryTokenStore()
+        val keys = MemoryDeviceKeyStore()
+        val epic = DeviceAnsweringEpic(400 to "{}", 200 to KEY_CREATED)
+        val keeper = keeper(store, keys, epic)
+
+        keeper.saveSignIn("eg1~new", "rt-1", KEY_ACCOUNT, 7200, 86400)
+
+        assertEquals("one create and one retry", 2, epic.requests.size)
+        val key = keys.read()
+        assertNotNull("the retry's key is stored", key)
+        assertEquals(KEY_DEVICE, key?.deviceId)
+        assertEquals(KEY_ACCOUNT, key?.accountId)
+        assertNull(keeper.takeDeviceKeySentence())
+    }
+
+    @Test
+    fun the_first_run_with_a_saved_session_creates_the_missing_key() {
+        val store = MemoryTokenStore(
+            SavedTokens(
+                accountId = KEY_ACCOUNT,
+                epicAccessToken = "eg1~old",
+                epicRefreshToken = "rt-1",
+                epicExpiresAtMs = clock + 7_200_000L,
+                epicRefreshExpiresAtMs = clock + 86_400_000L
+            )
+        )
+        val keys = MemoryDeviceKeyStore()
+        val epic = DeviceAnsweringEpic(200 to KEY_VERIFIED, 200 to KEY_CREATED)
+        val keeper = keeper(store, keys, epic)
+
+        assertEquals(SignInProof.WORKING, keeper.prove())
+
+        assertEquals("verify, then one key create", 2, epic.requests.size)
+        assertTrue(epic.requests[0].url.endsWith(SessionKeeper.VERIFY_PATH))
+        assertTrue(epic.requests[1].url.endsWith("/account/public/account/$KEY_ACCOUNT/deviceAuth"))
+        assertNotNull("the first-run key is kept", keys.read())
+        assertEquals(KEY_SECRET, keys.read()?.secret)
+        assertTrue("the key values are never logged", logs.none { it.contains(KEY_SECRET) })
+    }
+}

@@ -605,7 +605,12 @@ class PartyCallRefusalTest {
             fail("expected a PartyException")
         } catch (e: PartyException) {
             assertEquals(401, e.status)
-            assertEquals(PartyException.PARTY_UNAVAILABLE, e.speakable)
+            assertTrue("the status is spoken: " + e.speakable, e.speakable.contains("HTTP 401"))
+            assertTrue(
+                "Epic's errorCode is spoken: " + e.speakable,
+                e.speakable.contains("errors.com.epicgames.unauthorized")
+            )
+            assertEquals("errors.com.epicgames.unauthorized", e.errorCode)
         }
         assertEquals("two calls, never a spin", 2, transport.requests.size)
         assertEquals(1, renewals)

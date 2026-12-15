@@ -8,7 +8,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.logging.HttpLoggingInterceptor
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.ConnectException
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -28,6 +30,7 @@ import java.util.zip.GZIPInputStream
  */
 class EpicHttpClient internal constructor(
     val policy: TimeoutPolicy = TimeoutPolicy.DEFAULT,
+    val maxReplyBytes: Int = MAX_REPLY_BYTES,
 ) {
     private val logging = HttpLoggingInterceptor { line -> HttpLog.write(line) }.apply {
         level = HttpLoggingInterceptor.Level.BASIC
@@ -188,24 +191,58 @@ class EpicHttpClient internal constructor(
     }
 
     private fun readResponse(response: Response): HttpResponseSpec {
-        val status = response.code
-        val raw = response.body?.bytes() ?: ByteArray(0)
-        val encoding = response.header("Content-Encoding")
-        val bytes = if (encoding?.contains("gzip", ignoreCase = true) == true) unzip(raw, response) else raw
-        val headers = ArrayList<Pair<String, String>>()
-        for (index in 0 until response.headers.size) {
-            val name = response.headers.name(index)
-            if (headers.none { it.first.equals(name, ignoreCase = true) }) {
-                headers += name to response.headers.value(index)
+        try {
+            val status = response.code
+            val raw = readBodyLimited(response, maxReplyBytes)
+            val encoding = response.header("Content-Encoding")
+            val bytes = if (encoding?.contains("gzip", ignoreCase = true) == true) unzip(raw, response) else raw
+            val headers = ArrayList<Pair<String, String>>()
+            for (index in 0 until response.headers.size) {
+                val name = response.headers.name(index)
+                if (headers.none { it.first.equals(name, ignoreCase = true) }) {
+                    headers += name to response.headers.value(index)
+                }
             }
+            return HttpResponseSpec(status, bytes, headers)
+        } finally {
+            response.close()
         }
-        response.close()
-        return HttpResponseSpec(status, bytes, headers)
+    }
+
+    /** Reads at most [maxReplyBytes], so a huge reply stops with one plain sentence. */
+    private fun readBodyLimited(response: Response, limit: Int): ByteArray {
+        val body = response.body ?: return ByteArray(0)
+        val declared = body.contentLength()
+        if (declared > limit) throw HttpFailure(REPLY_TOO_LARGE)
+        val source = body.source()
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val read = source.read(buffer, 0, buffer.size)
+            if (read == -1) break
+            if (out.size().toLong() + read > limit.toLong()) throw HttpFailure(REPLY_TOO_LARGE)
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    private fun readStreamLimited(input: InputStream, limit: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            if (out.size().toLong() + read > limit.toLong()) throw HttpFailure(REPLY_TOO_LARGE)
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
     }
 
     private fun unzip(raw: ByteArray, response: Response): ByteArray {
         return try {
-            GZIPInputStream(raw.inputStream()).use { it.readBytes() }
+            GZIPInputStream(raw.inputStream()).use { readStreamLimited(it, maxReplyBytes) }
+        } catch (error: HttpFailure) {
+            throw error
         } catch (error: IOException) {
             throw HttpFailure(
                 "The reply from ${response.request.url.host} said gzip but could not be unpacked: " +
@@ -256,8 +293,14 @@ class EpicHttpClient internal constructor(
         /** The one client the app and the modules share. */
         val shared: EpicHttpClient by lazy { EpicHttpClient(TimeoutPolicy.DEFAULT) }
 
+        /** The same cap the cloud client uses, in bytes. */
+        const val MAX_REPLY_BYTES: Int = com.fortnitecloud.http.MAX_REPLY_BYTES
+
         /** Tests make their own client with short timeouts. Production uses [shared]. */
-        internal fun forTest(policy: TimeoutPolicy): EpicHttpClient = EpicHttpClient(policy)
+        internal fun forTest(
+            policy: TimeoutPolicy,
+            maxReplyBytes: Int = MAX_REPLY_BYTES,
+        ): EpicHttpClient = EpicHttpClient(policy, maxReplyBytes)
 
         private val METHODS_REQUIRING_BODY = setOf("POST", "PUT", "PATCH", "PROPPATCH", "REPORT")
     }

@@ -276,7 +276,16 @@ class SessionKeeper(
             return SignInProof.UNREACHABLE
         }
         return when (status) {
-            200 -> SignInProof.WORKING
+            200 -> {
+                // First run with a saved session: make the key now, with the token
+                // that just proved good. It is silent, and a failure never ends
+                // the sign-in. The launch check already runs off the UI thread.
+                val account = store.read()?.accountId
+                if (!account.isNullOrBlank() && !device.hasKey(account)) {
+                    device.ensure(token, account)
+                }
+                SignInProof.WORKING
+            }
             400, 401, 403 -> {
                 // Epic refused the token the check was given. Before anything is
                 // thrown away, the saved key gets one turn: a refused check can
@@ -587,6 +596,10 @@ class SessionKeeper(
 
         /** Said once, the first time the saved key is used. */
         const val DEVICE_KEY_LINE = "Signed in with your saved key."
+
+        /** Said once when the phone could not make or keep its saved key. */
+        const val DEVICE_KEY_FAILED =
+            "The saved key could not be made for this phone. Your sign-in still works."
 
         /** The key itself was refused, so he signs in again. Spoken after `Sign-in.`. */
         const val SIGN_IN_DEVICE_DEAD = SignInWords.KEY_REFUSED

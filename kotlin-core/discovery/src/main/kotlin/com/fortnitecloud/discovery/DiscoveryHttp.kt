@@ -11,6 +11,9 @@ import com.fortnitecloud.http.HttpFailure
 import com.fortnitecloud.http.HttpRequestSpec
 import java.net.URI
 
+/** The same reply cap the shared client applies, in bytes. */
+const val MAX_REPLY_BYTES: Int = EpicHttpClient.MAX_REPLY_BYTES
+
 /** One request, in the order the headers must go out. */
 data class DiscoveryRequest(
     val method: String,

@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import com.fortnitecloudsync.MainActivity
 import com.fortnitecloudsync.R
+import com.fortnitecloudsync.data.ConnectionLine
 import com.fortnitecloudsync.data.PresenceController
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.SessionLog
@@ -103,6 +104,29 @@ class PartyLinkService : Service() {
         }
         // A killed service comes back, because the link is the point of the app.
         return START_STICKY
+    }
+
+     /**
+     * Android 15 caps a dataSync foreground service at 6 hours in 24. The link
+     * stops the same way as any other end, and says one plain line.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        handleTimeout()
+        super.onTimeout(startId, fgsType)
+    }
+
+    override fun onTimeout(startId: Int) {
+        handleTimeout()
+        super.onTimeout(startId)
+    }
+
+    private fun handleTimeout() {
+        val line = LinkNotice.TIMEOUT
+        SessionLog.add(line)
+        PartyLink.fail(line)
+        ConnectionLine.notConnected()
+        showNotice(line)
+        stopAndClear()
     }
 
     override fun onDestroy() {

@@ -59,7 +59,11 @@ class CloudStorageRepository(private val auth: AuthRepository) {
             return "Epic refused your saved sign-in. Sign in again, then try once more."
         }
         val cause = e.message?.trim().orEmpty().ifEmpty { e.javaClass.simpleName }
-        return "The cloud call did not finish: $cause."
+        return if (cause.endsWith(".")) {
+            "The cloud call did not finish: $cause"
+        } else {
+            "The cloud call did not finish: $cause."
+        }
     }
 
     private fun account(): String? = auth.accountId?.takeIf { it.isNotBlank() }

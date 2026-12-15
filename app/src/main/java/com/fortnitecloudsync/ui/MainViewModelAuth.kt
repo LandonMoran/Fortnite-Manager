@@ -140,21 +140,28 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
             result
                 .onSuccess { message ->
                     log(message)
-                    // The token is saved. Say which state the store is really in, so
-                    // the Settings line never claims more than the store holds.
-                    val signInLine = when {
-                        !Session.isReady() -> SignInWords.NOT_READY
-                        // The key is made inside the save, so a stored key here means
-                        // this sign-in is the last one he will ever do on this phone.
-                        Session.hasDeviceKey() -> SignInWords.SIGNED_IN_NO_ASK
-                        else -> SignInWords.SIGNED_IN
+                    // Every store and keystore read is blocking work. Keep it off the
+                    // UI thread, so the sign-in screen stays responsive while it runs.
+                    val (signInLine, label, keyLine) = withContext(Dispatchers.IO) {
+                        // The token is saved. Say which state the store is really in, so
+                        // the Settings line never claims more than the store holds.
+                        val line = when {
+                            !Session.isReady() -> SignInWords.NOT_READY
+                            // The key is made inside the save, so a stored key here means
+                            // this sign-in is the last one he will ever do on this phone.
+                            Session.hasDeviceKey() -> SignInWords.SIGNED_IN_NO_ASK
+                            else -> SignInWords.SIGNED_IN
+                        }
+                        Triple(line, accountLabel(), Session.takeDeviceKeySentence())
                     }
                     log("Sign-in state: $signInLine")
                     _state.value = _state.value.copy(
                         isAuthenticated = true,
-                        accountLabel = accountLabel(),
+                        accountLabel = label,
                         signInLine = signInLine
                     )
+                    // One plain sentence when the device key could not be made.
+                    if (keyLine != null) speak(keyLine)
                     refreshFilesInternal()
                     refreshPartyInternal()
                 }
@@ -224,10 +231,12 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
 
     /** Forget this phone's device key, and the sign-in that depends on it. */
     fun forgetDevice() {
-        val line = Session.forgetDevice()
-        log(line)
-        logout()
-        _state.value = _state.value.copy(signInError = line)
+        viewModelScope.launch {
+            val line = withContext(Dispatchers.IO) { Session.forgetDevice() }
+            log(line)
+            logout()
+            _state.value = _state.value.copy(signInError = line)
+        }
     }
 
     fun logout() {
@@ -246,9 +255,13 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         // in error handling; logout was the lone exception, so any throwable from
         // clearSession() propagated uncaught on the main thread and crashed the entire
         // app. The session is already gone from the UI's perspective, so a cleanup
-        // failure is non-fatal.
-        runCatching { authRepository.clearSession() }
-            .onFailure { e -> log("The sign-in cleanup did not finish: ${e.message}") }
+        // failure is non-fatal. The clear writes the encrypted stores, so it runs off
+        // the UI thread.
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { authRepository.clearSession() }
+            }.onFailure { e -> log("The sign-in cleanup did not finish: ${e.message}") }
+        }
         // Nothing is kept running for a sign-in that is gone.
         LinkService.stop(getApplication())
         PartyLink.clear()

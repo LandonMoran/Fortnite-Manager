@@ -82,6 +82,33 @@ class PartyException(
                 speakable = message ?: sentenceFor(operation, status)
             )
 
+        /**
+         * A failed party read that keeps Epic's status and errorCode in the spoken
+         * sentence. The raw code is also kept on the exception for the log and for
+         * callers that name the cause (an offline friend, for example).
+         */
+        fun forRead(
+            operation: String,
+            response: PartyResponse,
+            message: String? = null
+        ): PartyException {
+            val code = epicErrorCode(response.body)
+            val base = message ?: sentenceFor(operation, response.status)
+            val said = when {
+                base == PARTY_READ_FAILED -> base
+                code.isNullOrBlank() ->
+                    "$base Epic answered HTTP ${response.status}."
+                else ->
+                    "$base Epic answered HTTP ${response.status}. Epic's errorCode was $code."
+            }
+            return PartyException(
+                operation = operation,
+                status = response.status,
+                errorCode = code,
+                speakable = said
+            )
+        }
+
         // Short, plain sentences. One idea each. They say what happened and what
         // the player can do next, because the app speaks them.
         fun sentenceFor(operation: String, status: Int?): String = when (status) {
