@@ -92,6 +92,8 @@ data class ShellActions(
     val switchDiscover: (DiscoverRow) -> Unit = {},
     /** One tap on a Battle Royale team size: start that pair's own code. */
     val startPair: (BattleRoyalePair) -> Unit = {},
+    /** Flip the Ranked switch of one team row: the next tap sends the other code. */
+    val toggleRanked: (BattleRoyalePair) -> Unit = {},
     val acceptInvite: (PartyInvite) -> Unit = {},
     val declineInvite: (PartyInvite) -> Unit = {},
     val acceptRequest: (PartyJoinRequest) -> Unit = {},
