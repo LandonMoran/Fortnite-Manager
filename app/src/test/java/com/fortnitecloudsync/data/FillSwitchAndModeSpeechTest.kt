@@ -92,13 +92,14 @@ class FillSwitchAndModeSpeechTest {
     @Test
     fun every_team_size_is_a_full_word_he_can_hear() {
         assertEquals(
-            listOf("Solo", "Duo", "Trio", "Squads"),
+            listOf("Solo", "Duo", "Trio", "Squads", "Six Stack"),
             TeamSize.values().map { it.label }
         )
         assertEquals("Solo, one player", TeamSize.SOLO.spoken)
         assertEquals("Duo, two players", TeamSize.DUO.spoken)
         assertEquals("Trio, three players", TeamSize.TRIO.spoken)
         assertEquals("Squads, four players", TeamSize.SQUAD.spoken)
+        assertEquals("Six Stack, six players", TeamSize.SIX_STACK.spoken)
     }
 
     @Test
