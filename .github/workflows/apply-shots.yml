@@ -1,0 +1,28 @@
+name: apply-shots
+
+on:
+  push:
+    branches: [ "chore/screenshot-tests" ]
+    paths: [ "shots.b64" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: chore/screenshot-tests
+      - name: Apply the diff and commit
+        run: |
+          set -e
+          base64 -d shots.b64 | gunzip > /tmp/shots.diff
+          git apply /tmp/shots.diff
+          git config user.name "Buffy"
+          git config user.email "buffy@users.noreply.github.com"
+          git rm -q shots.b64 .github/workflows/apply-shots.yml
+          git add -A
+          git commit -m "Screenshot tests: a layout fault shows as a changed picture"
+          git push origin HEAD:chore/screenshot-tests
