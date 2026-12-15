@@ -6,6 +6,7 @@ import com.fortnitecloud.discovery.ReloadSlot
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -81,10 +82,10 @@ private fun panels() = listOf(
 )
 
 /**
- * The Mode tab's Battle Royale entry: one row first, then the four variants
- * Epic sends (Build, Zero Build, Ranked, Ranked Zero Build), then every live
- * playlist of the chosen variant, each named by its experience, map, variant
- * and team size.
+ * The Mode tab's Battle Royale family, nested the way Fortnite's own Discover
+ * screen is: the game, then Reload's live map only, then Build and Zero Build,
+ * then the team sizes. Ranked is a switch inside the chosen play type, never a
+ * row and never a level.
  */
 class ModeBattleRoyaleTest {
 
@@ -95,17 +96,36 @@ class ModeBattleRoyaleTest {
         // app holds no playlist of its own, so every row comes from this reply.
         BattleRoyaleModes.remember(
             listOf(
+                // Battle Royale, Build: Solo, Duo, Trio, Squad.
                 br("playlist_defaultsolo", "Solo", "Product.BR.Build.Solo"),
                 br("playlist_defaultduo", "Duo", "Product.BR.Build.Duo"),
                 br("playlist_trios", "Trio", "Product.BR.Build.Trio"),
                 br("playlist_defaultsquad", "Squad", "Product.BR.Build.Squad"),
+                // Battle Royale, Zero Build: Solo, Duo, Trio, Squad.
                 br("playlist_nobuildbr_solo", "Solo", "Product.BR.NoBuild.Solo"),
                 br("playlist_nobuildbr_duo", "Duo", "Product.BR.NoBuild.Duo"),
+                br("playlist_nobuildbr_trio", "Trio", "Product.BR.NoBuild.Trio"),
                 br("playlist_nobuildbr_squad", "Squad", "Product.BR.NoBuild.Squad"),
+                // Battle Royale, Ranked: Solo, Duo, Trio, Squad.
                 br("playlist_habanerosolo", "Solo", "Product.BR.Habanero.Build.Solo"),
-                br("playlist_nobuildbr_habanero_squad", "Squad", "Product.BR.Habanero.NoBuild"),
+                br("playlist_habaneroduo", "Duo", "Product.BR.Habanero.Build.Duo"),
+                br("playlist_habanerotrio", "Trio", "Product.BR.Habanero.Build.Trio"),
+                br("playlist_habanerosquad", "Squad", "Product.BR.Habanero.Build.Squad"),
+                // Battle Royale, Ranked Zero Build: Solo, Duo, Squad. No Trio.
+                br("playlist_nobuildbr_habanero_solo", "Solo", "Product.BR.Habanero.NoBuild.Solo"),
+                br("playlist_nobuildbr_habanero_duo", "Duo", "Product.BR.Habanero.NoBuild.Duo"),
+                br("playlist_nobuildbr_habanero_squad", "Squad", "Product.BR.Habanero.NoBuild.Squad"),
+                // Blitz Royale: Zero Build only, Solo, Duo, Squad and Six Stack, no ranked code.
                 br(
                     "playlist_forbiddenfruitoldnobuildbrsolo", "Solo", "Product.ForbiddenFruit.NoBuild",
+                    experience = "experience_blitz"
+                ),
+                br(
+                    "playlist_forbiddenfruitoldnobuildbrduo", "Duo", "Product.ForbiddenFruit.NoBuild",
+                    experience = "experience_blitz"
+                ),
+                br(
+                    "playlist_forbiddenfruitoldnobuildbrsquad", "Squad", "Product.ForbiddenFruit.NoBuild",
                     experience = "experience_blitz"
                 ),
                 br(
@@ -135,6 +155,8 @@ class ModeBattleRoyaleTest {
         BattleRoyaleModes.zone = ZoneId.systemDefault()
         BattleRoyaleModes.clock = { System.currentTimeMillis() / 1000 }
     }
+
+    private fun games() = ModeNav().openBattleRoyale()
 
     @Test
     fun battle_royale_is_the_first_row_and_the_creative_rows_follow() {
@@ -168,101 +190,254 @@ class ModeBattleRoyaleTest {
     }
 
     @Test
-    fun a_tap_on_battle_royale_gives_build_zero_build_ranked_and_ranked_zero_build() {
-        val nav = ModeNav().openBattleRoyale()
-
-        assertEquals(ModeStep.MODES, nav.step)
-        assertEquals(
-            listOf(
-                ModeRow.BattleRoyaleModeRow(BattleRoyaleMode.BUILD),
-                ModeRow.BattleRoyaleModeRow(BattleRoyaleMode.ZERO_BUILD),
-                ModeRow.BattleRoyaleModeRow(BattleRoyaleMode.RANKED),
-                ModeRow.BattleRoyaleModeRow(BattleRoyaleMode.RANKED_ZERO_BUILD),
-                ModeRow.Back
-            ),
-            ModeList.rows(nav, panels())
-        )
-    }
-
-    @Test
-    fun a_tap_on_build_gives_the_build_playlists_in_his_order() {
-        val nav = ModeNav().openBattleRoyale().openMode(BattleRoyaleMode.BUILD)
+    fun the_games_come_in_his_order_and_ranked_is_not_a_row() {
+        val nav = games()
         val rows = ModeList.rows(nav, panels())
 
-        assertEquals(ModeStep.TEAMS, nav.step)
+        assertEquals(ModeStep.GAMES, nav.step)
         assertEquals(
             listOf(
-                "Battle Royale, Solo",
-                "Battle Royale, Duo",
-                "Battle Royale, Trio",
-                "Battle Royale, Squad",
-                "Reload, Springfield, Solo",
-                "Reload, Springfield, Duo",
-                "Reload, Springfield, Squad"
+                ModeRow.GameRow(BattleRoyale.GAME_BR, "Battle Royale"),
+                ModeRow.GameRow(BattleRoyale.GAME_RELOAD, "Reload"),
+                ModeRow.GameRow(BattleRoyale.GAME_BLITZ, "Blitz Royale"),
+                ModeRow.Back
             ),
-            rows.filterIsInstance<ModeRow.TeamRow>().map { it.pair.label }
+            rows
         )
-        assertEquals(ModeRow.Back, rows.last())
-    }
-
-    @Test
-    fun a_tap_on_zero_build_gives_battle_royale_then_blitz_royale() {
-        val nav = ModeNav().openBattleRoyale().openMode(BattleRoyaleMode.ZERO_BUILD)
-
-        assertEquals(
-            listOf(
-                "Battle Royale, Zero Build, Solo",
-                "Battle Royale, Zero Build, Duo",
-                "Battle Royale, Zero Build, Squad",
-                "Reload, Springfield, Zero Build, Solo",
-                "Reload, Springfield, Zero Build, Duo",
-                "Reload, Springfield, Zero Build, Squad",
-                "Blitz Royale, Solo",
-                "Blitz Royale, Six Stack"
-            ),
-            ModeList.rows(nav, panels()).filterIsInstance<ModeRow.TeamRow>().map { it.pair.label }
+        assertTrue(
+            "no row is named Ranked",
+            rows.filterIsInstance<ModeRow.GameRow>().none { it.name.contains("Ranked") }
         )
     }
 
     @Test
-    fun ranked_and_ranked_zero_build_keep_their_own_rows() {
-        val ranked = ModeList.rows(
-            ModeNav().openBattleRoyale().openMode(BattleRoyaleMode.RANKED), panels()
-        ).filterIsInstance<ModeRow.TeamRow>().map { it.pair.label }
-        val rankedZero = ModeList.rows(
-            ModeNav().openBattleRoyale().openMode(BattleRoyaleMode.RANKED_ZERO_BUILD), panels()
-        ).filterIsInstance<ModeRow.TeamRow>().map { it.pair.label }
+    fun only_reload_asks_its_map_and_only_the_live_one() {
+        assertEquals(ModeStep.TYPES, games().openGame(BattleRoyale.GAME_BR).step)
+        assertEquals(ModeStep.TYPES, games().openGame(BattleRoyale.GAME_BLITZ).step)
+        val reload = games().openGame(BattleRoyale.GAME_RELOAD)
+        assertEquals(ModeStep.MAPS, reload.step)
+        assertEquals(
+            listOf(ModeRow.MapRow("Springfield"), ModeRow.Back),
+            ModeList.rows(reload, panels())
+        )
+        assertEquals(ModeStep.TYPES, reload.openMap().step)
+        assertEquals(BattleRoyale.GAME_RELOAD, reload.openMap().game)
+    }
+
+    @Test
+    fun the_play_type_step_lists_build_then_zero_build_and_no_ranked() {
+        val brTypes = games().openGame(BattleRoyale.GAME_BR)
+        val reloadTypes = games().openGame(BattleRoyale.GAME_RELOAD).openMap()
 
         assertEquals(
             listOf(
-                "Battle Royale, Ranked, Solo",
-                "Reload, Springfield, Ranked, Solo",
-                "Reload, Springfield, Ranked, Duo",
-                "Reload, Springfield, Ranked, Squad"
+                ModeRow.PlayTypeRow(BattleRoyaleMode.BUILD),
+                ModeRow.PlayTypeRow(BattleRoyaleMode.ZERO_BUILD),
+                ModeRow.Back
             ),
-            ranked
+            ModeList.rows(brTypes, panels())
         )
         assertEquals(
             listOf(
-                "Battle Royale, Ranked Zero Build, Squad",
-                "Reload, Springfield, Ranked Zero Build, Solo",
-                "Reload, Springfield, Ranked Zero Build, Duo",
-                "Reload, Springfield, Ranked Zero Build, Squad"
+                ModeRow.PlayTypeRow(BattleRoyaleMode.BUILD),
+                ModeRow.PlayTypeRow(BattleRoyaleMode.ZERO_BUILD),
+                ModeRow.Back
             ),
-            rankedZero
+            ModeList.rows(reloadTypes, panels())
         )
+        assertEquals(
+            listOf(BattleRoyaleMode.BUILD, BattleRoyaleMode.ZERO_BUILD),
+            BattleRoyale.modes
+        )
+        assertEquals(ModeStep.TEAMS, brTypes.openMode(BattleRoyaleMode.BUILD).step)
+    }
+
+    @Test
+    fun the_row_count_is_8_6_and_4_for_the_three_games() {
+        assertEquals(8, BattleRoyale.rows.count { it.game == BattleRoyale.GAME_BR })
+        assertEquals(6, BattleRoyale.rows.count { it.game == BattleRoyale.GAME_RELOAD })
+        assertEquals(4, BattleRoyale.rows.count { it.game == BattleRoyale.GAME_BLITZ })
+        assertEquals(18, BattleRoyale.rows.size)
+        assertEquals(
+            "Battle Royale: Build and Zero Build, each Solo, Duo, Trio, Squad",
+            listOf(
+                "Solo", "Duo", "Trio", "Squad",
+                "Solo", "Duo", "Trio", "Squad"
+            ),
+            BattleRoyale.rows.filter { it.game == BattleRoyale.GAME_BR }.map { it.label }
+        )
+        assertEquals(
+            "Reload: Build and Zero Build, each Solo, Duo, Squad",
+            listOf("Solo", "Duo", "Squad", "Solo", "Duo", "Squad"),
+            BattleRoyale.rows.filter { it.game == BattleRoyale.GAME_RELOAD }.map { it.label }
+        )
+        assertEquals(
+            "Blitz Royale: Zero Build, Solo, Duo, Squad and Six Stack",
+            listOf("Solo", "Duo", "Squad", "Six Stack"),
+            BattleRoyale.rows.filter { it.game == BattleRoyale.GAME_BLITZ }.map { it.label }
+        )
+        assertEquals(
+            4,
+            ModeList.rows(games().openGame(BattleRoyale.GAME_BLITZ).openMode(BattleRoyaleMode.ZERO_BUILD), panels())
+                .filterIsInstance<ModeRow.TeamRow>().size
+        )
+        assertEquals(
+            8,
+            ModeList.rows(games().openGame(BattleRoyale.GAME_BR).openMode(BattleRoyaleMode.BUILD), panels())
+                .filterIsInstance<ModeRow.TeamRow>().size +
+                ModeList.rows(games().openGame(BattleRoyale.GAME_BR).openMode(BattleRoyaleMode.ZERO_BUILD), panels())
+                    .filterIsInstance<ModeRow.TeamRow>().size
+        )
+    }
+
+    @Test
+    fun each_row_says_only_what_it_is() {
+        val solo = BattleRoyale.pair(BattleRoyale.GAME_BR, BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)!!
+        val trio = BattleRoyale.pair(BattleRoyale.GAME_BR, BattleRoyaleMode.ZERO_BUILD, TeamSize.TRIO)!!
+        val squad = BattleRoyale.pair(BattleRoyale.GAME_BR, BattleRoyaleMode.BUILD, TeamSize.SQUAD)!!
+        val reload = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)!!
+
+        assertEquals("Solo", solo.label)
+        assertEquals("Solo. Choose this to start it.", solo.spoken)
+        assertEquals("Squad. Choose this to start it.", squad.spoken)
+        assertFalse("a Reload row names no map", reload.spoken.contains("Springfield"))
+        assertEquals("Reload, Springfield, Zero Build, Solo", reload.title)
+        assertEquals(
+            "Trio. Choose this to start it. Ranked is not available for Zero Build Trio.",
+            trio.spoken
+        )
+        assertEquals("Reload. Choose this game.", BattleRoyale.gameSpoken("Reload"))
+        assertEquals("Springfield. Choose this map.", BattleRoyale.mapSpoken("Springfield"))
+        assertEquals("Build. Choose this play type.", BattleRoyale.playTypeSpoken(BattleRoyaleMode.BUILD))
+        assertEquals("Battle Royale, Zero Build", BattleRoyale.heading(
+            games().openGame(BattleRoyale.GAME_BR).openMode(BattleRoyaleMode.ZERO_BUILD)
+        ))
+        assertEquals("Reload, Springfield, Zero Build", BattleRoyale.heading(
+            games().openGame(BattleRoyale.GAME_RELOAD).openMap().openMode(BattleRoyaleMode.ZERO_BUILD)
+        ))
+        assertEquals("Battle Royale", BattleRoyale.heading(games().openGame(BattleRoyale.GAME_BR)))
+        assertEquals("Battle Royale, Reload and Blitz Royale", BattleRoyale.heading(games()))
+    }
+
+    @Test
+    fun the_ranked_switch_sends_the_ranked_code_and_only_when_it_is_on() {
+        val row = BattleRoyale.pair(BattleRoyale.GAME_BR, BattleRoyaleMode.BUILD, TeamSize.SQUAD)!!
+        assertFalse(RankedChoice.isOn(row))
+        assertEquals("playlist_defaultsquad", BattleRoyale.forSwitch(row, false).code)
+        assertFalse(BattleRoyale.forSwitch(row, false).ranked)
+
+        // On: the switch says the new code's mode, and the row sends the ranked code.
+        assertEquals("Battle Royale, Build, Squad, Ranked", BattleRoyale.flipRanked(row))
+        assertTrue(RankedChoice.isOn(row))
+        val on = BattleRoyale.forSwitch(row, true)
+        assertTrue(on.ranked)
+        assertEquals("playlist_habanerosquad", on.code)
+        assertEquals("Battle Royale, Build, Squad, Ranked", on.title)
+        assertEquals("Battle Royale, Build, Squad, Ranked. The party holds it now.", BattleRoyale.confirmed(on))
+        assertEquals(on, BattleRoyale.pairOf("playlist_habanerosquad"))
+        val transport = PairTransport(200 to NOTIFIED)
+        val report = ModeSwitch({ TOKEN }, transport).launchCode(on.code, on.team.key, on.modeName)
+        assertTrue(report.ok)
+        assertEquals("one POST, and no links read", 1, transport.requests.size)
+        assertTrue(transport.requests.single().url.endsWith("/launch/link/playlist_habanerosquad"))
+
+        // Off again: the normal code comes back, and nothing ranked is sent.
+        assertEquals("Battle Royale, Build, Squad", BattleRoyale.flipRanked(row))
+        assertFalse(RankedChoice.isOn(row))
+        assertEquals("playlist_defaultsquad", BattleRoyale.forSwitch(row, false).code)
+        assertFalse(BattleRoyale.forSwitch(row, false).ranked)
+    }
+
+    @Test
+    fun zero_build_trio_shows_no_ranked_switch_and_says_the_line() {
+        val row = BattleRoyale.pair(BattleRoyale.GAME_BR, BattleRoyaleMode.ZERO_BUILD, TeamSize.TRIO)!!
+        assertNull("the links answer no ranked Zero Build Trio", BattleRoyale.rankedTwin(row))
+        assertNull(
+            BattleRoyale.rankedPairs.firstOrNull {
+                it.game == BattleRoyale.GAME_BR && it.mode == BattleRoyaleMode.ZERO_BUILD && it.team == TeamSize.TRIO
+            }
+        )
+        assertEquals("Trio. Choose this to start it. Ranked is not available for Zero Build Trio.", row.spoken)
+        assertEquals("Ranked is not available for Zero Build Trio.", BattleRoyale.flipRanked(row))
+        assertFalse("the switch stays off", RankedChoice.isOn(row))
+        val sent = BattleRoyale.forSwitch(row, true)
+        assertEquals("the normal code stays in use", "playlist_nobuildbr_trio", sent.code)
+        assertFalse(sent.ranked)
+    }
+
+    @Test
+    fun blitz_shows_no_ranked_switch() {
+        val blitz = BattleRoyale.rows.filter { it.game == BattleRoyale.GAME_BLITZ }
+        assertEquals(4, blitz.size)
+        assertTrue(BattleRoyale.rankedPairs.none { it.game == BattleRoyale.GAME_BLITZ })
+        for (row in blitz) {
+            assertNull("no Blitz row has a ranked twin", BattleRoyale.rankedTwin(row))
+            assertTrue(row.spoken.contains("Ranked is not available for"))
+            assertFalse(BattleRoyale.forSwitch(row, true).ranked)
+            assertEquals(row.code, BattleRoyale.forSwitch(row, true).code)
+            assertEquals("Ranked is not available for Zero Build ${row.label}.", BattleRoyale.flipRanked(row))
+            assertFalse(RankedChoice.isOn(row))
+        }
+    }
+
+    @Test
+    fun a_ranked_row_is_never_built_for_a_combination_the_links_do_not_answer() {
+        val ranked = BattleRoyale.rankedPairs
+
+        assertEquals("7 Battle Royale and 6 Reload ranked codes", 13, ranked.size)
+        assertEquals(
+            "Battle Royale, Build, Ranked: Solo, Duo, Trio, Squad",
+            listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO, TeamSize.SQUAD),
+            ranked.filter { it.game == BattleRoyale.GAME_BR && it.mode == BattleRoyaleMode.BUILD }.map { it.team }
+        )
+        assertEquals(
+            "Battle Royale, Zero Build, Ranked: Solo, Duo, Squad only",
+            listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.SQUAD),
+            ranked.filter { it.game == BattleRoyale.GAME_BR && it.mode == BattleRoyaleMode.ZERO_BUILD }.map { it.team }
+        )
+        assertEquals(
+            "Reload, Ranked: Solo, Duo, Squad for both play types",
+            listOf(
+                TeamSize.SOLO, TeamSize.DUO, TeamSize.SQUAD,
+                TeamSize.SOLO, TeamSize.DUO, TeamSize.SQUAD
+            ),
+            ranked.filter { it.game == BattleRoyale.GAME_RELOAD }.map { it.team }
+        )
+        for (row in ranked) {
+            assertTrue("a ranked row needs a live ranked code", row.code.isNotBlank())
+            assertTrue("a ranked row is marked ranked", row.ranked)
+            val normal = BattleRoyale.pair(row.game, row.mode, row.team)
+            assertNotNull("every ranked row has a normal twin", normal)
+            assertEquals("the same map", normal!!.map, row.map)
+            assertEquals("the ranked switch only swaps the code", normal.code, BattleRoyale.forSwitch(row, false).code)
+        }
+        assertEquals(
+            "the switch swaps the code and keeps game, map, play type and team size",
+            ranked.map { Triple(it.game, it.map, it.team) },
+            ranked.map { twin ->
+                val row = BattleRoyale.forSwitch(twin, true)
+                Triple(row.game, row.map, row.team)
+            }
+        )
+        for (row in BattleRoyale.rows) {
+            val twin = BattleRoyale.rankedTwin(row)
+            if (twin != null) {
+                assertEquals(row.game, twin.game)
+                assertEquals(row.map, twin.map)
+                assertEquals(row.mode, twin.mode)
+                assertEquals(row.team, twin.team)
+                assertTrue(twin.code != row.code)
+            }
+        }
     }
 
     @Test
     fun every_pair_has_its_own_playlist_code() {
-        assertEquals(
-            23,
-            BattleRoyale.pairs.size
-        )
+        assertEquals(18, BattleRoyale.rows.size)
         assertEquals(
             "one code for one pair",
-            BattleRoyale.pairs.size,
-            BattleRoyale.pairs.map { it.code }.distinct().size
+            BattleRoyale.rows.size,
+            BattleRoyale.rows.map { it.code }.distinct().size
         )
         assertEquals(
             BattleRoyaleMode.ZERO_BUILD,
@@ -272,15 +447,20 @@ class ModeBattleRoyaleTest {
             TeamSize.SIX_STACK,
             BattleRoyale.pairOf("playlist_forbiddenfruitoldnobuildbrstack")?.team
         )
+        assertEquals(
+            BattleRoyaleMode.BUILD,
+            BattleRoyale.pairOf("playlist_habanerosquad")?.mode
+        )
+        assertTrue(BattleRoyale.pairOf("playlist_habanerosquad")!!.ranked)
         assertNull(
             "no playlist that no reply named is in the list",
-            BattleRoyale.pairOf("playlist_defaulttrio")
+            BattleRoyale.pairOf("playlist_habanerotrio_nobuild")
         )
     }
 
     @Test
     fun a_tap_on_squads_starts_the_squads_code_and_nothing_else() {
-        val pair = BattleRoyale.pair(BattleRoyaleMode.BUILD, TeamSize.SQUAD)!!
+        val pair = BattleRoyale.pair(BattleRoyale.GAME_BR, BattleRoyaleMode.BUILD, TeamSize.SQUAD)!!
         val transport = PairTransport(200 to NOTIFIED)
 
         val report = ModeSwitch({ TOKEN }, transport).launchCode(pair.code, pair.team.key, pair.modeName)
@@ -357,31 +537,48 @@ class ModeBattleRoyaleTest {
     @Test
     fun back_goes_up_one_step_and_never_past_the_top() {
         val top = ModeNav()
-        val modes = top.openBattleRoyale()
-        val teams = modes.openMode(BattleRoyaleMode.RANKED)
+        val games = top.openBattleRoyale()
+        val maps = games.openGame(BattleRoyale.GAME_RELOAD)
+        val types = maps.openMap()
+        val teams = types.openMode(BattleRoyaleMode.ZERO_BUILD)
 
         assertFalse(top.canGoBack)
         assertEquals(top, top.back())
-        assertEquals(modes, teams.back())
-        assertEquals(top, modes.back())
-        assertTrue(modes.canGoBack)
-        assertEquals("Back to Battle Royale.", BattleRoyale.backSpoken(modes))
+        assertTrue(games.canGoBack)
+        assertEquals(top, games.back())
+        assertEquals(games, maps.back())
+        assertEquals(maps, types.back())
+        assertEquals(types, teams.back())
+        assertEquals("Back to the mode list.", BattleRoyale.backSpoken(games))
+        assertEquals("Back to the games.", BattleRoyale.backSpoken(maps))
+        assertEquals("Back to the map.", BattleRoyale.backSpoken(types))
         assertEquals("Back to Build and Zero Build.", BattleRoyale.backSpoken(teams))
+        // Battle Royale has no map step, so its play type step goes back to the games.
+        assertEquals(games, games.openGame(BattleRoyale.GAME_BR).back())
+        assertEquals("Back to the games.", BattleRoyale.backSpoken(games.openGame(BattleRoyale.GAME_BR)))
+        // A tap that does not fit the step does nothing.
+        assertEquals(top, top.openGame(BattleRoyale.GAME_BR))
+        assertEquals(games, games.openMap())
+        assertEquals(teams, teams.openMode(BattleRoyaleMode.BUILD))
     }
 
     @Test
     fun the_step_survives_a_rotation() {
-        val teams = ModeNav(ModeStep.TEAMS, BattleRoyaleMode.RANKED_ZERO_BUILD)
+        val teams = ModeNav(ModeStep.TEAMS, BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD)
 
         assertEquals(teams, ModeNav.decode(teams.encode()))
-        assertEquals(ModeNav(ModeStep.MODES), ModeNav.decode("modes"))
+        assertEquals(ModeNav(ModeStep.GAMES), ModeNav.decode("games"))
+        assertEquals(ModeNav(ModeStep.MAPS, BattleRoyale.GAME_RELOAD), ModeNav.decode("maps:experience_reload"))
+        assertEquals(ModeNav(ModeStep.TYPES, BattleRoyale.GAME_BR), ModeNav.decode("types:experience_br"))
+        assertEquals(ModeNav(), ModeNav.decode("maps:experience_br"))
+        assertEquals(ModeNav(), ModeNav.decode("teams:experience_br:ranked"))
         assertEquals(ModeNav(), ModeNav.decode("something else"))
         assertEquals(ModeNav(), ModeNav.decode(null))
     }
 
     @Test
     fun the_read_back_is_the_pair_code_the_party_carries() {
-        val pair = BattleRoyale.pair(BattleRoyaleMode.ZERO_BUILD, TeamSize.DUO)!!
+        val pair = BattleRoyale.pair(BattleRoyale.GAME_BR, BattleRoyaleMode.ZERO_BUILD, TeamSize.DUO)!!
 
         assertTrue(pair.code.equals("Playlist_NoBuildBR_Duo", ignoreCase = true))
         assertEquals(pair, BattleRoyale.pairOf("Playlist_NoBuildBR_Duo"))
@@ -402,20 +599,36 @@ class ModeBattleRoyaleTest {
     @Test
     fun every_step_reads_one_short_line_with_no_role_words() {
         val lines = mutableListOf(BattleRoyale.ENTRY_SPOKEN)
-        for (mode in BattleRoyale.modes) {
-            lines += BattleRoyale.modeSpoken(mode)
-            lines += BattleRoyale.heading(ModeNav(ModeStep.TEAMS, mode))
+        lines += BattleRoyale.heading(games())
+        for ((key, name) in BattleRoyale.games) {
+            lines += BattleRoyale.gameSpoken(name)
+            val afterGame = games().openGame(key)
+            lines += BattleRoyale.heading(afterGame)
+            lines += BattleRoyale.backSpoken(afterGame)
+            if (afterGame.step == ModeStep.MAPS) {
+                lines += BattleRoyale.mapSpoken("Springfield")
+                lines += BattleRoyale.heading(afterGame.openMap())
+            }
+            for (mode in BattleRoyale.modesFor(afterGame.game)) {
+                lines += BattleRoyale.playTypeSpoken(mode)
+                val teams = if (afterGame.step == ModeStep.MAPS) {
+                    afterGame.openMap().openMode(mode)
+                } else {
+                    afterGame.openMode(mode)
+                }
+                lines += BattleRoyale.heading(teams)
+                lines += BattleRoyale.backSpoken(teams)
+            }
         }
-        for (pair in BattleRoyale.pairs) lines += pair.spoken
-        lines += BattleRoyale.backSpoken(ModeNav(ModeStep.MODES))
-        lines += BattleRoyale.backSpoken(ModeNav(ModeStep.TEAMS, BattleRoyaleMode.BUILD))
+        for (pair in BattleRoyale.rows) lines += pair.spoken
+        lines += BattleRoyale.backSpoken(games())
 
         for (line in lines) {
             assertTrue("a line is said: $line", line.isNotBlank())
             for (role in listOf("tab", "button", "screen")) {
                 assertFalse("no role word in: $line", line.contains(role, ignoreCase = true))
             }
-            assertTrue("one sentence, not a paragraph: $line", line.count { it == '.' } <= 2)
+            assertTrue("one sentence, not a paragraph: $line", line.count { it == '.' } <= 3)
         }
     }
 }
