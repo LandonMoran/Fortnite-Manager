@@ -48,6 +48,8 @@ class Friends(
     private val accessToken: () -> String?,
     private val accountId: String,
     private val friendsBaseUrl: String = DEFAULT_FRIENDS_BASE_URL,
+    /** Where a friend's name is read, when the friends answer carries no name. */
+    private val accountBaseUrl: String = DEFAULT_ACCOUNT_BASE_URL,
     private val newCorrelationId: () -> String = { UUID.randomUUID().toString() },
     private val userAgent: String = EpicUserAgent.VALUE,
     /** One line per failed read, with the status and Epic's own code. */
@@ -76,12 +78,72 @@ class Friends(
         // Only a summary that carries the `friends` key is an answer. A 200
         // without that key is not "you have no friends": it is a reply this app
         // could not read, so the list route is tried instead.
-        if (root != null && root.containsKey("friends")) return friendsIn(root["friends"])
+        if (root != null && root.containsKey("friends")) return named(friendsIn(root["friends"]))
         val list = readFriendList()
         // Neither route gave a list. An unreadable answer is a failed read, never
         // an empty one: the tab says the read failed instead of `no friends`.
         if (list == null) lastReadFailed = true
-        return list.orEmpty()
+        return named(list.orEmpty())
+    }
+
+    /**
+     * The same friends, with a name on every row that came back without one.
+     *
+     * The live friends answers carry the account id and nothing else, so every
+     * row was said as a player without a name. The names come from the account
+     * service in one call per batch of ids. A name read that fails leaves the row
+     * as it was: a made-up name is worse than no name.
+     */
+    private fun named(list: List<Friend>): List<Friend> {
+        val missing = list.filter { it.displayName.isBlank() }.map { it.accountId }.distinct()
+        if (missing.isEmpty()) return list
+        val names = namesFor(missing)
+        if (names.isEmpty()) return list
+        return list.map { friend ->
+            val found = names[friend.accountId]
+            if (friend.displayName.isBlank() && !found.isNullOrBlank()) friend.copy(displayName = found) else friend
+        }
+    }
+
+    /**
+     * The display name of each account id, from one public account read per batch.
+     *
+     * A batch that does not answer is skipped and logged once: the friend is still
+     * listed, with no name, and the next read tries again.
+     */
+    private fun namesFor(ids: List<String>): Map<String, String> {
+        val token = accessToken()
+        if (token.isNullOrBlank()) return emptyMap()
+        val names = mutableMapOf<String, String>()
+        for (batch in ids.chunked(NAME_BATCH)) {
+            val url = accountBaseUrl.trimEnd('/') + "/account/api/public/account?" +
+                batch.joinToString("&") { "accountId=" + PartyJson.encode(it) }
+            val response = try {
+                transport.send(PartyRequest(method = "GET", url = url, headers = headers(token), body = null))
+            } catch (e: Exception) {
+                log("Friends: reading the friend names failed (no answer).")
+                return names
+            }
+            if (!response.isSuccess) {
+                log("Friends: reading the friend names failed (HTTP ${response.status}).")
+                return names
+            }
+            val rows = try {
+                Json.listOrNull(Json.parse(response.body))
+            } catch (e: Exception) {
+                null
+            } ?: run {
+                log("Friends: reading the friend names failed. The answer was not a list.")
+                return names
+            }
+            for (row in rows) {
+                val record = Json.mapOrNull(row) ?: continue
+                val id = Json.text(record["id"]) ?: Json.text(record["accountId"]) ?: continue
+                val name = Json.text(record["displayName"]) ?: continue
+                if (id.isNotBlank() && name.isNotBlank()) names[id] = name
+            }
+        }
+        return names
     }
 
     /** The list route: a bare list, with presence when Epic sends it. */
@@ -358,6 +420,12 @@ class Friends(
 
     companion object {
         const val DEFAULT_FRIENDS_BASE_URL = "https://friends-public-service-prod06.ol.epicgames.com"
+
+        /** The account service, where a friend's display name is read. */
+        const val DEFAULT_ACCOUNT_BASE_URL = "https://account-public-service-prod03.ol.epicgames.com"
+
+        /** Account ids per name read. Small enough for one short request. */
+        private const val NAME_BATCH = 20
 
         /** Enough to read out, few enough to tap without scrolling for long. */
         const val MAX_RESULTS = 10
