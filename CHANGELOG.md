@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.70] - 2026-12-15
+
+The mode list opens straight from Home's "Change the mode" button.
+
+- **Change the mode opens the list.** The button now switches to the Settings tab on the mode list, instead of setting a hidden screen that only showed after opening Settings by hand. The mode change itself already worked live on 1.0.69: Build and Zero Build, team sizes, and the request went through.
+
 ## [1.0.69] - 2026-12-15
 
 The device key is made with the Android game client, so the phone can stay signed in without a new code.

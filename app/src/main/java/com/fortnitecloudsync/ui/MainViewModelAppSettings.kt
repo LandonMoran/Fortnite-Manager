@@ -20,11 +20,11 @@ import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.PartyChanges
 import com.fortnitecloudsync.data.PartyPrivacy
 import com.fortnitecloudsync.data.PartyStatusLine
+import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.ResultDetail
 import com.fortnitecloudsync.data.DataStoreAppSettingsStore
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.ShellState
-import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.StatusCache
 import com.fortnitecloudsync.data.TeamSize
 import com.fortnitecloudsync.data.UsualMode
@@ -80,9 +80,12 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
         _state.value = _state.value.copy(settingsPane = pane)
     }
 
-    /** Home's mode button opens the live mode list under Settings. */
+    /** Home's mode button opens the live mode list at once, on the Settings tab. */
     fun openMode() {
-        _state.value = _state.value.copy(settingsPane = SettingsPane.MODE)
+        _state.value = _state.value.copy(
+            settingsPane = SettingsPane.MODE,
+            shell = _state.value.shell.open(ShellTab.SETTINGS)
+        )
     }
 
     fun setAnnounceStatusOnOpen(on: Boolean) = updateSettings(
