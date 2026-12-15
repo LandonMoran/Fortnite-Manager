@@ -409,6 +409,24 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     // The Mode screen's live list -----------------------------------------------
 
     /**
+     * Read the live mode names once after sign-in, with no line said.
+     *
+     * The party line and the party mode change need a name for the party's
+     * playlist code. Before, the names were only read when the Mode tab opened,
+     * so a fresh start said the party mode was not known. This one background
+     * read fills the names; a failure says nothing and the Mode tab still loads
+     * its own list.
+     */
+    fun prefetchModeNames() {
+        if (BattleRoyale.rows.isNotEmpty()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { ModeFeed(tokenProvider = { Session.epicToken() }).load() }
+            }
+        }
+    }
+
+    /**
      * The Mode screen opened. One read of the links API, unless it was already
      * read; a list that came back empty is tried again on the next open.
      */

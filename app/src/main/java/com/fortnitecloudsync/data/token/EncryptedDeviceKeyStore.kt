@@ -85,8 +85,16 @@ class EncryptedDeviceKeyStore(
             },
             log = StatusLog::add
         )
+        lastWriteFailed = !written
         if (!written) prefs.edit().putBoolean(PENDING, true).apply()
     }
+
+    /**
+     * True when the last write did not reach the disk. The caller says the key
+     * could not be made, rather than saving a key the phone does not hold.
+     */
+    var lastWriteFailed: Boolean = false
+        private set
 
     /** True when the last write failed, so the next start makes the key again. */
     fun pendingWrite(): Boolean = prefs.getBoolean(PENDING, false)

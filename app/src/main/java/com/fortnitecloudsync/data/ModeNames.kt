@@ -21,7 +21,23 @@ object ModeNames {
         for ((key, name) in BattleRoyale.games) {
             if (key.isNotBlank()) names[key] = name
         }
+        ModeNameCache.save(names)
     }
+
+    /**
+     * Put back the names of the last live read kept on the phone. Nothing is
+     * overwritten by an empty file, and a live read still replaces every name.
+     */
+    @Synchronized
+    fun restoreSaved() {
+        for ((code, name) in ModeNameCache.load()) {
+            if (code.isNotBlank() && name.isNotBlank() && !names.containsKey(code)) names[code] = name
+        }
+    }
+
+    /** The names held now, for a test. */
+    @Synchronized
+    fun held(): Map<String, String> = LinkedHashMap(names)
 
     /** The mode name for one pair: Battle Royale, Reload or Blitz Royale and its play type. */
     private fun modeName(pair: BattleRoyalePair): String = when (pair.game) {

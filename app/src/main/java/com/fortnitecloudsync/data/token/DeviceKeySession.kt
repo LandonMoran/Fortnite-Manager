@@ -3,6 +3,7 @@ package com.fortnitecloudsync.data.token
 import com.fortnitecloud.epic.EPIC_CLIENT_ID
 import com.fortnitecloud.epic.EPIC_CLIENT_SECRET
 import com.fortnitecloudsync.data.EpicTransport
+import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.data.field
 
 /**
@@ -87,6 +88,9 @@ internal class DeviceKeySession(
             return false
         }
         if (response.status != 200) {
+            // The code Epic gave is kept for the copy log, so a refusal can be read.
+            val code = field(response.body, "errorCode") ?: field(response.body, "error") ?: ""
+            StatusLog.detail("device key create: HTTP ${response.status} $code")
             log("Device key: Epic answered HTTP ${response.status}. The saved refresh token still works.")
             return false
         }
@@ -98,6 +102,12 @@ internal class DeviceKeySession(
             return false
         }
         store.write(DeviceKey(deviceId, account, secret))
+        if ((store as? EncryptedDeviceKeyStore)?.lastWriteFailed == true) {
+            // Epic made the key but the phone could not keep it. Saying saved
+            // would be a lie, and the next start makes the key again.
+            log("Device key: the phone could not keep the key. The saved refresh token still works.")
+            return false
+        }
         // The values themselves are never written to a log line.
         log("Device key: saved for this phone.")
         return true
