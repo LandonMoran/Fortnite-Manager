@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.66] - 2026-12-15
+
+Jam tracks and lobby music are two slots and both can be worn at once, and
+the app no longer says an item is equipped until Epic's copy shows it.
+
+- **Jam Tracks works like the emote wheel.** Up to eight jam tracks in the
+  eight jam slots, each one a row he can wear.
+- **Lobby Music is its own slot.** It takes a music pack or a jam track, so a
+  jam track he owns can also play as his lobby music.
+- **A list the app can only read is never written.** The jam list was read
+  only, and a write to it is refused before anything is sent.
+- **An equip is read back.** After a write the app reads the group again and
+  only says equipped when Epic's copy kept the item.
+- **Every friend row has a name.** The name comes from the account service,
+  so a friend is a name, not an empty row.
+- **The big reads ask for gzip.** The locker and discovery reads are
+  compressed, so they arrive faster on his connection.
+- **Modes come from Epic's links, and only the links.** The Discover and
+  Creative paths are gone, and Ranked is one switch inside a mode.
+
 ## [1.0.65] - 2026-12-15
 
 The settings save now reads Epic's hash before and after the upload, and it only says saved when the hash matches the file it sent.
