@@ -1,0 +1,28 @@
+name: apply-jam-lobby
+
+on:
+  push:
+    branches: [ "fix/locker-jam-lobby-music" ]
+    paths: [ "jam.b64" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/locker-jam-lobby-music
+      - name: Apply the change and commit it
+        run: |
+          set -e
+          base64 -d jam.b64 | gunzip > /tmp/jam.diff
+          git apply /tmp/jam.diff
+          git config user.name "Buffy"
+          git config user.email "buffy@users.noreply.github.com"
+          git rm -q jam.b64 .github/workflows/apply-jam.yml
+          git add -A
+          git commit -m "Locker: a jam track is worn as lobby music"
+          git push origin HEAD:fix/locker-jam-lobby-music
