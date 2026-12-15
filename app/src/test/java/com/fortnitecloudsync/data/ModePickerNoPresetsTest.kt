@@ -63,28 +63,27 @@ class ModePickerNoPresetsTest {
     }
 
     @Test
-    fun the_battle_royale_codes_live_in_one_file_and_nowhere_else() {
-        val pairCodes = BattleRoyale.pairs.map { it.code }
-        assertEquals("one code for each Battle Royale pair", 7, pairCodes.size)
-
-        val others = mainSources().filter { it.name != "DiscoverList.kt" }
-        for (file in others) {
+    fun no_source_file_holds_a_battle_royale_playlist_code() {
+        // The links call sends the playlists now, so no file may hold one. A typed
+        // in code would keep a mode that Epic no longer sends on the list forever.
+        val banned = listOf("playlist_default", "playlist_nobuildbr", "playlist_blastberry")
+        val found = mainSources().filter { file ->
             val text = file.readText()
-            for (code in pairCodes) {
-                assertFalse("${file.name} holds the code $code", text.contains(code))
-            }
+            banned.any { text.contains(it) }
         }
 
-        // The one file that holds them names every pair once.
-        val table = File("src/main/java/com/fortnitecloudsync/data/DiscoverList.kt").readText()
-        for (code in pairCodes) {
-            val literal = Regex("\"" + Regex.escape(code) + "\"")
-            assertEquals(
-                "DiscoverList.kt names $code once",
-                1,
-                literal.findAll(table).count()
-            )
-        }
+        assertTrue(
+            "a Battle Royale playlist code is typed into ${found.map { it.name }}",
+            found.isEmpty()
+        )
+
+        // With no live reply the app has no Battle Royale playlist at all.
+        BattleRoyaleModes.reset()
+        assertTrue(
+            "the app held a playlist with no reply to back it",
+            BattleRoyale.pairs.isEmpty()
+        )
+        assertTrue(BattleRoyale.teamsFor(BattleRoyaleMode.BUILD).isEmpty())
     }
 
     @Test

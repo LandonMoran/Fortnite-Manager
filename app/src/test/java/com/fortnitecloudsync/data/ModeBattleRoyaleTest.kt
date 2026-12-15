@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.discovery.BrPlaylist
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -42,6 +43,19 @@ class ModeBattleRoyaleTest {
     @Before
     fun open_the_gate() {
         LaunchGuard.clear()
+        // The family one live links read sends. The app holds no playlist of its
+        // own, so every pair on the tab comes from this reply.
+        BattleRoyaleModes.remember(
+            listOf(
+                BrPlaylist("playlist_defaultsolo", "Solo", "Product.BR.Solo"),
+                BrPlaylist("playlist_defaultduo", "Duos", "Product.BR.Duo"),
+                BrPlaylist("playlist_defaulttrios", "Trios", "Product.BR.Trio"),
+                BrPlaylist("playlist_defaultsquad", "Squads", "Product.BR.Squad"),
+                BrPlaylist("playlist_nobuildbr_solo", "Solo", "Product.BR.NoBuild.Solo"),
+                BrPlaylist("playlist_nobuildbr_duo", "Duos", "Product.BR.NoBuild.Duo"),
+                BrPlaylist("playlist_nobuildbr_squad", "Squads", "Product.BR.NoBuild.Squad")
+            )
+        )
     }
 
     @Test
