@@ -16,7 +16,7 @@ data class LockerSlotKind(
     val itemType: String,
     /**
      * True for a list the app can only read. A read-only kind holds no schema and
-     * no slot, so it never sends a write: jam tracks are one of these.
+     * no slot, so it never sends a write.
      */
     val readOnly: Boolean = false
 ) {
@@ -41,6 +41,7 @@ object LockerSlots {
     const val CHARACTER_SCHEMA = "CosmeticLoadout:LoadoutSchema_Character"
     const val EMOTES_SCHEMA = "CosmeticLoadout:LoadoutSchema_Emotes"
     const val WRAPS_SCHEMA = "CosmeticLoadout:LoadoutSchema_Wraps"
+    const val PLATFORM_SCHEMA = "CosmeticLoadout:LoadoutSchema_Platform"
 
     const val CHARACTER_ITEM = "AthenaCharacter:"
     const val BACKPACK_ITEM = "AthenaBackpack:"
@@ -53,7 +54,19 @@ object LockerSlots {
     const val WRAP_ITEM = "AthenaItemWrap:"
     const val JAM_TRACK_ITEM = "AthenaMusicPack:"
 
-    /** The nine groups, in the order the Locker tab speaks them. */
+    /**
+     * The jam track slot: the lobby music slot of the Platform schema.
+     *
+     * His own loadout group (2026-12-15) holds `LoadoutSchema_Platform` with
+     * `LoadoutSlot_LobbyMusic` set to an `AthenaMusicPack`, so a jam track is worn
+     * as lobby music from this slot. A write replaces the whole Platform schema,
+     * so the banner, its colour and the loading screen go back unchanged.
+     */
+    val jamTracks: LockerSlotKind = LockerSlotKind(
+        "jam", "Jam Tracks", PLATFORM_SCHEMA, listOf("LoadoutSlot_LobbyMusic"), JAM_TRACK_ITEM
+    )
+
+    /** The ten groups, in the order the Locker tab speaks them. */
     val all: List<LockerSlotKind> = listOf(
         LockerSlotKind("skin", "Skin", CHARACTER_SCHEMA, listOf("LoadoutSlot_Character"), CHARACTER_ITEM),
         LockerSlotKind("backbling", "Back Bling", CHARACTER_SCHEMA, listOf("LoadoutSlot_Backpack"), BACKPACK_ITEM),
@@ -69,22 +82,14 @@ object LockerSlots {
         LockerSlotKind(
             "wraps", "Wraps", WRAPS_SCHEMA,
             (0..6).map { "LoadoutSlot_Wrap_$it" }, WRAP_ITEM
-        )
+        ),
+        // A jam track is a music pack. The game wears it as lobby music, in the
+        // Platform schema, which also holds the banner and the loading screen.
+        jamTracks
     )
 
-    /**
-     * The jam track list.
-     *
-     * Jam tracks have no slot in the loadout group the app writes, so this kind is
-     * read-only: it holds no schema and no slot, canEquip is false, and it is kept out
-     * of `all`, so no existing slot row, write or test changes.
-     */
-    val jamTracks: LockerSlotKind = LockerSlotKind(
-        "jam", "Jam Tracks", "", emptyList(), JAM_TRACK_ITEM, readOnly = true
-    )
-
-    /** Every list the app can read but cannot write. */
-    val readOnly: List<LockerSlotKind> = listOf(jamTracks)
+    /** Every list the app can read but cannot write. Empty: every list can be worn. */
+    val readOnly: List<LockerSlotKind> = emptyList()
 
     /**
      * The owned jam tracks, one row per track, sorted by the name he hears.

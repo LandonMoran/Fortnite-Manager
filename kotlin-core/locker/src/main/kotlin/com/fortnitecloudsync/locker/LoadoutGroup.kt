@@ -44,7 +44,7 @@ class LockerGroup(
         schemas[kind.schema] ?: kind.slots.map { LockerSlot(it, "", emptyList()) }
 
     fun equipped(kind: LockerSlotKind, row: Int): String =
-        slotsFor(kind).firstOrNull { it.slotTemplate == kind.slotTemplate(row) }?.equippedItemId.orEmpty()
+        slotsFor(kind).firstOrNull { sameSlot(it.slotTemplate, kind.slotTemplate(row)) }?.equippedItemId.orEmpty()
 
     /**
      * True when no schema holds a single equipped item. A group like that is a
@@ -70,8 +70,12 @@ class LockerGroup(
             )
         }
         val current = slotsFor(kind).toMutableList()
-        val at = current.indexOfFirst { it.slotTemplate == template }
-        val changed = LockerSlot(template, templateId, customizations)
+        val at = current.indexOfFirst { sameSlot(it.slotTemplate, template) }
+        // When the slot is already there, its own template name is kept: the live
+        // service names it "CosmeticLoadoutSlotTemplate:LoadoutSlot_..." and an
+        // invented second name would leave a duplicate slot in the schema.
+        val kept = if (at >= 0) current[at].slotTemplate else template
+        val changed = LockerSlot(kept, templateId, customizations)
         if (at >= 0) current[at] = changed else current.add(changed)
         return current
     }
@@ -80,6 +84,18 @@ class LockerGroup(
         LockerGroup(schemas + (kind.schema to slots), shuffles)
 
     companion object {
+        /**
+         * Two slot names are the same slot when what follows the last `:` matches.
+         * The live group sends "CosmeticLoadoutSlotTemplate:LoadoutSlot_Character"
+         * and the app writes "LoadoutSlot_Character"; both name one slot.
+         */
+        internal fun sameSlot(a: String, b: String): Boolean {
+            val aa = a.trim().lowercase(java.util.Locale.US)
+            val bb = b.trim().lowercase(java.util.Locale.US)
+            if (aa.isEmpty() || bb.isEmpty()) return false
+            return aa == bb || aa.substringAfterLast(':') == bb.substringAfterLast(':')
+        }
+
         val EMPTY = LockerGroup(emptyMap())
 
         /** What the service says when a schema was never asked to shuffle. */

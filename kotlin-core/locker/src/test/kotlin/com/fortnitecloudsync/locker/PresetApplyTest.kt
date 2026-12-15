@@ -117,7 +117,7 @@ class PresetApplyTest {
     fun a_preset_of_a_type_this_app_does_not_write_sends_nothing() {
         val transport = Queue(PartyResponse(200, FULL_GROUP))
         try {
-            service(transport).applyPreset(skinOnlyPreset("CosmeticLoadout:LoadoutSchema_Platform"))
+            service(transport).applyPreset(skinOnlyPreset("CosmeticLoadout:LoadoutSchema_Vehicle"))
             fail("a preset of an unknown type was written")
         } catch (e: LockerException) {
             assertEquals(LockerService.PRESET_UNKNOWN_TYPE, e.speakable)

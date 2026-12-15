@@ -7,34 +7,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The jam track row in the Locker tab.
- *
- * Jam tracks have no slot in the loadout group the app writes, so the row must say
- * what it is instead of claiming nothing is equipped, and it must come after the
- * nine slot rows.
+ * The jam track row in the Locker tab. A jam track is worn as lobby music, so the
+ * row shows the equipped track, or says nothing is equipped, like any other slot.
  */
 class LockerJamRowTest {
 
     private val emptyGroup = LockerGroup.EMPTY
 
     @Test
-    fun the_jam_row_comes_last_and_says_it_is_a_list_only() {
+    fun the_jam_row_comes_last_and_shows_the_equipped_track() {
         val rows = lockerSlotLines(emptyGroup)
         assertEquals(LockerSlots.all.size + LockerSlots.readOnly.size, rows.size)
         val last = rows.last()
         assertEquals("jam", last.key)
         assertEquals("Jam Tracks", last.label)
-        assertEquals(LOCKER_LIST_ONLY, last.equipped)
+        assertEquals("nothing equipped", last.equipped)
     }
 
     @Test
-    fun the_nine_slot_rows_are_unchanged() {
+    fun the_slot_rows_are_unchanged() {
         val rows = lockerSlotLines(emptyGroup)
         assertEquals(
             LockerSlots.all.map { it.key },
             rows.take(LockerSlots.all.size).map { it.key }
         )
-        assertTrue(rows.take(LockerSlots.all.size).all { it.equipped == "nothing equipped" })
-        assertTrue(rows.none { it.key == "jam" && it.equipped == "nothing equipped" })
+        assertTrue(rows.all { it.equipped == "nothing equipped" })
     }
 }

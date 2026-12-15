@@ -222,7 +222,8 @@ class LockerCallsTest {
             "shoes" to "CosmeticShoes:",
             "aura" to "AthenaSparksAura:",
             "emotes" to "AthenaDance:",
-            "wraps" to "AthenaItemWrap:"
+            "wraps" to "AthenaItemWrap:",
+            "jam" to "AthenaMusicPack:"
         )
         assertEquals(expected, LockerSlots.all.associate { it.key to it.itemType })
         val skin = LockerSlots.byKey("skin")!!
