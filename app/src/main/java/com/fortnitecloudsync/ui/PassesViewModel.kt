@@ -133,6 +133,16 @@ class PassesViewModel(
     private var watchJob: Job? = null
     private var ageJob: Job? = null
 
+    /**
+     * A failure that is kept for the copy log and not spoken.
+     *
+     * A screen says one line for a failure; this keeps the reason for the log, so
+     * a caught exception never disappears with no trace of what it was.
+     */
+    private fun logFailure(what: String, e: Exception) {
+        StatusLog.detail("$what: ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+    }
+
     private fun speak(sentence: String) {
         noticeSeq += 1
         _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
@@ -202,6 +212,7 @@ class PassesViewModel(
                 throw e
             } catch (e: Exception) {
                 // A caught failure speaks one line, as the other screens do. It never closes.
+                logFailure("passes read failed", e)
                 _state.value = _state.value.copy(loaded = true, busy = false, questsBusy = false)
                 speak(PASSES_FAILED)
             }
@@ -229,6 +240,7 @@ class PassesViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                logFailure("pass catalogue read failed", e)
                 _state.value = _state.value.copy(busy = false)
                 speak(PASSES_FAILED)
             }
@@ -468,6 +480,7 @@ class PassesViewModel(
                         throw e
                     } catch (e: Exception) {
                         // A dropped read leaves the age line to say how old the list is.
+                        logFailure("quest watch read failed", e)
                     } finally {
                         watchGate.endRead(now())
                         publishAge()
@@ -659,6 +672,7 @@ class PassesViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                logFailure("claim failed", e)
                 _state.value = _state.value.copy(claimBusy = false)
                 speak(ClaimText.sentUnread())
             }
