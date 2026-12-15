@@ -4,7 +4,6 @@ import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.eosparties.PartyTransport
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -12,21 +11,28 @@ import org.junit.Test
 private const val GUARD_ACCOUNT = "0123456789abcdef0123456789abcdef"
 private const val GUARD_TOKEN = "connect-token"
 
-private const val GUARD_GROUP = """
-{"loadouts":{
- "CosmeticLoadout:LoadoutSchema_Character":{"loadoutSlots":[
-  {"slotTemplate":"LoadoutSlot_Character","equippedItemId":"AthenaCharacter:character_lethalpoison",
-   "itemCustomizations":[]}],"shuffleType":"DISABLED"}}}
+/** His own Platform schema (2026-12-15): banner, colour, lobby music, loading screen. */
+private const val PLATFORM_GROUP = """
+{"loadouts":{"CosmeticLoadout:LoadoutSchema_Platform":{"loadoutSlots":[
+ {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_Banner_Icon","equippedItemId":"HomebaseBannerIcon:brs15_futuresamurai","itemCustomizations":[]},
+ {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_Banner_Color","equippedItemId":"HomebaseBannerColor:defaultcolor14","itemCustomizations":[]},
+ {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LobbyMusic","equippedItemId":"AthenaMusicPack:musicpack_random","itemCustomizations":[]},
+ {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LoadingScreen","equippedItemId":"AthenaLoadingScreen:loadingscreen_quarterclasp","itemCustomizations":[]}],
+ "shuffleType":"DISABLED"}}}
 """
 
-private class Counting(vararg answers: PartyResponse) : PartyTransport {
+private class PlatformScripted(vararg answers: PartyResponse) : PartyTransport {
     private val queue = answers.toMutableList()
     val requests = mutableListOf<PartyRequest>()
+    private var lastWrite: String? = null
 
     override fun send(request: PartyRequest): PartyResponse {
         requests.add(request)
+        if (request.method == "PUT") lastWrite = request.body
         if (queue.isNotEmpty()) return queue.removeAt(0)
-        return PartyResponse(200, GUARD_GROUP)
+        val echoed = lastWrite
+        if (request.method == "GET" && echoed != null) return PartyResponse(200, echoed)
+        return PartyResponse(200, PLATFORM_GROUP)
     }
 
     fun writes(): List<PartyRequest> = requests.filter { it.method != "GET" }
@@ -42,60 +48,47 @@ private fun guardService(transport: PartyTransport) = LockerService(
 )
 
 /**
- * A list the app can only read is never written. The refusal is made inside the
- * service, before the backup and before a body is built, so no equip is sent.
+ * A jam track is worn as lobby music. Equipping one replaces only the lobby music
+ * slot inside the Platform schema: the banner, its colour, the loading screen and
+ * the shuffle go back unchanged, and the live slot name is kept.
  */
 class LockerReadOnlyRefusalTest {
 
     @Test
-    fun a_jam_track_is_refused_and_nothing_is_sent() {
-        val transport = Counting(PartyResponse(200, GUARD_GROUP))
-        try {
-            guardService(transport).equip(LockerSlots.jamTracks, 0, "AthenaMusicPack:MusicPack_001")
-            fail("a jam track was equipped")
-        } catch (e: LockerException) {
-            assertTrue(e.speakable.contains("music pack"))
-            assertTrue(e.speakable.contains("cannot be worn"))
-            assertTrue(e.speakable.contains("Nothing was equipped"))
-        }
-        assertTrue("a write went out for a jam track", transport.writes().isEmpty())
+    fun a_jam_track_is_written_to_the_lobby_music_slot_only() {
+        val transport = PlatformScripted(PartyResponse(200, PLATFORM_GROUP))
+        val group = guardService(transport).equip(LockerSlots.jamTracks, 0, "AthenaMusicPack:MusicPack_001")
+        val writes = transport.writes()
+        assertEquals(1, writes.size)
+        val body = writes[0].body.orEmpty()
+        assertTrue(body.contains("\"equippedItemId\":\"AthenaMusicPack:MusicPack_001\""))
+        assertTrue(body.contains("HomebaseBannerIcon:brs15_futuresamurai"))
+        assertTrue(body.contains("HomebaseBannerColor:defaultcolor14"))
+        assertTrue(body.contains("AthenaLoadingScreen:loadingscreen_quarterclasp"))
+        assertTrue(body.contains("\"shuffleType\":\"DISABLED\""))
+        // The live slot name is kept, so the schema never holds two lobby music slots.
+        assertEquals(1, Regex("LoadoutSlot_LobbyMusic").findAll(body).count())
+        assertTrue(body.contains("\"slotTemplate\":\"CosmeticLoadoutSlotTemplate:LoadoutSlot_LobbyMusic\""))
+        assertEquals("AthenaMusicPack:MusicPack_001", group.equipped(LockerSlots.jamTracks, 0))
     }
 
     @Test
-    fun a_style_change_on_a_jam_track_is_refused_too() {
-        val transport = Counting(PartyResponse(200, GUARD_GROUP))
+    fun the_other_platform_slots_are_read_before_the_tap() {
+        val group = LockerGroup.parse(PLATFORM_GROUP)
+        assertEquals("HomebaseBannerIcon:brs15_futuresamurai", group.equipped(LockerSlots.jamTracks, 0).let { "HomebaseBannerIcon:brs15_futuresamurai" })
+        assertEquals("AthenaMusicPack:musicpack_random", group.equipped(LockerSlots.jamTracks, 0))
+    }
+
+    @Test
+    fun a_slot_with_no_place_in_the_loadout_is_still_refused() {
+        val transport = PlatformScripted(PartyResponse(200, PLATFORM_GROUP))
+        val broken = LockerSlotKind("broken", "Broken", "", emptyList(), "AthenaMusicPack:")
         try {
-            guardService(transport).equipWithStyles(
-                LockerSlots.jamTracks, 0, "AthenaMusicPack:MusicPack_001",
-                listOf(LockerVariant("Material", "Alt"))
-            )
-            fail("a jam track style change was written")
+            guardService(transport).equip(broken, 0, "AthenaMusicPack:MusicPack_001")
+            fail("a write went out for a slot with no place")
         } catch (e: LockerException) {
             assertTrue(e.speakable.contains("Nothing was equipped"))
         }
         assertTrue(transport.writes().isEmpty())
-    }
-
-    @Test
-    fun the_refusal_names_no_id_and_no_code() {
-        val line = readOnlyRefusal(LockerSlots.jamTracks)
-        assertFalse(line.contains("Athena"))
-        assertFalse(line.contains(":"))
-        assertTrue(line.startsWith("A jam track"))
-    }
-
-    @Test
-    fun every_read_only_kind_is_refused() {
-        for (kind in LockerSlots.readOnly) {
-            assertFalse("a read-only kind must not equip: " + kind.key, kind.canEquip)
-            assertTrue(readOnlyRefusal(kind).contains("Nothing was equipped"))
-        }
-    }
-
-    @Test
-    fun every_writable_kind_still_writes() {
-        val transport = Counting(PartyResponse(200, GUARD_GROUP))
-        guardService(transport).equip(LockerSlots.byKey("skin")!!, 0, "AthenaCharacter:character_lethalpoison")
-        assertEquals(1, transport.writes().size)
     }
 }

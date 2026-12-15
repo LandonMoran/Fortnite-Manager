@@ -6,28 +6,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Jam tracks are a list he owns and cannot come from the loadout group, because the
- * group has no jam track slot. These tests hold the list to read-only: it names the
- * tracks he owns, and it never sends a write.
+ * A jam track is lobby music. His own loadout group holds it in the Platform
+ * schema, slot `LoadoutSlot_LobbyMusic`, as an `AthenaMusicPack`. These tests hold
+ * the jam slot to that shape and to the owned list.
  */
 class LockerJamTracksTest {
 
     @Test
-    fun the_jam_track_group_is_read_only_and_holds_no_schema() {
+    fun the_jam_slot_is_the_lobby_music_slot_of_the_platform_schema() {
         val jam = LockerSlots.jamTracks
-        assertTrue(jam.readOnly)
-        assertFalse(jam.canEquip)
-        assertEquals("", jam.schema)
-        assertTrue(jam.slots.isEmpty())
+        assertFalse(jam.readOnly)
+        assertTrue(jam.canEquip)
+        assertEquals("CosmeticLoadout:LoadoutSchema_Platform", jam.schema)
+        assertEquals(listOf("LoadoutSlot_LobbyMusic"), jam.slots)
         assertEquals(LockerSlots.JAM_TRACK_ITEM, jam.itemType)
-        // The nine writable groups are untouched, so no slot row, write or test moved.
-        assertEquals(9, LockerSlots.all.size)
-        assertFalse(LockerSlots.all.any { it.key == "jam" })
+        assertEquals(10, LockerSlots.all.size)
         assertEquals(LockerSlots.jamTracks, LockerSlots.byKey("jam"))
     }
 
     @Test
-    fun every_writable_group_can_still_equip() {
+    fun every_slot_group_can_equip() {
         LockerSlots.all.forEach { kind ->
             assertTrue(kind.key, kind.canEquip)
         }
@@ -46,5 +44,18 @@ class LockerJamTracksTest {
         val names = tracks.map { it.name.lowercase() }
         assertEquals(names.sorted(), names)
         assertTrue(tracks.none { it.templateId.startsWith("AthenaCharacter") })
+    }
+
+    @Test
+    fun the_jam_slot_reads_his_own_live_group() {
+        val group = LockerGroup.parse(
+            """{"loadouts":{"CosmeticLoadout:LoadoutSchema_Platform":{"loadoutSlots":[
+               {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_Banner_Icon","equippedItemId":"HomebaseBannerIcon:brs15_futuresamurai","itemCustomizations":[]},
+               {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_Banner_Color","equippedItemId":"HomebaseBannerColor:defaultcolor14","itemCustomizations":[]},
+               {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LobbyMusic","equippedItemId":"AthenaMusicPack:musicpack_random","itemCustomizations":[]},
+               {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LoadingScreen","equippedItemId":"AthenaLoadingScreen:loadingscreen_quarterclasp","itemCustomizations":[]}],
+               "shuffleType":"DISABLED"}}}"""
+        )
+        assertEquals("AthenaMusicPack:musicpack_random", group.equipped(LockerSlots.jamTracks, 0))
     }
 }

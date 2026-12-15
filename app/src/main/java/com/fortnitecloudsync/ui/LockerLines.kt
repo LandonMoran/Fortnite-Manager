@@ -19,14 +19,6 @@ import com.fortnitecloudsync.locker.LockerSlots
 import com.fortnitecloudsync.locker.LockerVariant
 import com.fortnitecloudsync.locker.ProfileItem
 
-/**
- * What a list row says when the app can read it but cannot write it.
- *
- * A jam track has no slot in the loadout group, so the row says the truth: the
- * list is there to hear, and nothing is equipped from it.
- */
-internal const val LOCKER_LIST_ONLY = "list only, cannot equip"
-
 /** One row per slot group, in the game's own order. */
 internal fun lockerSlotLines(group: LockerGroup): List<LockerSlotLine> {
     val slots = LockerSlots.all.map { kind ->
@@ -39,9 +31,9 @@ internal fun lockerSlotLines(group: LockerGroup): List<LockerSlotLine> {
             if (id.isBlank()) "nothing equipped" else LockerName.tidy(id)
         )
     }
-    // The lists the app can only read come last, and each says what it is.
+    // A list the app can only read, if any, comes last and says what it is.
     return slots + LockerSlots.readOnly.map { kind ->
-        LockerSlotLine(kind.key, kind.label, LOCKER_LIST_ONLY)
+        LockerSlotLine(kind.key, kind.label, "list only")
     }
 }
 

@@ -174,7 +174,7 @@ class LockerService(private val api: LockerApi) {
         variants: List<LockerVariant>
     ): LockerGroup {
         val after = group()
-        val slot = after.slotsFor(kind).firstOrNull { it.slotTemplate == kind.slotTemplate(row) }
+        val slot = after.slotsFor(kind).firstOrNull { LockerGroup.sameSlot(it.slotTemplate, kind.slotTemplate(row)) }
         val keptItem = slot?.equippedItemId == templateId
         // Only the styles that were sent are compared: the ones the service leaves
         // on the item are its own business.
