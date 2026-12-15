@@ -30,6 +30,15 @@ data class LockerPreset(
     val shownName: String get() = shownNameAt(presetIndex ?: 0)
 }
 
+/** The refusal of a list the app can only read. Nothing is sent when it is said. */
+internal fun readOnlyRefusal(kind: LockerSlotKind): String =
+    if (kind.key == "jam") {
+        "A jam track is a music pack. It plays as your lobby music and cannot be worn. " +
+            "This list is for reading only. Nothing was equipped."
+    } else {
+        "${kind.label} is a list for reading only. Nothing was equipped."
+    }
+
 /**
  * The Locker service calls the Locker tab makes.
  *
@@ -139,6 +148,10 @@ class LockerService(private val api: LockerApi) {
         templateId: String,
         variants: List<LockerVariant>
     ): LockerGroup {
+        // A list the app can only read has no slot in the loadout group. The
+        // refusal comes before the backup and before any body is built, so a jam
+        // track can never be sent as an equip.
+        if (!kind.canEquip) throw LockerException.fromMessage(null, readOnlyRefusal(kind))
         LockerBackup.save(current)
         val slots = current.changing(kind, row, templateId, variants)
         writeSchema(kind.schema, slots, current.shuffle(kind.schema))
