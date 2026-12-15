@@ -73,6 +73,10 @@ private const val DEAD_REFRESH =
 private const val EXCHANGE_BODY =
     """{"expiresInSeconds":299,"code":"exchange-code-1","creatingClientId":"id"}"""
 
+// The live answer of the exchange_code trade on the Android client, 2026-12-15: an opaque bearer.
+private const val ANDROID_TOKEN_BODY =
+    """{"access_token":"android-token","refresh_token":"android-rt","expires_in":7200,"token_type":"bearer"}"""
+
 private const val EAS_BODY =
     """{"scope":"basic_profile friends_list openid","access_token":"eas-1",""" +
         """"refresh_token":"eas-rt-1","account_id":"$ACCOUNT","expires_in":7200}"""
@@ -116,7 +120,7 @@ class DeviceKeyTest {
 
     @Test
     fun a_first_sign_in_creates_one_key_with_the_proved_request() {
-        val epic = RecordingEpic(200 to CREATED)
+        val epic = RecordingEpic(200 to EXCHANGE_BODY, 200 to ANDROID_TOKEN_BODY, 200 to CREATED)
         keeper(epic = epic).saveSignIn(
             accessToken = "eg1~new",
             refreshToken = "rt-1",
@@ -125,7 +129,30 @@ class DeviceKeyTest {
             refreshExpiresInSeconds = 86400
         )
 
-        val request = epic.requests.single()
+        // 1. The sign-in token is traded for an Android client bearer. Proved live 2026-12-15.
+        val code = epic.requests[0]
+        assertEquals("GET", code.method)
+        assertEquals(
+            "https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/exchange",
+            code.url
+        )
+        assertEquals("bearer eg1~new", code.headers.first { it.first == "Authorization" }.second)
+        val minted = epic.requests[1]
+        assertEquals("POST", minted.method)
+        assertEquals(
+            "https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/token",
+            minted.url
+        )
+        val basic = Base64.getEncoder().encodeToString(
+            "${DeviceAuthRequests.ANDROID_CLIENT_ID}:${DeviceAuthRequests.ANDROID_CLIENT_SECRET}"
+                .toByteArray(Charsets.UTF_8)
+        )
+        assertEquals("basic $basic", minted.headers.first { it.first == "Authorization" }.second)
+        assertEquals("grant_type=exchange_code&exchange_code=exchange-code-1", minted.body)
+
+        // 2. The Android bearer makes the key. The PC sign-in token may not.
+        val request = epic.requests[2]
+        assertEquals(3, epic.requests.size)
         assertEquals("POST", request.method)
         assertEquals(
             "https://account-public-service-prod03.ol.epicgames.com" +
@@ -134,7 +161,7 @@ class DeviceKeyTest {
         )
         assertEquals(
             listOf(
-                "Authorization" to "bearer eg1~new",
+                "Authorization" to "bearer android-token",
                 "Content-Type" to "application/json"
             ),
             request.headers
@@ -163,10 +190,10 @@ class DeviceKeyTest {
     @Test
     fun a_key_from_another_account_is_replaced_so_only_one_is_kept() {
         keys.write(DeviceKey(DEVICE, OTHER_ACCOUNT, DEVICE_SECRET))
-        val epic = RecordingEpic(200 to CREATED)
+        val epic = RecordingEpic(200 to EXCHANGE_BODY, 200 to ANDROID_TOKEN_BODY, 200 to CREATED)
         keeper(epic = epic).saveSignIn("eg1~new", "rt-1", ACCOUNT, 7200, 86400)
 
-        assertEquals(1, epic.requests.size)
+        assertEquals(3, epic.requests.size)
         assertEquals(ACCOUNT, keys.read()!!.accountId)
     }
 
