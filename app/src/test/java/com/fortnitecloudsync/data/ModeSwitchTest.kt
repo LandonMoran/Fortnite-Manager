@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.discovery.BrPlaylist
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,6 +30,13 @@ class ModeSwitchTest {
     @Before
     fun open_the_gate() {
         LaunchGuard.clear()
+        // The Battle Royale family one live links read sends. A pair Epic sent is
+        // known, so a tap on it is one POST and no links read.
+        BattleRoyaleModes.remember(
+            listOf(
+                BrPlaylist("playlist_nobuildbr_squad", "Squads", "Product.BR.NoBuild.Squad")
+            )
+        )
     }
 
     @Test
