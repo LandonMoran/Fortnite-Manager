@@ -41,4 +41,14 @@ object TokenRoutes {
 
     /** The exchange code address. */
     const val EXCHANGE_CODE_URL = ACCOUNT_BASE_URL + EXCHANGE_PATH
+
+    /**
+     * The game-facing party service, proved live on 2026-12-15: the same
+     * account's real Xbox party (updated seconds ago, with the member's
+     * matchmaking record and fill) is here under the singular `/user/{me}`,
+     * while the internal v2 service answered a stale record with no meta.
+     * It takes the Epic `eg1` token, never the EAS token.
+     */
+    const val LEGACY_PARTY_BASE_URL =
+        "https://party-service-prod.ol.epicgames.com/party/api/v1/Fortnite"
 }

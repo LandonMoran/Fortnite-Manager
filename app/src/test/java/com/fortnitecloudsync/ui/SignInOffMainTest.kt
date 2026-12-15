@@ -39,8 +39,8 @@ class SignInOffMainTest {
     @Test
     fun the_party_and_cloud_refresh_read_the_session_off_the_ui_thread() {
         val party = source("ui/MainViewModelParty.kt")
-        assertTrue("the party token must be read in IO",
-            party.contains("withContext(Dispatchers.IO) { Session.partyToken() }"))
+        assertTrue("the party sign-in token must be read in IO",
+            party.contains("withContext(Dispatchers.IO) { Session.launchToken() }"))
         assertTrue("the account id must be read in IO",
             party.contains("withContext(Dispatchers.IO) { Session.accountId() }"))
         val files = source("ui/MainViewModelShell.kt")

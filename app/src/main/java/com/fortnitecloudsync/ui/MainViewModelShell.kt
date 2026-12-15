@@ -45,6 +45,7 @@ import com.fortnitecloudsync.service.LinkService
 import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.StatusCache
+import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.data.TeamSize
 import com.fortnitecloudsync.data.UsualMode
 import com.fortnitecloudsync.data.Wording
@@ -60,6 +61,7 @@ import com.fortnitecloud.discovery.UrlConnectionTransport as DiscoveryTransport
 import com.fortnitecloudsync.eosparties.AcceptPartyInvite
 import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.FetchPartyState
+import com.fortnitecloudsync.eosparties.LegacyPartyRead
 import com.fortnitecloudsync.eosparties.Friend
 import com.fortnitecloudsync.eosparties.Friends
 import com.fortnitecloudsync.eosparties.InvitePartyMember
@@ -322,11 +324,17 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         // Runs on the worker thread inside ModeChange.run, so the token read here
         // is off the UI thread.
         val account = Session.accountId() ?: return null
-        val token = Session.partyToken() ?: return null
-        val api = partyClient(UrlConnectionTransport(), token, account)
+        val token = Session.launchToken() ?: return null
         var last: PartyNow? = null
         repeat(4) { attempt ->
-            val state = runCatching { FetchPartyState(api).state() }.getOrNull() ?: return@repeat
+            val state = runCatching {
+                LegacyPartyRead(
+                    transport = UrlConnectionTransport(),
+                    accessToken = { token },
+                    selfAccountId = account,
+                    log = StatusLog::add
+                ).state()
+            }.getOrNull() ?: return@repeat
             partyState = state
             val privacyState = runCatching {
                 PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()
@@ -498,7 +506,6 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         launchWithLoading {
             try {
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
-                val api = partyApi() ?: return@launchWithLoading
                 if (pick.sentence != null) {
                     speak(pick.sentence)
                     // Let the sentence be read before the launch starts.
@@ -515,7 +522,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 if (!report.ok) return@launchWithLoading
                 // The proof is the party record, not the reply: the code has to be
                 // the one the party carries now.
-                val held = withContext(Dispatchers.IO) { readPartyCodeNow(api, account) }
+                val held = withContext(Dispatchers.IO) { readPartyCodeNow(account) }
                 when {
                     held == null -> speak(BattleRoyale.NOT_READ)
                     held.equals(chosen.code, ignoreCase = true) -> {
@@ -545,10 +552,17 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
      * a first read that names no code is not a failure. Null means no read answered
      * a party at all, which is said as not read.
      */
-    private fun readPartyCodeNow(api: EosPartyApi, account: String?): String? {
+    private fun readPartyCodeNow(account: String?): String? {
+        val token = Session.launchToken() ?: return null
+        val reader = LegacyPartyRead(
+            transport = UrlConnectionTransport(),
+            accessToken = { token },
+            selfAccountId = account.orEmpty(),
+            log = StatusLog::add
+        )
         var last: String? = null
         repeat(4) { attempt ->
-            val state = runCatching { FetchPartyState(api).state() }.getOrNull() ?: return last
+            val state = runCatching { reader.state() }.getOrNull() ?: return last
             partyState = state
             val code = state.party?.let {
                 PartyStatusLine.playlistCode(it, account.orEmpty())

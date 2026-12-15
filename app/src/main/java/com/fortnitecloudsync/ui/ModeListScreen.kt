@@ -160,14 +160,6 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
                         saved = nav.openGame(row.game).encode()
                     }
 
-                    is ModeRow.MapRow -> ModeCard(
-                        label = row.map,
-                        detail = "",
-                        spoken = BattleRoyale.mapSpoken(row.map)
-                    ) {
-                        saved = nav.openMap().encode()
-                    }
-
                     is ModeRow.PlayTypeRow -> ModeCard(
                         label = row.mode.label,
                         detail = "",
@@ -198,7 +190,6 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
 private fun rowKey(row: ModeRow): String = when (row) {
     ModeRow.BattleRoyaleEntry -> "br:entry"
     is ModeRow.GameRow -> "br:game:${row.game}"
-    is ModeRow.MapRow -> "br:map:${row.map}"
     is ModeRow.PlayTypeRow -> "br:type:${row.mode.name}"
     is ModeRow.TeamRow -> "br:team:${row.pair.game}:${row.pair.mode.name}:${row.pair.team.key}"
     ModeRow.Back -> "br:back"

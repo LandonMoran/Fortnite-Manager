@@ -19,7 +19,7 @@ import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.SessionLog
 import com.fortnitecloudsync.data.DataStoreAppSettingsStore
 import com.fortnitecloudsync.eosparties.EosPartyApi
-import com.fortnitecloudsync.eosparties.FetchPartyState
+import com.fortnitecloudsync.eosparties.LegacyPartyRead
 import com.fortnitecloudsync.eosparties.PartyException
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import kotlinx.coroutines.CoroutineScope
@@ -178,21 +178,20 @@ class PartyLinkService : Service() {
                     "no account id"
                 )
             }
-            val token = Session.partyToken()
+            val token = Session.launchToken()
             if (token.isNullOrBlank()) {
-                val sentence = Session.partyFailureSentence()
-                    ?: "The party token did not arrive, so the party was not read."
-                return@withContext LinkRead.Failed(sentence, "the party token did not arrive")
+                val sentence = Session.launchFailureSentence()
+                    ?: "The Epic sign-in token did not arrive, so the party was not read."
+                return@withContext LinkRead.Failed(sentence, "the Epic token did not arrive")
             }
-            val api = EosPartyApi(
+            val reader = LegacyPartyRead(
                 transport = UrlConnectionTransport(),
                 accessToken = { token },
                 selfAccountId = account,
-                renewToken = { Session.renewPartyToken() },
                 log = { line -> SessionLog.add(line) }
             )
             try {
-                val state = FetchPartyState(api).state()
+                val state = reader.state()
                 // One presence read per heartbeat, on its own thread, so the count
                 // is fresh away from the app. It is guarded, so it never stacks.
                 PresenceController.refresh()

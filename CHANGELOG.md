@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.71] - 2026-12-15
+
+Party mode reads from the real live party, and Reload goes straight to the play types.
+
+- **Party read.** The app now reads the live party from the game-facing party service with the Epic sign-in token, the same call that answers his real Xbox party. The newer EOS party read answered a stale record with no mode or fill, so mode showed as not known and mode changes could not be confirmed. Proved live on 2026-12-15 against his account.
+- **Reload map.** Choosing Reload no longer asks "Choose this map." Epic picks the map and rotates it, so the live map and its time are shown in the heading instead, and Build and Zero Build come next.
+
 ## [1.0.70] - 2026-12-15
 
 The mode list opens straight from Home's "Change the mode" button.

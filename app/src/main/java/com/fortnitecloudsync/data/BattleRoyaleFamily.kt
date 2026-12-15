@@ -290,9 +290,6 @@ object BattleRoyale {
     /** The words for a row that names a game. */
     fun gameSpoken(name: String): String = "$name. Choose this game."
 
-    /** The words for the one live Reload map. */
-    fun mapSpoken(map: String): String = "$map. Choose this map."
-
     /** The words for Build or Zero Build. */
     fun playTypeSpoken(mode: BattleRoyaleMode): String = "${mode.label}. Choose this play type."
 
@@ -300,8 +297,7 @@ object BattleRoyale {
     fun backSpoken(nav: ModeNav): String = when (nav.step) {
         ModeStep.ROOT -> ""
         ModeStep.GAMES -> "Back to the mode list."
-        ModeStep.MAPS -> "Back to the games."
-        ModeStep.TYPES -> if (nav.game == GAME_RELOAD) "Back to the map." else "Back to the games."
+        ModeStep.TYPES -> "Back to the games."
         ModeStep.TEAMS -> "Back to Build and Zero Build."
     }
 
@@ -312,8 +308,9 @@ object BattleRoyale {
     fun heading(nav: ModeNav): String = when (nav.step) {
         ModeStep.ROOT -> ""
         ModeStep.GAMES -> "Battle Royale, Reload and Blitz Royale"
-        ModeStep.MAPS -> reloadLine()
-        ModeStep.TYPES -> path(nav.game, null)
+        // Reload has no map step: the live map is named in its heading, and
+        // the play types come straight after the game.
+        ModeStep.TYPES -> if (nav.game == GAME_RELOAD) reloadLine() else path(nav.game, null)
         ModeStep.TEAMS -> path(nav.game, nav.mode)
     }
 
@@ -358,16 +355,16 @@ object BattleRoyale {
 }
 
 /** Which step of the Battle Royale entry is open. */
-enum class ModeStep { ROOT, GAMES, MAPS, TYPES, TEAMS }
+enum class ModeStep { ROOT, GAMES, TYPES, TEAMS }
 
 /**
  * The step the Mode tab is on, and what has been chosen so far: the game, and
  * the play type once it is chosen. Reload's map is always the live one, so it is
- * not kept here.
+ * not kept here and never asked for.
  *
- * The tab is five steps deep at most: the list, the games, Reload's live map,
- * Build and Zero Build, then the team sizes. [back] goes one step up and never
- * past the top, so the Back row is never a dead end.
+ * The tab is four steps deep at most: the list, the games, Build and Zero
+ * Build, then the team sizes. [back] goes one step up and never past the top,
+ * so the Back row is never a dead end.
  */
 data class RankedPick(val pair: BattleRoyalePair, val sentence: String? = null)
 
@@ -381,16 +378,12 @@ data class ModeNav(
     fun openBattleRoyale(): ModeNav =
         if (step == ModeStep.ROOT) ModeNav(ModeStep.GAMES) else this
 
-    /** A tap on one game. Reload asks its live map first; the other two go to the play types. */
+    /**
+     * A tap on one game: every game goes straight to its play types. Reload's
+     * map picks itself, so there is nothing to choose.
+     */
     fun openGame(chosen: String): ModeNav =
-        if (step == ModeStep.GAMES) {
-            val next = if (chosen == BattleRoyale.GAME_RELOAD) ModeStep.MAPS else ModeStep.TYPES
-            ModeNav(next, chosen)
-        } else this
-
-    /** A tap on Reload's live map. */
-    fun openMap(): ModeNav =
-        if (step == ModeStep.MAPS) ModeNav(ModeStep.TYPES, game) else this
+        if (step == ModeStep.GAMES) ModeNav(ModeStep.TYPES, chosen) else this
 
     /** A tap on Build or Zero Build. */
     fun openMode(chosen: BattleRoyaleMode): ModeNav =
@@ -400,10 +393,7 @@ data class ModeNav(
     fun back(): ModeNav = when (step) {
         ModeStep.ROOT -> this
         ModeStep.GAMES -> ModeNav(ModeStep.ROOT)
-        ModeStep.MAPS -> ModeNav(ModeStep.GAMES)
-        ModeStep.TYPES ->
-            if (game == BattleRoyale.GAME_RELOAD) ModeNav(ModeStep.MAPS, game)
-            else ModeNav(ModeStep.GAMES)
+        ModeStep.TYPES -> ModeNav(ModeStep.GAMES)
         ModeStep.TEAMS -> ModeNav(ModeStep.TYPES, game)
     }
 
@@ -414,7 +404,6 @@ data class ModeNav(
     fun encode(): String = when (step) {
         ModeStep.ROOT -> "root"
         ModeStep.GAMES -> "games"
-        ModeStep.MAPS -> "maps:$game"
         ModeStep.TYPES -> "types:$game"
         ModeStep.TEAMS -> "teams:$game:" + mode?.name?.lowercase(Locale.US).orEmpty()
     }
@@ -425,9 +414,11 @@ data class ModeNav(
             val saved = text?.trim()?.lowercase(Locale.US).orEmpty()
             return when {
                 saved == "games" -> ModeNav(ModeStep.GAMES)
+                // A saved map step from before the map step was removed opens
+                // Reload's play types now; any other game starts at the top.
                 saved.startsWith("maps:") -> {
                     val game = saved.removePrefix("maps:")
-                    if (game == BattleRoyale.GAME_RELOAD) ModeNav(ModeStep.MAPS, game) else ModeNav()
+                    if (game == BattleRoyale.GAME_RELOAD) ModeNav(ModeStep.TYPES, game) else ModeNav()
                 }
                 saved.startsWith("types:") -> {
                     val game = saved.removePrefix("types:")
@@ -457,9 +448,6 @@ sealed class ModeRow {
     /** One game: Battle Royale, Reload or Blitz Royale. */
     data class GameRow(val game: String, val name: String) : ModeRow()
 
-    /** Reload's live map. The only map row the list ever builds. */
-    data class MapRow(val map: String) : ModeRow()
-
     /** `Build` or `Zero Build`. Ranked is a switch inside it, never a row. */
     data class PlayTypeRow(val mode: BattleRoyaleMode) : ModeRow()
 
@@ -474,9 +462,10 @@ sealed class ModeRow {
  * The rows of the Mode tab for one step.
  *
  * The top step is the one Battle Royale entry. The steps under it hold one level
- * of the Battle Royale family each, in his order: the games, then Reload's live
- * map only, then the play types, then the team sizes. Every one of them ends in
- * one Back row, so a screen reader can always go up one step.
+ * of the Battle Royale family each, in his order: the games, then the play
+ * types, then the team sizes. Every one of them ends in one Back row, so a
+ * screen reader can always go up one step. Reload names its live map in the
+ * heading, and the map is never a row to choose.
  */
 object ModeList {
 
@@ -485,14 +474,6 @@ object ModeList {
 
         ModeStep.GAMES -> buildList {
             BattleRoyale.games.forEach { (key, name) -> add(ModeRow.GameRow(key, name)) }
-            add(ModeRow.Back)
-        }
-
-        ModeStep.MAPS -> buildList {
-            // Epic picks Reload's map. Only the live one is ever a row; with no
-            // rotation there is no map row, and the heading says why.
-            val map = BattleRoyaleModes.liveReload()?.slot?.map.orEmpty()
-            if (map.isNotBlank()) add(ModeRow.MapRow(map))
             add(ModeRow.Back)
         }
 
