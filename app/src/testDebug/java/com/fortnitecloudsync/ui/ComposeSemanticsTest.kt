@@ -47,7 +47,7 @@ class ComposeSemanticsTest {
     @Test
     fun a_quest_row_is_one_node_with_one_sentence() {
         rule.setContent {
-            PassesTab(
+            QuestsTab(
                 state = PassesUiState(
                     loaded = true,
                     questGroups = listOf(
@@ -73,7 +73,7 @@ class ComposeSemanticsTest {
     @Test
     fun a_quest_group_heading_is_a_heading_with_its_count() {
         rule.setContent {
-            PassesTab(
+            QuestsTab(
                 state = PassesUiState(
                     loaded = true,
                     questGroups = listOf(

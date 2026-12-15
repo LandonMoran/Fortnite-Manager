@@ -323,7 +323,7 @@ fun ShellScreen(
             when (state.shell.tab) {
                 ShellTab.HOME -> HomeTab(state, actions, progress, progressActions)
 
-                ShellTab.QUESTS -> ProgressTab(progress, progressActions)
+                ShellTab.QUESTS -> QuestsTab(passes, passesActions)
 
                 ShellTab.SETTINGS -> SettingsRoot(state, actions)
 

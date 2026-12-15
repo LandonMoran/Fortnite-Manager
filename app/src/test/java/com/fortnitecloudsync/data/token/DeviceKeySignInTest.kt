@@ -109,7 +109,7 @@ class DeviceKeySignInTest {
 
         assertEquals("verify, then one key create", 2, epic.requests.size)
         assertTrue(epic.requests[0].url.endsWith(SessionKeeper.VERIFY_PATH))
-        assertTrue(epic.requests[1].url.endsWith("/account/public/account/$KEY_ACCOUNT/deviceAuth"))
+        assertTrue(epic.requests[1].url.endsWith("/account/api/public/account/$KEY_ACCOUNT/deviceAuth"))
         assertNotNull("the first-run key is kept", keys.read())
         assertEquals(KEY_SECRET, keys.read()?.secret)
         assertTrue("the key values are never logged", logs.none { it.contains(KEY_SECRET) })

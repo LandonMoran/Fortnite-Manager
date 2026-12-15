@@ -129,7 +129,7 @@ class DeviceKeyTest {
         assertEquals("POST", request.method)
         assertEquals(
             "https://account-public-service-prod03.ol.epicgames.com" +
-                "/account/public/account/$ACCOUNT/deviceAuth",
+                "/account/api/public/account/$ACCOUNT/deviceAuth",
             request.url
         )
         assertEquals(
