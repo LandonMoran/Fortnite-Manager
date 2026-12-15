@@ -81,6 +81,28 @@ private val BR_RESOLVED: Map<String, String> = listOf(
     link("playlist_retired", "Retired", "Product.BR.Squad")
 ).associateBy { it.substringAfter("\"mnemonic\":\"").substringBefore("\"") }
 
+// Reload's rotation, in the shape proved live: one map, its length and its codes.
+// One entry keeps the live map the same at any hour, so the test is stable.
+private val RELOAD_PARENT =
+    """{"linkType":"valkyrie:application","mnemonic":"experience_reload",""" +
+        """"metadata":{"title":"Reload","rotation":[{"subtitle":"Squid Grounds","duration":1200,""" +
+        """"sub_link_codes":{""" +
+        listOf(
+            "playlist_sunflowersolo" to "playlist_squidgroundssolo",
+            "playlist_sunflowerduo" to "playlist_squidgroundsduo",
+            "playlist_sunflowersquads" to "playlist_squidgroundssquads",
+            "playlist_sunflowernobuildsolo" to "playlist_squidgroundsnobuildsolo",
+            "playlist_sunflowernobuildduo" to "playlist_squidgroundsnobuildduo",
+            "playlist_sunflowernobuildsquads" to "playlist_squidgroundsnobuildsquads",
+            "playlist_habanero_sunflower_solo" to "playlist_habanero_squidgrounds_solo",
+            "playlist_habanero_sunflower_duos" to "playlist_habanero_squidgrounds_duos",
+            "playlist_habanero_sunflower_squads" to "playlist_habanero_squidgrounds_squads",
+            "playlist_habanero_nobuild_sunflower_solo" to "playlist_habanero_nobuild_squidgrounds_solo",
+            "playlist_habanero_nobuild_sunflower_duos" to "playlist_habanero_nobuild_squidgrounds_duos",
+            "playlist_habanero_nobuild_sunflower_squads" to "playlist_habanero_nobuild_squidgrounds_squads"
+        ).joinToString(",") { (key, value) -> "\"$key\":\"$value\"" } +
+        "}}]}}"
+
 // The one-panel answer the surface sent while the stream had no `-CL-` number:
 // 200, one panel named "Live - Battle Royale", and no result at all.
 private const val ONE_EMPTY_PANEL = """{"panels":[
@@ -113,7 +135,8 @@ private class FakeDiscovery(
     private val launcherStatus: Int = 200,
     private val assetsBody: String = ASSETS_BODY,
     private val relatedBody: String = BR_RELATED,
-    private val relatedStatus: Int = 200
+    private val relatedStatus: Int = 200,
+    private val reloadBody: String = RELOAD_PARENT
 ) : DiscoveryTransport {
 
     val requests: MutableList<DiscoveryRequest> = Collections.synchronizedList(mutableListOf())
@@ -132,6 +155,10 @@ private class FakeDiscovery(
 
             request.url.contains("/mnemonic/experience_br/related") ->
                 DiscoveryResponse(relatedStatus, relatedBody)
+
+            // Reload's map is picked by Epic, so its parent link carries the rotation.
+            request.url.endsWith("/mnemonic/experience_reload") ->
+                DiscoveryResponse(200, reloadBody)
 
             // Every other experience is read too, and answers with no playlist.
             request.url.contains("/mnemonic/") && request.url.endsWith("/related") ->
@@ -218,6 +245,9 @@ private class AlwaysRefusedDiscovery : DiscoveryTransport {
             request.url == LauncherClient.ASSETS_URL -> DiscoveryResponse(200, ASSETS_BODY)
             request.url.contains("/mnemonic/") && request.url.endsWith("/related") ->
                 DiscoveryResponse(200, BR_RELATED)
+
+            request.url.endsWith("/mnemonic/experience_reload") ->
+                DiscoveryResponse(200, RELOAD_PARENT)
 
             request.url.contains("/discovery/accessToken/") ->
                 DiscoveryResponse(401, """{"errorCode":"errors.com.epicgames.unauthorized"}""")
@@ -379,7 +409,7 @@ class DiscoverFeedTest {
                 "playlist_nobuildbr_duo",
                 "playlist_nobuildbr_squad"
             ),
-            pairs.map { it.code }
+            pairs.take(8).map { it.code }
         )
         assertEquals(
             "Battle Royale first, then Zero Build",
@@ -389,7 +419,16 @@ class DiscoverFeedTest {
                 BattleRoyaleMode.BUILD, BattleRoyaleMode.ZERO_BUILD,
                 BattleRoyaleMode.ZERO_BUILD, BattleRoyaleMode.ZERO_BUILD
             ),
-            pairs.map { it.mode }
+            pairs.take(8).map { it.mode }
+        )
+        assertEquals(
+            "Reload follows Battle Royale, and only the live map is in the list",
+            12,
+            pairs.drop(8).size
+        )
+        assertTrue(
+            "every Reload row is the live map's own code",
+            pairs.drop(8).all { it.code.contains("squidgrounds") }
         )
         assertEquals(
             listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO, TeamSize.SQUAD),
@@ -423,7 +462,7 @@ class DiscoverFeedTest {
             "a playlist the live reply dropped is not shown",
             BattleRoyale.pairs.any { it.code == "playlist_retired" }
         )
-        assertEquals(7, BattleRoyale.pairs.size)
+        assertEquals(19, BattleRoyale.pairs.size)
     }
 
     @Test
@@ -443,7 +482,10 @@ class DiscoverFeedTest {
 
     @Test
     fun a_links_call_with_no_playlist_says_the_call_and_the_status() {
-        val transport = FakeDiscovery(relatedBody = """{"links":[]}""")
+        val transport = FakeDiscovery(
+            relatedBody = """{"links":[]}""",
+            reloadBody = """{"metadata":{"rotation":[]}}"""
+        )
 
         val result = runCatching { feed(transport).load() }
 
@@ -462,12 +504,17 @@ class DiscoverFeedTest {
         feed.load()
 
         assertEquals(
-            BattleRoyaleLinks.EXPERIENCES.size,
+            "Battle Royale and Blitz Royale are read through /related",
+            2,
             relatedCalls(transport).size
+        )
+        assertTrue(
+            "Reload is read from its parent link, for the rotation",
+            transport.requests.any { it.url.endsWith("/mnemonic/experience_reload") }
         )
         assertEquals(
             "only the answering experience is in the list",
-            8,
+            20,
             BattleRoyale.pairs.size
         )
         assertTrue(
@@ -591,10 +638,14 @@ class DiscoverFeedTest {
         val codes = transport.requests
             .filter { it.url.contains("/links/api/fn/mnemonic/") && !it.url.endsWith("/related") }
             .map { it.url.substringAfterLast("/") }
-        for (pair in BattleRoyale.pairs) {
+        for (pair in BattleRoyale.pairs.filter { !it.code.contains("squidgrounds") }) {
             assertTrue("${pair.code} is read from the links call", codes.contains(pair.code))
         }
-        assertEquals("the retired playlist is read too", 8, BattleRoyale.pairs.size)
+        assertFalse(
+            "a Reload map code is never read on its own",
+            codes.any { it.contains("squidgrounds") }
+        )
+        assertTrue("the retired playlist is read too", codes.contains("playlist_retired"))
     }
 
     @Test
