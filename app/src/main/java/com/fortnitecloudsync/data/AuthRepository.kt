@@ -82,7 +82,14 @@ class AuthRepository {
         runCatching { AppBackend.restoreSession(token, accountId, null) }
         try {
             AppBackend.verifyToken()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // A refused check still says why in the session log, so a dropped call
+            // is not read as "not signed in". The line holds no token and no
+            // account id: only the error's own name and words.
+            SessionLog.add(
+                "The sign-in check did not answer.",
+                e.javaClass.simpleName + ": " + (e.message ?: "").take(160)
+            )
             false
         }
     }
