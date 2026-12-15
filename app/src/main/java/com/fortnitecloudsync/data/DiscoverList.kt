@@ -90,14 +90,16 @@ data class DiscoverRow(
 }
 
 /**
- * The two Battle Royale modes Epic now shows under the one Battle Royale entry.
+ * The Battle Royale modes Epic now shows under the one Battle Royale entry.
  *
- * Epic merged Battle Royale into one entry, and the game offers Build and Zero
- * Build inside it. The order is Build first, then Zero Build.
+ * Epic merged Battle Royale into one entry, and the game offers Build, Zero Build,
+ * Ranked and Ranked Zero Build inside it. The order is the one he asked for.
  */
 enum class BattleRoyaleMode(val label: String) {
     BUILD("Build"),
-    ZERO_BUILD("Zero Build")
+    ZERO_BUILD("Zero Build"),
+    RANKED("Ranked"),
+    RANKED_ZERO_BUILD("Ranked Zero Build")
 }
 
 /**
@@ -105,14 +107,14 @@ enum class BattleRoyaleMode(val label: String) {
  * starts exactly that pair.
  *
  * The mode and the team size are both in the code, so one code starts one pair.
- * [modeName] is the name the party record gives that code, and it is the name a
- * change speaks.
+ * [title] is the name the links reply gave that playlist, said as one line: the
+ * experience, the map, the variant and the team size.
  */
 data class BattleRoyalePair internal constructor(
     val mode: BattleRoyaleMode,
     val team: TeamSize,
     val code: String,
-    /** The name the links reply gave this playlist, for example `Solo`. */
+    /** The name the links reply gave this playlist, for example `Battle Royale, Solo`. */
     val title: String = ""
 ) {
 
@@ -122,16 +124,17 @@ data class BattleRoyalePair internal constructor(
     /** The whole mode said in a row: `Battle Royale Build` or `Zero Build`. */
     val fullName: String get() = BattleRoyale.fullName(mode)
 
-    /** The word on the row: Epic's own name for the playlist, then the team size. */
+    /** The word on the row: the links reply's own name, then the team size. */
     val label: String get() = title.trim().ifEmpty { BattleRoyale.teamLabel(team) }
 
-    /** One short line: the team size, the mode, and what a tap does. */
-    val spoken: String get() = "$label, $fullName. Choose this to start it."
+    /** One short line: the name, and what a tap does. */
+    val spoken: String get() = "$label. Choose this to start it."
 }
 
 /**
- * Battle Royale, as Epic shows it now: one entry, then Build and Zero Build, then
- * the team sizes that mode offers, each with its own playlist code.
+ * Battle Royale, as Epic shows it now: one entry, then Build, Zero Build, Ranked
+ * and Ranked Zero Build, then the team sizes that mode offers, each with its own
+ * playlist code.
  *
  * Every pair comes from the last live links read, so the app holds no playlist
  * list of its own. A playlist the reply stops sending leaves the list at once,
@@ -144,21 +147,28 @@ object BattleRoyale {
     const val NAME = "Battle Royale"
 
     /** The one sentence for the merged entry: what a tap opens. */
-    const val ENTRY_SPOKEN = "Battle Royale. Opens Build and Zero Build."
+    const val ENTRY_SPOKEN = "Battle Royale. Opens Battle Royale, Reload and Blitz Royale."
 
     /** Said for a mode row: the mode, then the sizes its own codes cover. */
     fun modeSpoken(mode: BattleRoyaleMode): String =
         "${mode.label}. Opens ${sizesSpoken(teamsFor(mode))}."
 
-    /** Build and Zero Build, in that order. */
-    val modes: List<BattleRoyaleMode> = listOf(BattleRoyaleMode.BUILD, BattleRoyaleMode.ZERO_BUILD)
+    /** Build, Zero Build, Ranked and Ranked Zero Build, in that order. */
+    val modes: List<BattleRoyaleMode> = listOf(
+        BattleRoyaleMode.BUILD,
+        BattleRoyaleMode.ZERO_BUILD,
+        BattleRoyaleMode.RANKED,
+        BattleRoyaleMode.RANKED_ZERO_BUILD
+    )
 
-    /** The pairs of the last live read, in his order: Build first, then Zero Build. */
+    /** The pairs of the last live read, in his order. */
     val pairs: List<BattleRoyalePair>
         get() = BattleRoyaleModes.playlists().mapNotNull { playlist ->
-            val mode = when (playlist.modeKey) {
+            val mode = when (playlist.variant) {
                 BrPlaylist.BUILD -> BattleRoyaleMode.BUILD
                 BrPlaylist.ZERO_BUILD -> BattleRoyaleMode.ZERO_BUILD
+                BrPlaylist.RANKED -> BattleRoyaleMode.RANKED
+                BrPlaylist.RANKED_ZERO_BUILD -> BattleRoyaleMode.RANKED_ZERO_BUILD
                 else -> null
             } ?: return@mapNotNull null
             val team = when (playlist.teamKey) {
@@ -166,10 +176,15 @@ object BattleRoyale {
                 "duo" -> TeamSize.DUO
                 "trio" -> TeamSize.TRIO
                 "squad" -> TeamSize.SQUAD
+                "stack" -> TeamSize.SIX_STACK
                 else -> null
             } ?: return@mapNotNull null
-            BattleRoyalePair(mode, team, playlist.mnemonic, playlist.name)
+            BattleRoyalePair(mode, team, playlist.mnemonic, playlist.spokenName)
         }
+
+    /** The pairs of one variant, in his order. */
+    fun pairsFor(mode: BattleRoyaleMode?): List<BattleRoyalePair> =
+        pairs.filter { it.mode == mode }
 
     /** The team sizes [mode] has a live playlist for, in Fortnite's order. */
     fun teamsFor(mode: BattleRoyaleMode?): List<TeamSize> =
@@ -201,6 +216,8 @@ object BattleRoyale {
     fun modeName(mode: BattleRoyaleMode?): String = when (mode) {
         BattleRoyaleMode.BUILD -> NAME
         BattleRoyaleMode.ZERO_BUILD -> "Zero Build"
+        BattleRoyaleMode.RANKED -> "Ranked"
+        BattleRoyaleMode.RANKED_ZERO_BUILD -> "Ranked Zero Build"
         null -> NAME
     }
 
@@ -208,31 +225,33 @@ object BattleRoyale {
     fun fullName(mode: BattleRoyaleMode?): String = when (mode) {
         BattleRoyaleMode.BUILD -> "$NAME Build"
         BattleRoyaleMode.ZERO_BUILD -> "Zero Build"
+        BattleRoyaleMode.RANKED -> "Ranked"
+        BattleRoyaleMode.RANKED_ZERO_BUILD -> "Ranked Zero Build"
         null -> NAME
     }
 
-    /** The word on a team row: `Solo`, `Duos`, `Trios`, `Squads`. */
+    /** The word on a team row: `Solo`, `Duos`, `Trios`, `Squads`, `Six Stack`. */
     fun teamLabel(team: TeamSize): String = when (team) {
         TeamSize.SOLO -> "Solo"
         TeamSize.DUO -> "Duos"
         TeamSize.TRIO -> "Trios"
         TeamSize.SQUAD -> "Squads"
+        TeamSize.SIX_STACK -> "Six Stack"
     }
 
     /**
      * The one line said when the party record carries this pair's own code:
-     * `Battle Royale Build, Squads. The party holds it now.`
+     * `Battle Royale, Solo. The party holds it now.`
      */
     fun confirmed(pair: BattleRoyalePair): String =
-        "${pair.fullName}, ${pair.label}. The party holds it now."
+        "${pair.label}. The party holds it now."
 
     /**
      * Said when the party record carries a different code after the launch: what
      * happened, and what he can do.
      */
     fun notHeld(pair: BattleRoyalePair): String =
-        "${pair.fullName}, ${pair.label} did not take. " +
-            "The party still holds another mode, so try again."
+        "${pair.label} did not take. The party still holds another mode, so try again."
 
     /** Said when the party could not be read back, so nothing is claimed. */
     const val NOT_READ =
@@ -248,7 +267,7 @@ object BattleRoyale {
     /** The heading a step shows, or empty at the top. */
     fun heading(nav: ModeNav): String = when (nav.step) {
         ModeStep.ROOT -> ""
-        ModeStep.MODES -> "$NAME, Build and Zero Build"
+        ModeStep.MODES -> "$NAME, Reload and Blitz Royale"
         ModeStep.TEAMS -> fullName(nav.mode) + ", " + sizesSpoken(teamsFor(nav.mode))
     }
 
@@ -322,7 +341,7 @@ sealed class ModeRow {
     /** The one merged Battle Royale entry. It is the first row of the tab. */
     data object BattleRoyaleEntry : ModeRow()
 
-    /** `Build` or `Zero Build`, under the entry. */
+    /** `Build`, `Zero Build`, `Ranked` or `Ranked Zero Build`, under the entry. */
     data class BattleRoyaleModeRow(val mode: BattleRoyaleMode) : ModeRow()
 
     /** One team size of one mode, with its own code. */
@@ -363,9 +382,7 @@ object ModeList {
         }
 
         ModeStep.TEAMS -> buildList {
-            BattleRoyale.teamsFor(nav.mode).forEach { team ->
-                BattleRoyale.pair(nav.mode, team)?.let { add(ModeRow.TeamRow(it)) }
-            }
+            BattleRoyale.pairsFor(nav.mode).forEach { add(ModeRow.TeamRow(it)) }
             add(ModeRow.Back)
         }
     }
