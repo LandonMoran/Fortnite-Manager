@@ -187,23 +187,28 @@ class ModeBattleRoyaleTest {
     }
 
     @Test
-    fun only_reload_asks_its_map_and_only_the_live_one() {
+    fun reload_does_not_ask_for_a_map() {
         assertEquals(ModeStep.TYPES, games().openGame(BattleRoyale.GAME_BR).step)
         assertEquals(ModeStep.TYPES, games().openGame(BattleRoyale.GAME_BLITZ).step)
         val reload = games().openGame(BattleRoyale.GAME_RELOAD)
-        assertEquals(ModeStep.MAPS, reload.step)
+        assertEquals(ModeStep.TYPES, reload.step)
         assertEquals(
-            listOf(ModeRow.MapRow("Springfield"), ModeRow.Back),
+            listOf(
+                ModeRow.PlayTypeRow(BattleRoyaleMode.BUILD),
+                ModeRow.PlayTypeRow(BattleRoyaleMode.ZERO_BUILD),
+                ModeRow.Back
+            ),
             ModeList.rows(reload)
         )
-        assertEquals(ModeStep.TYPES, reload.openMap().step)
-        assertEquals(BattleRoyale.GAME_RELOAD, reload.openMap().game)
+        // The live map is still named in the heading, so he knows which map is
+        // playing without having to choose it.
+        assertTrue(BattleRoyale.heading(reload).contains("Springfield"))
     }
 
     @Test
     fun the_play_type_step_lists_build_then_zero_build_and_no_ranked() {
         val brTypes = games().openGame(BattleRoyale.GAME_BR)
-        val reloadTypes = games().openGame(BattleRoyale.GAME_RELOAD).openMap()
+        val reloadTypes = games().openGame(BattleRoyale.GAME_RELOAD)
 
         assertEquals(
             listOf(
@@ -283,13 +288,12 @@ class ModeBattleRoyaleTest {
             trio.spoken
         )
         assertEquals("Reload. Choose this game.", BattleRoyale.gameSpoken("Reload"))
-        assertEquals("Springfield. Choose this map.", BattleRoyale.mapSpoken("Springfield"))
         assertEquals("Build. Choose this play type.", BattleRoyale.playTypeSpoken(BattleRoyaleMode.BUILD))
         assertEquals("Battle Royale, Zero Build", BattleRoyale.heading(
             games().openGame(BattleRoyale.GAME_BR).openMode(BattleRoyaleMode.ZERO_BUILD)
         ))
         assertEquals("Reload, Springfield, Zero Build", BattleRoyale.heading(
-            games().openGame(BattleRoyale.GAME_RELOAD).openMap().openMode(BattleRoyaleMode.ZERO_BUILD)
+            games().openGame(BattleRoyale.GAME_RELOAD).openMode(BattleRoyaleMode.ZERO_BUILD)
         ))
         assertEquals("Battle Royale", BattleRoyale.heading(games().openGame(BattleRoyale.GAME_BR)))
         assertEquals("Battle Royale, Reload and Blitz Royale", BattleRoyale.heading(games()))
@@ -478,25 +482,21 @@ class ModeBattleRoyaleTest {
     fun back_goes_up_one_step_and_never_past_the_top() {
         val top = ModeNav()
         val games = top.openBattleRoyale()
-        val maps = games.openGame(BattleRoyale.GAME_RELOAD)
-        val types = maps.openMap()
+        val types = games.openGame(BattleRoyale.GAME_RELOAD)
         val teams = types.openMode(BattleRoyaleMode.ZERO_BUILD)
 
         assertFalse(top.canGoBack)
         assertEquals(top, top.back())
         assertTrue(games.canGoBack)
         assertEquals(top, games.back())
-        assertEquals(games, maps.back())
-        assertEquals(maps, types.back())
+        assertEquals(games, types.back())
         assertEquals(types, teams.back())
         assertEquals("Back to the mode list.", BattleRoyale.backSpoken(games))
-        assertEquals("Back to the games.", BattleRoyale.backSpoken(maps))
-        assertEquals("Back to the map.", BattleRoyale.backSpoken(types))
+        assertEquals("Back to the games.", BattleRoyale.backSpoken(types))
         assertEquals("Back to Build and Zero Build.", BattleRoyale.backSpoken(teams))
         assertEquals(games, games.openGame(BattleRoyale.GAME_BR).back())
         assertEquals("Back to the games.", BattleRoyale.backSpoken(games.openGame(BattleRoyale.GAME_BR)))
         assertEquals(top, top.openGame(BattleRoyale.GAME_BR))
-        assertEquals(games, games.openMap())
         assertEquals(teams, teams.openMode(BattleRoyaleMode.BUILD))
     }
 
@@ -506,7 +506,7 @@ class ModeBattleRoyaleTest {
 
         assertEquals(teams, ModeNav.decode(teams.encode()))
         assertEquals(ModeNav(ModeStep.GAMES), ModeNav.decode("games"))
-        assertEquals(ModeNav(ModeStep.MAPS, BattleRoyale.GAME_RELOAD), ModeNav.decode("maps:experience_reload"))
+        assertEquals(ModeNav(ModeStep.TYPES, BattleRoyale.GAME_RELOAD), ModeNav.decode("maps:experience_reload"))
         assertEquals(ModeNav(ModeStep.TYPES, BattleRoyale.GAME_BR), ModeNav.decode("types:experience_br"))
         assertEquals(ModeNav(), ModeNav.decode("maps:experience_br"))
         assertEquals(ModeNav(), ModeNav.decode("teams:experience_br:ranked"))
@@ -543,17 +543,9 @@ class ModeBattleRoyaleTest {
             val afterGame = games().openGame(key)
             lines += BattleRoyale.heading(afterGame)
             lines += BattleRoyale.backSpoken(afterGame)
-            if (afterGame.step == ModeStep.MAPS) {
-                lines += BattleRoyale.mapSpoken("Springfield")
-                lines += BattleRoyale.heading(afterGame.openMap())
-            }
             for (mode in BattleRoyale.modesFor(afterGame.game)) {
                 lines += BattleRoyale.playTypeSpoken(mode)
-                val teams = if (afterGame.step == ModeStep.MAPS) {
-                    afterGame.openMap().openMode(mode)
-                } else {
-                    afterGame.openMode(mode)
-                }
+                val teams = afterGame.openMode(mode)
                 lines += BattleRoyale.heading(teams)
                 lines += BattleRoyale.backSpoken(teams)
             }

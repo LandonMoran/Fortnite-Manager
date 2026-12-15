@@ -46,6 +46,7 @@ import com.fortnitecloudsync.data.model.SettingsTab
 import com.fortnitecloudsync.eosparties.AcceptPartyInvite
 import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.FetchPartyState
+import com.fortnitecloudsync.eosparties.LegacyPartyRead
 import com.fortnitecloudsync.eosparties.Friend
 import com.fortnitecloudsync.eosparties.Friends
 import com.fortnitecloudsync.eosparties.InvitePartyMember
@@ -146,10 +147,12 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
         _state.value = _state.value.copy(partyBusy = true)
         try {
-            val token = withContext(Dispatchers.IO) { Session.partyToken() }
+            // The game-facing party service carries the real live party. It
+            // takes the Epic eg1 token, never the EAS token.
+            val token = withContext(Dispatchers.IO) { Session.launchToken() }
             if (token == null) {
                 val failure = withContext(Dispatchers.IO) {
-                    Session.partyFailureSentence() ?: Session.lastFailureSentence()
+                    Session.launchFailureSentence() ?: Session.lastFailureSentence()
                 }
                 speak(
                     failure
@@ -158,8 +161,14 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 _state.value = _state.value.copy(partyBusy = false)
                 return
             }
-            val api = partyClient(UrlConnectionTransport(), token, account)
-            val state = withContext(Dispatchers.IO) { FetchPartyState(api).state() }
+            val state = withContext(Dispatchers.IO) {
+                LegacyPartyRead(
+                    transport = UrlConnectionTransport(),
+                    accessToken = { token },
+                    selfAccountId = account,
+                    log = StatusLog::add
+                ).state()
+            }
             partyState = state
             val privacy = withContext(Dispatchers.IO) {
                 runCatching {
@@ -295,9 +304,16 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      */
     private suspend fun watchPartyOnce() {
         val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
-        val api = watchApi(account) ?: return
+        val token = withContext(Dispatchers.IO) { Session.launchToken() } ?: return
         val state = withContext(Dispatchers.IO) {
-            runCatching { FetchPartyState(api).state() }.getOrNull()
+            runCatching {
+                LegacyPartyRead(
+                    transport = UrlConnectionTransport(),
+                    accessToken = { token },
+                    selfAccountId = account,
+                    log = StatusLog::add
+                ).state()
+            }.getOrNull()
         } ?: return
         partyState = state
         val changes = partyChanges.observe(PartyChanges.snapshot(state, account))
@@ -374,12 +390,6 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     /** Filter the list already read: name order, and every friend when blank. */
     internal fun filterFriends(all: List<Friend>, query: String): List<Friend> =
         FriendFilter.of(all, query)
-
-    /** The party read's token, with no sentence when it is missing. */
-    private suspend fun watchApi(account: String): EosPartyApi? {
-        val token = withContext(Dispatchers.IO) { Session.partyToken() } ?: return null
-        return partyClient(UrlConnectionTransport(), token, account)
-    }
 
     /**
      * Say the changes, one short line each. Nothing is said when the app is in a

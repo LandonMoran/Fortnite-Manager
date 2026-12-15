@@ -148,17 +148,28 @@ class ReloadRotationTest {
     }
 
     @Test
-    fun the_map_step_draws_the_live_map_and_nothing_else() {
+    fun reload_shows_the_live_map_in_its_heading_and_asks_for_no_map() {
         val nav = ModeNav().openBattleRoyale().openGame(BattleRoyale.GAME_RELOAD)
         val rows = ModeList.rows(nav)
 
-        assertEquals(ModeStep.MAPS, nav.step)
-        assertEquals(listOf(ModeRow.MapRow("Springfield"), ModeRow.Back), rows)
+        assertEquals(ModeStep.TYPES, nav.step)
+        assertEquals(
+            listOf(
+                ModeRow.PlayTypeRow(BattleRoyaleMode.BUILD),
+                ModeRow.PlayTypeRow(BattleRoyaleMode.ZERO_BUILD),
+                ModeRow.Back
+            ),
+            rows
+        )
+        assertEquals(
+            "Springfield. 1 minute left. Next, Squid Grounds at 9:00.",
+            BattleRoyale.heading(nav)
+        )
 
         BattleRoyaleModes.clock = { AT_9_01_PM }
         assertEquals(
-            listOf(ModeRow.MapRow("Squid Grounds"), ModeRow.Back),
-            ModeList.rows(nav)
+            "Squid Grounds. 19 minutes left. Next, Surf City Remix at 9:20.",
+            BattleRoyale.heading(nav)
         )
     }
 
