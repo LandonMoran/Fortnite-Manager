@@ -78,7 +78,9 @@ object SpriteCatalogController {
                     )
                 }
             } catch (e: Exception) {
-                // No list, and no crash.
+                // No list, and no crash. The reason is kept for the copy log, so a
+                // Sprite list that never loads can be read instead of guessed.
+                StatusLog.detail("sprite list read failed: " + (e.message ?: e.javaClass.simpleName))
                 api = null
                 _state.value = SpritesUiState(loading = false, loaded = false, failed = true)
             } finally {
