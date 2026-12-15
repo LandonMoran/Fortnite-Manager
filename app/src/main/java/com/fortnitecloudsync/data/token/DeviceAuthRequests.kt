@@ -7,9 +7,13 @@ import java.util.Base64
 /**
  * The two device-key requests and the Android refresh, proved live on 2026-12-12.
  *
- * * create: `POST /account/api/public/account/{accountId}/deviceAuth` with the login
- *   token as a bearer, and `{}` as the body. Epic answers with `deviceId`,
- *   `accountId` and `secret`.
+ * * create: `POST /account/api/public/account/{accountId}/deviceAuth` with an
+ *   **Android client** bearer, and `{}` as the body. Epic answers with `deviceId`,
+ *   `accountId` and `secret`. The sign-in token belongs to the PC game client,
+ *   which has no permission to create a key (live 2026-12-15: 403
+ *   `missing_permission`), so it is first turned into an Android bearer: one
+ *   `GET /account/api/oauth/exchange` for a code, then `grant_type=exchange_code`
+ *   with the Android client (live 2026-12-15: 200, then create 200).
  * * renew: `POST /account/api/oauth/token` with `grant_type=device_auth` and the
  *   three values, as one form body. `account_id` is required: without it Epic
  *   answers 400 `account_id is required`.
@@ -32,15 +36,36 @@ internal object DeviceAuthRequests {
     fun createUrl(accountId: String): String =
         SessionKeeper.ACCOUNT_HOST + DEVICE_PATH + accountId + DEVICE_TAIL
 
-    /** Make the one device key for this phone. Needs a fresh login token. */
-    fun create(accountId: String, loginToken: String): EpicRequest = EpicRequest(
+    /** Make the one device key for this phone. Needs an Android client bearer. */
+    fun create(accountId: String, androidToken: String): EpicRequest = EpicRequest(
         method = "POST",
         url = createUrl(accountId),
         headers = listOf(
-            "Authorization" to "bearer $loginToken",
+            "Authorization" to "bearer $androidToken",
             "Content-Type" to "application/json"
         ),
         body = "{}"
+    )
+
+    /** One-time code for the sign-in token, traded for an Android client token. */
+    fun androidCode(loginToken: String): EpicRequest = LaunchTokenRequests.exchange(loginToken)
+
+    /** Trade the code for an Android client bearer. Proved live 2026-12-15: 200. */
+    fun androidMint(code: String): EpicRequest = EpicRequest(
+        method = "POST",
+        url = SessionKeeper.ACCOUNT_HOST + SessionKeeper.TOKEN_PATH,
+        headers = listOf(
+            "Authorization" to "basic " + Base64.getEncoder().encodeToString(
+                "$ANDROID_CLIENT_ID:$ANDROID_CLIENT_SECRET".toByteArray(Charsets.UTF_8)
+            ),
+            "Content-Type" to "application/x-www-form-urlencoded"
+        ),
+        body = form(
+            listOf(
+                "grant_type" to "exchange_code",
+                "exchange_code" to code
+            )
+        )
     )
 
     /** Renew with the saved key. The Android client, and no login token. */

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.69] - 2026-12-15
+
+The device key is made with the Android game client, so the phone can stay signed in without a new code.
+
+- **Device key create.** The sign-in token belongs to the PC game client, which Epic does not let create a device key. The app now trades it once for an Android client token first, then creates the key. Proved live on 2026-12-15: Android token create answered 200, PC token create answered 403.
+
 ## [1.0.68] - 2026-12-15
 
 The locker reads every emote and jam track, the party mode is known at start, and a key the phone cannot keep says so.

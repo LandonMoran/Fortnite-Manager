@@ -79,10 +79,55 @@ internal class DeviceKeySession(
         log("Device key: " + SessionKeeper.DEVICE_KEY_FAILED)
     }
 
+    /**
+     * An Android client bearer for the create call.
+     *
+     * The sign-in token is the PC game client's, and that client may not create
+     * a device key (live 2026-12-15: 403 `missing_permission`). Epic gives the
+     * Android client that permission, so the sign-in token is traded once for an
+     * Android bearer: one code, then the exchange. Null means no bearer was made.
+     */
+    private fun androidBearer(accessToken: String): String? {
+        if (!accessToken.startsWith(LaunchToken.EG1_PREFIX)) return accessToken
+        val codeResponse = try {
+            transport.send(DeviceAuthRequests.androidCode(accessToken))
+        } catch (e: Exception) {
+            log("Device key: no answer for the exchange code. The saved refresh token still works.")
+            return null
+        }
+        if (codeResponse.status != 200) {
+            StatusLog.detail("device key exchange: HTTP ${codeResponse.status}")
+            log("Device key: the exchange answered HTTP ${codeResponse.status}. The saved refresh token still works.")
+            return null
+        }
+        val code = field(codeResponse.body, "code")
+        if (code.isNullOrBlank()) {
+            log("Device key: Epic sent no exchange code. The saved refresh token still works.")
+            return null
+        }
+        val minted = try {
+            transport.send(DeviceAuthRequests.androidMint(code))
+        } catch (e: Exception) {
+            log("Device key: no answer for the Android token. The saved refresh token still works.")
+            return null
+        }
+        if (minted.status != 200) {
+            StatusLog.detail("device key android token: HTTP ${minted.status}")
+            log("Device key: the Android token answered HTTP ${minted.status}. The saved refresh token still works.")
+            return null
+        }
+        val bearer = field(minted.body, "access_token")?.takeIf { it.isNotBlank() }
+        if (bearer == null) {
+            log("Device key: Epic sent no Android token. The saved refresh token still works.")
+        }
+        return bearer
+    }
+
     /** One create attempt. True when the key was stored; never throws. */
     private fun createOnce(store: DeviceKeyStore, accountId: String, accessToken: String): Boolean {
+        val bearer = androidBearer(accessToken) ?: return false
         val response = try {
-            transport.send(DeviceAuthRequests.create(accountId, accessToken))
+            transport.send(DeviceAuthRequests.create(accountId, bearer))
         } catch (e: Exception) {
             log("Device key: no answer from Epic. The saved refresh token still works.")
             return false

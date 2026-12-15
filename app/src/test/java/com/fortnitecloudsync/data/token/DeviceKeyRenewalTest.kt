@@ -51,6 +51,9 @@ private const val HOUR_MS = 3_600_000L
 private const val CREATED =
     """{"deviceId":"$DEVICE","accountId":"$ACCOUNT","secret":"$SECRET"}"""
 
+private const val EXCHANGE_OK = """{"code":"one-time-code"}"""
+private const val ANDROID_OK = """{"access_token":"android-token","expires_in":7200}"""
+
 /** What the Android client answers for `device_auth`: an opaque token, no `eg1~`. */
 private const val ANDROID_GRANT =
     """{"access_token":"$ACCOUNT","refresh_token":"android-rt-1","account_id":"$ACCOUNT",""" +
@@ -116,21 +119,22 @@ class DeviceKeyRenewalTest {
 
     @Test
     fun the_first_sign_in_creates_one_key_and_keeps_it_off_the_log() {
-        val epic = KeyAnsweringEpic(200 to CREATED)
+        val epic = KeyAnsweringEpic(200 to EXCHANGE_OK, 200 to ANDROID_OK, 200 to CREATED)
         keeper(epic).saveSignIn(
             accessToken = "eg1~login",
             refreshToken = "rt-login",
             accountId = ACCOUNT
         )
 
-        val request = epic.requests.single()
+        val request = epic.requests[2]
+        assertEquals(3, epic.requests.size)
         assertEquals("POST", request.method)
         assertEquals(
             "https://account-public-service-prod03.ol.epicgames.com" +
                 "/account/api/public/account/$ACCOUNT/deviceAuth",
             request.url
         )
-        assertEquals("bearer eg1~login", request.headers.first { it.first == "Authorization" }.second)
+        assertEquals("bearer android-token", request.headers.first { it.first == "Authorization" }.second)
 
         val key = keys.read()
         assertNotNull("the key is stored", key)
