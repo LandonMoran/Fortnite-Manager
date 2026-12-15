@@ -42,6 +42,7 @@ object LockerSlots {
     const val EMOTES_SCHEMA = "CosmeticLoadout:LoadoutSchema_Emotes"
     const val WRAPS_SCHEMA = "CosmeticLoadout:LoadoutSchema_Wraps"
     const val PLATFORM_SCHEMA = "CosmeticLoadout:LoadoutSchema_Platform"
+    const val JAM_SCHEMA = "CosmeticLoadout:LoadoutSchema_Jam"
 
     const val CHARACTER_ITEM = "AthenaCharacter:"
     const val BACKPACK_ITEM = "AthenaBackpack:"
@@ -52,21 +53,32 @@ object LockerSlots {
     const val AURA_ITEM = "AthenaSparksAura:"
     const val EMOTE_ITEM = "AthenaDance:"
     const val WRAP_ITEM = "AthenaItemWrap:"
-    const val JAM_TRACK_ITEM = "AthenaMusicPack:"
+    const val MUSIC_ITEM = "AthenaMusicPack:"
+    const val JAM_TRACK_ITEM = "SparksSong:"
 
     /**
-     * The jam track slot: the lobby music slot of the Platform schema.
+     * Jam tracks: his own 91 items of `SparksSong:`, in the Jam schema.
      *
-     * His own loadout group (2026-12-15) holds `LoadoutSchema_Platform` with
-     * `LoadoutSlot_LobbyMusic` set to an `AthenaMusicPack`, so a jam track is worn
-     * as lobby music from this slot. A write replaces the whole Platform schema,
-     * so the banner, its colour and the loading screen go back unchanged.
+     * His own loadout group (2026-12-15) holds `LoadoutSchema_Jam` with eight
+     * `LoadoutSlot_JamSong0`..`JamSong7` slots. They are a different list from the
+     * lobby music packs, and both can be equipped.
      */
     val jamTracks: LockerSlotKind = LockerSlotKind(
-        "jam", "Jam Tracks", PLATFORM_SCHEMA, listOf("LoadoutSlot_LobbyMusic"), JAM_TRACK_ITEM
+        "jam", "Jam Tracks", JAM_SCHEMA,
+        (0..7).map { "LoadoutSlot_JamSong$it" }, JAM_TRACK_ITEM
     )
 
-    /** The ten groups, in the order the Locker tab speaks them. */
+    /**
+     * Lobby music: his own 50 items of `AthenaMusicPack:`, in the Platform schema.
+     *
+     * The Platform schema also holds the banner, its colour and the loading
+     * screen. A write replaces the whole schema, so those three go back unchanged.
+     */
+    val lobbyMusic: LockerSlotKind = LockerSlotKind(
+        "music", "Lobby Music", PLATFORM_SCHEMA, listOf("LoadoutSlot_LobbyMusic"), MUSIC_ITEM
+    )
+
+    /** The eleven groups, in the order the Locker tab speaks them. */
     val all: List<LockerSlotKind> = listOf(
         LockerSlotKind("skin", "Skin", CHARACTER_SCHEMA, listOf("LoadoutSlot_Character"), CHARACTER_ITEM),
         LockerSlotKind("backbling", "Back Bling", CHARACTER_SCHEMA, listOf("LoadoutSlot_Backpack"), BACKPACK_ITEM),
@@ -83,9 +95,9 @@ object LockerSlots {
             "wraps", "Wraps", WRAPS_SCHEMA,
             (0..6).map { "LoadoutSlot_Wrap_$it" }, WRAP_ITEM
         ),
-        // A jam track is a music pack. The game wears it as lobby music, in the
-        // Platform schema, which also holds the banner and the loading screen.
-        jamTracks
+        // Jam tracks and lobby music are two different lists, and both can be worn.
+        jamTracks,
+        lobbyMusic
     )
 
     /** Every list the app can read but cannot write. Empty: every list can be worn. */
@@ -99,7 +111,7 @@ object LockerSlots {
     fun jamTracksIn(owned: List<CosmeticItem>): List<CosmeticItem> {
         val seen = HashSet<String>()
         return owned
-            .filter { it.templateId.startsWith(JAM_TRACK_ITEM, ignoreCase = true) }
+            .filter { jamTracks.fits(it.templateId) }
             .filter { seen.add(it.templateId.lowercase(Locale.US)) }
             .sortedBy { it.name.lowercase(Locale.US) }
     }
