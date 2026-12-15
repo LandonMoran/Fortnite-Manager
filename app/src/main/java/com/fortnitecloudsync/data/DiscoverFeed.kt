@@ -35,7 +35,8 @@ enum class BranchSource(val spoken: String) {
  *    for each experience that exists. This call takes no version. His order is
  *    kept: Battle Royale first, then Build or Zero Build, then the team size.
  *    Only the experiences that answer are in the list, and a playlist a reply no
- *    longer sends is not in the list.
+ *    longer sends is not in the list. Reload is read from its parent link, which
+ *    carries the map rotation Epic picks.
  * 2. The Creative panels, from the discovery surface. That call takes the game
  *    version, so the version that worked last time is tried first, and only when
  *    it fails does the app ask the launcher once and keep the new build version.
@@ -117,6 +118,9 @@ class DiscoverFeed(
         for (line in read.notes) SessionLog.add(line)
         if (read.isEmpty) throw DiscoveryFailure(BattleRoyaleLinks.noPlaylistSentence(read))
         battleRoyale.remember(read.playlists)
+        // Reload's map is picked by Epic, so the whole rotation is kept and the
+        // live map is read from the clock each time a row is drawn.
+        battleRoyale.rememberReload(read.reload, read.reloadNote)
     }
 
     /**

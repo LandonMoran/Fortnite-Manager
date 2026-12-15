@@ -1,8 +1,11 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.discovery.BattleRoyaleLinks
 import com.fortnitecloud.discovery.BrPlaylist
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.SurfaceEntry
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -90,10 +93,10 @@ data class DiscoverRow(
 }
 
 /**
- * The Battle Royale modes Epic now shows under the one Battle Royale entry.
+ * The two Battle Royale modes Epic now shows under the one Battle Royale entry.
  *
- * Epic merged Battle Royale into one entry, and the game offers Build, Zero Build,
- * Ranked and Ranked Zero Build inside it. The order is the one he asked for.
+ * Epic merged Battle Royale into one entry, and the game offers Build and Zero
+ * Build inside it. The order is Build first, then Zero Build.
  */
 enum class BattleRoyaleMode(val label: String) {
     BUILD("Build"),
@@ -107,14 +110,14 @@ enum class BattleRoyaleMode(val label: String) {
  * starts exactly that pair.
  *
  * The mode and the team size are both in the code, so one code starts one pair.
- * [title] is the name the links reply gave that playlist, said as one line: the
- * experience, the map, the variant and the team size.
+ * [modeName] is the name the party record gives that code, and it is the name a
+ * change speaks.
  */
 data class BattleRoyalePair internal constructor(
     val mode: BattleRoyaleMode,
     val team: TeamSize,
     val code: String,
-    /** The name the links reply gave this playlist, for example `Battle Royale, Solo`. */
+    /** The name the links reply gave this playlist, for example `Solo`. */
     val title: String = ""
 ) {
 
@@ -124,17 +127,16 @@ data class BattleRoyalePair internal constructor(
     /** The whole mode said in a row: `Battle Royale Build` or `Zero Build`. */
     val fullName: String get() = BattleRoyale.fullName(mode)
 
-    /** The word on the row: the links reply's own name, then the team size. */
+    /** The word on the row: Epic's own name for the playlist, then the team size. */
     val label: String get() = title.trim().ifEmpty { BattleRoyale.teamLabel(team) }
 
-    /** One short line: the name, and what a tap does. */
+    /** One short line: the team size, the mode, and what a tap does. */
     val spoken: String get() = "$label. Choose this to start it."
 }
 
 /**
- * Battle Royale, as Epic shows it now: one entry, then Build, Zero Build, Ranked
- * and Ranked Zero Build, then the team sizes that mode offers, each with its own
- * playlist code.
+ * Battle Royale, as Epic shows it now: one entry, then Build and Zero Build, then
+ * the team sizes that mode offers, each with its own playlist code.
  *
  * Every pair comes from the last live links read, so the app holds no playlist
  * list of its own. A playlist the reply stops sending leaves the list at once,
@@ -153,7 +155,7 @@ object BattleRoyale {
     fun modeSpoken(mode: BattleRoyaleMode): String =
         "${mode.label}. Opens ${sizesSpoken(teamsFor(mode))}."
 
-    /** Build, Zero Build, Ranked and Ranked Zero Build, in that order. */
+    /** Build and Zero Build, in that order. */
     val modes: List<BattleRoyaleMode> = listOf(
         BattleRoyaleMode.BUILD,
         BattleRoyaleMode.ZERO_BUILD,
@@ -161,9 +163,13 @@ object BattleRoyale {
         BattleRoyaleMode.RANKED_ZERO_BUILD
     )
 
-    /** The pairs of the last live read, in his order. */
+    /** The pairs of the last live read, in his order: Build first, then Zero Build. */
     val pairs: List<BattleRoyalePair>
-        get() = BattleRoyaleModes.playlists().mapNotNull { playlist ->
+        get() = BattleRoyaleLinks.place(
+            // Reload's rows are the live map's own codes, read from the clock now,
+            // so a slot change moves them without a new read.
+            BattleRoyaleModes.playlists() + BattleRoyaleModes.liveReload()?.slot?.codes.orEmpty()
+        ).mapNotNull { playlist ->
             val mode = when (playlist.variant) {
                 BrPlaylist.BUILD -> BattleRoyaleMode.BUILD
                 BrPlaylist.ZERO_BUILD -> BattleRoyaleMode.ZERO_BUILD
@@ -230,7 +236,7 @@ object BattleRoyale {
         null -> NAME
     }
 
-    /** The word on a team row: `Solo`, `Duos`, `Trios`, `Squads`, `Six Stack`. */
+    /** The word on a team row: `Solo`, `Duos`, `Trios`, `Squads`. */
     fun teamLabel(team: TeamSize): String = when (team) {
         TeamSize.SOLO -> "Solo"
         TeamSize.DUO -> "Duos"
@@ -241,7 +247,7 @@ object BattleRoyale {
 
     /**
      * The one line said when the party record carries this pair's own code:
-     * `Battle Royale, Solo. The party holds it now.`
+     * `Battle Royale Build, Squads. The party holds it now.`
      */
     fun confirmed(pair: BattleRoyalePair): String =
         "${pair.label}. The party holds it now."
@@ -270,6 +276,34 @@ object BattleRoyale {
         ModeStep.MODES -> "$NAME, Reload and Blitz Royale"
         ModeStep.TEAMS -> fullName(nav.mode) + ", " + sizesSpoken(teamsFor(nav.mode))
     }
+
+    /**
+     * The Reload heading: the map that is live now, the time it has left, and the
+     * map after it, for example `Springfield. 8 minutes left. Next, Squid Grounds
+     * at 9:00.`
+     *
+     * Reload picks the map, so this line is the only place the map is said. When
+     * the read sent no rotation, the line is the one sentence that says so, and
+     * no Reload row is drawn.
+     */
+    fun reloadLine(): String {
+        val live = BattleRoyaleModes.liveReload()
+            ?: return BattleRoyaleModes.reloadNote()
+        val minutes = live.remainingSeconds / 60
+        val left = when {
+            minutes <= 0 -> "Less than a minute left"
+            minutes == 1 -> "1 minute left"
+            else -> "$minutes minutes left"
+        }
+        val next = live.next ?: return "${live.slot.map}. $left."
+        return "${live.slot.map}. $left. Next, ${next.map} at ${timeOf(live.nextStartUnix)}."
+    }
+
+    /** The time of a slot start, in his own clock: `9:00`. */
+    private fun timeOf(unixSeconds: Long): String =
+        DateTimeFormatter.ofPattern("h:mm", Locale.US)
+            .withZone(BattleRoyaleModes.zone)
+            .format(Instant.ofEpochSecond(unixSeconds))
 
     private fun sizesSpoken(teams: List<TeamSize>): String = when (teams.size) {
         0 -> "no team size"
@@ -341,11 +375,14 @@ sealed class ModeRow {
     /** The one merged Battle Royale entry. It is the first row of the tab. */
     data object BattleRoyaleEntry : ModeRow()
 
-    /** `Build`, `Zero Build`, `Ranked` or `Ranked Zero Build`, under the entry. */
+    /** `Build` or `Zero Build`, under the entry. */
     data class BattleRoyaleModeRow(val mode: BattleRoyaleMode) : ModeRow()
 
     /** One team size of one mode, with its own code. */
     data class TeamRow(val pair: BattleRoyalePair) : ModeRow()
+
+    /** The Reload line: the live map, the time left, and the map after it. */
+    data class ReloadHeading(val line: String) : ModeRow()
 
     /** The one row that goes a step back. */
     data object Back : ModeRow()
@@ -382,6 +419,10 @@ object ModeList {
         }
 
         ModeStep.TEAMS -> buildList {
+            // Reload's map is picked by Epic, so the step says which map is live
+            // before the rows that start it.
+            val reload = BattleRoyale.reloadLine()
+            if (reload.isNotBlank()) add(ModeRow.ReloadHeading(reload))
             BattleRoyale.pairsFor(nav.mode).forEach { add(ModeRow.TeamRow(it)) }
             add(ModeRow.Back)
         }

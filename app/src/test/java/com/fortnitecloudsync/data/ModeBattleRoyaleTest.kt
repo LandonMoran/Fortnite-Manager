@@ -1,12 +1,16 @@
 package com.fortnitecloudsync.data
 
 import com.fortnitecloud.discovery.BrPlaylist
+import com.fortnitecloud.discovery.ReloadRotation
+import com.fortnitecloud.discovery.ReloadSlot
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.ZoneId
 
 /** A transport that answers from a list and records every request it was given. */
 private class PairTransport(vararg answers: Pair<Int, String>) : EpicTransport {
@@ -34,6 +38,39 @@ private fun br(mnemonic: String, title: String, tag: String, experience: String 
 
 private fun creative(code: String, title: String = "Star Wars Droid Tycoon") =
     DiscoverRow(code = code, title = title, playersNow = 11_116)
+
+// 8:59 PM in his clock, when Springfield is the live Reload map.
+private const val AT_8_59_PM = 1_797_303_540L
+private val CHICAGO: ZoneId = ZoneId.of("America/Chicago")
+
+/** One Reload map, with the 12 codes that start it. */
+private fun reloadSlot(map: String, slug: String) = ReloadSlot(
+    map = map,
+    durationSeconds = 1200,
+    codes = listOf(
+        "playlist_${slug}solo",
+        "playlist_${slug}duo",
+        "playlist_${slug}squads",
+        "playlist_${slug}nobuildsolo",
+        "playlist_${slug}nobuildduo",
+        "playlist_${slug}nobuildsquads",
+        "playlist_habanero_${slug}_solo",
+        "playlist_habanero_${slug}_duos",
+        "playlist_habanero_${slug}_squads",
+        "playlist_habanero_nobuild_${slug}_solo",
+        "playlist_habanero_nobuild_${slug}_duos",
+        "playlist_habanero_nobuild_${slug}_squads"
+    ).map { code ->
+        BrPlaylist(
+            mnemonic = code,
+            title = "",
+            productTag = "",
+            parentExperience = "experience_reload",
+            experience = "experience_reload",
+            mapName = map
+        )
+    }
+)
 
 private fun panels() = listOf(
     DiscoverPanel(
@@ -68,10 +105,6 @@ class ModeBattleRoyaleTest {
                 br("playlist_habanerosolo", "Solo", "Product.BR.Habanero.Build.Solo"),
                 br("playlist_nobuildbr_habanero_squad", "Squad", "Product.BR.Habanero.NoBuild"),
                 br(
-                    "playlist_timberstakesolo", "Solo", "Product.BlastBerry.Build",
-                    experience = "experience_reload"
-                ).copy(mapName = "Timber Stake"),
-                br(
                     "playlist_forbiddenfruitoldnobuildbrsolo", "Solo", "Product.ForbiddenFruit.NoBuild",
                     experience = "experience_blitz"
                 ),
@@ -81,6 +114,26 @@ class ModeBattleRoyaleTest {
                 )
             )
         )
+        // Reload's map is picked by Epic, so its rows come from the rotation.
+        BattleRoyaleModes.rememberReload(
+            ReloadRotation(
+                listOf(
+                    reloadSlot("Squid Grounds", "squidgrounds"),
+                    reloadSlot("Surf City Remix", "surfcityremix"),
+                    reloadSlot("Springfield", "springfield")
+                )
+            ),
+            ""
+        )
+        BattleRoyaleModes.zone = CHICAGO
+        BattleRoyaleModes.clock = { AT_8_59_PM }
+    }
+
+    @After
+    fun close_the_clock() {
+        BattleRoyaleModes.reset()
+        BattleRoyaleModes.zone = ZoneId.systemDefault()
+        BattleRoyaleModes.clock = { System.currentTimeMillis() / 1000 }
     }
 
     @Test
@@ -143,7 +196,9 @@ class ModeBattleRoyaleTest {
                 "Battle Royale, Duo",
                 "Battle Royale, Trio",
                 "Battle Royale, Squad",
-                "Reload, Timber Stake, Solo"
+                "Reload, Springfield, Solo",
+                "Reload, Springfield, Duo",
+                "Reload, Springfield, Squad"
             ),
             rows.filterIsInstance<ModeRow.TeamRow>().map { it.pair.label }
         )
@@ -159,6 +214,9 @@ class ModeBattleRoyaleTest {
                 "Battle Royale, Zero Build, Solo",
                 "Battle Royale, Zero Build, Duo",
                 "Battle Royale, Zero Build, Squad",
+                "Reload, Springfield, Zero Build, Solo",
+                "Reload, Springfield, Zero Build, Duo",
+                "Reload, Springfield, Zero Build, Squad",
                 "Blitz Royale, Solo",
                 "Blitz Royale, Six Stack"
             ),
@@ -175,14 +233,30 @@ class ModeBattleRoyaleTest {
             ModeNav().openBattleRoyale().openMode(BattleRoyaleMode.RANKED_ZERO_BUILD), panels()
         ).filterIsInstance<ModeRow.TeamRow>().map { it.pair.label }
 
-        assertEquals(listOf("Battle Royale, Ranked, Solo"), ranked)
-        assertEquals(listOf("Battle Royale, Ranked Zero Build, Squad"), rankedZero)
+        assertEquals(
+            listOf(
+                "Battle Royale, Ranked, Solo",
+                "Reload, Springfield, Ranked, Solo",
+                "Reload, Springfield, Ranked, Duo",
+                "Reload, Springfield, Ranked, Squad"
+            ),
+            ranked
+        )
+        assertEquals(
+            listOf(
+                "Battle Royale, Ranked Zero Build, Squad",
+                "Reload, Springfield, Ranked Zero Build, Solo",
+                "Reload, Springfield, Ranked Zero Build, Duo",
+                "Reload, Springfield, Ranked Zero Build, Squad"
+            ),
+            rankedZero
+        )
     }
 
     @Test
     fun every_pair_has_its_own_playlist_code() {
         assertEquals(
-            12,
+            23,
             BattleRoyale.pairs.size
         )
         assertEquals(

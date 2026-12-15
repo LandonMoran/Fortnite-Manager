@@ -2,6 +2,7 @@ package com.fortnitecloud.discovery
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -38,23 +39,6 @@ private val BR_LINKS = listOf(
     "playlist_nobuildbr_habanero_squad"
 )
 
-private val RELOAD_LINKS = listOf("timberstake", "piperboot", "ropesmile").flatMap { map ->
-    listOf(
-        "playlist_${map}solo" to "Product.BlastBerry.Build",
-        "playlist_${map}duo" to "Product.BlastBerry.Build",
-        "playlist_${map}squad" to "Product.BlastBerry.Build",
-        "playlist_${map}nobuildsolo" to "Product.BlastBerry.NoBuild",
-        "playlist_${map}nobuildduo" to "Product.BlastBerry.NoBuild",
-        "playlist_${map}nobuildsquad" to "Product.BlastBerry.NoBuild",
-        "playlist_habanero_${map}_solo" to "Product.BlastBerry.Habanero",
-        "playlist_habanero_${map}_duos" to "Product.BlastBerry.Habanero",
-        "playlist_habanero_${map}_squads" to "Product.BlastBerry.Habanero",
-        "playlist_habanero_nobuild_${map}_solo" to "Product.BlastBerry.Habanero",
-        "playlist_habanero_nobuild_${map}_duos" to "Product.BlastBerry.Habanero",
-        "playlist_habanero_nobuild_${map}_squads" to "Product.BlastBerry.Habanero"
-    )
-}
-
 private val BLITZ_LINKS = listOf(
     "playlist_forbiddenfruitoldnobuildbrsolo" to "Solo",
     "playlist_forbiddenfruitoldnobuildbrduo" to "Duo",
@@ -62,9 +46,38 @@ private val BLITZ_LINKS = listOf(
     "playlist_forbiddenfruitoldnobuildbrstack" to "Six Stack"
 )
 
+// One map of Reload's rotation, in the shape proved live: subtitle, duration and
+// the generic names mapped to that map's own codes.
+private fun reloadEntry(map: String, slug: String, duration: Int = 1200): String {
+    val pairs = listOf(
+        "playlist_sunflowersolo" to "playlist_${slug}solo",
+        "playlist_sunflowerduo" to "playlist_${slug}duo",
+        "playlist_sunflowersquads" to "playlist_${slug}squads",
+        "playlist_sunflowernobuildsolo" to "playlist_${slug}nobuildsolo",
+        "playlist_sunflowernobuildduo" to "playlist_${slug}nobuildduo",
+        "playlist_sunflowernobuildsquads" to "playlist_${slug}nobuildsquads",
+        "playlist_habanero_sunflower_solo" to "playlist_habanero_${slug}_solo",
+        "playlist_habanero_sunflower_duos" to "playlist_habanero_${slug}_duos",
+        "playlist_habanero_sunflower_squads" to "playlist_habanero_${slug}_squads",
+        "playlist_habanero_nobuild_sunflower_solo" to "playlist_habanero_nobuild_${slug}_solo",
+        "playlist_habanero_nobuild_sunflower_duos" to "playlist_habanero_nobuild_${slug}_duos",
+        "playlist_habanero_nobuild_sunflower_squads" to "playlist_habanero_nobuild_${slug}_squads"
+    )
+    return """{"subtitle":"$map","duration":$duration,"modes":["ranked","unranked"],""" +
+        """"sub_link_codes":{${pairs.joinToString(",") { (key, value) -> "\"$key\":\"$value\"" }}}}"""
+}
+
+private val RELOAD_PARENT =
+    """{"linkType":"valkyrie:application","mnemonic":"experience_reload",""" +
+        """"metadata":{"title":"Reload","rotation":[""" +
+        listOf(
+            reloadEntry("Squid Grounds", "squidgrounds"),
+            reloadEntry("Surf City Remix", "surfcityremix"),
+            reloadEntry("Springfield", "springfield")
+        ).joinToString(",") + "]}}"
+
 private val PARENTS: Map<String, String> = mapOf(
     "experience_br" to parent("experience_br", BR_LINKS),
-    "experience_reload" to parent("experience_reload", RELOAD_LINKS.map { it.first }),
     "experience_blitz" to parent("experience_blitz", BLITZ_LINKS.map { it.first })
 )
 
@@ -89,14 +102,6 @@ private fun resolved(): Map<String, String> {
     // No parent_experience on this one: it is placed by its mnemonic all the same.
     out["playlist_nobuildbr_habanero_squad"] =
         br("playlist_nobuildbr_habanero_squad", "Squad", "Product.BR.Habanero.NoBuild", parent = null)
-    for ((mnemonic, tag) in RELOAD_LINKS) {
-        val title = when {
-            mnemonic.endsWith("squads") || mnemonic.endsWith("squad") -> "Squad"
-            mnemonic.endsWith("duos") || mnemonic.endsWith("duo") -> "Duo"
-            else -> "Solo"
-        }
-        out[mnemonic] = br(mnemonic, title, tag, parent = "experience_reload")
-    }
     for ((mnemonic, title) in BLITZ_LINKS) {
         out[mnemonic] = br(mnemonic, title, "Product.ForbiddenFruit.NoBuild", parent = "experience_blitz")
     }
@@ -106,6 +111,7 @@ private fun resolved(): Map<String, String> {
 private class FixtureTransport(
     private val parents: Map<String, String> = PARENTS,
     private val resolved: Map<String, String> = resolved(),
+    private val reloadBody: String = RELOAD_PARENT,
     private val fail: Map<String, Int> = emptyMap()
 ) : DiscoveryTransport {
 
@@ -114,6 +120,10 @@ private class FixtureTransport(
     override fun send(request: DiscoveryRequest): DiscoveryResponse {
         requests.add(request)
         val path = request.url.substringAfter("/links/api/fn/mnemonic/")
+        if (path == "experience_reload") {
+            fail[path]?.let { return DiscoveryResponse(it, "{}") }
+            return DiscoveryResponse(200, reloadBody)
+        }
         if (path.endsWith("/related")) {
             val experience = path.removeSuffix("/related")
             fail[experience]?.let { return DiscoveryResponse(it, "{}") }
@@ -136,6 +146,10 @@ private class FixtureTransport(
  * no `BR:Playlist` object at all: the playlists are named in its
  * `metadata.ccu_source_links`, and each one is resolved on its own. The app holds
  * no playlist list, so a playlist Epic drops leaves the list.
+ *
+ * Reload is the one exception. The player cannot pick its map, so its rows come
+ * from the live entry of its parent link's `metadata.rotation`, and its 36 map
+ * codes are never read.
  */
 class BattleRoyaleLinksTest {
 
@@ -151,9 +165,10 @@ class BattleRoyaleLinksTest {
         val read = read()
 
         assertEquals(listOf("experience_br", "experience_reload", "experience_blitz"), read.answered)
-        assertEquals(55, read.playlists.size, "15 Battle Royale, 36 Reload and 4 Blitz Royale")
+        assertEquals(19, read.playlists.size, "15 Battle Royale and 4 Blitz Royale")
         assertEquals(BR_LINKS.toSet(), read.playlists.filter { it.experienceKey == "experience_br" }
             .map { it.mnemonic }.toSet())
+        assertEquals(3, read.reload!!.slots.size)
         assertTrue(read.notes.isEmpty(), read.notes.toString())
     }
 
@@ -173,6 +188,8 @@ class BattleRoyaleLinksTest {
         val resolve = transport.requests.first { it.url.endsWith("/mnemonic/playlist_trios") }
         assertEquals("GET", resolve.method)
         assertEquals(listOf("Authorization" to "bearer $TOKEN"), resolve.headers)
+        val reload = transport.requests.first { it.url.endsWith("/mnemonic/experience_reload") }
+        assertEquals("GET", reload.method)
     }
 
     @Test
@@ -191,27 +208,90 @@ class BattleRoyaleLinksTest {
     }
 
     @Test
-    fun a_reload_playlist_whose_tag_has_no_team_size_is_placed_by_its_mnemonic() {
+    fun a_three_slot_rotation_gives_the_right_index_at_the_boundaries() {
+        val rotation = ReloadRotation(BattleRoyaleLinks.rotation(RELOAD_PARENT))
+
+        assertEquals(3600, rotation.totalSeconds)
+        val cases = listOf(
+            0L to 0, 1199L to 0, 1200L to 1, 2399L to 1, 2400L to 2, 3599L to 2, 3600L to 0
+        )
+        for ((seconds, index) in cases) {
+            val live = rotation.liveAt(seconds)!!
+            assertEquals(rotation.slots[index].map, live.slot.map, "at $seconds")
+        }
+    }
+
+    @Test
+    fun the_remaining_time_is_right() {
+        val rotation = ReloadRotation(BattleRoyaleLinks.rotation(RELOAD_PARENT))
+
+        assertEquals(1200, rotation.liveAt(0)!!.remainingSeconds)
+        assertEquals(1, rotation.liveAt(1199)!!.remainingSeconds)
+        assertEquals(1200, rotation.liveAt(1200)!!.remainingSeconds)
+        assertEquals(1, rotation.liveAt(2399)!!.remainingSeconds)
+        // 51:26 into the hour: the third slot, 8 minutes and 34 seconds left.
+        val late = rotation.liveAt(3086)!!
+        assertEquals("Springfield", late.slot.map)
+        assertEquals(514, late.remainingSeconds)
+        assertEquals("Squid Grounds", late.next!!.map)
+        assertEquals(3600, late.nextStartUnix)
+    }
+
+    @Test
+    fun a_reload_row_comes_from_the_live_map_codes() {
         val read = read()
+        val live = read.reload!!.liveAt(0)!!
 
-        val solo = read.playlists.first { it.mnemonic == "playlist_timberstakesolo" }
-        assertEquals("Solo", solo.title)
-        assertEquals("Product.BlastBerry.Build", solo.productTag)
-        assertEquals("solo", solo.teamKey)
-        assertEquals("Timber Stake", solo.mapName)
-        assertEquals("Reload, Timber Stake, Solo", solo.spokenName)
+        assertEquals("Squid Grounds", live.slot.map)
+        assertEquals(12, live.slot.codes.size)
+        val solo = live.slot.codes.first { it.variant == BrPlaylist.BUILD && it.teamKey == "solo" }
+        assertEquals("playlist_squidgroundssolo", solo.mnemonic)
+        assertEquals("Reload, Squid Grounds, Solo", solo.spokenName)
+        val zeroBuild = live.slot.codes.first {
+            it.variant == BrPlaylist.ZERO_BUILD && it.teamKey == "duo"
+        }
+        assertEquals("playlist_squidgroundsnobuildduo", zeroBuild.mnemonic)
+        assertEquals("Reload, Squid Grounds, Zero Build, Duo", zeroBuild.spokenName)
+        assertFalse(live.slot.codes.any { it.spokenName == "Solo" }, "no row is a bare Solo")
+    }
 
-        val zeroBuild = read.playlists.first { it.mnemonic == "playlist_piperbootnobuildduo" }
-        assertEquals("duo", zeroBuild.teamKey)
-        assertEquals("Reload, Piper Boot, Zero Build, Duo", zeroBuild.spokenName)
+    @Test
+    fun the_ranked_zero_build_squad_row_uses_the_live_maps_ranked_no_build_squad_code() {
+        val read = read()
+        val live = read.reload!!.liveAt(3086)!!
 
-        val ranked = read.playlists.first { it.mnemonic == "playlist_habanero_ropesmile_solo" }
-        assertEquals("Reload, Rope Smile, Ranked, Solo", ranked.spokenName)
+        assertEquals("Springfield", live.slot.map)
+        val row = live.slot.codes.first {
+            it.variant == BrPlaylist.RANKED_ZERO_BUILD && it.teamKey == "squad"
+        }
+        assertEquals("playlist_habanero_nobuild_springfield_squads", row.mnemonic)
+        assertEquals("Reload, Springfield, Ranked Zero Build, Squad", row.spokenName)
+    }
 
-        val rankedZero = read.playlists.first { it.mnemonic == "playlist_habanero_nobuild_timberstake_squads" }
-        assertEquals("Reload, Timber Stake, Ranked Zero Build, Squad", rankedZero.spokenName)
+    @Test
+    fun reload_codes_are_never_read_one_by_one() {
+        val transport = FixtureTransport()
+        read(transport)
 
-        assertFalse(read.playlists.any { it.spokenName == "Solo" }, "no row is a bare Solo")
+        assertFalse(transport.requests.any { it.url.contains("playlist_sunflower") })
+        assertFalse(transport.requests.any { it.url.contains("playlist_squidgrounds") })
+        assertFalse(transport.requests.any { it.url.contains("experience_reload/related") })
+    }
+
+    @Test
+    fun a_missing_rotation_is_one_sentence_and_no_slot() {
+        val transport = FixtureTransport(
+            reloadBody = """{"linkType":"valkyrie:application","mnemonic":"experience_reload",""" +
+                """"metadata":{"title":"Reload"}}"""
+        )
+
+        val read = read(transport)
+
+        assertNull(read.reload)
+        assertEquals(BattleRoyaleLinks.NO_ROTATION_SENTENCE, read.reloadNote)
+        assertEquals(listOf("experience_br", "experience_blitz"), read.answered)
+        assertTrue(read.notes.contains(read.reloadNote))
+        assertEquals(19, read.playlists.size, "no Reload code stands in for the missing map")
     }
 
     @Test
@@ -234,7 +314,7 @@ class BattleRoyaleLinksTest {
         assertFalse(transport.requests.any { it.url.contains("experience_blastberry") })
         assertFalse(transport.requests.any { it.url.contains("experience_nobuildbr") })
         assertFalse(transport.requests.any { it.url.contains("experience_habanero") })
-        assertEquals(55, read.playlists.size)
+        assertEquals(19, read.playlists.size)
     }
 
     @Test
@@ -242,7 +322,7 @@ class BattleRoyaleLinksTest {
         val transport = FixtureTransport(fail = mapOf("playlist_habanerotrio" to 404))
         val read = read(transport)
 
-        assertEquals(54, read.playlists.size)
+        assertEquals(18, read.playlists.size)
         assertFalse(read.playlists.any { it.mnemonic == "playlist_habanerotrio" })
         val note = read.notes.single { it.contains("playlist_habanerotrio") }
         assertTrue(note.contains("404"), note)
@@ -253,14 +333,23 @@ class BattleRoyaleLinksTest {
 
     @Test
     fun no_two_playlists_read_the_same() {
-        val names = read().playlists.map { it.spokenName }
+        val read = read()
+        val names = BattleRoyaleLinks.place(
+            read.playlists + read.reload!!.liveAt(0)!!.slot.codes
+        ).map { it.spokenName }
 
+        assertEquals(31, names.size)
         assertEquals(names.size, names.distinct().size, "two rows share one spoken line")
         assertTrue(names.all { it.isNotBlank() })
     }
 
     @Test
     fun the_whole_list_in_his_order() {
+        val read = read()
+        val names = BattleRoyaleLinks.place(
+            read.playlists + read.reload!!.liveAt(0)!!.slot.codes
+        ).map { it.spokenName }
+
         assertEquals(
             """
 Battle Royale, Solo
@@ -278,48 +367,24 @@ Battle Royale, Ranked, Squad
 Battle Royale, Ranked Zero Build, Solo
 Battle Royale, Ranked Zero Build, Duo
 Battle Royale, Ranked Zero Build, Squad
-Reload, Timber Stake, Solo
-Reload, Piper Boot, Solo
-Reload, Rope Smile, Solo
-Reload, Timber Stake, Duo
-Reload, Piper Boot, Duo
-Reload, Rope Smile, Duo
-Reload, Timber Stake, Squad
-Reload, Piper Boot, Squad
-Reload, Rope Smile, Squad
-Reload, Timber Stake, Zero Build, Solo
-Reload, Piper Boot, Zero Build, Solo
-Reload, Rope Smile, Zero Build, Solo
-Reload, Timber Stake, Zero Build, Duo
-Reload, Piper Boot, Zero Build, Duo
-Reload, Rope Smile, Zero Build, Duo
-Reload, Timber Stake, Zero Build, Squad
-Reload, Piper Boot, Zero Build, Squad
-Reload, Rope Smile, Zero Build, Squad
-Reload, Timber Stake, Ranked, Solo
-Reload, Piper Boot, Ranked, Solo
-Reload, Rope Smile, Ranked, Solo
-Reload, Timber Stake, Ranked, Duo
-Reload, Piper Boot, Ranked, Duo
-Reload, Rope Smile, Ranked, Duo
-Reload, Timber Stake, Ranked, Squad
-Reload, Piper Boot, Ranked, Squad
-Reload, Rope Smile, Ranked, Squad
-Reload, Timber Stake, Ranked Zero Build, Solo
-Reload, Piper Boot, Ranked Zero Build, Solo
-Reload, Rope Smile, Ranked Zero Build, Solo
-Reload, Timber Stake, Ranked Zero Build, Duo
-Reload, Piper Boot, Ranked Zero Build, Duo
-Reload, Rope Smile, Ranked Zero Build, Duo
-Reload, Timber Stake, Ranked Zero Build, Squad
-Reload, Piper Boot, Ranked Zero Build, Squad
-Reload, Rope Smile, Ranked Zero Build, Squad
+Reload, Squid Grounds, Solo
+Reload, Squid Grounds, Duo
+Reload, Squid Grounds, Squad
+Reload, Squid Grounds, Zero Build, Solo
+Reload, Squid Grounds, Zero Build, Duo
+Reload, Squid Grounds, Zero Build, Squad
+Reload, Squid Grounds, Ranked, Solo
+Reload, Squid Grounds, Ranked, Duo
+Reload, Squid Grounds, Ranked, Squad
+Reload, Squid Grounds, Ranked Zero Build, Solo
+Reload, Squid Grounds, Ranked Zero Build, Duo
+Reload, Squid Grounds, Ranked Zero Build, Squad
 Blitz Royale, Solo
 Blitz Royale, Duo
 Blitz Royale, Squad
 Blitz Royale, Six Stack
 """.trim().lines(),
-            read().playlists.map { it.spokenName }
+            names
         )
     }
 
@@ -338,9 +403,13 @@ Blitz Royale, Six Stack
 
     @Test
     fun an_empty_200_is_one_sentence_naming_the_call_and_the_status() {
-        val transport = FixtureTransport(parents = PARENTS.mapValues { (_, body) ->
-            body.replace(Regex("\"ccu_source_links\":\\[[^]]*\\]"), "\"ccu_source_links\":[]")
-        })
+        val transport = FixtureTransport(
+            parents = PARENTS.mapValues { (_, body) ->
+                body.replace(Regex("\"ccu_source_links\":\\[[^]]*\\]"), "\"ccu_source_links\":[]")
+            },
+            reloadBody = """{"linkType":"valkyrie:application","mnemonic":"experience_reload",""" +
+                """"metadata":{"title":"Reload","rotation":[]}}"""
+        )
 
         val read = BattleRoyaleLinks.read(transport, TOKEN)
 

@@ -137,6 +137,67 @@ data class BrPlaylist(
 data class BrCall(val experience: String, val status: Int)
 
 /**
+ * One map in Reload's rotation, with the codes that start it.
+ *
+ * Reload does not let the player pick a map: Epic picks it and rotates it. Each
+ * entry names its map in `subtitle`, holds its length in `duration` seconds, and
+ * maps the generic names to that map's own codes in `sub_link_codes`.
+ */
+data class ReloadSlot(
+    /** The map's name, from `subtitle`, for example `Springfield`. */
+    val map: String,
+    /** How long this map stays live, in seconds. */
+    val durationSeconds: Int,
+    /** The 12 codes of this map, in his order: Build, Zero Build, Ranked, Ranked Zero Build. */
+    val codes: List<BrPlaylist>
+)
+
+/** The map that is live now, the time it has left, and the map after it. */
+data class ReloadLive(
+    val slot: ReloadSlot,
+    val remainingSeconds: Int,
+    val next: ReloadSlot?,
+    /** When the next map starts, in unix seconds. */
+    val nextStartUnix: Long
+)
+
+/**
+ * Reload's whole rotation, in Epic's order.
+ *
+ * The live map is read from the clock, never from a saved index: the sum of the
+ * durations is the length of one full turn, and the time of day picks the slot.
+ * A different count or length of slots still works.
+ */
+data class ReloadRotation(val slots: List<ReloadSlot>) {
+
+    /** The length of one full turn, in seconds. */
+    val totalSeconds: Int get() = slots.sumOf { it.durationSeconds }
+
+    /** The map that is live at [unixSeconds], or null when no slot has a length. */
+    fun liveAt(unixSeconds: Long): ReloadLive? {
+        val live = slots.filter { it.durationSeconds > 0 }
+        val total = live.sumOf { it.durationSeconds }
+        if (total <= 0) return null
+        val offset = Math.floorMod(unixSeconds, total.toLong()).toInt()
+        var start = 0
+        for ((index, slot) in live.withIndex()) {
+            val end = start + slot.durationSeconds
+            if (offset < end) {
+                val remaining = end - offset
+                return ReloadLive(
+                    slot = slot,
+                    remainingSeconds = remaining,
+                    next = live[(index + 1) % live.size],
+                    nextStartUnix = unixSeconds + remaining
+                )
+            }
+            start = end
+        }
+        return null
+    }
+}
+
+/**
  * The answer of the Battle Royale links reads.
  *
  * [playlists] is every playlist the live calls sent, in his order. [answered]
@@ -149,11 +210,15 @@ data class BrRead(
     val playlists: List<BrPlaylist>,
     val answered: List<String>,
     val notes: List<String>,
-    val failure: BrCall? = null
+    val failure: BrCall? = null,
+    /** Reload's rotation, or null when the read sent none. */
+    val reload: ReloadRotation? = null,
+    /** Said when Reload's rotation is missing, so no Reload map is shown. */
+    val reloadNote: String = ""
 ) {
 
-    /** True when no live call sent one playlist. */
-    val isEmpty: Boolean get() = playlists.isEmpty()
+    /** True when no live call sent one playlist and Reload sent no rotation. */
+    val isEmpty: Boolean get() = playlists.isEmpty() && reload == null
 }
 
 /**
@@ -194,6 +259,13 @@ object BattleRoyaleLinks {
         "experience_reload",
         "experience_blitz"
     )
+
+    /** Reload, the one experience whose map Epic picks and rotates. */
+    const val RELOAD = "experience_reload"
+
+    /** Said when Reload's rotation is missing or empty: one short sentence. */
+    const val NO_ROTATION_SENTENCE =
+        "Reload's map rotation is not known, so no Reload map is shown."
 
     /**
      * The map slugs a mnemonic carries, spelled the way the game spells them.
@@ -302,10 +374,65 @@ object BattleRoyaleLinks {
     }
 
     /**
+     * Reload's rotation, from the parent link's `metadata.rotation`.
+     *
+     * Each entry is one map: `subtitle` is its name, `duration` is its length in
+     * seconds, and `sub_link_codes` maps the generic names to that map's own
+     * codes. The code is the value, so a row always sends the live map's code.
+     * An entry with no code is kept out of the list.
+     */
+    fun rotation(body: String): List<ReloadSlot> {
+        val root = parse(body) ?: return emptyList()
+        val metadata = root.get("metadata")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: return emptyList()
+        val entries = metadata.get("rotation")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?: return emptyList()
+        val out = mutableListOf<ReloadSlot>()
+        for (element in entries) {
+            if (!element.isJsonObject) continue
+            val entry = element.asJsonObject
+            val map = entry.string("subtitle")?.trim().orEmpty()
+            val duration = entry.get("duration")
+                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+                ?.asInt ?: 0
+            val codes = entry.get("sub_link_codes")?.takeIf { it.isJsonObject }?.asJsonObject
+                ?: continue
+            val rows = mutableListOf<BrPlaylist>()
+            for ((_, value) in codes.entrySet()) {
+                val code = value.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                    ?.asString?.trim().orEmpty()
+                if (code.isEmpty()) continue
+                val playlist = BrPlaylist(
+                    mnemonic = code,
+                    title = "",
+                    productTag = "",
+                    parentExperience = RELOAD,
+                    experience = RELOAD,
+                    mapName = map
+                )
+                if (playlist.teamKey == null) continue
+                rows += playlist
+            }
+            out += ReloadSlot(map, duration, place(rows))
+        }
+        return out
+    }
+
+    /** Said when Reload's rotation is missing or empty. One short sentence. */
+    fun reloadSentence(status: Int): String = if (status in 200..299) {
+        NO_ROTATION_SENTENCE
+    } else {
+        "The $RELOAD links call answered $status, so no Reload map is shown."
+    }
+
+    /**
      * Every experience read, then every playlist in its `ccu_source_links`
      * resolved, and the playlists placed in his order: Battle Royale first, then
      * Reload, then Blitz Royale; inside each, Build, Zero Build, Ranked, Ranked
      * Zero Build; inside each, Solo, Duo, Trio, Squad, Six Stack.
+     *
+     * Reload is read from its parent link alone: the player cannot pick its map,
+     * so its 36 codes are never resolved and never shown.
      */
     fun read(
         transport: DiscoveryTransport,
@@ -316,8 +443,34 @@ object BattleRoyaleLinks {
         val answered = mutableListOf<String>()
         val notes = mutableListOf<String>()
         var failure: BrCall? = null
+        var reload: ReloadRotation? = null
+        var reloadNote = ""
 
         for (experience in experiences) {
+            // Reload's map is picked by Epic, so its rows come from the rotation
+            // of its parent link, not from its 36 map codes.
+            if (experience == RELOAD) {
+                val request = resolveRequest(experience, token)
+                val response = runCatching { transport.send(request) }.getOrNull()
+                if (response == null) {
+                    failure = failure ?: BrCall(experience, 0)
+                    reloadNote = "The $experience links call did not answer, " +
+                        "so no Reload map is shown."
+                    notes += reloadNote
+                    continue
+                }
+                if (response.status == 401) throw DiscoveryHttpException(request, response)
+                val slots = if (response.status in 200..299) rotation(response.body) else emptyList()
+                if (slots.isEmpty()) {
+                    failure = failure ?: BrCall(experience, response.status)
+                    reloadNote = reloadSentence(response.status)
+                    notes += reloadNote
+                    continue
+                }
+                reload = ReloadRotation(slots)
+                answered += experience
+                continue
+            }
             val request = relatedRequest(experience, token)
             val response = runCatching { transport.send(request) }.getOrNull()
             if (response == null) {
@@ -367,7 +520,7 @@ object BattleRoyaleLinks {
             }
         }
 
-        return BrRead(place(held.values.toList()), answered, notes, failure)
+        return BrRead(place(held.values.toList()), answered, notes, failure, reload, reloadNote)
     }
 
     /** His order, in one place: experience, then variant, then team size. */

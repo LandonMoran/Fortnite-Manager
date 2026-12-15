@@ -162,6 +162,20 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
                         actions.startPair(row.pair)
                     }
 
+                    is ModeRow.ReloadHeading -> {
+                        val line = row.line
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .semantics {
+                                    heading()
+                                    contentDescription = line
+                                }
+                        )
+                    }
+
                     ModeRow.Back -> ModeCard(
                         label = "Back",
                         detail = "",
@@ -204,6 +218,7 @@ private fun rowKey(row: ModeRow): String = when (row) {
     ModeRow.BattleRoyaleEntry -> "br:entry"
     is ModeRow.BattleRoyaleModeRow -> "br:mode:${row.mode.name}"
     is ModeRow.TeamRow -> "br:team:${row.pair.mode.name}:${row.pair.team.key}"
+    is ModeRow.ReloadHeading -> "reload:heading"
     ModeRow.Back -> "br:back"
     is ModeRow.PanelHeading -> "panel:${row.heading}"
     is ModeRow.Creative -> "row:${row.row.code}"
