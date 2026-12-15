@@ -31,9 +31,18 @@ private class GroupScripted(vararg answers: PartyResponse) : PartyTransport {
     private val queue = answers.toMutableList()
     val requests = mutableListOf<PartyRequest>()
 
+    /** The body of the last write, given back by the read after it. */
+    private var lastWrite: String? = null
+
     override fun send(request: PartyRequest): PartyResponse {
         requests.add(request)
-        return if (queue.isEmpty()) PartyResponse(200, "{}") else queue.removeAt(0)
+        if (request.method == "PUT") lastWrite = request.body
+        if (queue.isNotEmpty()) return queue.removeAt(0)
+        // The service answers a read with what it holds, so the read after a write
+        // sees the body that was sent. A write is confirmed against that read.
+        val echoed = lastWrite
+        if (request.method == "GET" && echoed != null) return PartyResponse(200, echoed)
+        return PartyResponse(200, "{}")
     }
 }
 
@@ -80,7 +89,10 @@ class LoadoutGroupTest {
         }
 
         assertTrue("the old item is in the backup", saved.contains("AthenaCharacter:character_lethalpoison"))
-        assertEquals("the write still goes out", 2, transport.requests.size)
+        // A read, the write, then the read that confirms what Epic kept.
+        assertEquals("the write still goes out", 3, transport.requests.size)
+        assertEquals("PUT", transport.requests[1].method)
+        assertEquals("GET", transport.requests[2].method)
     }
 
     @Test
@@ -148,7 +160,8 @@ class LoadoutGroupTest {
 
         service.equip(skin, 0, "AthenaCharacter:character_skye")
 
-        assertEquals(2, transport.requests.size)
+        // A read, the write, then the read that confirms what Epic kept.
+        assertEquals(3, transport.requests.size)
         assertEquals("GET", transport.requests[0].method)
         assertEquals("https://fngw-svc-gc-livefn.ol.epicgames.com/api/locker/v4/" +
             "62a9473a2dca46b29ccf17577fcf42d7/account/$ME/active-loadout-group", transport.requests[0].url)

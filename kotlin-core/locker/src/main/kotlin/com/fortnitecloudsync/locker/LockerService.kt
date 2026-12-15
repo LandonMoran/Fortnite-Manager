@@ -142,7 +142,36 @@ class LockerService(private val api: LockerApi) {
         LockerBackup.save(current)
         val slots = current.changing(kind, row, templateId, variants)
         writeSchema(kind.schema, slots, current.shuffle(kind.schema))
-        return current.withSchema(kind, slots)
+        return confirmed(kind, row, templateId, variants)
+    }
+
+    /**
+     * The group as Epic holds it after a write, read back from the service.
+     *
+     * A 200 from the write is Epic accepting the call, not Epic keeping the item.
+     * The app said "Equipped" on that 200 alone, which is how a change that never
+     * happened was announced as done. The slot is read again and compared with what
+     * was sent; a slot that came back with the old item is a failed save, and it is
+     * said as one.
+     */
+    private fun confirmed(
+        kind: LockerSlotKind,
+        row: Int,
+        templateId: String,
+        variants: List<LockerVariant>
+    ): LockerGroup {
+        val after = group()
+        val slot = after.slotsFor(kind).firstOrNull { it.slotTemplate == kind.slotTemplate(row) }
+        val keptItem = slot?.equippedItemId == templateId
+        // Only the styles that were sent are compared: the ones the service leaves
+        // on the item are its own business.
+        val keptStyles = variants.all { wanted ->
+            slot?.customizations?.any {
+                it.channelTag == wanted.channelTag && it.variantTag == wanted.variantTag
+            } == true
+        }
+        if (!keptItem || !keptStyles) throw LockerException.fromMessage(null, SAVE_NOT_KEPT)
+        return after
     }
 
     /**
@@ -167,7 +196,15 @@ class LockerService(private val api: LockerApi) {
         LockerBackup.save(current)
         val slots = merged(current.slotsFor(kind), preset.slots)
         writeSchema(kind.schema, slots, current.shuffle(kind.schema))
-        return group()
+        val after = group()
+        // Every slot the preset carries must be the slot Epic holds now.
+        val kept = preset.slots.all { want ->
+            after.slotsFor(kind).any { got ->
+                got.slotTemplate == want.slotTemplate && got.equippedItemId == want.equippedItemId
+            }
+        }
+        if (!kept) throw LockerException.fromMessage(null, SAVE_NOT_KEPT)
+        return after
     }
 
     /** The current slots with each preset slot put in by its template. */
@@ -215,6 +252,10 @@ class LockerService(private val api: LockerApi) {
 
         /** Said when the locker read gave a body that is not a loadout group. */
         const val LOCKER_UNREADABLE = "Your locker could not be read. Check your connection, then refresh the locker."
+
+        /** Said when the write was accepted but the read-back shows the old item. */
+        const val SAVE_NOT_KEPT =
+            "Epic did not keep that change. Refresh the locker to see what your locker holds now."
 
         /** Said when a preset names a schema this app does not write. */
         const val PRESET_UNKNOWN_TYPE =

@@ -27,9 +27,18 @@ private class TruthScripted(vararg answers: PartyResponse) : PartyTransport {
     private val queue = answers.toMutableList()
     val requests = mutableListOf<PartyRequest>()
 
+    /** The body of the last write, given back by the read after it. */
+    private var lastWrite: String? = null
+
     override fun send(request: PartyRequest): PartyResponse {
         requests.add(request)
-        return if (queue.isEmpty()) PartyResponse(200, "{}") else queue.removeAt(0)
+        if (request.method == "PUT") lastWrite = request.body
+        if (queue.isNotEmpty()) return queue.removeAt(0)
+        // The service answers a read with what it holds, so the read after a write
+        // sees the body that was sent. A write is confirmed against that read.
+        val echoed = lastWrite
+        if (request.method == "GET" && echoed != null) return PartyResponse(200, echoed)
+        return PartyResponse(200, "{}")
     }
 
     fun writes(): List<PartyRequest> = requests.filter { it.method == "PUT" }
