@@ -67,6 +67,20 @@ private val BR_RELATED_WITHOUT_RETIRED = relatedBody(
     link("playlist_nobuildbr_squad", "Squads", "Product.BR.NoBuild.Squad")
 )
 
+// Each playlist read on its own, in the shape the live links call sends: one
+// BR:Playlist object with metadata.title and metadata.product_tag. The /related
+// reply itself holds no BR:Playlist object any more (proved live 2026-12-15).
+private val BR_RESOLVED: Map<String, String> = listOf(
+    link("playlist_defaultsolo", "Solo", "Product.BR.Build.Solo"),
+    link("playlist_defaultduo", "Duo", "Product.BR.Build.Duo"),
+    link("playlist_defaulttrios", "Trios", "Product.BR.Trio"),
+    link("playlist_defaultsquad", "Squad", "Product.BR.Build.Squad"),
+    link("playlist_nobuildbr_solo", "Solo", "Product.BR.NoBuild.Solo"),
+    link("playlist_nobuildbr_duo", "Duo", "Product.BR.NoBuild.Duo"),
+    link("playlist_nobuildbr_squad", "Squad", "Product.BR.NoBuild.Squad"),
+    link("playlist_retired", "Retired", "Product.BR.Squad")
+).associateBy { it.substringAfter("\"mnemonic\":\"").substringBefore("\"") }
+
 // The one-panel answer the surface sent while the stream had no `-CL-` number:
 // 200, one panel named "Live - Battle Royale", and no result at all.
 private const val ONE_EMPTY_PANEL = """{"panels":[
@@ -122,6 +136,9 @@ private class FakeDiscovery(
             // Every other experience is read too, and answers with no playlist.
             request.url.contains("/mnemonic/") && request.url.endsWith("/related") ->
                 DiscoveryResponse(200, """{"links":[]}""")
+
+            !request.url.endsWith("/related") && BR_RESOLVED[request.url.substringAfterLast("/")] != null ->
+                DiscoveryResponse(200, BR_RESOLVED.getValue(request.url.substringAfterLast("/")))
 
             request.url.contains("/discovery/accessToken/") -> {
                 val refused = refusedStreams.any { stream ->
@@ -204,6 +221,9 @@ private class AlwaysRefusedDiscovery : DiscoveryTransport {
 
             request.url.contains("/discovery/accessToken/") ->
                 DiscoveryResponse(401, """{"errorCode":"errors.com.epicgames.unauthorized"}""")
+
+            BR_RESOLVED[request.url.substringAfterLast("/")] != null ->
+                DiscoveryResponse(200, BR_RESOLVED.getValue(request.url.substringAfterLast("/")))
 
             else -> DiscoveryResponse(401, "{}")
         }
@@ -353,8 +373,8 @@ class DiscoverFeedTest {
                 "playlist_defaultsolo",
                 "playlist_defaultduo",
                 "playlist_defaulttrios",
-                "playlist_retired",
                 "playlist_defaultsquad",
+                "playlist_retired",
                 "playlist_nobuildbr_solo",
                 "playlist_nobuildbr_duo",
                 "playlist_nobuildbr_squad"
@@ -376,8 +396,8 @@ class DiscoverFeedTest {
             pairs.filter { it.mode == BattleRoyaleMode.BUILD }.take(4).map { it.team }
         )
         assertEquals(
-            "the name is the links reply's own metadata.title",
-            "Solo",
+            "the name is the experience, the variant and the team size",
+            "Battle Royale, Zero Build, Solo",
             BattleRoyale.pair(BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)?.title
         )
         assertEquals(
@@ -568,10 +588,13 @@ class DiscoverFeedTest {
         val transport = FakeDiscovery()
         feed(transport).load()
 
-        val links = transport.requests.count {
-            it.url.contains("/links/api/fn/mnemonic/") && !it.url.endsWith("/related")
+        val codes = transport.requests
+            .filter { it.url.contains("/links/api/fn/mnemonic/") && !it.url.endsWith("/related") }
+            .map { it.url.substringAfterLast("/") }
+        for (pair in BattleRoyale.pairs) {
+            assertTrue("${pair.code} is read from the links call", codes.contains(pair.code))
         }
-        assertEquals("three mode codes, three lookups", 3, links)
+        assertEquals("the retired playlist is read too", 8, BattleRoyale.pairs.size)
     }
 
     @Test

@@ -96,22 +96,25 @@ class HttpUrlConnectionTransport : EpicTransport {
 /**
  * A team size the game knows, and its player count.
  *
- * The links data lists Solo, Duo, Trio and Squad. A mode offers only the sizes its
- * own data has a code for; a target with no team size offers none.
+ * The links data lists Solo, Duo, Trio and Squad, and Blitz Royale adds Six Stack.
+ * A mode offers only the sizes its own data has a code for; a target with no team
+ * size offers none.
  */
 enum class TeamSize(val key: String, val players: Int, val spoken: String) {
     SOLO("solo", 1, "Solo, one player"),
     DUO("duo", 2, "Duo, two players"),
     TRIO("trio", 3, "Trio, three players"),
-    SQUAD("squad", 4, "Squads, four players");
+    SQUAD("squad", 4, "Squads, four players"),
+    SIX_STACK("stack", 6, "Six Stack, six players");
 
-    /** The word on the button: `Solo`, `Duo`, `Trio`, `Squads`. Never a letter. */
+    /** The word on the button: `Solo`, `Duo`, `Trio`, `Squads`, `Six Stack`. Never a letter. */
     val label: String
         get() = when (this) {
             SOLO -> "Solo"
             DUO -> "Duo"
             TRIO -> "Trio"
             SQUAD -> "Squads"
+            SIX_STACK -> "Six Stack"
         }
 
     companion object {
