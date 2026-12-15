@@ -63,28 +63,27 @@ internal fun SettingsRoot(state: AppState, actions: ShellActions) {
         return
     }
     var extra by remember { mutableStateOf("") }
-    when {
-        extra == MODE_SCREEN && state.settingsPane == SettingsPane.CHOICE ->
-            SettingsSubScreen("Your mode", onBack = { extra = "" }) { ModeTab(state, actions) }
-
-        extra == ACCOUNT_SCREEN && state.settingsPane == SettingsPane.CHOICE ->
+    when (state.settingsPane) {
+        SettingsPane.MODE ->
+            SettingsSubScreen("Your mode", onBack = { actions.openSettings(SettingsPane.CHOICE) }) {
+                ModeTab(state, actions)
+            }
+        SettingsPane.APP -> AppSettingsTab(state, actions)
+        SettingsPane.LOG -> LogScreen(onBack = { actions.openSettings(SettingsPane.CHOICE) })
+        SettingsPane.FORTNITE -> FortniteSettingsTab(state, actions)
+        SettingsPane.CHOICE -> if (extra == ACCOUNT_SCREEN) {
             SettingsSubScreen("Account", onBack = { extra = "" }) { AccountTab(state, actions) }
-
-        else -> when (state.settingsPane) {
-            SettingsPane.APP -> AppSettingsTab(state, actions)
-            SettingsPane.LOG -> LogScreen(onBack = { actions.openSettings(SettingsPane.CHOICE) })
-            SettingsPane.FORTNITE -> FortniteSettingsTab(state, actions)
-            SettingsPane.CHOICE -> SettingsChoiceTab(
+        } else {
+            SettingsChoiceTab(
                 actions = actions,
                 signInLine = state.signInLine,
-                onMode = { extra = MODE_SCREEN },
+                onMode = { actions.openMode() },
                 onAccount = { extra = ACCOUNT_SCREEN }
             )
         }
     }
 }
 
-private const val MODE_SCREEN = "mode"
 private const val ACCOUNT_SCREEN = "account"
 
 @Composable

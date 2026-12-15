@@ -9,8 +9,8 @@ import java.util.Locale
 /**
  * The two play types Fortnite shows under each game: Build and Zero Build.
  *
- * Ranked is not a play type of its own and not a row: it is a switch inside the
- * chosen play type, and it changes the code a team row sends.
+ * Ranked is not a play type of its own and not a row: it is one switch for the
+ * whole mode, above the team sizes, and it changes the code a team row sends.
  */
 enum class BattleRoyaleMode(val label: String) {
     BUILD("Build"),
@@ -19,8 +19,8 @@ enum class BattleRoyaleMode(val label: String) {
 
 /**
  * One team row: a game, a play type and a team size, with the code that starts
- * it. A Reload row also names the live map, and a row whose Ranked switch is on
- * carries the ranked code.
+ * it. A Reload row also names the live map, and when the mode's Ranked switch is
+ * on the row sends the ranked code for the same mode and team size.
  */
 data class BattleRoyalePair internal constructor(
     val mode: BattleRoyaleMode,
@@ -42,18 +42,9 @@ data class BattleRoyalePair internal constructor(
     /** The word on the row: `Solo`, `Duo`, `Trio`, `Squad` or `Six Stack`. */
     val label: String get() = BattleRoyale.teamWord(team)
 
-    /**
-     * Said for one team row: only what the row is, then what a tap does. When
-     * the links answer no ranked code for it, the row also says so.
-     */
+    /** Said for one team row: only what the row is, then what a tap does. */
     val spoken: String
-        get() {
-            val base = "$label. Choose this to start it."
-            if (ranked) return base
-            val twin = BattleRoyale.rankedTwin(this) ?: return base + " " +
-                BattleRoyale.rankedNotAvailable(mode, team) + "."
-            return base
-        }
+        get() = "$label. Choose this to start it."
 }
 
 /**
@@ -62,8 +53,8 @@ data class BattleRoyalePair internal constructor(
  *
  * The order is fixed. The games come first: Battle Royale, then Reload, then
  * Blitz Royale. Reload asks its live map next; the other two have no map step.
- * Then Build and Zero Build, then the team sizes. Ranked is a switch inside the
- * chosen play type, never a row.
+ * Then Build and Zero Build, then the team sizes. Ranked is one switch for the
+ * whole mode, above the team sizes, never a row.
  *
  * Every row and every code comes from the last links read, or from Reload's live
  * slot. A ranked row is built only for a combination the links answer a ranked
@@ -166,30 +157,66 @@ object BattleRoyale {
      * another play type.
      */
     fun forSwitch(row: BattleRoyalePair, ranked: Boolean): BattleRoyalePair {
-        if (!ranked) {
-            if (!row.ranked) return row
+        val normal = if (!row.ranked) {
+            row
+        } else {
             val key = keyOf(row)
-            return rows.firstOrNull { keyOf(it) == key } ?: row
+            rows.firstOrNull { keyOf(it) == key } ?: row
         }
-        return rankedTwin(row) ?: forSwitch(row, false)
+        if (!ranked) return normal
+        return rankedTwin(normal) ?: normal
     }
+
+    /** True when the live links answer a ranked code for this game and play type. */
+    fun rankedAvailable(game: String, mode: BattleRoyaleMode): Boolean =
+        rankedPairs.any { it.game == game && it.mode == mode }
 
     /** The line said for a combination that has no ranked code. */
     fun rankedNotAvailable(mode: BattleRoyaleMode, team: TeamSize): String =
         "Ranked is not available for ${mode.label} ${teamWord(team)}"
 
     /**
-     * Flip the Ranked switch of one row and say the new code's whole name, or why
-     * there is no ranked code. With no ranked code the switch stays off and the
-     * normal code stays in use.
+     * The line said when the mode's Ranked switch changes: the game, the live map
+     * for Reload, the play type, Squad and `Ranked` when it is on.
+     */
+    fun modeToggleLine(game: String, mode: BattleRoyaleMode): String {
+        val last = rowsFor(game, mode).lastOrNull() ?: return ""
+        val parts = mutableListOf(gameName(game))
+        if (game == GAME_RELOAD) {
+            val map = BattleRoyaleModes.liveReload()?.slot?.map.orEmpty()
+            if (map.isNotBlank()) parts += map
+        }
+        parts += mode.label
+        parts += last.label
+        if (RankedChoice.isOn(game, mode)) parts += "Ranked"
+        return parts.filter { it.isNotBlank() }.joinToString(", ")
+    }
+
+    /**
+     * Flip the Ranked switch of one mode and say its new short line. The switch
+     * covers every team size of that game and play type. A mode with no ranked
+     * code at all has no switch to flip.
      */
     fun flipRanked(row: BattleRoyalePair): String {
-        val twin = rankedTwin(row)
-            ?: return rankedNotAvailable(row.mode, row.team) + "."
         val normal = forSwitch(row, false)
-        val on = !RankedChoice.isOn(normal)
-        RankedChoice.set(normal, on)
-        return if (on) twin.title else normal.title
+        if (!rankedAvailable(normal.game, normal.mode)) {
+            return rankedNotAvailable(normal.mode, normal.team) + "."
+        }
+        val on = !RankedChoice.isOn(normal.game, normal.mode)
+        RankedChoice.set(normal.game, normal.mode, on)
+        return modeToggleLine(normal.game, normal.mode)
+    }
+
+    /** The pair a tap on a team row sends, and the sentence when Ranked is missing. */
+    fun pick(row: BattleRoyalePair): RankedPick {
+        val normal = forSwitch(row, false)
+        if (!RankedChoice.isOn(normal.game, normal.mode)) return RankedPick(normal)
+        val twin = rankedTwin(normal)
+            ?: return RankedPick(
+                normal,
+                rankedNotAvailable(normal.mode, normal.team) + "."
+            )
+        return RankedPick(twin)
     }
 
     /** The play types one game has rows for, in his order. Blitz Royale answers Zero Build only. */
@@ -342,6 +369,8 @@ enum class ModeStep { ROOT, GAMES, MAPS, TYPES, TEAMS }
  * Build and Zero Build, then the team sizes. [back] goes one step up and never
  * past the top, so the Back row is never a dead end.
  */
+data class RankedPick(val pair: BattleRoyalePair, val sentence: String? = null)
+
 data class ModeNav(
     val step: ModeStep = ModeStep.ROOT,
     val game: String = "",
@@ -434,38 +463,25 @@ sealed class ModeRow {
     /** `Build` or `Zero Build`. Ranked is a switch inside it, never a row. */
     data class PlayTypeRow(val mode: BattleRoyaleMode) : ModeRow()
 
-    /** One team size of one mode, with the switch that picks its ranked code. */
+    /** One team size of one mode. Ranked is the one switch above the team sizes. */
     data class TeamRow(val pair: BattleRoyalePair) : ModeRow()
 
     /** The one row that goes a step back. */
     data object Back : ModeRow()
-
-    /** A Creative panel heading, with the number of rows under it. */
-    data class PanelHeading(val heading: String, val count: Int) : ModeRow()
-
-    /** One Creative row, exactly as the list already shows it. */
-    data class Creative(val row: DiscoverRow) : ModeRow()
 }
 
 /**
  * The rows of the Mode tab for one step.
  *
- * The top step is the Battle Royale entry first, then Fortnite's own panels, in
- * Epic's order, with every Creative row in its own place. The steps under it
- * hold one level of the Battle Royale family each, in his order: the games, then
- * Reload's live map only, then the play types, then the team sizes. Every one of
- * them ends in one Back row, so a screen reader can always go up one step.
+ * The top step is the one Battle Royale entry. The steps under it hold one level
+ * of the Battle Royale family each, in his order: the games, then Reload's live
+ * map only, then the play types, then the team sizes. Every one of them ends in
+ * one Back row, so a screen reader can always go up one step.
  */
 object ModeList {
 
-    fun rows(nav: ModeNav, panels: List<DiscoverPanel>): List<ModeRow> = when (nav.step) {
-        ModeStep.ROOT -> buildList {
-            add(ModeRow.BattleRoyaleEntry)
-            for (panel in panels) {
-                add(ModeRow.PanelHeading(panel.heading, panel.rows.size))
-                panel.rows.forEach { add(ModeRow.Creative(it)) }
-            }
-        }
+    fun rows(nav: ModeNav): List<ModeRow> = when (nav.step) {
+        ModeStep.ROOT -> listOf(ModeRow.BattleRoyaleEntry)
 
         ModeStep.GAMES -> buildList {
             BattleRoyale.games.forEach { (key, name) -> add(ModeRow.GameRow(key, name)) }

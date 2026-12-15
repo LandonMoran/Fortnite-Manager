@@ -43,7 +43,7 @@ import com.fortnitecloudsync.data.TeamSize
 @Composable
 internal fun ModeTab(state: AppState, actions: ShellActions) {
     // One read when the screen opens. The Refresh button does the next one.
-    LaunchedEffect(Unit) { actions.loadDiscover() }
+    LaunchedEffect(Unit) { actions.loadModes() }
     Column(modifier = Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = state.searchQuery,
@@ -134,8 +134,8 @@ internal fun ModeTab(state: AppState, actions: ShellActions) {
             return
         }
 
-        // Fortnite's own Discover page, loaded once when this screen opens.
-        DiscoverPanels(state, actions)
+        // The live links mode list, loaded once when this screen opens.
+        ModeListScreen(state, actions)
     }
 }
 
@@ -202,8 +202,8 @@ internal fun TeamSizeDialog(
  * The one Fill switch, drawn as a row: the label, the state, and the switch.
  *
  * The switch's own spoken description says what on does and what off does, so he
- * hears the island rule before he changes anything. The label and the state are
- * cleared for TalkBack, so the sentence is not read twice.
+ * hears the rule before he changes anything. The label and the state are cleared
+ * for TalkBack, so the sentence is not read twice.
  */
 @Composable
 internal fun FillSwitchRow(
@@ -244,9 +244,9 @@ internal fun FillSwitchRow(
 /**
  * The fill question, as the same single switch.
  *
- * One control, not two buttons: turning it on fills the squad and makes a
- * Creative island public, and turning it off does the opposite. The switch's
- * description says both, so no option name is ever spoken.
+ * One control, not two buttons: turning it on fills the squad, and turning it
+ * off keeps the squad to his party. The switch's description says both, so no
+ * option name is ever spoken.
  */
 @Composable
 internal fun FillDialog(
@@ -281,64 +281,6 @@ internal fun FillDialog(
                     contentDescription = "Keep my current fill. Nothing changes."
                 }
             ) { Text("Keep my current fill") }
-        }
-    )
-}
-
-/**
- * The island's own question: private, or public. An island has no fill, and these
- * two states are the only ones it has.
- */
-@Composable
-internal fun IslandPrivacyDialog(
-    name: String,
-    onPick: (Boolean) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val question = "Private or public?"
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                name,
-                modifier = Modifier.semantics {
-                    contentDescription = "$name. $question"
-                    liveRegion = LiveRegionMode.Assertive
-                }
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // The title node already says the question, as a live region.
-                // The drawn copy is cleared, so TalkBack says it once.
-                Text(
-                    question,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.clearAndSetSemantics { }
-                )
-                OutlinedButton(
-                    onClick = { onPick(false) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .semantics { contentDescription = "Private. Only your party can join." }
-                ) { Text("Private", fontSize = 18.sp) }
-                Button(
-                    onClick = { onPick(true) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .semantics { contentDescription = "Public. Anyone can join your party." }
-                ) { Text("Public", fontSize = 18.sp) }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.semantics {
-                    contentDescription = "Stop this change. Nothing is sent."
-                }
-            ) { Text("Stop") }
         }
     )
 }

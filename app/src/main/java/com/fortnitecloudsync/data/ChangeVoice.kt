@@ -11,10 +11,7 @@ package com.fortnitecloudsync.data
  */
 object ChangeVoice {
 
-    /**
-     * Which kind of target he picked, said before the controls:
-     * `Zero Build, a playlist.` or `Star Wars Droid Tycoon, a Creative island.`
-     */
+    /** The kind of target he picked, said before the controls: `Zero Build, a playlist.` */
     fun kind(name: String, kind: TargetKind): String = sentence("$name, ${kind.spoken}")
 
     /**
@@ -94,12 +91,6 @@ object ChangeVoice {
     /** The party could not be read back after a change. */
     fun unconfirmed(): String =
         sentence("The change is not confirmed. The party could not be read back")
-
-    /** An island made private. Only the party can join it. */
-    fun islandPrivate(): String = "Island private: only your party can join."
-
-    /** An island made public. */
-    fun islandPublic(): String = "Island public: anyone can join your party."
 
     /**
      * `, fill on`, `, no fill`, or `, fill not known`. Nothing at all only when the

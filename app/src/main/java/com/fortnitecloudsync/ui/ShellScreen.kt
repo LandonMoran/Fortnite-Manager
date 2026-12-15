@@ -38,14 +38,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fortnitecloud.discovery.ModeResult
-import com.fortnitecloudsync.data.BattleRoyalePair
+import com.fortnitecloudsync.data.BattleRoyaleMode
 import com.fortnitecloudsync.data.ChangeStep
 import com.fortnitecloudsync.data.CountdownSetting
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.LockerActions
 import com.fortnitecloudsync.data.LockerUiState
 import com.fortnitecloudsync.data.PassesActions
-import com.fortnitecloudsync.data.DiscoverRow
 import com.fortnitecloudsync.data.PassesUiState
 import com.fortnitecloudsync.data.PlayMode
 import com.fortnitecloudsync.data.PresenceController
@@ -79,21 +78,21 @@ data class ShellActions(
     val choosePrivacy: (Boolean) -> Unit = {},
     val keepPrivacy: () -> Unit = {},
     val cancelChange: () -> Unit = {},
-    /** The Party tab's own fill buttons, and the island privacy pair. */
+    /** The Party tab's own fill buttons. */
     val fill: (Fill) -> Unit = {},
-    val islandPrivate: (Boolean) -> Unit = {},
     val confirmSwitch: () -> Unit = {},
     val cancelSwitch: () -> Unit = {},
     val search: (String) -> Unit = {},
     val searchLive: () -> Unit = {},
     val switchResult: (ModeResult) -> Unit = {},
-    val loadDiscover: () -> Unit = {},
-    val refreshDiscover: () -> Unit = {},
-    val switchDiscover: (DiscoverRow) -> Unit = {},
+    val loadModes: () -> Unit = {},
+    val refreshModes: () -> Unit = {},
     /** One tap on a Battle Royale team size: start that pair's own code. */
-    val startPair: (BattleRoyalePair) -> Unit = {},
-    /** Flip the Ranked switch of one team row: the next tap sends the other code. */
-    val toggleRanked: (BattleRoyalePair) -> Unit = {},
+    val startPair: (com.fortnitecloudsync.data.BattleRoyalePair) -> Unit = {},
+    /** Flip the one Ranked switch of a game and play type: the next tap sends the other code. */
+    val toggleRanked: (String, BattleRoyaleMode) -> Unit = { _, _ -> },
+    /** Open the live mode list under Settings from Home. */
+    val openMode: () -> Unit = {},
     val acceptInvite: (PartyInvite) -> Unit = {},
     val declineInvite: (PartyInvite) -> Unit = {},
     val acceptRequest: (PartyJoinRequest) -> Unit = {},
@@ -254,14 +253,9 @@ fun ShellScreen(
     }
 
     // The change's own questions, one tap each. A solo target has no fill step, so
-    // it goes straight to privacy. An island asks privacy only, and never fill.
+    // it goes straight to privacy.
     state.shell.pendingChange?.let { pending ->
         when {
-            pending.target.isIsland -> IslandPrivacyDialog(
-                name = pending.target.name,
-                onPick = actions.choosePrivacy,
-                onDismiss = actions.cancelChange
-            )
             pending.step == ChangeStep.FILL -> FillDialog(
                 mode = pending.spoken,
                 onPick = actions.chooseFill,

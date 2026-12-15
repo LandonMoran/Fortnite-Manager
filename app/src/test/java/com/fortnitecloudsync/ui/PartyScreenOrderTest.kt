@@ -12,9 +12,8 @@ import java.io.File
  *
  * He is blind and reads one thing at a time, so the order of the sections is the
  * order he hears: the friends and the invitations first, the search box under the
- * friends, and the people, the requests and the chat after them. The old island
- * privacy section and the old two-button fill pair are gone: fill is the one
- * switch on Home now.
+ * friends, and the people, the requests and the chat after them. The old two-button
+ * fill pair is gone: fill is the one switch on Home now.
  *
  * The test reads the real screen files, so it checks what ships.
  */
@@ -49,14 +48,6 @@ class PartyScreenOrderTest {
         val rows = indexOf(chat, "items(state.friendResults")
         val box = indexOf(chat, "Search your friends")
         assertTrue("the search box must be under the list: $rows < $box", rows < box)
-    }
-
-    @Test
-    fun the_old_island_privacy_section_is_gone() {
-        assertFalse(tab.contains("\"Creative island privacy\""))
-        assertFalse(tab.contains("\"Island private\""))
-        assertFalse(tab.contains("\"Island public\""))
-        assertFalse(tab.contains("actions.islandPrivate("))
     }
 
     @Test

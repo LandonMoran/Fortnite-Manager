@@ -1,6 +1,6 @@
 package com.fortnitecloudsync.data
 
-import com.fortnitecloud.discovery.SurfaceEntry
+import com.fortnitecloud.discovery.ModeResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,11 +8,10 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The mode picker holds no mode of its own.
+ * The mode list holds no mode of its own.
  *
- * He asked for this in his own words: "it has a preset list of modes when it
- * shouldn't have any presets". Every row he hears is one Fortnite's Discover reply
- * sent, and a reply that brings no row brings no list at all.
+ * Every row he hears is one the live links read sent, and a reply that brings no
+ * row brings no list at all.
  */
 class ModePickerNoPresetsTest {
 
@@ -35,15 +34,11 @@ class ModePickerNoPresetsTest {
 
     @Test
     fun the_mode_list_files_hold_no_preset_code_or_mode_name() {
-        // Battle Royale is the one exception, and it lives in its own table in
-        // DiscoverList.kt: Epic merged it into one entry and does not send it in the
-        // Discover reply, so the app has to hold its eight pair codes. Every other
-        // file here holds no code of its own.
         val files = listOf(
-            "com/fortnitecloudsync/data/DiscoverFeed.kt",
+            "com/fortnitecloudsync/data/ModeFeed.kt",
             "com/fortnitecloudsync/data/ModeSwitch.kt",
             "com/fortnitecloudsync/data/ShellTabs.kt",
-            "com/fortnitecloudsync/ui/ModeDiscoverList.kt",
+            "com/fortnitecloudsync/ui/ModeListScreen.kt",
             "com/fortnitecloudsync/ui/ModeTabScreen.kt",
             "com/fortnitecloudsync/ui/HomeScreen.kt"
         )
@@ -87,33 +82,27 @@ class ModePickerNoPresetsTest {
     }
 
     @Test
-    fun a_row_with_no_name_from_epic_says_it_has_no_name() {
-        // `playlist_nobuildbr_solo` is Zero Build in the real game. No reply named
-        // it here, so the row must not borrow that name from anywhere.
-        val entries = listOf(
-            SurfaceEntry("Playlist", "Playlists", "playlist_nobuildbr_solo", 900)
+    fun a_search_result_with_no_name_from_epic_says_it_has_no_name() {
+        val row = searchRow(
+            ModeResult(code = "playlist_nobuildbr_solo", title = "")
         )
 
-        val row = DiscoverList.panels(entries).single().rows.single()
-
-        assertEquals(DiscoverList.UNNAMED_ROW, row.title)
-        assertFalse("the app filled in a name", row.spoken.contains("Zero Build"))
+        assertEquals(UNNAMED_ROW, row.title)
+        assertFalse("the app filled in a name", row.title.contains("Zero Build"))
     }
 
     @Test
-    fun an_empty_reply_draws_no_row_and_a_failed_one_speaks() {
-        assertTrue(DiscoverList.panels(emptyList()).isEmpty())
+    fun the_failed_sentences_are_one_plain_line_and_offer_the_read_again() {
+        val line = ModeFeed.FAILED_SENTENCE
 
-        val failed = afterFailedRefresh(emptyList())
-        assertTrue("a failed read drew a row", failed.panels.isEmpty())
-        assertEquals(DiscoverList.FAILED_SENTENCE, failed.note)
-        assertTrue(failed.note, failed.note.contains(DiscoverList.TRY_AGAIN))
+        assertTrue("says the live list could not be loaded", line.contains("could not be loaded"))
+        assertTrue("says what he can do next: $line", line.contains(ModeFeed.TRY_AGAIN))
+        assertFalse("no status code: $line", line.contains("HTTP"))
+        assertFalse("no raw code: $line", line.contains("playlist_"))
+        assertFalse("no promise of an app list: $line", line.contains("own modes"))
 
-        val kept = listOf(
-            DiscoverPanel("Playlists", listOf(DiscoverRow("playlist_x", "Listed", 10)))
-        )
-        val afterKept = afterFailedRefresh(kept)
-        assertEquals(kept, afterKept.panels)
-        assertEquals(DiscoverList.REFRESH_FAILED_SENTENCE, afterKept.note)
+        val refresh = ModeFeed.REFRESH_FAILED_SENTENCE
+        assertTrue("says the list from before stays: $refresh", refresh.contains("stays"))
+        assertFalse("does not promise the app's own modes", refresh.contains("own modes"))
     }
 }

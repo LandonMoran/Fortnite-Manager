@@ -1,7 +1,8 @@
 package com.fortnitecloudsync.ui
 
 import com.fortnitecloud.discovery.ModeResult
-import com.fortnitecloudsync.data.DiscoverList
+import com.fortnitecloudsync.data.UNNAMED_ROW
+import com.fortnitecloudsync.data.searchRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,24 +16,24 @@ class SearchRowTruthTest {
 
     @Test
     fun a_search_result_with_no_title_is_not_named_from_its_code() {
-        val row = discoverSearchRow(ModeResult(code = "playlist_unknownthing_nobuildbrsolo", title = ""))
+        val row = searchRow(ModeResult(code = "playlist_unknownthing_nobuildbrsolo", title = ""))
 
-        assertEquals(DiscoverList.UNNAMED_ROW, row.title)
+        assertEquals(UNNAMED_ROW, row.title)
         assertEquals("playlist_unknownthing_nobuildbrsolo", row.code)
-        assertFalse("the mnemonic was read out: ${row.spoken}", row.spoken.contains("unknownthing"))
-        assertFalse("a file name was read out: ${row.spoken}", row.spoken.contains('_'))
+        assertFalse("the mnemonic was read out: ${row.title}", row.title.contains("unknownthing"))
+        assertFalse("a file name was read out: ${row.title}", row.title.contains('_'))
     }
 
     @Test
     fun a_title_of_spaces_is_no_title_either() {
-        val row = discoverSearchRow(ModeResult(code = "playlist_unknownthing_solo", title = "   "))
+        val row = searchRow(ModeResult(code = "playlist_unknownthing_solo", title = "   "))
 
-        assertEquals(DiscoverList.UNNAMED_ROW, row.title)
+        assertEquals(UNNAMED_ROW, row.title)
     }
 
     @Test
-    fun a_real_title_is_kept_with_its_count_and_team_size() {
-        val row = discoverSearchRow(
+    fun a_real_title_is_kept_with_its_team_size() {
+        val row = searchRow(
             ModeResult(
                 code = "playlist_forbiddenfruitnobuildbrsolo",
                 title = "Blitz Royale",
@@ -43,6 +44,6 @@ class SearchRowTruthTest {
 
         assertEquals("Blitz Royale", row.title)
         assertEquals(1, row.teamSize)
-        assertTrue(row.spoken.startsWith("Blitz Royale"))
+        assertTrue(row.teams.contains(com.fortnitecloudsync.data.TeamSize.SOLO))
     }
 }

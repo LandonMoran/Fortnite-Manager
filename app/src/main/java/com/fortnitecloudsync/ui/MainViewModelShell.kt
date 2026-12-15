@@ -19,22 +19,18 @@ import com.fortnitecloudsync.data.ChangeRequest
 import com.fortnitecloudsync.data.ChangeTarget
 import com.fortnitecloudsync.data.ChangeVoice
 import com.fortnitecloudsync.data.CloudStorageRepository
-import com.fortnitecloudsync.data.DiscoverFeed
-import com.fortnitecloudsync.data.DiscoverList
-import com.fortnitecloudsync.data.DiscoverRow
-import com.fortnitecloudsync.data.DiscoverTap
-import com.fortnitecloudsync.data.afterFailedRefresh
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
 import com.fortnitecloudsync.data.Joinability
-import com.fortnitecloudsync.data.DiscoverNames
-import com.fortnitecloudsync.data.DiscoverVersion
-import com.fortnitecloudsync.data.DiscoverVersions
-import com.fortnitecloudsync.data.LauncherClient
+import com.fortnitecloudsync.data.ModeFeed
+import com.fortnitecloudsync.data.SearchRow
 import com.fortnitecloudsync.data.TargetKind
 import com.fortnitecloudsync.data.ModeChange
+import com.fortnitecloudsync.data.ModeNames
 import com.fortnitecloudsync.data.ModeSwitch
+import com.fortnitecloudsync.data.searchRow
+import com.fortnitecloudsync.data.startTeam
 import com.fortnitecloudsync.data.PartyChanges
 import com.fortnitecloudsync.data.PartyFill
 import com.fortnitecloudsync.data.PartyNow
@@ -58,7 +54,6 @@ import com.fortnitecloudsync.data.token.SignInProof
 import com.fortnitecloudsync.data.model.FortniteSetting
 import com.fortnitecloudsync.data.model.SettingsGroup
 import com.fortnitecloudsync.data.model.SettingsTab
-import com.fortnitecloud.discovery.DiscoverySignInException
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.ModeSearch
 import com.fortnitecloud.discovery.UrlConnectionTransport as DiscoveryTransport
@@ -138,27 +133,16 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         _state.value = _state.value.copy(shell = _state.value.shell.withFill(fill))
     }
 
-    /**
-     * Privacy was answered: send the change now, in his order. On an island the
-     * answer is the island's own state: private, or public.
-     */
+    /** Privacy was answered: send the change now, in his order. */
     fun choosePrivacy(open: Boolean) {
         val pending = _state.value.shell.pendingChange ?: return
         _state.value = _state.value.copy(shell = _state.value.shell.stopChange())
-        if (pending.target.isIsland) {
-            runIslandChange(pending.target, private = !open)
-        } else {
-            runChange(pending, if (open) Joinability.OPEN else Joinability.INVITE_ONLY)
-        }
+        runChange(pending, if (open) Joinability.OPEN else Joinability.INVITE_ONLY)
     }
 
-    /**
-     * Privacy was left alone: send the change without touching privacy. An island
-     * always has a privacy state, so it has no such answer and nothing is sent.
-     */
+    /** Privacy was left alone: send the change without touching privacy. */
     fun keepPrivacy() {
         val pending = _state.value.shell.pendingChange ?: return
-        if (pending.target.isIsland) return
         _state.value = _state.value.copy(shell = _state.value.shell.stopChange())
         runChange(pending, null)
     }
@@ -328,55 +312,6 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     }
 
     /**
-     * A Creative island, in its own steps: the island is started, then its privacy
-     * is written, and the words are the island's two states. No fill is asked or
-     * sent: an island has no fill.
-     */
-    internal fun runIslandChange(target: ChangeTarget, private: Boolean) {
-        if (!changeGate.begin()) {
-            speak(ChangeGate.LOADING)
-            return
-        }
-        launchWithLoading {
-            try {
-                val account = Session.accountId() ?: return@launchWithLoading
-                // The invite permission is read before anything is sent, so a
-                // missing value stops the change instead of overwriting it.
-                val invite = invitePermission ?: readInvitePermission(account)
-                if (invite == null) {
-                    speak(PartyPrivacy.INVITE_NOT_READ)
-                    return@launchWithLoading
-                }
-                val report = withContext(Dispatchers.IO) {
-                    ModeSwitch(
-                        tokenProvider = { Session.launchToken() },
-                        failure = { Session.launchFailureSentence() }
-                    ).startCreativeIsland(target.code.orEmpty(), target.name)
-                }
-                logDetail("Island ${target.code}: ${report.detail}")
-                speak(report.spoken)
-                if (!report.ok) return@launchWithLoading
-                val join = if (private) Joinability.INVITE_ONLY else Joinability.OPEN
-                val privacy = withContext(Dispatchers.IO) {
-                    PartyPrivacy({ Session.epicToken() }, { account })
-                        .set(join, invite)
-                }
-                speak(
-                    if (privacy.ok) {
-                        if (private) ChangeVoice.islandPrivate() else ChangeVoice.islandPublic()
-                    } else {
-                        privacy.spoken
-                    }
-                )
-                if (settings.vibrateOnSwitch) vibrate()
-                afterModeSwitch()
-            } finally {
-                changeGate.end()
-            }
-        }
-    }
-
-    /**
      * Read the party back after a change. Up to four reads, because the client
      * writes its new record a moment after the launch link reaches it.
      */
@@ -416,9 +351,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
     }
 
-    /** One tap on a search result: the same steps as a Discover row. */
+    /** One tap on a search result: the same steps as a live mode row. */
     fun switchToResult(result: ModeResult) {
-        openTarget(discoverSearchRow(result))
+        openTarget(searchRow(result))
     }
 
     internal suspend fun afterModeSwitch() {
@@ -441,55 +376,25 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         _state.value = _state.value.copy(searchResults = emptyList(), searchBusy = false, searchQuery = query)
     }
 
-    /** Ask Epic for live matches, with their player counts. Typing stays offline. */
+    /** Ask Epic for live matches by name, with their player counts. Typing stays offline. */
     fun searchLive() {
         val query = _state.value.searchQuery.trim()
         if (query.isBlank()) return
         val account = Session.accountId()
         val token = Session.epicToken().orEmpty()
-        // A typed code needs a signed-in account and a discovery token. Nothing is
-        // sent with no auth, and the code case says the one sentence for it.
-        if (account == null || token.isBlank()) {
-            if (ModeSearch.looksLikeCode(query)) speak(DiscoverySignInException.LOOKUP)
-            return
-        }
+        if (account == null || token.isBlank()) return
         _state.value = _state.value.copy(searchBusy = true)
         viewModelScope.launch {
             val attempt = withContext(Dispatchers.IO) {
                 runCatching {
-                    val transport = DiscoveryTransport()
-                    // A typed code needs the discovery token for its player count.
-                    // The app asks for one first, so a lookup never goes out with
-                    // no auth; when Epic gives none, nothing is sent and one
-                    // sentence says why.
-                    val discoveryToken = if (ModeSearch.looksLikeCode(query)) {
-                        // The stored version first, then the launcher. There is no
-                        // seed version inside the app.
-                        val version = DiscoverVersion.read()
-                            ?: LauncherClient(transport).liveVersion()
-                        val branch = version?.let { DiscoverVersions.tokenBranchOf(it) }
-                        if (branch == null) {
-                            ""
-                        } else {
-                            ModeSearch(transport, token, "", account)
-                                .fetchDiscoveryAccessToken(branch)
-                        }
-                    } else {
-                        ""
-                    }
-                    ModeSearch(transport, token, discoveryToken, account).search(query)
+                    ModeSearch(DiscoveryTransport(), token, account).search(query)
                 }
             }
             if (_state.value.searchQuery.trim() != query) return@launch
             val live = attempt.getOrNull()
             if (live == null) {
                 _state.value = _state.value.copy(searchBusy = false)
-                // A missing discovery token has its own sentence; every other
-                // failure keeps the line the tab had before.
-                speak(
-                    (attempt.exceptionOrNull() as? DiscoverySignInException)?.sentence
-                        ?: "Live search is not available. Showing your modes."
-                )
+                speak("Live search is not available. Showing your modes.")
             } else {
                 _state.value = _state.value.copy(searchResults = live, searchBusy = false)
             }
@@ -499,100 +404,90 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     // The Mode screen's live list -----------------------------------------------
 
     /**
-     * The Mode screen opened. One read of Fortnite's Discover page, unless it was
-     * already read; a list that came back empty is tried again on the next open.
+     * The Mode screen opened. One read of the links API, unless it was already
+     * read; a list that came back empty is tried again on the next open.
      */
-    fun loadDiscover() {
+    fun loadModes() {
         val current = _state.value
-        if (current.discoverLoading) return
-        if (current.discoverLoaded && current.discoverPanels.isNotEmpty()) return
-        refreshDiscover()
+        if (current.modeListLoading) return
+        if (current.modeListLoaded && BattleRoyale.rows.isNotEmpty()) return
+        refreshModes()
     }
 
     /** He pressed Refresh. Always asks Epic, once. */
-    fun refreshDiscover() {
-        if (_state.value.discoverLoading) return
-        _state.value = _state.value.copy(discoverLoading = true)
+    fun refreshModes() {
+        if (_state.value.modeListLoading) return
+        _state.value = _state.value.copy(modeListLoading = true)
         viewModelScope.launch {
-            val feed = DiscoverFeed(
-                tokenProvider = { Session.epicToken() },
-                accountId = { Session.accountId() }
-            )
+            val feed = ModeFeed(tokenProvider = { Session.epicToken() })
             val attempt = withContext(Dispatchers.IO) {
                 runCatching { feed.load() }
             }
-            val panels = attempt.getOrNull().orEmpty()
-            if (panels.isEmpty()) {
+            val pairs = attempt.getOrNull().orEmpty()
+            if (pairs.isEmpty()) {
                 // A failed refresh keeps the good list from before, and the
-                // sentence says which of the two it is. With no list at all the
-                // screen shows no row and offers Try again.
-                val kept = afterFailedRefresh(_state.value.discoverPanels)
-                // What stopped the read, in one sentence he can act on: a refused
-                // sign-in, a refused game version, a missing list, or no answer.
-                val reason = when (val error = attempt.exceptionOrNull()) {
-                    is com.fortnitecloud.discovery.DiscoveryHttpException -> error.message
-                    is com.fortnitecloud.discovery.DiscoveryFailure -> error.message
-                    is com.fortnitecloudsync.data.token.TokenRepair.StillRefused -> error.message
-                    else -> null
+                // sentence says which of the two it is.
+                val hadList = BattleRoyale.rows.isNotEmpty()
+                val note = if (hadList) {
+                    ModeFeed.REFRESH_FAILED_SENTENCE
+                } else {
+                    val reason = when (val error = attempt.exceptionOrNull()) {
+                        is com.fortnitecloud.discovery.DiscoveryHttpException -> error.message
+                        is com.fortnitecloud.discovery.DiscoveryFailure -> error.message
+                        is com.fortnitecloudsync.data.token.TokenRepair.StillRefused -> error.message
+                        else -> null
+                    }
+                    reason ?: ModeFeed.FAILED_SENTENCE
                 }
-                log(kept.note)
+                log(note)
                 _state.value = _state.value.copy(
-                    discoverPanels = kept.panels,
-                    discoverLoading = false,
-                    discoverLoaded = true,
-                    discoverNote = if (kept.panels.isEmpty()) reason ?: kept.note else kept.note
+                    modeListLoading = false,
+                    modeListLoaded = hadList,
+                    modeListNote = note
                 )
             } else {
-                // Keep each code with the name Epic gave it, so the party line can
-                // name its own code without a list typed in here.
-                DiscoverNames.remember(panels)
                 _state.value = _state.value.copy(
-                    discoverPanels = panels,
-                    discoverLoading = false,
-                    discoverLoaded = true,
-                    discoverNote = ""
+                    modeListLoading = false,
+                    modeListLoaded = true,
+                    modeListNote = ""
                 )
-                log(
-                    "Fortnite's live mode list is loaded. Version " +
-                        "${feed.versionUsed ?: "unknown"} (${feed.branchSource.spoken})."
-                )
+                log("Fortnite's live mode list is loaded.")
             }
         }
-    }
-
-    /**
-     * One tap on a Discover row. The kind is said before the controls, and the kind
-     * decides the steps: a playlist asks its team size, fill and privacy; a Creative
-     * island asks privacy only, and never fill.
-     */
-    fun switchToDiscover(row: DiscoverRow) {
-        openTarget(row)
     }
 
     /**
      * One tap on a Battle Royale team size.
      *
      * The pair names its own playlist code and its own team size, so no team-size
-     * question is asked and Fill and privacy are left as they are. The code goes on
-     * the launch link, and then the party record is read back for that same code:
-     * the change is only said to have taken when the party itself carries it.
+     * question is asked and Fill and privacy are left as they are. The mode's one
+     * Ranked switch chooses between the normal code and the ranked code for the
+     * same game, map, play type and team size. With Ranked on and no ranked code
+     * for that team size, the normal code is sent and the sentence says why.
      */
     fun startBattleRoyale(pair: BattleRoyalePair) {
         if (!changeGate.begin()) {
             speak(ChangeGate.LOADING)
             return
         }
+        val pick = BattleRoyale.pick(pair)
+        val chosen = pick.pair
         launchWithLoading {
             try {
                 val account = Session.accountId()
                 val api = partyApi() ?: return@launchWithLoading
+                if (pick.sentence != null) {
+                    speak(pick.sentence)
+                    // Let the sentence be read before the launch starts.
+                    delay(1_200)
+                }
                 val report = withContext(Dispatchers.IO) {
                     ModeSwitch(
                         tokenProvider = { Session.launchToken() },
                         failure = { Session.launchFailureSentence() }
-                    ).launchCode(pair.code, pair.team.key, pair.modeName)
+                    ).launchCode(chosen.code, chosen.team.key, chosen.modeName)
                 }
-                logDetail("Battle Royale ${pair.mode.name} ${pair.team.key}: ${report.detail}")
+                logDetail("Battle Royale ${chosen.mode.name} ${chosen.team.key}: ${report.detail}")
                 speak(report.spoken)
                 if (!report.ok) return@launchWithLoading
                 // The proof is the party record, not the reply: the code has to be
@@ -600,18 +495,18 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 val held = withContext(Dispatchers.IO) { readPartyCodeNow(api, account) }
                 when {
                     held == null -> speak(BattleRoyale.NOT_READ)
-                    held.equals(pair.code, ignoreCase = true) -> {
-                        speak(BattleRoyale.confirmed(pair))
+                    held.equals(chosen.code, ignoreCase = true) -> {
+                        speak(BattleRoyale.confirmed(chosen))
                         usual = UsualMode(
-                            code = pair.code,
-                            name = pair.modeName,
-                            teamKey = pair.team.key,
+                            code = chosen.code,
+                            name = chosen.modeName,
+                            teamKey = chosen.team.key,
                             fill = usual.fill
                         )
                         _state.value = _state.value.copy(usualMode = usual)
                         if (settings.vibrateOnSwitch) vibrate()
                     }
-                    else -> speak(BattleRoyale.notHeld(pair))
+                    else -> speak(BattleRoyale.notHeld(chosen))
                 }
                 afterModeSwitch()
             } finally {
@@ -643,13 +538,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     }
 
     /** Says which kind of target it is, then starts that target's own steps. */
-    private fun openTarget(row: DiscoverRow) {
-        if (row.isIsland) {
-            val target = ChangeTarget.island(row.code, row.title)
-            _state.value = _state.value.copy(shell = _state.value.shell.startIslandChange(target))
-            speak(target.kindSpoken)
-            return
-        }
+    private fun openTarget(row: SearchRow) {
         val target = ChangeTarget.row(row)
         _state.value = _state.value.copy(shell = _state.value.shell.choose(target))
         speak(target.kindSpoken)
@@ -795,19 +684,6 @@ internal object FillForChange {
     fun of(chosen: Fill?, live: Fill?, saved: Boolean?): Fill? =
         chosen ?: live ?: saved?.let { if (it) Fill.ON else Fill.OFF }
 }
-
-/**
- * One search result, as the Discover row a tap starts.
- *
- * A result whose title is blank is not named from its code: a mnemonic is a code,
- * not a name, so the row says it has no name.
- */
-internal fun discoverSearchRow(result: ModeResult): DiscoverRow = DiscoverRow(
-    code = result.code,
-    title = result.title.trim().ifBlank { DiscoverList.UNNAMED_ROW },
-    playersNow = result.playersNow,
-    teamSize = result.teamSize
-)
 
 /** The live party facts Home reads: the playlist, the team size and Fill. */
 data class LivePartyFacts(val playlist: String, val team: String, val fill: Fill?)

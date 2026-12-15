@@ -3,10 +3,9 @@ package com.fortnitecloudsync.data
 /**
  * One launch in flight at a time.
  *
- * Two sends during a join killed the game on 2026-12-12, so a playlist switch
- * and a Creative island start share this one gate. While a launch is out, or
- * while the game is still loading after it, a second tap sends nothing and says
- * [BUSY_SENTENCE].
+ * Two sends during a join killed the game on 2026-12-12, so every playlist
+ * switch shares this one gate. While a launch is out, or while the game is
+ * still loading after it, a second tap sends nothing and says [BUSY_SENTENCE].
  *
  * Nothing is retried. The gate is taken once and released once, when the send
  * answers, and it then stays quiet for [QUIET_MS] so the game has time to

@@ -58,15 +58,15 @@ class StatusDetailLogTest {
     }
 
     @Test
-    fun the_island_start_line_is_a_detail_line() {
+    fun the_battle_royale_start_line_is_a_detail_line() {
         val source = File("src/main/java/com/fortnitecloudsync/ui/MainViewModelShell.kt").readText()
         assertFalse(
-            "the island code and detail are still drawn as status",
-            source.contains("log(\"Island ")
+            "the launch code and detail are still drawn as status",
+            source.contains("log(\"Battle Royale ")
         )
         assertTrue(
-            "the island line is not kept in the copy log",
-            source.contains("logDetail(\"Island ")
+            "the battle royale line is not kept in the copy log",
+            source.contains("logDetail(\"Battle Royale ")
         )
     }
 

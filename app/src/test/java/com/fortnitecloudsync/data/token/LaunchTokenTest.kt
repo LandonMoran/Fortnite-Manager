@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.data.token
 
+import com.fortnitecloud.discovery.BrPlaylist
+import com.fortnitecloudsync.data.BattleRoyaleModes
 import com.fortnitecloudsync.data.EpicRequest
 import com.fortnitecloudsync.data.EpicResponse
 import com.fortnitecloudsync.data.EpicTransport
@@ -52,6 +54,9 @@ class LaunchTokenTest {
     @Before
     fun open_the_gate() {
         LaunchGuard.clear()
+        BattleRoyaleModes.remember(
+            listOf(BrPlaylist("playlist_nobuildbr_squad", "Squads", "Product.BR.NoBuild.Squad"))
+        )
     }
 
     @Test
@@ -154,7 +159,7 @@ class LaunchTokenTest {
             tokenProvider = { token.value() },
             transport = launchTransport,
             failure = { token.failure }
-        ).startCreativeIsland("5003-9856-3648")
+        ).launchCode("playlist_nobuildbr_squad", "squad", "Zero Build")
 
         assertFalse(report.ok)
         assertEquals(LaunchToken.EXCHANGE_REFUSED, report.spoken)
@@ -171,10 +176,10 @@ class LaunchTokenTest {
             tokenProvider = { token.value() },
             transport = launchTransport,
             failure = { token.failure }
-        ).startCreativeIsland("5003-9856-3648")
+        ).launchCode("playlist_nobuildbr_squad", "squad", "Zero Build")
 
         assertTrue(report.ok)
-        assertEquals("Sent the island to Fortnite.", report.spoken)
+        assertEquals("Epic told the game to switch. The lobby should change now.", report.spoken)
         val sent = launchTransport.requests.single()
         assertEquals("bearer $JWT", sent.headers.first { it.first == "Authorization" }.second)
         assertFalse(
@@ -187,11 +192,11 @@ class LaunchTokenTest {
     fun the_503_from_an_opaque_token_is_a_refusal_not_a_send() {
         // The exact status and body Epic sent the opaque token live on 2026-12-12.
         val launchTransport = FakeTransport(503 to UNAVAILABLE)
-        val report = ModeSwitch({ OPAQUE }, launchTransport).startCreativeIsland("5003-9856-3648")
+        val report = ModeSwitch({ OPAQUE }, launchTransport).launchCode("playlist_nobuildbr_squad", "squad", "Zero Build")
 
         assertFalse(report.ok)
         assertFalse("a 503 must never read as sent: ${report.spoken}", report.spoken.contains("Sent"))
-        assertTrue(report.spoken.startsWith("The island did not start."))
+        assertTrue(report.spoken.startsWith("The mode did not change."))
         assertTrue(report.spoken.contains("There was an issue verifying token"))
         assertTrue("the status is kept for the log: ${report.detail}", report.detail.contains("503"))
     }

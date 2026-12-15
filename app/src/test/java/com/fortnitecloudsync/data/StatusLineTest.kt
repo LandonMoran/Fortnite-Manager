@@ -49,7 +49,7 @@ class StatusLineTest {
 
     @Before
     fun rememberTheNames() {
-        rememberDiscoverNamesFixture()
+        rememberModeNamesFixture()
     }
 
     @Test

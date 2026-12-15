@@ -1,7 +1,7 @@
 package com.fortnitecloudsync.ui
 
 import com.fortnitecloudsync.data.Fill
-import com.fortnitecloudsync.data.rememberDiscoverNamesFixture
+import com.fortnitecloudsync.data.rememberModeNamesFixture
 import com.fortnitecloudsync.eosparties.PartyInfo
 import com.fortnitecloudsync.eosparties.PartyState
 import org.junit.Assert.assertEquals
@@ -24,7 +24,7 @@ class HomeStateTest {
 
     @Before
     fun rememberTheNames() {
-        rememberDiscoverNamesFixture()
+        rememberModeNamesFixture()
     }
 
     private fun party(code: String?, fill: String?, members: Int = 3): PartyState {

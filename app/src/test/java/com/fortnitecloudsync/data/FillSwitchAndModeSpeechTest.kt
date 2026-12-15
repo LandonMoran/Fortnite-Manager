@@ -42,31 +42,17 @@ private fun party(meta: Map<String, Any?>): PartyState = PartyState(
  */
 class FillSwitchAndModeSpeechTest {
 
-    /**
-     * The names the app may say are the ones Fortnite's reply gave. The party
-     * record carries a code and no name, so the read that lists the modes keeps
-     * each code with its own name.
-     */
+    /** The names the app may say are the ones the live links read gave. */
     @Before
     fun remember_the_names_epic_sent() {
-        DiscoverNames.reset()
-        DiscoverNames.remember(
-            listOf(
-                DiscoverPanel(
-                    "Battle Royale",
-                    listOf(DiscoverRow("playlist_nobuildbr_solo", "Zero Build", 12_000, teamSize = 1))
-                )
-            )
-        )
+        rememberModeNamesFixture()
     }
 
     @Test
     fun the_fill_switch_says_what_on_does_and_what_off_does() {
         val words = FillSwitch.DESCRIPTION
         assertTrue(words, words.contains("On lets other players join your squad"))
-        assertTrue(words, words.contains("Creative island public"))
         assertTrue(words, words.contains("Off keeps the squad to your party"))
-        assertTrue(words, words.contains("island private"))
         assertTrue("the description is one full sentence", words.trim().endsWith("."))
     }
 

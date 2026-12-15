@@ -77,26 +77,32 @@ object BattleRoyaleModes : BattleRoyaleSource {
 }
 
 /**
- * The Ranked switch of each game, play type and team size. Off by default.
+ * The one Ranked switch of each game and play type. Off by default.
  *
- * Ranked is not a row and not a level: it is a switch inside the chosen play
- * type, and it changes the code a team row sends. Its key names the game, the
- * play type and the team size but not the map, so a Reload switch stays on
- * across a slot change and sends the new live map's ranked code.
+ * Ranked is not a row and not a level: it is one switch for the whole mode,
+ * above the team sizes, and it changes the code a team row sends. Its key names
+ * the game and play type but not the team size and not the map, so the switch
+ * keeps its state as the team size changes and across a Reload slot change.
  */
 object RankedChoice {
 
     @Volatile
     private var keys: Set<String> = emptySet()
 
-    /** The switch's own key: the game, the play type and the team size. */
-    fun key(pair: BattleRoyalePair): String =
-        pair.game + "|" + pair.mode.name + "|" + pair.team.key
+    /** The switch's own key: the game and the play type. */
+    fun key(pair: BattleRoyalePair): String = key(pair.game, pair.mode)
 
-    fun isOn(pair: BattleRoyalePair): Boolean = keys.contains(key(pair))
+    fun key(game: String, mode: BattleRoyaleMode): String = game + "|" + mode.name
 
-    fun set(pair: BattleRoyalePair, on: Boolean) {
-        keys = if (on) keys + key(pair) else keys - key(pair)
+    fun isOn(pair: BattleRoyalePair): Boolean = isOn(pair.game, pair.mode)
+
+    fun isOn(game: String, mode: BattleRoyaleMode): Boolean = keys.contains(key(game, mode))
+
+    fun set(pair: BattleRoyalePair, on: Boolean) = set(pair.game, pair.mode, on)
+
+    fun set(game: String, mode: BattleRoyaleMode, on: Boolean) {
+        val key = key(game, mode)
+        keys = if (on) keys + key else keys - key
     }
 
     /** Forget every switch. Tests call this; the app never needs to. */

@@ -70,10 +70,9 @@ data class FillReport(
 /**
  * The one Fill switch, in the words he hears.
  *
- * There is one switch, and it carries both meanings: on lets other players join
- * his squad and makes a Creative island public; off keeps the squad to his party
- * and makes the island private. That meaning is in the switch's own description,
- * so a blind player learns what off does before he turns it off.
+ * There is one switch: on lets other players join his squad; off keeps the squad
+ * to his party. That meaning is in the switch's own description, so a blind
+ * player learns what off does before he turns it off.
  *
  * Fill has no meaning in Solo: there are no teammates to fill. The switch is not
  * drawn there at all, so it never asks a question with one answer.
@@ -85,8 +84,8 @@ object FillSwitch {
      * off does. One sentence, and it says both sides.
      */
     const val DESCRIPTION =
-        "Fill. On lets other players join your squad and makes a Creative island public. " +
-            "Off keeps the squad to your party and makes the island private."
+        "Fill. On lets other players join your squad. " +
+            "Off keeps the squad to your party."
 
     /** True when Fill means something here: any team size but Solo. */
     fun visible(teamKey: String?): Boolean {

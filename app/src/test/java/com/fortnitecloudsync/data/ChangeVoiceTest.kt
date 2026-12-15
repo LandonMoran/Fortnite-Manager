@@ -57,20 +57,12 @@ class ChangeVoiceTest {
     }
 
     @Test
-    fun an_island_has_only_two_private_words() {
-        assertEquals("Island private: only your party can join.", ChangeVoice.islandPrivate())
-        assertEquals("Island public: anyone can join your party.", ChangeVoice.islandPublic())
-    }
-
-    @Test
     fun every_sentence_is_short_enough_to_hear_once() {
         val sentences = listOf(
             ChangeVoice.now(now()),
             ChangeVoice.after(now(team = "Squad", fill = Fill.ON)),
             ChangeVoice.partial(listOf("Mode", "team size", "fill"), listOf("party privacy"), now()),
-            ChangeVoice.unconfirmed(),
-            ChangeVoice.islandPrivate(),
-            ChangeVoice.islandPublic()
+            ChangeVoice.unconfirmed()
         )
         sentences.forEach { sentence ->
             val words = sentence.split(" ").count { it.isNotBlank() }
@@ -85,9 +77,7 @@ class ChangeVoiceTest {
             ChangeVoice.now(now()),
             ChangeVoice.after(now()),
             ChangeVoice.partial(emptyList(), listOf("mode"), now()),
-            ChangeVoice.unconfirmed(),
-            ChangeVoice.islandPrivate(),
-            ChangeVoice.islandPublic()
+            ChangeVoice.unconfirmed()
         )
         sentences.forEach { sentence ->
             assertFalse(sentence, sentence.contains("MatchFill"))

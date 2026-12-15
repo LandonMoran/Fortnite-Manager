@@ -1,9 +1,6 @@
 package com.fortnitecloud.discovery
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -12,19 +9,12 @@ class ModeSearchTest {
         when {
             request.url.contains("/api/island-search/v1/search") ->
                 DiscoveryResponse(200, Fixtures.SEARCH_RESULTS)
-            request.url.contains("/api/v2/discovery/link-entries") -> DiscoveryResponse(
-                200,
-                """{"playlist_forbiddenfruitnobuildbrsolo":{"globalCCU":4000},""" +
-                    """"playlist_nobuildbr_duo":{"globalCCU":8720}}""",
-            )
             request.url.contains("/links/api/fn/mnemonic/playlist_forbiddenfruitnobuildbrsolo") ->
                 DiscoveryResponse(200, Fixtures.BLITZ_SOLO_RECORD)
             request.url.contains("/links/api/fn/mnemonic/playlist_nobuildbr_duo") ->
                 DiscoveryResponse(200, ZERO_BUILD_DUO_RECORD)
             request.url.contains("/links/api/fn/mnemonic/") ->
                 DiscoveryResponse(404, """{"message":"not found"}""")
-            request.url.contains("/api/v2/discovery/surface/") ->
-                DiscoveryResponse(200, Fixtures.SURFACE)
             else -> DiscoveryResponse(200, "{}")
         }
     }
@@ -32,7 +22,6 @@ class ModeSearchTest {
     private fun search(transport: FakeTransport) = ModeSearch(
         transport = transport,
         accessToken = Fixtures.USER_TOKEN,
-        discoveryAccessToken = Fixtures.DISCOVERY_TOKEN,
         accountId = Fixtures.ACCOUNT_ID,
     )
 
@@ -48,8 +37,6 @@ class ModeSearchTest {
     fun `search returns only the rows epic sent`() {
         val results = search(routed()).search("blitz royale")
 
-        // No list of modes lives in this library any more, so one live hit is one
-        // row: the app never adds a mode of its own to a search.
         assertEquals(listOf("playlist_forbiddenfruitnobuildbrsolo"), results.map { it.code })
     }
 
@@ -65,72 +52,6 @@ class ModeSearchTest {
     }
 
     @Test
-    fun `lookup by code speaks the team size and the players now`() {
-        val result = search(routed()).lookup("playlist_nobuildbr_duo")
-
-        assertEquals("Zero Build Duo, duo, 40 players, 8.7 thousand playing now", result?.speakable)
-        assertEquals(8720, result?.playersNow)
-        assertEquals("BR:Playlist", result?.linkType)
-    }
-
-    @Test
-    fun `a typed link code goes to the links call, not the search call`() {
-        val transport = routed()
-
-        val results = search(transport).search("playlist_nobuildbr_duo")
-
-        assertEquals(1, results.size)
-        assertEquals("BR:Playlist", results[0].linkType)
-        assertTrue(transport.requests.any { it.url.contains("/links/api/fn/mnemonic/") })
-        assertTrue(
-            transport.requests.none { it.url.contains("/api/island-search/v1/search") },
-            "no text search for a code"
-        )
-    }
-
-    @Test
-    fun `a link code is not words to search for`() {
-        assertTrue(ModeSearch.looksLikeCode("playlist_nobuildbr_duo"))
-        assertTrue(ModeSearch.looksLikeCode("experience_br"))
-        assertTrue(ModeSearch.looksLikeCode("1234-5678-9012"))
-        assertFalse(ModeSearch.looksLikeCode("blitz royale"))
-        assertFalse(ModeSearch.looksLikeCode("zero-build"))
-        assertFalse(ModeSearch.looksLikeCode("  "))
-    }
-
-    @Test
-    fun `lookup of an unknown code returns null`() {
-        assertNull(search(routed()).lookup("9999-9999-9999"))
-    }
-
-    @Test
-    fun `surface reads each panel and its links`() {
-        val entries = search(routed()).surface(DiscoverySurface.FRONTEND, Fixtures.context)
-
-        assertEquals(1, entries.size)
-        assertEquals("Featured", entries[0].panelDisplayName)
-        assertEquals("playlist_juno", entries[0].code)
-        assertEquals(56152, entries[0].playersNow)
-    }
-
-    @Test
-    fun `a failed surface call keeps the request and says one plain sentence`() {
-        val transport = FakeTransport { DiscoveryResponse(403, """{"errorCode":"forbidden"}""") }
-
-        val error = assertThrows(DiscoveryHttpException::class.java) {
-            search(transport).surface(DiscoverySurface.FRONTEND, Fixtures.context)
-        }
-        assertEquals(403, error.response.status)
-        // The request stays for the log. The message is what a screen reader says.
-        assertTrue(error.request.url.contains("CreativeDiscoverySurface_Frontend"))
-        assertEquals(
-            "Fortnite will not give the mode list for this game version. " +
-                "Try again after Fortnite updates.",
-            error.message
-        )
-    }
-
-    @Test
     fun `search never asks for more records than the limit`() {
         val transport = routed()
         search(transport).search("blitz royale", limit = 0)
@@ -139,21 +60,20 @@ class ModeSearchTest {
     }
 
     @Test
-    fun `a typed code with no discovery token is not sent and says why`() {
-        val transport = FakeTransport { DiscoveryResponse(200, "{}") }
-        val noToken = ModeSearch(
-            transport = transport,
-            accessToken = Fixtures.USER_TOKEN,
-            discoveryAccessToken = "",
-            accountId = Fixtures.ACCOUNT_ID,
-        )
+    fun `search reads no discovery surface and no access token`() {
+        val transport = routed()
+        search(transport).search("blitz royale")
 
-        val error = assertThrows(DiscoverySignInException::class.java) {
-            noToken.search("1234-5678-9012")
+        for (request in transport.requests) {
+            val url = request.url
+            assertTrue(
+                url.contains("/api/island-search/v1/search") ||
+                    url.startsWith("https://links-public-service-live.ol.epicgames.com"),
+                "not a search or links call: $url"
+            )
+            assertTrue(!url.contains("/discovery/"), "a discovery surface call was made: $url")
+            assertTrue(!url.contains("accessToken"), "an access token call was made: $url")
         }
-
-        assertEquals("I need to sign in again before I can look up that code.", error.sentence)
-        assertTrue(transport.requests.isEmpty(), "no request goes out with no auth")
     }
 
     private companion object {

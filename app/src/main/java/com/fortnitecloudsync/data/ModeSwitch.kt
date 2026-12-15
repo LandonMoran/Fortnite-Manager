@@ -181,34 +181,6 @@ class ModeSwitch(
     }
 
     /**
-     * Start one Creative island by its code, with the words for an island.
-     *
-     * One POST and no links check: the island decides its own team size, and the
-     * reply is the proof. Only a `200` with `"status":"notified"` counts as sent,
-     * so he hears "Sent Star Wars Droid Tycoon to Fortnite." only when Epic told
-     * the game. [name] is the row's name, and it is the only thing spoken: the
-     * code stays in the log.
-     */
-    fun startCreativeIsland(code: String, name: String? = null): SwitchReport =
-        guarded { startIslandNow(code, name) }
-
-    private fun startIslandNow(code: String, name: String?): SwitchReport {
-        val trimmed = code.trim()
-        if (trimmed.isEmpty()) {
-            return SwitchReport(
-                false,
-                "An island needs a link code. Nothing was sent.",
-                "island empty"
-            )
-        }
-        return send(trimmed, islandLabel(name), null, island = true)
-    }
-
-    /** What an island is called out loud: the row's own name, or "the island". */
-    private fun islandLabel(name: String?): String =
-        name?.trim()?.takeIf { it.isNotEmpty() } ?: "the island"
-
-    /**
      * Switch to any live link code, passed through as given.
      *
      * The code and its team size come from the reply that listed the row; the app
@@ -217,10 +189,6 @@ class ModeSwitch(
      */
     fun launchCode(code: String, teamKey: String?, name: String? = null): SwitchReport =
         guarded { launchCodeNow(code, teamKey, name) }
-
-    /** Switch to a code with no name of its own. */
-    fun launchIsland(code: String, teamKey: String?): SwitchReport =
-        launchCode(code, teamKey, null)
 
     private fun launchCodeNow(code: String, teamKey: String?, name: String?): SwitchReport {
         val trimmed = code.trim()
@@ -246,9 +214,9 @@ class ModeSwitch(
     /**
      * One launch in flight at a time.
      *
-     * A second send while the game is loading is what killed the client, so a
-     * playlist switch and an island start share this one gate. Nothing is sent
-     * and nothing is retried: the gate is released once, when the send answers.
+     * A second send while the game is loading is what killed the client, so every
+     * playlist switch shares this one gate. Nothing is sent and nothing is
+     * retried: the gate is released once, when the send answers.
      */
     private inline fun guarded(block: () -> SwitchReport): SwitchReport {
         if (!LaunchGuard.take()) {
@@ -264,8 +232,7 @@ class ModeSwitch(
     private fun send(
         code: String,
         modeName: String,
-        team: TeamSize?,
-        island: Boolean = false
+        team: TeamSize?
     ): SwitchReport {
         val token = tokenProvider()
         if (token.isNullOrBlank()) {
@@ -284,7 +251,7 @@ class ModeSwitch(
         // 2026-12-14: the mnemonic read answers 404 and link-entries answers null).
         // The pair's own table fixes the size, so the size is checked there and the
         // links read is skipped. A code that is not one of the eight keeps the read.
-        val pair = if (island) null else BattleRoyale.pairOf(code)
+        val pair = BattleRoyale.pairOf(code)
         if (pair != null && team != null && team != pair.team) {
             return SwitchReport(
                 false,
@@ -294,10 +261,9 @@ class ModeSwitch(
             )
         }
 
-        // An island sets its own team size, and Epic refuses a code it does not
-        // know, so the links check is for a playlist only. The island path is the
-        // one POST that was proved live on 2026-12-12, byte for byte.
-        if (!island && pair == null) {
+        // Epic refuses a code it does not know, so the links check runs for a
+        // playlist that is not one of the family's own pairs.
+        if (pair == null) {
             // The live maximum team size, not a hard-coded guess. A missing value
             // means the team cannot be checked, so nothing is sent.
             val maximum = try {
@@ -329,8 +295,7 @@ class ModeSwitch(
         } catch (e: Exception) {
             return SwitchReport(
                 false,
-                (if (island) "The island did not start. The request failed: "
-                else "The mode did not change. The request failed: ") + reason(e),
+                "The mode did not change. The request failed: " + reason(e),
                 "code=$code error=${reason(e)}"
             )
         }
@@ -340,20 +305,17 @@ class ModeSwitch(
         return when {
             response.status == 200 && state == "notified" -> SwitchReport(
                 true,
-                if (island) "Sent $modeName to Fortnite."
-                else "Epic told the game to switch. The lobby should change now.",
+                "Epic told the game to switch. The lobby should change now.",
                 detail
             )
             response.status == 200 && state == "queued" -> SwitchReport(
                 true,
-                if (island) "Fortnite is closed. Epic saved $modeName for the next start."
-                else "Epic saved the switch. The game will use it the next time it starts.",
+                "Epic saved the switch. The game will use it the next time it starts.",
                 detail
             )
             else -> SwitchReport(
                 false,
-                (if (island) "The island did not start. " else "The mode did not change. ") +
-                    epicReason(response.status, response.body),
+                "The mode did not change. " + epicReason(response.status, response.body),
                 detail
             )
         }

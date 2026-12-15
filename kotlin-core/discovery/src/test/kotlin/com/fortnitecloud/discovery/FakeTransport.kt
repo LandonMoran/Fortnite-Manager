@@ -14,28 +14,11 @@ class FakeTransport(
 
 object Fixtures {
     const val USER_TOKEN = "USER-TOKEN"
-    const val DISCOVERY_TOKEN = "DISCOVERY-TOKEN"
     const val ACCOUNT_ID = "94b1569506b04f9f8557af611e8c5e47"
-
-    val context = PlayerContext(
-        playerId = ACCOUNT_ID,
-        partyMemberIds = listOf(ACCOUNT_ID),
-        accountLevel = 4238,
-        battlepassLevel = 108,
-        locale = "en",
-        matchmakingRegion = "EU",
-        platform = "Windows",
-        isCabined = false,
-        ratingAuthority = "USK",
-        rating = "USK_AGE_12",
-        numLocalPlayers = 1,
-        branch = "++Fortnite+Release-37.00",
-    )
 
     fun search(body: String) = ModeSearch(
         transport = FakeTransport { DiscoveryResponse(200, body) },
         accessToken = USER_TOKEN,
-        discoveryAccessToken = DISCOVERY_TOKEN,
         accountId = ACCOUNT_ID,
     )
 
@@ -72,34 +55,6 @@ object Fixtures {
       "lockStatus": "UNLOCKED",
       "lockStatusReason": "RATING_THRESHOLD",
       "isVisible": true
-    }
-  ]
-}
-"""
-
-    const val SURFACE = """
-{
-  "testVariantName": "Baseline",
-  "panels": [
-    {
-      "panelName": "Featured_EpicPage",
-      "panelDisplayName": "Featured",
-      "panelType": "CuratedList",
-      "firstPage": {
-        "results": [
-          { "linkCode": "playlist_juno", "globalCCU": 56152, "isVisible": true }
-        ],
-        "hasMore": false
-      }
-    },
-    {
-      "panelName": "PublishedIslands",
-      "panelDisplayName": "More Islands",
-      "panelType": "PublishedIslands",
-      "firstPage": {
-        "results": [],
-        "hasMore": false
-      }
     }
   ]
 }

@@ -34,9 +34,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.fortnitecloudsync.data.BattleRoyale
+import com.fortnitecloudsync.data.BattleRoyaleMode
 import com.fortnitecloudsync.data.BattleRoyalePair
-import com.fortnitecloudsync.data.DiscoverList
-import com.fortnitecloudsync.data.DiscoverRow
+import com.fortnitecloudsync.data.ModeFeed
 import com.fortnitecloudsync.data.ModeList
 import com.fortnitecloudsync.data.ModeNav
 import com.fortnitecloudsync.data.ModeRow
@@ -44,34 +44,34 @@ import com.fortnitecloudsync.data.ModeStep
 import com.fortnitecloudsync.data.RankedChoice
 
 /**
- * The Mode screen's list: Fortnite's own Discover page, panel by panel, with the
- * Battle Royale entry first.
+ * The Mode screen's list: the live Battle Royale family from the links API.
  *
- * The Battle Royale entry is one row, the way Epic shows it, and it nests like
- * Fortnite's own screen: the game, then Reload's live map only, then Build and
- * Zero Build, then the team sizes, and a tap on a size starts that row's own
- * playlist code. Ranked is a switch beside each team size, never a row. Every
+ * The list nests like Fortnite's own screen: the Battle Royale entry, then the
+ * game, then Reload's live map only, then Build and Zero Build, then the team
+ * sizes. One Ranked switch sits above the team sizes for the whole mode, only
+ * where the live links answer a ranked code for that game and play type. Every
  * step draws one Back row, and the phone's back gesture goes up one step too, so
  * a screen reader never gets stuck.
- *
- * Under the entry, the Creative list is exactly as it was: Fortnite's panels in
- * Epic's order, the same rows, and the same one-tap start. A read that brings no
- * row draws no Creative row: it says the read failed in one sentence and offers
- * Try again.
  */
 @Composable
-internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
+internal fun ModeListScreen(state: AppState, actions: ShellActions) {
     // The step he is on, kept across a rotation. The top of the tab is step one.
     var saved by rememberSaveable { mutableStateOf(ModeNav().encode()) }
     val nav = ModeNav.decode(saved)
     // The Ranked switch lives outside the list, so one redraw tick reads it again.
     var rankedTick by remember { mutableStateOf(0) }
+    val mode = nav.mode
+    val showRanked = nav.step == ModeStep.TEAMS && mode != null &&
+        BattleRoyale.rankedAvailable(nav.game, mode)
+    val rankedOn = remember(rankedTick, nav.game, mode) {
+        mode != null && RankedChoice.isOn(nav.game, mode)
+    }
     BackHandler(enabled = nav.canGoBack) { saved = nav.back().encode() }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Button(
-            onClick = actions.refreshDiscover,
-            enabled = !state.discoverLoading,
+            onClick = actions.refreshModes,
+            enabled = !state.modeListLoading,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -81,21 +81,20 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
                 }
         ) {
             val label = when {
-                state.discoverLoading -> "Refreshing the mode list"
-                state.discoverPanels.isEmpty() && state.discoverNote.isNotBlank() ->
-                    DiscoverList.TRY_AGAIN
+                state.modeListLoading -> "Refreshing the mode list"
+                !state.modeListLoaded && state.modeListNote.isNotBlank() -> ModeFeed.TRY_AGAIN
                 else -> "Refresh the mode list"
             }
             Text(label)
         }
-        if (state.discoverLoading) {
+        if (state.modeListLoading) {
             Text(
                 "Reading Fortnite's mode list.",
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
         }
-        if (state.discoverNote.isNotBlank()) {
-            val note = state.discoverNote
+        if (state.modeListNote.isNotBlank()) {
+            val note = state.modeListNote
             Text(
                 note,
                 modifier = Modifier
@@ -127,24 +126,19 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
                 }
             }
 
-            val rows = ModeList.rows(nav, state.discoverPanels)
-            val emptyTop = nav.step == ModeStep.ROOT && state.discoverPanels.isEmpty()
-            if (emptyTop) {
-                // No Creative row came back, and the app has no list of its own to
-                // put here. One sentence says what happened and offers Try again.
-                item(key = "no-rows") {
-                    Text(
-                        if (state.discoverLoading) {
-                            "Reading Fortnite's mode list."
-                        } else {
-                            state.discoverNote.ifBlank { DiscoverList.FAILED_SENTENCE }
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (showRanked && mode != null) {
+                item(key = "ranked-switch") {
+                    RankedSwitchRow(
+                        rankedOn = rankedOn,
+                        onToggle = {
+                            actions.toggleRanked(nav.game, mode)
+                            rankedTick++
+                        }
                     )
                 }
             }
 
+            val rows = ModeList.rows(nav)
             items(
                 count = rows.size,
                 key = { index -> rowKey(rows[index]) }
@@ -182,27 +176,10 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
                         saved = nav.openMode(row.mode).encode()
                     }
 
-                    is ModeRow.TeamRow -> {
-                        val pair = row.pair
-                        val twin = BattleRoyale.rankedTwin(pair)
-                        // Reading rankedTick here redraws every switch after a tap.
-                        val rankedOn = remember(rankedTick, pair.code) {
-                            twin != null && RankedChoice.isOn(pair)
-                        }
-                        TeamCard(
-                            pair = pair,
-                            rankedAvailable = twin != null,
-                            rankedOn = rankedOn,
-                            detail = if (rankedOn) twin?.title.orEmpty() else "",
-                            onStart = {
-                                actions.startPair(BattleRoyale.forSwitch(pair, rankedOn))
-                            },
-                            onRanked = {
-                                actions.toggleRanked(pair)
-                                rankedTick++
-                            }
-                        )
-                    }
+                    is ModeRow.TeamRow -> TeamCard(
+                        pair = row.pair,
+                        onStart = { actions.startPair(row.pair) }
+                    )
 
                     ModeRow.Back -> ModeCard(
                         label = "Back",
@@ -210,30 +187,6 @@ internal fun DiscoverPanels(state: AppState, actions: ShellActions) {
                         spoken = BattleRoyale.backSpoken(nav)
                     ) {
                         saved = nav.back().encode()
-                    }
-
-                    is ModeRow.PanelHeading -> {
-                        val count = row.count
-                        val line = row.heading + ", " +
-                            if (count == 1) "1 mode" else "$count modes"
-                        Text(
-                            line,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier
-                                .padding(top = 8.dp)
-                                .semantics {
-                                    heading()
-                                    contentDescription = line
-                                }
-                        )
-                    }
-
-                    is ModeRow.Creative -> {
-                        // The size he plays now is passed in, so a row that names
-                        // none can say whose size it will use.
-                        CreativeRowCard(row.row, savedTeam = state.usualMode.teamKey) {
-                            actions.switchDiscover(row.row)
-                        }
                     }
                 }
             }
@@ -249,23 +202,51 @@ private fun rowKey(row: ModeRow): String = when (row) {
     is ModeRow.PlayTypeRow -> "br:type:${row.mode.name}"
     is ModeRow.TeamRow -> "br:team:${row.pair.game}:${row.pair.mode.name}:${row.pair.team.key}"
     ModeRow.Back -> "br:back"
-    is ModeRow.PanelHeading -> "panel:${row.heading}"
-    is ModeRow.Creative -> "row:${row.row.code}"
 }
 
 /**
- * One team row, with its Ranked switch when the links answer a ranked code for
- * it. The team row reads only what it is; the switch reads its own name and its
- * state, nothing else.
+ * The one Ranked switch for the whole mode, above the team sizes.
+ *
+ * TalkBack says only the switch's name and state: `Ranked, off` or `Ranked, on`.
+ * The drawn label is cleared so nothing is said twice.
  */
+@Composable
+private fun RankedSwitchRow(
+    rankedOn: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "Ranked",
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier
+                .weight(1f)
+                .clearAndSetSemantics {}
+        )
+        Switch(
+            checked = rankedOn,
+            onCheckedChange = { onToggle() },
+            modifier = Modifier
+                .padding(end = 4.dp)
+                .clearAndSetSemantics {
+                    contentDescription = "Ranked"
+                    stateDescription = if (rankedOn) "on" else "off"
+                    role = Role.Switch
+                }
+        )
+    }
+}
+
+/** One team row. TalkBack reads only what the row is; Ranked is the switch above. */
 @Composable
 private fun TeamCard(
     pair: BattleRoyalePair,
-    rankedAvailable: Boolean,
-    rankedOn: Boolean,
-    detail: String,
-    onStart: () -> Unit,
-    onRanked: () -> Unit
+    onStart: () -> Unit
 ) {
     val spoken = pair.spoken
     val label = pair.label
@@ -274,56 +255,19 @@ private fun TeamCard(
         colors = CardDefaults.cardColors(),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onStart)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = spoken
-                    }
-                    .padding(16.dp)
-            ) {
-                Text(label, style = MaterialTheme.typography.titleMedium)
-                if (detail.isNotBlank()) {
-                    Text(
-                        detail,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onStart)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = spoken
                 }
-            }
-            if (rankedAvailable) {
-                // TalkBack says the switch's name and its state, and nothing else:
-                // `Ranked, on` or `Ranked, off`.
-                Switch(
-                    checked = rankedOn,
-                    onCheckedChange = { onRanked() },
-                    modifier = Modifier
-                        .padding(end = 16.dp)
-                        .clearAndSetSemantics {
-                            contentDescription = "Ranked"
-                            stateDescription = if (rankedOn) "on" else "off"
-                            role = Role.Switch
-                        }
-                )
-            }
+                .padding(16.dp)
+        ) {
+            Text(label, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
-
-/**
- * The team size a Discover row is started with when its record carries none.
- *
- * A playlist code serves every team size, so the size he already plays is used.
- * A row that does name a team size keeps its own, which the screen offers as a
- * choice.
- */
-internal fun startTeam(row: DiscoverRow, usualTeamKey: String): String =
-    row.teamKey ?: usualTeamKey
 
 /**
  * One Battle Royale row. TalkBack reads the whole card as one line, and the drawn
@@ -359,35 +303,6 @@ private fun ModeCard(
                     modifier = Modifier.clearAndSetSemantics {}
                 )
             }
-        }
-    }
-}
-
-/** One Creative row, exactly as the list already drew it. */
-@Composable
-private fun CreativeRowCard(row: DiscoverRow, savedTeam: String?, onClick: () -> Unit) {
-    val spoken = DiscoverList.rowSpoken(row, savedTeam)
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = spoken },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                row.title ?: DiscoverList.UNNAMED_ROW,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.clearAndSetSemantics {}
-            )
-            Text(
-                DiscoverRow.playersSpoken(row.playersNow) ?: DiscoverList.COUNT_NOT_KNOWN,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.clearAndSetSemantics {}
-            )
         }
     }
 }

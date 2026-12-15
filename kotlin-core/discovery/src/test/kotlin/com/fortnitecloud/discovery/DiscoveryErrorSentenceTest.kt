@@ -2,7 +2,6 @@ package com.fortnitecloud.discovery
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -56,27 +55,4 @@ class DiscoveryErrorSentenceTest {
         assertTrue(said.contains("Wait a moment"))
     }
 
-    @Test
-    fun `a missing discovery token is said in plain words with no address`() {
-        val search = ModeSearch(
-            transport = FakeTransport { DiscoveryResponse(200, "{}") },
-            accessToken = "user-token",
-            discoveryAccessToken = "",
-            accountId = "account",
-        )
-
-        val caught = try {
-            search.fetchDiscoveryAccessToken("++Fortnite+Release-44.00")
-            null
-        } catch (e: Exception) {
-            e
-        }
-
-        assertNotNull(caught)
-        assertTrue(caught is DiscoveryFailure, "a plain failure must be thrown")
-        val said = caught!!.message.orEmpty()
-        assertFalse(said.contains("http"), "a URL was spoken: $said")
-        assertFalse(said.contains("IllegalStateException"), "developer text was spoken: $said")
-        assertTrue(said.contains("discovery token"), "the sentence must name the token: $said")
-    }
 }

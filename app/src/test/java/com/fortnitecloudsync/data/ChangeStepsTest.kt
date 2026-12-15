@@ -10,14 +10,13 @@ import org.junit.Test
  * The steps each kind of target has, from his own words:
  *
  * "Fill only means something in duos, trios and squads. A solo match has no
- * teammates, so the setting is there and does nothing." and "Creative only has
- * private or public."
+ * teammates, so the setting is there and does nothing."
  */
 class ChangeStepsTest {
 
     /** A row Fortnite listed, with its own code, name and team sizes. */
     private val zeroBuild = ChangeTarget.row(
-        DiscoverRow("playlist_nobuildbr_squad", "Zero Build", null, teamSize = 4)
+        SearchRow("playlist_nobuildbr_squad", "Zero Build", teamSize = 4)
     )
 
     private fun chooseTeam(teamKey: String): PendingChange =
@@ -116,33 +115,9 @@ class ChangeStepsTest {
     }
 
     @Test
-    fun an_island_has_a_privacy_step_and_no_fill_step() {
-        val target = ChangeTarget.island("7865-8305-9184", "Star Wars Droid Tycoon")
-        val state = ShellState().startIslandChange(target)
-        val pending = state.pendingChange!!
-
-        assertEquals(ChangeStep.PRIVACY, pending.step)
-        assertTrue(pending.target.isIsland)
-        assertFalse(pending.hasFillStep)
-        assertNull(pending.fill)
-        assertTrue("an island offers no team size", pending.target.teams.isEmpty())
-    }
-
-    @Test
-    fun the_kind_sentence_names_a_playlist_and_an_island() {
+    fun the_kind_sentence_names_a_playlist() {
         assertEquals("Zero Build, a playlist.", ChangeVoice.kind("Zero Build", TargetKind.PLAYLIST))
-        assertEquals(
-            "Star Wars Droid Tycoon, a Creative island.",
-            ChangeVoice.kind("Star Wars Droid Tycoon", TargetKind.ISLAND)
-        )
-        assertEquals(
-            "Zero Build, a playlist.",
-            zeroBuild.kindSpoken
-        )
-        assertEquals(
-            "Star Wars Droid Tycoon, a Creative island.",
-            ChangeTarget.island("7865-8305-9184", "Star Wars Droid Tycoon").kindSpoken
-        )
+        assertEquals("Zero Build, a playlist.", zeroBuild.kindSpoken)
     }
 
     @Test
@@ -176,20 +151,17 @@ class ChangeStepsTest {
 
     @Test
     fun a_row_offers_only_the_team_sizes_its_own_record_has() {
-        val trioRow = DiscoverRow("playlist_trios", "Trios", null, teamSize = 3)
+        val trioRow = SearchRow("playlist_trios", "Trios", teamSize = 3)
         assertEquals(listOf("solo", "duo", "trio"), trioRow.teams.map { it.key })
         assertEquals("trio", trioRow.teamKey)
 
-        val soloRow = DiscoverRow("playlist_solo", "Solos", null, teamSize = 1)
+        val soloRow = SearchRow("playlist_solo", "Solos", teamSize = 1)
         assertEquals(listOf("solo"), soloRow.teams.map { it.key })
 
-        val squadRow = DiscoverRow("playlist_blitz", "Blitz", null, teamSize = 4)
+        val squadRow = SearchRow("playlist_blitz", "Blitz", teamSize = 4)
         assertEquals(listOf("solo", "duo", "trio", "squad"), squadRow.teams.map { it.key })
         assertEquals("squad", squadRow.teamKey)
 
-        val islandRow = DiscoverRow("7865-8305-9184", "Star Wars Droid Tycoon", null)
-        assertTrue("an island reply gives no team size", islandRow.teams.isEmpty())
-        assertNull(islandRow.teamKey)
     }
 
     @Test

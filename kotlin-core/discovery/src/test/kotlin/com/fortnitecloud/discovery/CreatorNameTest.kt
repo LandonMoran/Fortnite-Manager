@@ -11,13 +11,20 @@ import org.junit.jupiter.api.Test
  */
 class CreatorNameTest {
 
-    private fun named(body: String): ModeResult? = ModeSearch(
-        transport = FakeTransport { DiscoveryResponse(200, body) },
-        accessToken = Fixtures.USER_TOKEN,
-        discoveryAccessToken = Fixtures.DISCOVERY_TOKEN,
-        accountId = Fixtures.ACCOUNT_ID
-    ).named("playlist_forbiddenfruitnobuildbrsolo")
-
+    private fun named(body: String): ModeResult? {
+        val transport = FakeTransport { request ->
+            when {
+                request.url.contains("/api/island-search/v1/search") ->
+                    DiscoveryResponse(200, Fixtures.SEARCH_RESULTS)
+                request.url.contains("/links/api/fn/mnemonic/playlist_forbiddenfruitnobuildbrsolo") ->
+                    DiscoveryResponse(200, body)
+                else -> DiscoveryResponse(404, "{}")
+            }
+        }
+        return ModeSearch(transport, Fixtures.USER_TOKEN, Fixtures.ACCOUNT_ID)
+            .search("fortnite")
+            .firstOrNull()
+    }
 
     @Test
     fun a_record_with_a_creator_name_keeps_it() {
@@ -45,7 +52,6 @@ class CreatorNameTest {
         val record = named(
             """{"code":"playlist_unknownthing_solo","mnemonic":"playlist_unknownthing_solo"}"""
         )
-        // A curated name is a fact; the mnemonic is a code and is never spoken.
         assertTrue(record?.title != "playlist_unknownthing_solo")
         assertFalse(record?.title?.contains("unknownthing") == true, "the mnemonic was read out")
         assertFalse(record?.title?.contains("forbiddenfruit") == true)
