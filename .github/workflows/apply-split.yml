@@ -1,0 +1,28 @@
+name: apply-split
+
+on:
+  push:
+    branches: [ "chore/split-shell" ]
+    paths: [ "split.b64" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: chore/split-shell
+      - name: Apply the diff and commit
+        run: |
+          set -e
+          base64 -d split.b64 | gunzip > /tmp/split.diff
+          git apply --index /tmp/split.diff
+          git config user.name "Buffy"
+          git config user.email "buffy@users.noreply.github.com"
+          git rm -q split.b64 .github/workflows/apply-split.yml
+          git add -A
+          git commit -m "Split MainViewModelShell: party facts in their own file"
+          git push origin HEAD:chore/split-shell
