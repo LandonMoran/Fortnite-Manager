@@ -43,7 +43,6 @@ internal fun SectionHeading(text: String) {
 @Composable
 internal fun SettingRow(
     setting: FortniteSetting,
-    tabName: String?,
     onClick: () -> Unit
 ) {
     val valueText = when (setting.kind) {
@@ -59,7 +58,6 @@ internal fun SettingRow(
         value = valueText,
         changed = setting.changed,
         description = if (setting.showDescription) setting.description else "",
-        tabName = tabName,
         editable = editable
     )
     Card(
@@ -109,32 +107,36 @@ internal fun SettingRow(
 }
 
 /**
- * One setting as one sentence: its name, its value, whether the draft changed it,
- * which tab holds it, and what choosing it does.
+ * One setting in the words TalkBack hears: its name and its value, and nothing
+ * else. `Controller, 5`, `Music Volume, 18`, `Language, English`, and
+ * `Sensitivity, 5, changed` once the draft has changed it.
  *
- * A row that cannot be changed says `Read only.` instead of promising a change.
+ * The description is not said here. It is said in the dialog the row opens,
+ * where he changes the value, so it is passed in only for the caller's sake and
+ * is deliberately unused below.
+ *
+ * The tab is not said either. He is already in the tab, and a search result
+ * opens the same dialog, so the row never names its tab.
+ *
+ * A row that cannot be changed ends with `Read only.`, so he knows why a tap
+ * gives a text dialog and not a control.
  */
 internal fun settingSentence(
     label: String,
     value: String,
     changed: Boolean,
-    description: String,
-    tabName: String?,
+    @Suppress("UNUSED_PARAMETER") description: String,
     editable: Boolean = true
 ): String = buildString {
     append(label)
-    append(". ")
+    append(", ")
     append(value)
-    append(".")
-    if (changed) append(" Changed.")
-    if (description.isNotBlank()) {
-        append(" ")
-        append(description)
-    }
-    if (tabName != null) {
-        append(" In the ")
-        append(tabName)
-        append(" tab.")
-    }
-    append(if (editable) " Choose this setting to change it." else " Read only.")
+    if (changed) append(", changed")
+    if (!editable) append(". Read only.")
 }
+
+/**
+ * The name of one tab on this screen, in the words TalkBack hears: the tab's own
+ * name. He is already in the tab, so the screen is never said here.
+ */
+internal fun settingsTabName(name: String): String = name
