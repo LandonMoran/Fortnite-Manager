@@ -27,6 +27,8 @@ import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.StatusCache
+import com.fortnitecloudsync.data.ModeNameCache
+import com.fortnitecloudsync.data.ModeNames
 import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.data.TeamSize
 import com.fortnitecloudsync.data.UsualMode
@@ -84,6 +86,10 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
             // status log CopyLog copies.
             StatusLog.sink = { message -> log(message) }
             val app = getApplication<Application>()
+            // The mode names of the last live read are read back before any party
+            // is named, so a party's mode is known right after a restart.
+            ModeNameCache.attach(java.io.File(app.filesDir, "mode-names.txt"))
+            ModeNames.restoreSaved()
             usual = StatusCache.usualMode(app)
             settings = settingsStore.read()
             _state.value = _state.value.copy(
@@ -154,6 +160,7 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                     log("Signed in with the saved Epic sign-in.")
                     refreshFilesInternal()
                     refreshPartyInternal()
+                    prefetchModeNames()
                 } else {
                     _state.value = _state.value.copy(isLoading = false, signInLine = signInLine)
                     // No saved sign-in says nothing: nothing ended. Only a saved

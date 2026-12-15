@@ -94,9 +94,11 @@ object LockerSlots {
         LockerSlotKind("contrail", "Contrail", CHARACTER_SCHEMA, listOf("LoadoutSlot_Contrails"), CONTRAIL_ITEM),
         LockerSlotKind("shoes", "Shoes", CHARACTER_SCHEMA, listOf("LoadoutSlot_Shoes"), SHOES_ITEM),
         LockerSlotKind("aura", "Aura", CHARACTER_SCHEMA, listOf("LoadoutSlot_Aura"), AURA_ITEM),
+        // Eight emote slots: his own group (2026-12-15) holds Emote_0..Emote_7,
+        // seven of them filled. Six rows hid the last two.
         LockerSlotKind(
             "emotes", "Emotes", EMOTES_SCHEMA,
-            (0..5).map { "LoadoutSlot_Emote_$it" }, EMOTE_ITEM
+            (0..7).map { "LoadoutSlot_Emote_$it" }, EMOTE_ITEM
         ),
         LockerSlotKind(
             "wraps", "Wraps", WRAPS_SCHEMA,
@@ -148,14 +150,23 @@ object LockerName {
 
     /** `LoadoutSlot_Emote_0` -> `Emote one`, for the six emote rows. */
     fun slotLabel(template: String): String {
+        // Jam slots carry no underscore before the number: LoadoutSlot_JamSong0.
+        if (template.contains("JamSong")) {
+            val number = template.substringAfterLast("JamSong").toIntOrNull() ?: return template
+            return "Jam track " + word(number)
+        }
         val tail = template.substringAfterLast('_')
         val number = tail.toIntOrNull() ?: return template
-        val word = listOf("one", "two", "three", "four", "five", "six", "seven")
-            .getOrNull(number) ?: number.toString()
-        return if (template.contains("Emote")) {
-            "Emote $word"
-        } else {
-            "Wrap $word"
+        val word = word(number)
+        return when {
+            template.contains("Emote") -> "Emote $word"
+            template.contains("Wrap") -> "Wrap $word"
+            else -> template
         }
     }
+
+    /** zero as "one", so slot 0 is read as the first row and never as zero. */
+    private fun word(number: Int): String =
+        listOf("one", "two", "three", "four", "five", "six", "seven", "eight")
+            .getOrNull(number) ?: (number + 1).toString()
 }

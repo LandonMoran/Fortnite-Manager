@@ -22,14 +22,18 @@ import com.fortnitecloudsync.locker.ProfileItem
 /** One row per slot group, in the game's own order. */
 internal fun lockerSlotLines(group: LockerGroup): List<LockerSlotLine> {
     val slots = LockerSlots.all.map { kind ->
-        // A slot row says what it holds. Emotes and wraps show the first row;
-        // their six or seven rows are on the slot screen.
-        val id = group.equipped(kind, 0)
-        LockerSlotLine(
-            kind.key,
-            kind.label,
+        // A single-row slot says the item it holds. A group with several rows
+        // (emotes, wraps, jam tracks) says how many of its rows are set: one
+        // item for the whole group hid the other rows. Every row is on the
+        // slot screen, each with its own item.
+        val equipped = if (kind.rows > 1) {
+            val filled = kind.slots.indices.count { group.equipped(kind, it).isNotBlank() }
+            if (filled == 0) "nothing equipped" else "$filled of ${kind.rows} slots set"
+        } else {
+            val id = group.equipped(kind, 0)
             if (id.isBlank()) "nothing equipped" else LockerName.tidy(id)
-        )
+        }
+        LockerSlotLine(kind.key, kind.label, equipped)
     }
     // A list the app can only read, if any, comes last and says what it is.
     return slots + LockerSlots.readOnly.map { kind ->
@@ -43,10 +47,18 @@ internal fun lockerEquippedName(group: LockerGroup, kind: LockerSlotKind, row: I
     return if (id.isBlank()) "nothing equipped" else LockerName.tidy(id)
 }
 
-/** The row labels of a slot that holds more than one row. */
-internal fun lockerRowLabels(kind: LockerSlotKind): List<String> =
+/**
+ * The row labels of a slot that holds more than one row, each with the item it
+ * holds now, so every row is read before it is tapped.
+ */
+internal fun lockerRowLabels(kind: LockerSlotKind, group: LockerGroup): List<String> =
     if (kind.rows > 1) {
-        kind.slots.indices.map { LockerName.slotLabel(kind.slotTemplate(it)) }
+        kind.slots.indices.map { row ->
+            val label = LockerName.slotLabel(kind.slotTemplate(row))
+            val id = group.equipped(kind, row)
+            val equipped = if (id.isBlank()) "nothing equipped" else LockerName.tidy(id)
+            "$label, $equipped"
+        }
     } else {
         emptyList()
     }

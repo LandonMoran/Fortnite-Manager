@@ -109,14 +109,14 @@ class LoadoutGroupTest {
     }
 
     @Test
-    fun a_schema_that_is_absent_is_six_empty_emotes() {
+    fun a_schema_that_is_absent_is_eight_empty_emotes() {
         val group = LockerGroup.parse(GROUP)
         val emotes = LockerSlots.byKey("emotes")!!
 
         val slots = group.slotsFor(emotes)
-        assertEquals(6, slots.size)
+        assertEquals(8, slots.size)
         assertEquals(
-            (0..5).map { "LoadoutSlot_Emote_$it" },
+            (0..7).map { "LoadoutSlot_Emote_$it" },
             slots.map { it.slotTemplate }
         )
         assertTrue(slots.all { it.isEmpty })

@@ -171,7 +171,7 @@ class LockerShapesTest {
         val ghost = LockerSlotKind("ghost", "Ghost", "CosmeticLoadout:LoadoutSchema_Ghost", emptyList(), "AthenaCharacter:")
 
         assertEquals(0, ghost.rows)
-        assertTrue(lockerRowLabels(ghost).isEmpty())
+        assertTrue(lockerRowLabels(ghost, com.fortnitecloudsync.locker.LockerGroup.EMPTY).isEmpty())
         assertEquals("nothing equipped", lockerEquippedName(com.fortnitecloudsync.locker.LockerGroup.EMPTY, ghost, 0))
     }
 

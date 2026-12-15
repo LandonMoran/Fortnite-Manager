@@ -190,7 +190,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             openLabel = kind.label,
             openEquipped = equippedName(kind, 0),
             row = 0,
-            rows = lockerRowLabels(kind),
+            rows = lockerRowLabels(kind, group),
             query = "",
             stylesFor = null,
             styles = emptyList()
@@ -353,7 +353,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 group = updated
                 _state.value = _state.value.copy(
                     slots = slotLines(),
-                    openEquipped = equippedName(kind, row)
+                    openEquipped = equippedName(kind, row),
+                    rows = lockerRowLabels(kind, group)
                 )
                 writeCache()
                 speak("Equipped $name. It is on your character now.")
@@ -418,6 +419,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 _state.value = _state.value.copy(
                     slots = slotLines(),
                     openEquipped = equippedName(kind, row),
+                    rows = lockerRowLabels(kind, group),
                     styles = _state.value.styles.map { choice ->
                         choice.copy(selected = choice.tag == tag)
                     }
@@ -451,7 +453,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 group = updated
                 _state.value = _state.value.copy(slots = slotLines())
                 val kind = openKind()
-                if (kind != null) _state.value = _state.value.copy(openEquipped = equippedName(kind, _state.value.row))
+                if (kind != null) _state.value = _state.value.copy(
+                    openEquipped = equippedName(kind, _state.value.row),
+                    rows = lockerRowLabels(kind, group)
+                )
                 writeCache()
                 speak("Equipped the preset $name. Every item in it is on your character now.")
             } catch (e: LockerException) {
