@@ -74,7 +74,12 @@ class LockerApi(
                 put("User-Agent", userAgent)
                 if (body != null) put("Content-Type", "application/json")
             },
-            body = body
+            body = body,
+            // A page of the whole catalogue is a big read, so it asks for a gzip
+            // reply: the same page was plain text before and could time out on a
+            // slow link. A small call keeps its exact proved headers, because a
+            // ported call sends only the headers its reference sends.
+            gzip = big
         )
         val sender = if (big) bigTransport else transport
         var response = try {
@@ -94,7 +99,8 @@ class LockerApi(
                     method = method,
                     url = request.url,
                     headers = request.headers + ("Authorization" to "Bearer $renewed"),
-                    body = body
+                    body = body,
+                    gzip = request.gzip
                 )
                 response = try {
                     sender.send(retry)
