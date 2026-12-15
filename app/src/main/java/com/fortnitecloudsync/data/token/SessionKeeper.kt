@@ -74,8 +74,8 @@ class SessionKeeper(
     /**
      * The client that signs the party token: the PC game client, `ec684b8c...`.
      * That is the one the `/epic/oauth/v2/token` exchange accepts live. The
-     * launcher client is for the locker, the shop, the sprites and the discovery
-     * access token, not for the party.
+     * launcher client is for the locker, the shop and the sprites, not for the
+     * party.
      */
     private val partyClientId: String = EPIC_CLIENT_ID,
     private val partyClientSecret: String = EPIC_CLIENT_SECRET,
