@@ -1,0 +1,28 @@
+name: apply-nocatch
+
+on:
+  push:
+    branches: [ "chore/no-silent-catch" ]
+    paths: [ "nocatch.b64" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: chore/no-silent-catch
+      - name: Apply the diff and commit
+        run: |
+          set -e
+          base64 -d nocatch.b64 | gunzip > /tmp/nocatch.diff
+          git apply --index /tmp/nocatch.diff
+          git config user.name "Buffy"
+          git config user.email "buffy@users.noreply.github.com"
+          git rm -q nocatch.b64 .github/workflows/apply-nocatch.yml
+          git add -A
+          git commit -m "Passes: keep the reason a read failed, no silent catch"
+          git push origin HEAD:chore/no-silent-catch
