@@ -118,20 +118,87 @@ class TalkBackRulesTest {
         assertEquals("Peely. Leader. PC.", memberSentence(member))
     }
 
+    // A setting row speaks its name and its value, and nothing else.
     @Test
-    fun a_setting_row_is_one_sentence() {
+    fun a_setting_row_speaks_its_name_and_its_value_only() {
+        val sentence = settingSentence(
+            label = "Controller",
+            value = "5",
+            changed = false,
+            description = ""
+        )
+        assertEquals("Controller, 5", sentence)
+    }
+
+    // The description stays in the dialog the row opens, and is not spoken here.
+    @Test
+    fun a_setting_row_does_not_say_its_description() {
+        val description = "Blur while the camera moves."
         val sentence = settingSentence(
             label = "Motion blur",
             value = "Off",
+            changed = false,
+            description = description
+        )
+        assertEquals("Motion blur, Off", sentence)
+        assertFalse(sentence, sentence.contains("Blur"))
+        assertFalse(sentence, sentence.contains(description))
+    }
+
+    // A changed row says changed once, and says it last.
+    @Test
+    fun a_changed_row_says_changed_once_at_the_end() {
+        val sentence = settingSentence(
+            label = "Sensitivity",
+            value = "5",
             changed = true,
-            description = "Blur while the camera moves.",
-            tabName = "Graphics"
+            description = "Look speed."
         )
-        assertEquals(
-            "Motion blur. Off. Changed. Blur while the camera moves. " +
-                "In the Graphics tab. Choose this setting to change it.",
-            sentence
+        assertEquals("Sensitivity, 5, changed", sentence)
+        assertTrue(
+            "changed is said once: $sentence",
+            Regex("changed", RegexOption.IGNORE_CASE).findAll(sentence).count() == 1
         )
+        assertTrue(sentence, sentence.endsWith("changed"))
+    }
+
+    // A tab speaks its own name, and never the screen it sits on.
+    @Test
+    fun a_settings_tab_speaks_only_its_own_name() {
+        assertEquals("Controller", settingsTabName("Controller"))
+        assertEquals("Graphics", settingsTabName("Graphics"))
+    }
+
+    // The whole screen: no row, tab or button says the screen's name or a role.
+    @Test
+    fun no_settings_screen_string_names_the_screen_or_a_role() {
+        val spoken = listOf(
+            settingSentence("Controller", "5", changed = false, description = ""),
+            settingSentence("Sensitivity", "5", changed = true, description = "Look speed."),
+            settingSentence("Music Volume", "18", changed = false, description = "", editable = false),
+            settingsTabName("Controller"),
+            settingsTabName("Graphics"),
+            settingsSaveName(changes = true, loading = false),
+            settingsSaveName(changes = false, loading = false),
+            settingsSaveName(changes = false, loading = true),
+            settingsDiscardName(changes = true, loading = false),
+            settingsDiscardName(changes = false, loading = false),
+            settingsDiscardName(changes = false, loading = true)
+        )
+        val banned = listOf(
+            "settings tab",
+            "game settings",
+            "In the ",
+            "Choose this setting",
+            " button",
+            " option",
+            " tab"
+        )
+        spoken.forEach { line ->
+            banned.forEach { words ->
+                assertFalse("$line says \"$words\"", line.contains(words, ignoreCase = true))
+            }
+        }
     }
 
     // A row that cannot be changed says so, and never promises a change.
@@ -142,10 +209,9 @@ class TalkBackRulesTest {
             value = "Off",
             changed = false,
             description = "",
-            tabName = null,
             editable = false
         )
-        assertEquals("Motion blur. Off. Read only.", sentence)
+        assertEquals("Motion blur, Off. Read only.", sentence)
         assertFalse(sentence, sentence.contains("Choose this setting"))
     }
 
@@ -276,7 +342,7 @@ class TalkBackRulesTest {
         val lines = ShellTabs.all.map { TabSpeech.announcement(it) } +
             rewardSentence(reward()) +
             shopLineSentence(ShopLine("Offer_1", "Sprite Falls", "free", 0, false)) +
-            settingSentence("Motion blur", "Off", false, "", null)
+            settingSentence("Motion blur", "Off", false, "")
         lines.forEach { line ->
             assertFalse(line, line.contains("_"))
         }
