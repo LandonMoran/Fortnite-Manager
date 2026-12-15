@@ -53,6 +53,9 @@ class EncryptedDeviceKeyStore(
             if (deviceId.isBlank() || accountId.isBlank() || secret.isBlank()) return null
             DeviceKey(deviceId, accountId, secret)
         } catch (e: Exception) {
+            // The key is unreadable, so the app signs in again. The reason is kept
+            // for the copy log: a keystore refusal and a bad file read alike.
+            StatusLog.detail("device key read failed: " + (e.message ?: e.javaClass.simpleName))
             null
         }
     }

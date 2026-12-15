@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.ui
 
+import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.eosparties.EpicUserAgent
 import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyTransport
@@ -62,6 +63,8 @@ object AthenaQuery {
                 )
             )
         } catch (e: Exception) {
+            // Sent, so the caller does not read this as a quiet network miss.
+            StatusLog.detail("athena read failed: " + (e.message ?: e.javaClass.simpleName))
             return AthenaAnswer(status = 0, sent = true)
         }
         return AthenaAnswer(
