@@ -230,8 +230,7 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
             }
         }
 
-        // Fill and the island privacy are not on this screen any more: fill is
-        // the one switch on Home, and it is the only fill control in the app.
+        // Fill is the one switch on Home, and it is the only fill control in the app.
 
         if (state.partyId.isNotBlank()) {
             item {

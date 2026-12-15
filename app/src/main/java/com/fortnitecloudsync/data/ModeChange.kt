@@ -1,20 +1,17 @@
 package com.fortnitecloudsync.data
 
-/** The two kinds of target, in the words he hears. */
+/** The kind of target, in the words he hears. */
 enum class TargetKind(val spoken: String) {
     /** A playlist: Battle Royale, Zero Build, Blitz Royale, Reload, or any other playlist row. */
-    PLAYLIST("a playlist"),
-
-    /** A Creative island. It has no fill, and only a public or a private state. */
-    ISLAND("a Creative island")
+    PLAYLIST("a playlist")
 }
 
 /**
  * Where the party stands right now, in the words a change speaks first: the mode,
  * the team size and fill.
  *
- * [fill] is null when the target has no fill: a solo match has no teammates, and a
- * Creative island has no fill step. A null fill is not spoken at all.
+ * [fill] is null when the target has no fill: a solo match has no teammates. A
+ * null fill is not spoken at all.
  *
  * [joinability] is carried for the read-back comparison only; it is not spoken by
  * [ChangeVoice.now], which is one sentence about the mode.

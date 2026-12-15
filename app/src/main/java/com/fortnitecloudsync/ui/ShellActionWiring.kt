@@ -2,7 +2,7 @@ package com.fortnitecloudsync.ui
 
 import android.app.Activity
 import com.fortnitecloudsync.data.BattleRoyale
-import com.fortnitecloudsync.data.BattleRoyalePair
+import com.fortnitecloudsync.data.BattleRoyaleMode
 
 /**
  * Every action the shell can take, wired to the view model in one place.
@@ -26,17 +26,16 @@ internal fun shellActions(
     keepPrivacy = { viewModel.keepPrivacy() },
     cancelChange = { viewModel.cancelChange() },
     fill = { fill -> viewModel.setFill(fill) },
-    islandPrivate = { private -> viewModel.setIslandPrivacy(private) },
     confirmSwitch = { viewModel.confirmSwitch() },
     cancelSwitch = { viewModel.cancelSwitch() },
     search = { query -> viewModel.searchModes(query) },
     searchLive = { viewModel.searchLive() },
     switchResult = { result -> viewModel.switchToResult(result) },
-    loadDiscover = { viewModel.loadDiscover() },
-    refreshDiscover = { viewModel.refreshDiscover() },
-    switchDiscover = { row -> viewModel.switchToDiscover(row) },
+    loadModes = { viewModel.loadModes() },
+    refreshModes = { viewModel.refreshModes() },
     startPair = { pair -> viewModel.startBattleRoyale(pair) },
-    toggleRanked = { pair -> viewModel.speakRanked(pair) },
+    toggleRanked = { game, mode -> viewModel.speakRanked(game, mode) },
+    openMode = { viewModel.openMode() },
     acceptInvite = { invite -> viewModel.acceptInvite(invite) },
     declineInvite = { invite -> viewModel.declineInvite(invite) },
     acceptRequest = { request -> viewModel.acceptJoinRequest(request) },
@@ -76,9 +75,9 @@ internal fun shellActions(
 )
 
 /**
- * One tap on a Ranked switch: the switch changes the code the row sends and
- * nothing else, so it says only the new code's mode, or why there is none.
+ * One tap on a mode's Ranked switch: the switch changes the code the mode sends
+ * and nothing else, so it says only the mode's short line.
  */
-private fun MainViewModel.speakRanked(row: BattleRoyalePair) {
-    speak(BattleRoyale.flipRanked(row))
+private fun MainViewModel.speakRanked(game: String, mode: BattleRoyaleMode) {
+    speak(BattleRoyale.flipRanked(BattleRoyale.rowsFor(game, mode).first()))
 }

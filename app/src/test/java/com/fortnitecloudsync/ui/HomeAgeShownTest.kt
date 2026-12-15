@@ -34,14 +34,15 @@ class HomeAgeShownTest {
     }
 
     @Test
-    fun the_mode_picker_has_no_list_of_its_own() {
+    fun the_mode_picker_opens_the_live_mode_list_and_holds_no_list_of_its_own() {
         assertFalse(
             "the picker shows a list the app typed in",
             screen.contains("ModeCatalog") || screen.contains("HomeLines.modePickerRow(")
         )
+        assertFalse("Home reads a Discover panel", screen.contains("loadDiscover") || screen.contains("discoverPanels"))
         assertTrue(
-            "the picker draws Fortnite's own reply",
-            screen.contains("actions.switchDiscover(row)")
+            "the mode button does not open the live mode list",
+            screen.contains("actions.openMode")
         )
     }
 }

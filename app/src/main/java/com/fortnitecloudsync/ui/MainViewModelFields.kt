@@ -38,9 +38,6 @@ import com.fortnitecloudsync.data.token.SignInProof
 import com.fortnitecloudsync.data.model.FortniteSetting
 import com.fortnitecloudsync.data.model.SettingsGroup
 import com.fortnitecloudsync.data.model.SettingsTab
-import com.fortnitecloud.discovery.ModeResult
-import com.fortnitecloud.discovery.ModeSearch
-import com.fortnitecloud.discovery.UrlConnectionTransport as DiscoveryTransport
 import com.fortnitecloudsync.eosparties.AcceptPartyInvite
 import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.FetchPartyState
@@ -179,7 +176,7 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
      * A detail line for the copy log only.
      *
      * The status list is drawn on the Log screen and the sign-in screen and is
-     * spoken, so a developer dump such as `Island 1234-5678: ...` never goes
+     * spoken, so a developer dump with a raw code never goes
      * there. It goes to the copy log, where he can send it to someone.
      */
     internal fun logDetail(message: String) {

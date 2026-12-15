@@ -23,7 +23,7 @@ class PartySpeechTruthTest {
 
     @Before
     fun rememberTheNames() {
-        rememberDiscoverNamesFixture()
+        rememberModeNamesFixture()
     }
 
     @Test

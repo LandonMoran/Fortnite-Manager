@@ -32,7 +32,7 @@ class BuildFeaturesTest {
 
     @Before
     fun rememberTheNames() {
-        rememberDiscoverNamesFixture()
+        rememberModeNamesFixture()
     }
 
     /** A solo party record, with the mode that his console wrote into it. */
@@ -144,21 +144,6 @@ class BuildFeaturesTest {
             "LEGO Pass, Winter Wishes, level 22 of 29",
             PassesText.ownedPass("LEGO Pass", "Winter Wishes", 22, 29)
         )
-    }
-
-    @Test
-    fun the_mode_list_marks_an_island_row_and_starts_it_as_an_island() {
-        val island = DiscoverRow("5003-9856-3648", "Star Wars Droid Tycoon", 1200)
-        assertTrue(island.isIsland)
-        assertTrue(
-            DiscoverList.rowSpoken(island).endsWith(DiscoverList.ISLAND_SENTENCE)
-        )
-        val tap = DiscoverList.tap(island) as DiscoverTap.Launch
-        assertTrue("an island row starts as an island", tap.island)
-        assertEquals("5003-9856-3648", tap.code)
-
-        val playlist = DiscoverRow("playlist_nobuildbr_solo", "Zero Build", 40)
-        assertFalse(playlist.isIsland)
     }
 
     @Test

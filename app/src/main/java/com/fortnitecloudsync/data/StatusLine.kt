@@ -181,13 +181,12 @@ object PartyStatusLine {
     /**
      * A mode name from a link code, or null when the app holds no name for it.
      *
-     * The only name the app may say is one Fortnite's Discover reply gave, so the
-     * read that lists the modes keeps each code with its own name. A code no reply
-     * named is unknown, and the party line then says the mode is not known.
+     * The only name the app may say is one the live links read gave, so
+     * [ModeNames] keeps each code with its own name. A code no read named is
+     * unknown, and the party line then says the mode is not known.
      */
     fun describe(code: String): Pair<String, String?>? {
-        if (DiscoverRow.isIslandCode(code)) return null
-        val name = DiscoverNames.title(code) ?: return null
+        val name = ModeNames.title(code) ?: return null
         // The code no longer carries the team size, so the party size gives it.
         return name to null
     }

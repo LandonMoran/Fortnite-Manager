@@ -43,9 +43,6 @@ import com.fortnitecloudsync.data.token.SignInProof
 import com.fortnitecloudsync.data.model.FortniteSetting
 import com.fortnitecloudsync.data.model.SettingsGroup
 import com.fortnitecloudsync.data.model.SettingsTab
-import com.fortnitecloud.discovery.ModeResult
-import com.fortnitecloud.discovery.ModeSearch
-import com.fortnitecloud.discovery.UrlConnectionTransport as DiscoveryTransport
 import com.fortnitecloudsync.eosparties.AcceptPartyInvite
 import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.FetchPartyState
@@ -464,42 +461,6 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 }
                 speak(report.spoken)
                 if (report.ok) usual = usual.copy(fill = fill.on)
-                refreshPartyInternal()
-            } finally {
-                changeGate.end()
-            }
-        }
-    }
-
-    /**
-     * An island has no fill and only two privacy states. Private is the proved
-     * `INVITE_ONLY` party joinability; public is the proved `OPEN` one.
-     */
-    fun setIslandPrivacy(private: Boolean) {
-        if (!changeGate.begin()) {
-            speak(ChangeGate.LOADING)
-            return
-        }
-        launchWithLoading {
-            try {
-                val account = Session.accountId() ?: return@launchWithLoading
-                val invite = invitePermission ?: readInvitePermission(account)
-                if (invite == null) {
-                    speak(PartyPrivacy.INVITE_NOT_READ)
-                    return@launchWithLoading
-                }
-                val target = if (private) Joinability.INVITE_ONLY else Joinability.OPEN
-                val report = withContext(Dispatchers.IO) {
-                    PartyPrivacy({ Session.epicToken() }, { account })
-                        .set(target, invite)
-                }
-                speak(
-                    if (report.ok) {
-                        if (private) ChangeVoice.islandPrivate() else ChangeVoice.islandPublic()
-                    } else {
-                        report.spoken
-                    }
-                )
                 refreshPartyInternal()
             } finally {
                 changeGate.end()

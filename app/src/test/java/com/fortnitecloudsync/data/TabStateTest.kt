@@ -62,7 +62,7 @@ class TabStateTest {
 
     @Test
     fun picking_a_row_asks_for_its_own_team_size() {
-        val row = DiscoverRow("playlist_nobuildbr_squad", "Zero Build", 900, teamSize = 4)
+        val row = SearchRow("playlist_nobuildbr_squad", "Zero Build", teamSize = 4)
         val state = ShellState().choose(ChangeTarget.row(row))
         assertEquals("playlist_nobuildbr_squad", state.choosingCode)
         assertEquals("Zero Build", state.choosingTarget?.name)
@@ -72,7 +72,7 @@ class TabStateTest {
 
     @Test
     fun opening_a_tab_closes_the_team_size_question() {
-        val row = DiscoverRow("playlist_blitz", "Blitz Royale", 12_000, teamSize = 1)
+        val row = SearchRow("playlist_blitz", "Blitz Royale", teamSize = 1)
         val state = ShellState().choose(ChangeTarget.row(row)).open(ShellTab.PARTY)
         assertNull(state.choosingCode)
         assertEquals(ShellTab.PARTY, state.tab)

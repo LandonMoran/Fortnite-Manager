@@ -9,7 +9,7 @@ package com.fortnitecloudsync.data.token
  * the repair, a refusal is said, never hidden behind an empty list.
  *
  * Every caller that can meet a 401 passes its own status reader and the same
- * renewal, so party, discovery, presence and cloud all repair the same way.
+ * renewal, so party, search, presence and cloud all repair the same way.
  */
 object TokenRepair {
 

@@ -150,7 +150,7 @@ class ReloadRotationTest {
     @Test
     fun the_map_step_draws_the_live_map_and_nothing_else() {
         val nav = ModeNav().openBattleRoyale().openGame(BattleRoyale.GAME_RELOAD)
-        val rows = ModeList.rows(nav, emptyList())
+        val rows = ModeList.rows(nav)
 
         assertEquals(ModeStep.MAPS, nav.step)
         assertEquals(listOf(ModeRow.MapRow("Springfield"), ModeRow.Back), rows)
@@ -158,7 +158,7 @@ class ReloadRotationTest {
         BattleRoyaleModes.clock = { AT_9_01_PM }
         assertEquals(
             listOf(ModeRow.MapRow("Squid Grounds"), ModeRow.Back),
-            ModeList.rows(nav, emptyList())
+            ModeList.rows(nav)
         )
     }
 
@@ -179,6 +179,10 @@ class ReloadRotationTest {
         BattleRoyaleModes.clock = { AT_9_01_PM }
         val moved = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, TeamSize.SQUAD)!!
         assertTrue("the switch stays on across a slot change", RankedChoice.isOn(moved))
+        assertEquals(
+            "Reload, Squid Grounds, Zero Build, Squad, Ranked",
+            BattleRoyale.modeToggleLine(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD)
+        )
         val sent = BattleRoyale.forSwitch(moved, true)
         assertTrue(sent.ranked)
         assertEquals("playlist_habanero_nobuild_squidgrounds_squads", sent.code)
@@ -222,7 +226,7 @@ class ReloadRotationTest {
         BattleRoyaleModes.rememberReload(null, BattleRoyaleLinks.NO_ROTATION_SENTENCE)
         val nav = ModeNav().openBattleRoyale().openGame(BattleRoyale.GAME_RELOAD)
 
-        assertEquals(listOf(ModeRow.Back), ModeList.rows(nav, emptyList()))
+        assertEquals(listOf(ModeRow.Back), ModeList.rows(nav))
         assertEquals(BattleRoyaleLinks.NO_ROTATION_SENTENCE, BattleRoyale.heading(nav))
         assertNull(BattleRoyaleModes.liveReload())
         assertTrue(BattleRoyale.rows.none { it.game == BattleRoyale.GAME_RELOAD })

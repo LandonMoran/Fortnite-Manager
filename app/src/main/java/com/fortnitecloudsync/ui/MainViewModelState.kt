@@ -13,7 +13,6 @@ import com.fortnitecloudsync.data.AppSettings
 import com.fortnitecloudsync.data.AppSettingsStore
 import com.fortnitecloudsync.data.AuthRepository
 import com.fortnitecloudsync.data.CloudStorageRepository
-import com.fortnitecloudsync.data.DiscoverPanel
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
@@ -38,8 +37,6 @@ import com.fortnitecloudsync.data.model.FortniteSetting
 import com.fortnitecloudsync.data.model.SettingsGroup
 import com.fortnitecloudsync.data.model.SettingsTab
 import com.fortnitecloud.discovery.ModeResult
-import com.fortnitecloud.discovery.ModeSearch
-import com.fortnitecloud.discovery.UrlConnectionTransport as DiscoveryTransport
 import com.fortnitecloudsync.eosparties.AcceptPartyInvite
 import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.FetchPartyState
@@ -161,7 +158,7 @@ object PartyWords {
 }
 
 /** The two groups at the top of the Settings tab. */
-enum class SettingsPane { CHOICE, FORTNITE, APP, LOG }
+enum class SettingsPane { CHOICE, MODE, FORTNITE, APP, LOG }
 
 /**
  * A switch he asked for, held until he confirms it. The code and the name are the
@@ -270,11 +267,10 @@ data class AppState(
     val searchResults: List<ModeResult> = emptyList(),
     val searchBusy: Boolean = false,
 
-    // The Mode screen's live list, straight from Fortnite's Discover page.
-    val discoverPanels: List<DiscoverPanel> = emptyList(),
-    val discoverLoading: Boolean = false,
-    val discoverLoaded: Boolean = false,
-    val discoverNote: String = "",
+    // The Mode screen's live list, straight from the links API.
+    val modeListLoading: Boolean = false,
+    val modeListLoaded: Boolean = false,
+    val modeListNote: String = "",
 
     // Home. The level and the XP come from the athena profile, and the mode line
     // comes from the live party and from nothing else.
