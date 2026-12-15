@@ -7,6 +7,8 @@ allprojects {
     version = "0.1.0"
 
     repositories {
+        google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }
 }

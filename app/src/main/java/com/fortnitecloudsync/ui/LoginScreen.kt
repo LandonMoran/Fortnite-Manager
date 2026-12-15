@@ -13,7 +13,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,7 +118,7 @@ fun LoginScreen(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.semantics { heading() }
                 )
-                Divider()
+                HorizontalDivider()
                 Text(
                     text = stringResource(R.string.login_state_signed_out),
                     style = MaterialTheme.typography.bodyLarge,

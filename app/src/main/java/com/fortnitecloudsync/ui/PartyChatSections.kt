@@ -14,7 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,7 +39,7 @@ import java.util.Locale
 
 internal fun LazyListScope.partyFriendSection(state: AppState, actions: ShellActions) {
     item {
-        Divider(modifier = Modifier.padding(vertical = 4.dp))
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         val line = friendsHeading(state.friends.size, state.friendsBusy, state.friendsLoaded)
         Text(
             line,
@@ -240,7 +240,7 @@ private fun FriendRow(friend: Friend, actions: ShellActions) {
 
 internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActions) {
     item {
-        Divider(modifier = Modifier.padding(vertical = 4.dp))
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         Text(
             "Chat",
             style = MaterialTheme.typography.titleSmall,

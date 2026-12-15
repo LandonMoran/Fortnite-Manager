@@ -50,9 +50,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     // The shop catalog is about 1.7 MB and is read whole, so this transport
     // waits longer than a small call does.
-    private val transport = UrlConnectionTransport(
-        readTimeoutMs = UrlConnectionTransport.BIG_READ_TIMEOUT_MS
-    )
+    private val transport = UrlConnectionTransport()
     private val connect = ConnectToken(
         transport = transport,
         clientId = EPIC_CLIENT_ID,

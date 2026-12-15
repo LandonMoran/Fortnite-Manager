@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.http.EpicTime
+
 import com.fortnitecloud.discovery.BrPlaylist
 import com.fortnitecloud.discovery.ReloadLive
 import com.fortnitecloud.discovery.ReloadRotation
@@ -40,7 +42,7 @@ object BattleRoyaleModes : BattleRoyaleSource {
 
     /** The clock the live Reload map is read from. Tests set it; the app uses the phone's. */
     @Volatile
-    var clock: () -> Long = { System.currentTimeMillis() / 1000 }
+    var clock: () -> Long = { EpicTime.nowSeconds() }
 
     /** The zone the next slot's time is said in. */
     @Volatile

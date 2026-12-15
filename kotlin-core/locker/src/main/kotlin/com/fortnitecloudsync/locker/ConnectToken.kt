@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.locker
 
+import kotlinx.datetime.Clock
+
 import com.fortnitecloudsync.eosparties.EpicUserAgent
 import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyResponse
@@ -33,7 +35,7 @@ class ConnectToken(
     private val clientSecret: String,
     private val deploymentId: String = FORTNITE_DEPLOYMENT_ID,
     private val baseUrl: String = DEFAULT_BASE_URL,
-    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val userAgent: String = EpicUserAgent.VALUE
 ) {
 

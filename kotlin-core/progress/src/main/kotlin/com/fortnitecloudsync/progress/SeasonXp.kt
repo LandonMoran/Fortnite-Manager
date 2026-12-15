@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.progress
 
+import kotlinx.datetime.Clock
+
 import com.fortnitecloudsync.eosparties.Json
 import java.util.Locale
 
@@ -20,7 +22,7 @@ class SeasonXpApi(
     private val transport: com.fortnitecloudsync.eosparties.PartyTransport,
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val userAgent: String = com.fortnitecloudsync.eosparties.EpicUserAgent.VALUE,
-    private val nowMs: () -> Long = { System.currentTimeMillis() }
+    private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) {
 
     private var cache: Map<String, Int>? = null

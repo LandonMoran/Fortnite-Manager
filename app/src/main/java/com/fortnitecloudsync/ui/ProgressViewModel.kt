@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.ui
 
+import com.fortnitecloud.http.EpicTime
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -109,7 +111,7 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
             // The raw numbers are a detail line: they go to the copy log, never
             // to the drawn and spoken status list.
             StatusLog.detail(LevelXp.logLine(fresh.bookLevel, fresh.bookXp, fresh.seasonNumber))
-            readAt = System.currentTimeMillis()
+            readAt = EpicTime.nowMillis()
             _state.value = _state.value.copy(
                 loaded = true,
                 busy = false,
@@ -182,7 +184,7 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
      */
     fun refreshAge() {
         if (readAt <= 0L || _state.value.ageText.isBlank()) return
-        val line = QuestFilters.readAgeText(System.currentTimeMillis(), readAt)
+        val line = QuestFilters.readAgeText(EpicTime.nowMillis(), readAt)
         if (line != _state.value.ageText) _state.value = _state.value.copy(ageText = line)
     }
 

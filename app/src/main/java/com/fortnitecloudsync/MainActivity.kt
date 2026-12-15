@@ -9,6 +9,7 @@ import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,11 +47,17 @@ import com.fortnitecloudsync.ui.SpritesViewModel
 import com.fortnitecloudsync.ui.StartGuard
 import com.fortnitecloudsync.ui.WebLoginScreen
 import com.fortnitecloudsync.ui.rememberSessionCheck
+import com.fortnitecloudsync.service.BackupCleanupWorker
 import com.fortnitecloudsync.service.LinkService
 import com.fortnitecloudsync.ui.shellActions
 import com.fortnitecloudsync.ui.theme.FortniteCloudTheme
 
 class MainActivity : ComponentActivity() {
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            LinkService.onNotificationAnswer(granted)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +72,10 @@ class MainActivity : ComponentActivity() {
         // A failed copy must not close the app: the screens that read the catalogue already say
         // when their data is not there, and the start-up guard can still draw the tab list.
         runCatching { AppBackend.prepare(this) }
+
+        // One daily background job on WorkManager: prune old settings backups.
+        // The party link itself stays a foreground service for its 15-second heartbeat.
+        runCatching { BackupCleanupWorker.schedule(this) }
 
         // A crash while the first screen is built comes back once in safe mode,
         // so the app opens and says one line instead of closing without words.
@@ -130,7 +141,9 @@ class MainActivity : ComponentActivity() {
                         // app. It starts with a working sign-in and stops on sign-out.
                         LaunchedEffect(state.isAuthenticated) {
                             if (state.isAuthenticated) {
-                                LinkService.requestNotifications(this@MainActivity)
+                                LinkService.requestNotifications(this@MainActivity) { permission ->
+                                    notificationPermission.launch(permission)
+                                }
                                 LinkService.start(this@MainActivity)
                                 LinkService.askBatteryOptimisation(this@MainActivity)
                             } else {
@@ -271,20 +284,6 @@ class MainActivity : ComponentActivity() {
         if (Session.hasSignIn()) {
             Session.retryParty()
             LinkService.resume(this)
-        }
-    }
-
-    /** His answer to the notification prompt: a refusal writes one log line. */
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == LinkService.NOTIFICATION_REQUEST) {
-            val granted = grantResults.isNotEmpty() &&
-                grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
-            LinkService.onNotificationAnswer(granted)
         }
     }
 

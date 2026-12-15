@@ -8,7 +8,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
-import java.util.Date
 
 /** The replaced settings files: kept before the upload, the last 10, never his account id. */
 class SettingsBackupStoreTest {
@@ -22,7 +21,7 @@ class SettingsBackupStoreTest {
     fun a_backup_keeps_the_bytes_and_names_the_time_and_the_hash() {
         val store = store()
         val bytes = byteArrayOf(0x45, 0x43, 0x46, 0x44, 0x00, 0x01)
-        val file = store.save(bytes, sha, Date(1_700_000_000_000L))
+        val file = store.save(bytes, sha, 1_700_000_000_000L)
         assertTrue("the backup was not written", file.isFile)
         assertArrayEquals(bytes, file.readBytes())
         assertTrue(
@@ -36,7 +35,7 @@ class SettingsBackupStoreTest {
     fun only_the_last_ten_backups_are_kept() {
         val store = store()
         val names = (0 until 12).map { index ->
-            store.save(byteArrayOf(index.toByte()), sha, Date(1_700_000_000_000L + index * 1000L)).name
+            store.save(byteArrayOf(index.toByte()), sha, 1_700_000_000_000L + index * 1000L).name
         }
         val kept = store.backups()
         assertEquals("the store kept ${kept.size} backups", SettingsBackupStore.KEPT, kept.size)
@@ -49,8 +48,8 @@ class SettingsBackupStoreTest {
     fun the_newest_backup_is_the_one_it_names() {
         val store = store()
         assertNull("a backup was found before any was written", store.latest())
-        store.save(byteArrayOf(1), sha, Date(1_700_000_000_000L))
-        val newest = store.save(byteArrayOf(2), sha, Date(1_700_000_001_000L))
+        store.save(byteArrayOf(1), sha, 1_700_000_000_000L)
+        val newest = store.save(byteArrayOf(2), sha, 1_700_000_001_000L)
         val latest = store.latest()
         assertNotNull(latest)
         assertEquals(newest.name, latest?.name)

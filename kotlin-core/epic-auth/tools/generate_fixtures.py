@@ -417,8 +417,8 @@ def http_cases() -> list[dict]:
     cases.append(make_case(
         "token_redirect_ftp_refused",
         [response(302, [["Location", "ftp://example.invalid/x"]], b"", "Found")],
-        new_auth(), "code-ftp",
-        note="requests refuses a scheme it has no adapter for."))
+        new_auth(), "code-ftp", exact=False,
+        note="requests refuses a scheme it has no adapter for; the app now says one plain sentence."))
 
     cases.append(make_case(
         "verify_ok", [json_response(200, {"access_token": "eg1~access"})],

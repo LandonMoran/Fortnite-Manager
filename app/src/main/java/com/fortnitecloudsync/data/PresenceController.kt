@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.http.EpicTime
+
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.presence.CountdownSpeech
 import com.fortnitecloudsync.presence.PresenceAuth
@@ -181,7 +183,7 @@ object PresenceController {
         // One loop only: a start while one runs is the same loop, not a second one.
         val token = gate.start() ?: return
         polling = true
-        lastChangeAt.set(System.currentTimeMillis())
+        lastChangeAt.set(EpicTime.nowMillis())
         val thread = Thread({ loop(token) }, "presence-poll").apply { isDaemon = true }
         pollThread = thread
         thread.start()
@@ -239,7 +241,7 @@ object PresenceController {
 
     /** The wait between polls: fast while the count moves, slow once it is quiet. */
     fun intervalMs(): Long {
-        val quiet = System.currentTimeMillis() - lastChangeAt.get()
+        val quiet = EpicTime.nowMillis() - lastChangeAt.get()
         return if (quiet >= QUIET_AFTER_MS) SLOW_MS else FAST_MS
     }
 
@@ -268,7 +270,7 @@ object PresenceController {
                 presenceToken = { presenceAuth.token(epic) }
             )
             val result = reader.read()
-            val now = System.currentTimeMillis()
+            val now = EpicTime.nowMillis()
             // No record at all is a failed read. That is said as a failure, never
             // as `Not in a match`: a match was not read at all. The note is a log
             // line, so it is never spoken: only Epic's own answer, or the plain

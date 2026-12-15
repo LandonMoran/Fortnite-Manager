@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.partysocial
 
+import kotlinx.datetime.Clock
+
 import com.fortnitecloudsync.eosparties.Json
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -50,7 +52,7 @@ object ChatBody {
         conversationId: String,
         text: String,
         messageId: String = UUID.randomUUID().toString().replace("-", "").uppercase(),
-        sentAtSeconds: Long = System.currentTimeMillis() / 1000
+        sentAtSeconds: Long = Clock.System.now().epochSeconds
     ): String {
         val payload = linkedMapOf<String, Any?>(
             "mid" to messageId,

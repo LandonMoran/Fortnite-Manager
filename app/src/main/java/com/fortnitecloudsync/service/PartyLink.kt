@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.service
 
+import com.fortnitecloud.http.EpicTime
+
 import com.fortnitecloudsync.eosparties.PartyState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +36,7 @@ object PartyLink {
     val updatedAtMs: StateFlow<Long> = updated.asStateFlow()
 
     /** A real answer from Epic. */
-    fun publish(state: PartyState, nowMs: Long = System.currentTimeMillis()) {
+    fun publish(state: PartyState, nowMs: Long = EpicTime.nowMillis()) {
         partyState.value = state
         failureState.value = ""
         updated.value = nowMs
@@ -46,7 +48,7 @@ object PartyLink {
      * The old party is dropped: a failed read is not the current party, and
      * showing it as one is the fault this prevents.
      */
-    fun fail(sentence: String, nowMs: Long = System.currentTimeMillis()) {
+    fun fail(sentence: String, nowMs: Long = EpicTime.nowMillis()) {
         partyState.value = null
         failureState.value = sentence
         updated.value = nowMs

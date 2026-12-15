@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.http.EpicTime
+
 /**
  * One launch in flight at a time.
  *
@@ -39,7 +41,7 @@ object LaunchGuard {
      * loading, so the caller must send nothing.
      */
     @Synchronized
-    fun take(now: Long = System.currentTimeMillis()): Boolean {
+    fun take(now: Long = EpicTime.nowMillis()): Boolean {
         if (isHeld(now)) return false
         inFlight = true
         quietSince = now
@@ -48,7 +50,7 @@ object LaunchGuard {
 
     /** The send has answered. The gate stays quiet for [QUIET_MS] from [now]. */
     @Synchronized
-    fun release(now: Long = System.currentTimeMillis()) {
+    fun release(now: Long = EpicTime.nowMillis()) {
         inFlight = false
         quietSince = now
     }
@@ -61,7 +63,7 @@ object LaunchGuard {
      * send answered.
      */
     @Synchronized
-    fun isHeld(now: Long = System.currentTimeMillis()): Boolean {
+    fun isHeld(now: Long = EpicTime.nowMillis()): Boolean {
         if (inFlight) return true
         val since = quietSince ?: return false
         return now - since < QUIET_MS

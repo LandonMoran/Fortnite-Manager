@@ -9,9 +9,11 @@ plugins {
 // emulator. Every read is a GET; this module holds no write of any kind.
 dependencies {
     implementation(project(":eosparties"))
+    implementation(project(":http"))
     // Item names are said the same way as in the locker and the shop.
     implementation(project(":locker"))
-    testImplementation("junit:junit:4.13.2")
+    implementation(libs.kotlinx.datetime)
+    testImplementation(libs.junit4)
 }
 
 tasks.test {

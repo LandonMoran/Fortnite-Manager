@@ -126,27 +126,45 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
+    val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)
 
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
 
     // ViewModel + Lifecycle
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
 
     // Coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation(libs.kotlinx.coroutines.android)
 
     // Browser for OAuth login
-    implementation("androidx.browser:browser:1.8.0")
+    implementation(libs.androidx.browser)
+
+    // Saved settings live in DataStore. The token store and the device key stay
+    // in private, encrypted storage and are never moved here.
+    implementation(libs.androidx.datastore.preferences)
+
+    // Background work safety net for the party link. The continuous read stays a
+    // foreground service because WorkManager's smallest period is 15 minutes.
+    implementation(libs.androidx.work.runtime.ktx)
+
+    // Baseline profiles: the installed profile tells Android which classes to
+    // ahead-of-time compile for a faster first screen.
+    implementation(libs.androidx.profileinstaller)
+
+    // Dates and times use kotlinx-datetime through the shared HTTP module too.
+    implementation(libs.kotlinx.datetime)
+
+    // The shared OkHttp client and token repair.
+    implementation(project(":http"))
 
     // The Kotlin port: the game's own settings, Epic sign-in and cloud storage. No Python.
     implementation(project(":settings-core"))
@@ -161,18 +179,21 @@ dependencies {
     implementation(project(":presence"))
     implementation(project(":sprites"))
 
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit4)
     // Compose semantics tests on the JVM: Robolectric runs the composables, and
     // the ui-test rule reads their nodes the way TalkBack does.
     testImplementation(composeBom)
-    testImplementation("androidx.compose.ui:ui-test-junit4")
-    testImplementation("androidx.compose.ui:ui-test-manifest")
-    testImplementation("androidx.test.ext:junit:1.2.1")
-    testImplementation("org.robolectric:robolectric:4.14.1")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.compose.ui.test.manifest)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.truth)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(composeBom)
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    // Memory checks in debug builds only. It adds nothing to a release APK.
+    debugImplementation(libs.leakcanary.android)
 }

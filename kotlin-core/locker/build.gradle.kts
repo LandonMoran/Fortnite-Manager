@@ -10,7 +10,8 @@ plugins {
 dependencies {
     // The transport, the JSON reader and the one user agent live in eosparties.
     implementation(project(":eosparties"))
-    testImplementation("junit:junit:4.13.2")
+    implementation(libs.kotlinx.datetime)
+    testImplementation(libs.junit4)
 }
 
 tasks.test {

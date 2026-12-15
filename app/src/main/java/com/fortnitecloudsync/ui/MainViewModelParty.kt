@@ -28,7 +28,7 @@ import com.fortnitecloudsync.data.PartySpeechTruth
 import com.fortnitecloudsync.data.PartyStatusLine
 import com.fortnitecloudsync.data.PresenceController
 import com.fortnitecloudsync.data.ResultDetail
-import com.fortnitecloudsync.data.SharedPreferencesAppSettingsStore
+import com.fortnitecloudsync.data.DataStoreAppSettingsStore
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.ShellTab
@@ -74,9 +74,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.ParsePosition
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit

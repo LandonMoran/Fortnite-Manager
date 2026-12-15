@@ -14,12 +14,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  *  - whether the last launch closed at start, in one local flag.
  *
  * The flag is read once and cleared at once, so a normal launch never stays in
- * safe mode. Nothing here is uploaded, counted or analysed: it is one boolean
- * in the app's own preferences.
+ * safe mode. It lives in the app's Preferences DataStore under the old
+ * start-guard key. Nothing here is uploaded, counted or analysed.
  */
 object StartFailure {
 
-    private const val PREFS = "start-guard"
+    private const val FILE = "start-guard"
     private const val KEY = "crashed_at_start"
 
     /** True until the first screen has been drawn once. */
@@ -42,21 +42,17 @@ object StartFailure {
     /** Record a start crash, for the next launch only. */
     fun markStartCrashed(context: Context) {
         runCatching {
-            context.applicationContext
-                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY, true)
-                .apply()
+            SettingsDataStore.writeBoolean(context, FILE, KEY, true)
         }
     }
 
     /** Read and clear the flag. True means this launch draws the tab list. */
     fun consumeSafeMode(context: Context): Boolean {
-        val prefs = runCatching {
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        }.getOrNull() ?: return false
-        val crashed = prefs.getBoolean(KEY, false)
-        if (crashed) runCatching { prefs.edit().remove(KEY).apply() }
+        val crashed = runCatching {
+            val value = SettingsDataStore.readBoolean(context, FILE, KEY, false)
+            if (value) SettingsDataStore.remove(context, FILE, KEY)
+            value
+        }.getOrNull() ?: false
         return crashed
     }
 

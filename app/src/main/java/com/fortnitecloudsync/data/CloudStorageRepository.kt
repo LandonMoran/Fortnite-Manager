@@ -58,7 +58,8 @@ class CloudStorageRepository(private val auth: AuthRepository) {
         if (message.contains("401") || message.contains("403")) {
             return "Epic refused your saved sign-in. Sign in again, then try once more."
         }
-        return "Network error: ${e.message ?: "Unknown error"}"
+        val cause = e.message?.trim().orEmpty().ifEmpty { e.javaClass.simpleName }
+        return "The cloud call did not finish: $cause."
     }
 
     private fun account(): String? = auth.accountId?.takeIf { it.isNotBlank() }

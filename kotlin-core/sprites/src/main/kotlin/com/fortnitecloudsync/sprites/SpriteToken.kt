@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.sprites
 
+import kotlinx.datetime.Clock
+
 import com.fortnitecloudsync.eosparties.EpicUserAgent
 import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyTransport
@@ -42,7 +44,7 @@ class SpriteToken(
     /** A token the inventory accepts now, or a fresh one when it is about to expire. */
     fun valid(epicAccessToken: String): String {
         val current = accessToken
-        if (!current.isNullOrBlank() && System.currentTimeMillis() < expiresAtMs - EXPIRY_MARGIN_MS) {
+        if (!current.isNullOrBlank() && Clock.System.now().toEpochMilliseconds() < expiresAtMs - EXPIRY_MARGIN_MS) {
             return current
         }
         return mint(epicAccessToken)
@@ -82,7 +84,7 @@ class SpriteToken(
             ?: throw SpriteException(response.status, SpritesText.NO_TOKEN)
         accessToken = token
         val seconds = field(response.body, "expires_in")?.toLongOrNull()
-        expiresAtMs = System.currentTimeMillis() + (seconds?.times(1_000L) ?: DEFAULT_TWO_HOURS_MS)
+        expiresAtMs = Clock.System.now().toEpochMilliseconds() + (seconds?.times(1_000L) ?: DEFAULT_TWO_HOURS_MS)
         return token
     }
 

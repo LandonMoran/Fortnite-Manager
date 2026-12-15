@@ -1,11 +1,9 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloud.http.EpicTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Every line the app writes this session, for the Log screen and its Copy button.
@@ -27,8 +25,6 @@ object SessionLog {
     /** The most lines kept. A party that retries for hours cannot fill the phone. */
     const val MAX_LINES = 2_000
 
-    private val time = SimpleDateFormat("HH:mm:ss", Locale.US)
-
     private val stored = ArrayDeque<String>()
 
     private val live = MutableStateFlow<List<String>>(emptyList())
@@ -47,7 +43,7 @@ object SessionLog {
         val extra = detail?.trim().orEmpty()
         val line = if (extra.isEmpty()) words else "$words ($extra)"
         synchronized(stored) {
-            stored.addLast("[" + time.format(Date()) + "] " + line)
+            stored.addLast("[" + EpicTime.formatHourMinuteSecond(EpicTime.nowMillis()) + "] " + line)
             while (stored.size > MAX_LINES) stored.removeFirst()
             live.value = stored.toList()
         }

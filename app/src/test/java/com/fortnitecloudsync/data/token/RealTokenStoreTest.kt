@@ -42,16 +42,22 @@ class RealTokenStoreTest {
 
     @Test
     fun the_private_storage_store_reads_back_every_field() {
-        val store = SharedPreferencesTokenStore(context)
+        val store = SharedPreferencesTokenStore(context, { testKey() })
         store.write(tokens())
         assertEquals(tokens(), store.read())
+
+        // The saved bytes never hold a token in plain text.
+        val saved = context.getSharedPreferences("epic-session", Context.MODE_PRIVATE)
+            .getString("tokens", null)
+        assertFalse(saved.isNullOrBlank())
+        assertFalse("a token was written in plain text", saved!!.contains("access-1"))
     }
 
     @Test
     fun a_broken_saved_value_reads_as_no_sign_in() {
         context.getSharedPreferences("epic-session", Context.MODE_PRIVATE)
             .edit().putString("tokens", "not json").commit()
-        assertNull(SharedPreferencesTokenStore(context).read())
+        assertNull(SharedPreferencesTokenStore(context, { testKey() }).read())
     }
 
     @Test

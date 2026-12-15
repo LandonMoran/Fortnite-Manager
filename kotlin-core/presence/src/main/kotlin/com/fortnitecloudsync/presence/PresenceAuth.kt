@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.presence
 
+import kotlinx.datetime.Clock
+
 import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyTransport
 import java.util.Base64
@@ -49,7 +51,7 @@ class PresenceAuth(
     private val clientSecret: String = EpicPresence.EGS_DESKTOP_MAC_CLIENT_SECRET,
     private val accountBaseUrl: String = EpicPresence.ACCOUNT_BASE_URL,
     private val tokenBaseUrl: String = EpicPresence.TOKEN_BASE_URL,
-    private val nowMs: () -> Long = { System.currentTimeMillis() }
+    private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) {
 
     var state: PresenceTokenState = PresenceTokenState()

@@ -7,6 +7,7 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -15,12 +16,18 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }
 }
 
 rootProject.name = "FortniteCloudSettingsSync"
 include(":app")
+
+// The shared HTTP client and small cross-module helpers. Every Epic request that
+// can use OkHttp goes through this one client.
+include(":http")
+project(":http").projectDir = file("kotlin-core/http")
 
 // The Kotlin port of the game's settings reader, Epic sign-in and cloud storage. They are plain
 // JVM modules, built by the same Gradle run as the app.

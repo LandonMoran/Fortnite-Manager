@@ -68,7 +68,7 @@ class EpicGamesAuth(
         val response = try {
             http.post(url, headers, form.toByteArray(Charsets.UTF_8))
         } catch (exc: CloudRequestException) {
-            return false to "Network error during authentication: ${exc.message}"
+            return false to "The sign-in request failed: ${exc.message}"
         }
 
         if (response.status == 200) {
