@@ -1,0 +1,28 @@
+name: apply-shots2
+
+on:
+  push:
+    branches: [ "chore/shots-fix" ]
+    paths: [ "shots2.b64" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: chore/shots-fix
+      - name: Apply the diff and commit
+        run: |
+          set -e
+          base64 -d shots2.b64 | gunzip > /tmp/shots2.diff
+          git apply /tmp/shots2.diff
+          git config user.name "Buffy"
+          git config user.email "buffy@users.noreply.github.com"
+          git rm -q shots2.b64 .github/workflows/apply-shots2.yml
+          git add -A
+          git commit -m "Screenshot test: run it in the debug source set only"
+          git push origin HEAD:chore/screenshot-tests
