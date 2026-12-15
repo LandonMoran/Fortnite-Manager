@@ -1,6 +1,8 @@
 package com.fortnitecloudsync.ui
 
 import android.app.Activity
+import com.fortnitecloudsync.data.BattleRoyale
+import com.fortnitecloudsync.data.BattleRoyalePair
 
 /**
  * Every action the shell can take, wired to the view model in one place.
@@ -34,6 +36,7 @@ internal fun shellActions(
     refreshDiscover = { viewModel.refreshDiscover() },
     switchDiscover = { row -> viewModel.switchToDiscover(row) },
     startPair = { pair -> viewModel.startBattleRoyale(pair) },
+    toggleRanked = { pair -> viewModel.speakRanked(pair) },
     acceptInvite = { invite -> viewModel.acceptInvite(invite) },
     declineInvite = { invite -> viewModel.declineInvite(invite) },
     acceptRequest = { request -> viewModel.acceptJoinRequest(request) },
@@ -71,3 +74,11 @@ internal fun shellActions(
     forgetDevice = { viewModel.forgetDevice() },
     addShortcut = onAddShortcut
 )
+
+/**
+ * One tap on a Ranked switch: the switch changes the code the row sends and
+ * nothing else, so it says only the new code's mode, or why there is none.
+ */
+private fun MainViewModel.speakRanked(row: BattleRoyalePair) {
+    speak(BattleRoyale.flipRanked(row))
+}
