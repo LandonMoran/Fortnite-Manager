@@ -6,56 +6,80 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * A jam track is lobby music. His own loadout group holds it in the Platform
- * schema, slot `LoadoutSlot_LobbyMusic`, as an `AthenaMusicPack`. These tests hold
- * the jam slot to that shape and to the owned list.
+ * Jam tracks and lobby music are two different lists, and both are worn.
+ *
+ * His own account (2026-12-15) holds 91 `SparksSong:` jam tracks in the Jam
+ * schema's eight `LoadoutSlot_JamSong0..7` slots, and 50 `AthenaMusicPack:`
+ * lobby music packs in `LoadoutSlot_LobbyMusic` of the Platform schema.
  */
 class LockerJamTracksTest {
 
     @Test
-    fun the_jam_slot_is_the_lobby_music_slot_of_the_platform_schema() {
+    fun the_jam_track_slot_is_the_eight_jam_song_slots() {
         val jam = LockerSlots.jamTracks
         assertFalse(jam.readOnly)
         assertTrue(jam.canEquip)
-        assertEquals("CosmeticLoadout:LoadoutSchema_Platform", jam.schema)
-        assertEquals(listOf("LoadoutSlot_LobbyMusic"), jam.slots)
-        assertEquals(LockerSlots.JAM_TRACK_ITEM, jam.itemType)
-        assertEquals(10, LockerSlots.all.size)
+        assertEquals("CosmeticLoadout:LoadoutSchema_Jam", jam.schema)
+        assertEquals((0..7).map { "LoadoutSlot_JamSong$it" }, jam.slots)
+        assertEquals("SparksSong:", jam.itemType)
+        assertTrue(jam.fits("SparksSong:sid_placeholder_795"))
+        assertFalse(jam.fits("AthenaMusicPack:musicpack_random"))
         assertEquals(LockerSlots.jamTracks, LockerSlots.byKey("jam"))
     }
 
     @Test
-    fun every_slot_group_can_equip() {
-        LockerSlots.all.forEach { kind ->
-            assertTrue(kind.key, kind.canEquip)
-        }
+    fun the_lobby_music_slot_is_the_music_pack_slot_of_the_platform_schema() {
+        val music = LockerSlots.lobbyMusic
+        assertFalse(music.readOnly)
+        assertTrue(music.canEquip)
+        assertEquals("CosmeticLoadout:LoadoutSchema_Platform", music.schema)
+        assertEquals(listOf("LoadoutSlot_LobbyMusic"), music.slots)
+        assertEquals("AthenaMusicPack:", music.itemType)
+        assertTrue(music.fits("AthenaMusicPack:musicpack_random"))
+        // A jam track can also play as lobby music.
+        assertTrue(music.fits("SparksSong:sid_placeholder_795"))
+        assertFalse(music.fits("AthenaCharacter:character_skye"))
+        assertEquals(LockerSlots.lobbyMusic, LockerSlots.byKey("music"))
+    }
+
+    @Test
+    fun every_slot_group_can_equip_and_both_lists_are_there() {
+        assertEquals(11, LockerSlots.all.size)
+        LockerSlots.all.forEach { kind -> assertTrue(kind.key, kind.canEquip) }
+        assertEquals(listOf("jam", "music"), LockerSlots.all.takeLast(2).map { it.key })
     }
 
     @Test
     fun the_list_holds_his_jam_tracks_once_each_in_name_order() {
         val owned = listOf(
-            CosmeticItem("AthenaMusicPack:MusicPack_Future", emptyList()),
+            CosmeticItem("SparksSong:sid_placeholder_342", emptyList()),
             CosmeticItem("AthenaCharacter:character_skye", emptyList()),
-            CosmeticItem("athenamusicpack:MusicPack_Aria", emptyList()),
-            CosmeticItem("AthenaMusicPack:MusicPack_Future", emptyList())
+            CosmeticItem("SparksSong:sid_placeholder_795", emptyList()),
+            CosmeticItem("SparksSong:sid_placeholder_342", emptyList()),
+            CosmeticItem("AthenaMusicPack:musicpack_random", emptyList())
         )
         val tracks = LockerSlots.jamTracksIn(owned)
         assertEquals(2, tracks.size)
         val names = tracks.map { it.name.lowercase() }
         assertEquals(names.sorted(), names)
-        assertTrue(tracks.none { it.templateId.startsWith("AthenaCharacter") })
+        assertTrue(tracks.all { it.templateId.startsWith("SparksSong:") })
     }
 
     @Test
-    fun the_jam_slot_reads_his_own_live_group() {
+    fun both_slots_read_his_own_live_group() {
         val group = LockerGroup.parse(
-            """{"loadouts":{"CosmeticLoadout:LoadoutSchema_Platform":{"loadoutSlots":[
+            """{"loadouts":{
+              "CosmeticLoadout:LoadoutSchema_Jam":{"loadoutSlots":[
+               {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_JamSong0","equippedItemId":"SparksSong:sid_placeholder_35","itemCustomizations":[]},
+               {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_JamSong1","equippedItemId":"SparksSong:sid_placeholder_152","itemCustomizations":[]}],
+               "shuffleType":"DISABLED"},
+              "CosmeticLoadout:LoadoutSchema_Platform":{"loadoutSlots":[
                {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_Banner_Icon","equippedItemId":"HomebaseBannerIcon:brs15_futuresamurai","itemCustomizations":[]},
-               {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_Banner_Color","equippedItemId":"HomebaseBannerColor:defaultcolor14","itemCustomizations":[]},
-               {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LobbyMusic","equippedItemId":"AthenaMusicPack:musicpack_random","itemCustomizations":[]},
-               {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LoadingScreen","equippedItemId":"AthenaLoadingScreen:loadingscreen_quarterclasp","itemCustomizations":[]}],
+               {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LobbyMusic","equippedItemId":"AthenaMusicPack:musicpack_random","itemCustomizations":[]}],
                "shuffleType":"DISABLED"}}}"""
         )
-        assertEquals("AthenaMusicPack:musicpack_random", group.equipped(LockerSlots.jamTracks, 0))
+        assertEquals("SparksSong:sid_placeholder_35", group.equipped(LockerSlots.jamTracks, 0))
+        assertEquals("SparksSong:sid_placeholder_152", group.equipped(LockerSlots.jamTracks, 1))
+        assertEquals("AthenaMusicPack:musicpack_random", group.equipped(LockerSlots.lobbyMusic, 0))
     }
 }
