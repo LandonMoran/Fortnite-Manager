@@ -78,19 +78,23 @@ class LauncherClientTest {
     }
 
     @Test
-    fun the_version_is_cut_at_the_first_cl() {
+    fun the_build_version_keeps_the_cl_and_the_stream_loses_only_windows() {
+        val build = "++Fortnite+Release-44.00-CL-61384392-Windows"
+
+        // What is stored and tried first: the whole build version.
+        assertEquals(build, LauncherClient.versionOf(build))
         assertEquals(
-            "++Fortnite+Release-44.00",
-            LauncherClient.versionOf("++Fortnite+Release-44.00-CL-61384392-Windows")
-        )
-        assertEquals(
-            "++Fortnite+Release-44.00",
+            build,
             LauncherClient.versionOf("  ++Fortnite+Release-44.00-CL-61384392-Windows  ")
         )
+
+        // What the Discovery call takes: the same build version without `-Windows`.
+        assertEquals("++Fortnite+Release-44.00-CL-61384392", LauncherClient.streamOf(build))
         assertEquals(
-            "++Fortnite+Release-44.00",
-            LauncherClient.versionOf("++Fortnite+Release-44.00")
+            "++Fortnite+Release-44.00-CL-61384392",
+            DiscoverVersions.tokenBranchOf(build)
         )
+        assertEquals("++Fortnite+Release-44.00", LauncherClient.streamOf("++Fortnite+Release-44.00"))
     }
 
     @Test
@@ -100,7 +104,10 @@ class LauncherClientTest {
         {"appName":"Fortnite","buildVersion":"++Fortnite+Release-44.00-CL-61384392-Windows"},
         {"appName":"Fortnite_Studio","buildVersion":"++Fortnite+Release-99.00-CL-9-Windows"}]}"""
 
-        assertEquals("++Fortnite+Release-44.00", LauncherClient.versionFrom(body))
+        assertEquals(
+            "++Fortnite+Release-44.00-CL-61384392-Windows",
+            LauncherClient.versionFrom(body)
+        )
     }
 
     @Test
@@ -120,7 +127,10 @@ class LauncherClientTest {
     fun the_live_version_comes_from_the_build_list() {
         val transport = FakeLauncher()
 
-        assertEquals("++Fortnite+Release-44.00", LauncherClient(transport).liveVersion())
+        assertEquals(
+            "++Fortnite+Release-44.00-CL-61384392-Windows",
+            LauncherClient(transport).liveVersion()
+        )
         assertEquals(2, transport.requests.size)
         assertEquals(LauncherClient.TOKEN_URL, transport.requests[0].url)
         assertEquals(LauncherClient.ASSETS_URL, transport.requests[1].url)
