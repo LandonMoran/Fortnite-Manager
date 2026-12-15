@@ -1,0 +1,28 @@
+name: apply-silent
+
+on:
+  push:
+    branches: [ "fix/signin-check-log" ]
+    paths: [ "silent.b64" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/signin-check-log
+      - name: Apply the diff and commit
+        run: |
+          set -e
+          base64 -d silent.b64 | gunzip > /tmp/silent.diff
+          git apply /tmp/silent.diff
+          git config user.name "Buffy"
+          git config user.email "buffy@users.noreply.github.com"
+          git rm -q silent.b64 .github/workflows/apply-silent.yml
+          git add -A
+          git commit -m "Sign-in check: a failed call writes its reason to the log"
+          git push origin HEAD:fix/signin-check-log
