@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.64] - 2026-12-15
+
+The game settings screen says the setting, not the tour. A row used to speak
+its name, its value, its description, its tab and "Choose this setting to
+change it." Now it speaks its name and its value, and says "changed" when the
+draft changed it.
+
+- **A row is its name and its value.** "Controller, 5", "Music Volume, 18",
+  "Language, English", and "Sensitivity, 5, changed" once he has changed it. No
+  screen name, no tab name, no role words and no sentence about what a tap does.
+- **The description is said in the dialog, not on the row.** The row opens the
+  dialog that shows it, which is where he changes the value.
+- **A search result no longer names its tab.** It opens the same dialog, so
+  "In the Tools tab." told him nothing.
+- **A tab says its own name.** It said "Game settings tab. Controller." and now
+  says "Controller".
+- **The back arrow and the search box stop repeating the screen.** "Back to
+  settings" is now "Back", on the screen and on the settings file picker, and
+  the search box says "Search".
+
 ## [1.0.63] - 2026-12-14
 
 The party has its own token again. 1.0.62 gave the party the locker's token, and

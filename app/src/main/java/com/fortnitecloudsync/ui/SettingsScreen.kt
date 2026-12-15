@@ -156,7 +156,7 @@ fun SettingsScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             Icons.Default.ArrowBack,
-                            contentDescription = "Back to settings"
+                            contentDescription = "Back"
                         )
                     }
                 },
@@ -249,7 +249,7 @@ fun SettingsScreen(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = "Search settings" }
+                    .semantics { contentDescription = "Search" }
             )
 
             if (query.isBlank()) {
@@ -263,7 +263,7 @@ fun SettingsScreen(
                             onClick = { chosenTab = tab.name },
                             label = { Text(tab.name) },
                             modifier = Modifier.semantics {
-                                contentDescription = "Game settings tab. ${tab.name}."
+                                contentDescription = settingsTabName(tab.name)
                             }
                         )
                     }
@@ -292,7 +292,7 @@ fun SettingsScreen(
                                 SectionHeading(group.heading)
                             }
                             items(group.settings, key = { "${group.heading}/${it.id}" }) { setting ->
-                                SettingRow(setting = setting, tabName = null) { editing = setting }
+                                SettingRow(setting = setting) { editing = setting }
                             }
                         }
                     }
@@ -315,7 +315,7 @@ fun SettingsScreen(
                             "search-$index-" + result.first + "/" + result.second.id
                         }
                     ) { _, result ->
-                        SettingRow(setting = result.second, tabName = result.first) { editing = result.second }
+                        SettingRow(setting = result.second) { editing = result.second }
                     }
                 }
             }
@@ -355,7 +355,7 @@ private fun SettingsFilePicker(
                     IconButton(onClick = onBack) {
                         Icon(
                             Icons.Default.ArrowBack,
-                            contentDescription = "Back to settings"
+                            contentDescription = "Back"
                         )
                     }
                 },
