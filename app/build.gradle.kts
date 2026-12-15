@@ -3,6 +3,8 @@ import org.gradle.api.tasks.testing.Test
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    // Screenshot tests: a layout fault shows in CI as a changed picture.
+    alias(libs.plugins.roborazzi)
 }
 
 // The release key comes only from the environment. The value is set by the
@@ -188,6 +190,9 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.truth)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.rule)
     testImplementation(libs.mockk)
     testImplementation(libs.turbine)
     testImplementation(libs.espresso.accessibility)
