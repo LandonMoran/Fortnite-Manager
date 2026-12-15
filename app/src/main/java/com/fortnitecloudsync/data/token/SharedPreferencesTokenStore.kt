@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data.token
 
+import com.fortnitecloudsync.data.StatusLog
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -64,6 +65,8 @@ class SharedPreferencesTokenStore(
                 androidRefreshExpiresAtMs = json.optLong("androidRefreshExpiresAtMs", 0L)
             )
         } catch (e: Exception) {
+            // No saved session is drawn; the reason is kept for the copy log.
+            StatusLog.detail("saved session read failed: " + (e.message ?: e.javaClass.simpleName))
             null
         }
     }

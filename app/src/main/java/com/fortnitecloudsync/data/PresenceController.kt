@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloud.http.EpicTime
 
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
@@ -340,6 +341,7 @@ object PresenceController {
             )
         } catch (e: Exception) {
             // No number, and no guess. The reason is Epic's own when it gave one.
+            StatusLog.detail("presence check failed: " + (e.message ?: e.javaClass.simpleName))
             _state.value = _state.value.copy(
                 busy = false,
                 checked = true,

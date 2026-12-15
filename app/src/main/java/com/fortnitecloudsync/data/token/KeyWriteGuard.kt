@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.data.token
 
+import com.fortnitecloudsync.data.StatusLog
+
 /**
  * One write that must never crash the app.
  *
@@ -31,7 +33,9 @@ internal object KeyWriteGuard {
                 attempt()
                 return true
             } catch (e: Exception) {
-                // A keystore or disk refusal. The second attempt is the retry.
+                // A keystore or disk refusal. The second attempt is the retry; the
+                // reason is kept for the copy log so a real refusal can be read.
+                StatusLog.detail("device key write failed: " + (e.message ?: e.javaClass.simpleName))
             }
         }
         log(FAILED_LINE)
