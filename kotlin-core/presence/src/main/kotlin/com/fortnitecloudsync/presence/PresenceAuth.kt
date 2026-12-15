@@ -75,6 +75,18 @@ class PresenceAuth(
         return requestToken(code)
     }
 
+    /**
+     * Throw away a presence token Epic refused and mint a fresh one right now.
+     *
+     * This is the repair path for a 401 from the presence service: the cached
+     * token is cleared before the two proven steps run again. It is called once
+     * per refused read, never in a loop.
+     */
+    fun repair(epicAccessToken: String): String {
+        state = PresenceTokenState()
+        return token(epicAccessToken)
+    }
+
     /** Step one: trade the session token for a single-use exchange code. */
     fun exchangeCode(epicAccessToken: String): String {
         if (epicAccessToken.isBlank()) throw PresenceException.noSignIn("read presence")
@@ -128,7 +140,10 @@ class PresenceAuth(
                 "Epic did not return a presence token. Please sign in again."
             )
 
+        // Epic's usual 7,200 s life is the fallback when the reply leaves
+        // expires_in out, or carries a zero/invalid value.
         val seconds = field(response.body, "expires_in")?.toLongOrNull()
+            ?.takeIf { it > 0L }
             ?: EpicPresence.DEFAULT_TOKEN_SECONDS
         state = PresenceTokenState(
             accessToken = token,

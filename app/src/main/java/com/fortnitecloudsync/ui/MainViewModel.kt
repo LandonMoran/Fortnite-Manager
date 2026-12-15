@@ -129,11 +129,13 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                     }
                     return@launch
                 }
+                // The Keystore read is blocking work: keep it off the UI thread.
+                val hasKey = proof == SignInProof.WORKING &&
+                    withContext(Dispatchers.IO) { Session.hasDeviceKey() }
                 val signInLine = when {
                     !ready -> SignInWords.NOT_READY
                     // A stored key means Epic will not ask him for a code again.
-                    proof == SignInProof.WORKING && Session.hasDeviceKey() ->
-                        SignInWords.SIGNED_IN_NO_ASK
+                    hasKey -> SignInWords.SIGNED_IN_NO_ASK
                     proof == SignInProof.WORKING -> SignInWords.SIGNED_IN
                     // The reason Epic ended it, when it said one: a refused key says so.
                     proof == SignInProof.REJECTED ->
@@ -142,9 +144,10 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                     else -> SignInWords.NOT_SIGNED_IN
                 }
                 if (proof == SignInProof.WORKING) {
+                    val label = withContext(Dispatchers.IO) { accountLabel() }
                     _state.value = _state.value.copy(
                         isAuthenticated = true,
-                        accountLabel = accountLabel(),
+                        accountLabel = label,
                         isLoading = false,
                         signInLine = signInLine
                     )

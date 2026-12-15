@@ -70,26 +70,37 @@ internal class DeviceKeySession(
         val existing = store.read()
         if (existing != null && existing.accountId == accountId) return
         if (existing != null) store.clear()
+        // One retry only. A failure is said in one plain sentence after the second
+        // try, so a sign-in never ends because the key could not be made.
+        if (createOnce(store, accountId, accessToken)) return
+        if (createOnce(store, accountId, accessToken)) return
+        line = SessionKeeper.DEVICE_KEY_FAILED
+        log("Device key: " + SessionKeeper.DEVICE_KEY_FAILED)
+    }
+
+    /** One create attempt. True when the key was stored; never throws. */
+    private fun createOnce(store: DeviceKeyStore, accountId: String, accessToken: String): Boolean {
         val response = try {
             transport.send(DeviceAuthRequests.create(accountId, accessToken))
         } catch (e: Exception) {
             log("Device key: no answer from Epic. The saved refresh token still works.")
-            return
+            return false
         }
         if (response.status != 200) {
             log("Device key: Epic answered HTTP ${response.status}. The saved refresh token still works.")
-            return
+            return false
         }
         val deviceId = field(response.body, "deviceId")
         val secret = field(response.body, "secret")
         val account = field(response.body, "accountId") ?: accountId
         if (deviceId.isNullOrBlank() || secret.isNullOrBlank()) {
             log("Device key: Epic returned no key. The saved refresh token still works.")
-            return
+            return false
         }
         store.write(DeviceKey(deviceId, account, secret))
         // The values themselves are never written to a log line.
         log("Device key: saved for this phone.")
+        return true
     }
 
     /**

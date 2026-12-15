@@ -45,6 +45,31 @@ object LinkService {
     }
 
     /**
+     * Start the link off the UI thread: the saved sign-in is in encrypted storage,
+     * so reading it on the UI thread would block the screen.
+     */
+    fun startOffMain(context: Context) {
+        val app = context.applicationContext
+        Thread({
+            if (Session.hasSignIn()) {
+                send(app, Intent(app, PartyLinkService::class.java), "start")
+            }
+        }, "party-link-start").apply { isDaemon = true }.start()
+    }
+
+    /** Resume the link off the UI thread, for the same reason. */
+    fun resumeOffMain(context: Context) {
+        val app = context.applicationContext
+        Thread({
+            if (Session.hasSignIn()) {
+                val intent = Intent(app, PartyLinkService::class.java)
+                    .setAction(PartyLinkService.ACTION_RESUME)
+                send(app, intent, "resume")
+            }
+        }, "party-link-resume").apply { isDaemon = true }.start()
+    }
+
+    /**
      * The app came back to the front. The service reads at once, so a session that
      * died while the app was away is rebuilt instead of shown as it was.
      */

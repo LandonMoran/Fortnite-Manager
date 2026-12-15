@@ -106,7 +106,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             refreshParty()
             // The link is kept by the foreground service, so it stays up when the
             // app is not in front. A phone without a saved sign-in starts nothing.
-            LinkService.start(getApplication())
+            LinkService.startOffMain(getApplication())
         }
     }
 
@@ -216,7 +216,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     speak("That team size is not in the app's list. Nothing was sent.")
                     return@launchWithLoading
                 }
-                val account = Session.accountId()
+                val account = withContext(Dispatchers.IO) { Session.accountId() }
                 var now = PartyNowReader.of(
                     partyState, usual, account.orEmpty(), _state.value.joinability
                 )
@@ -319,8 +319,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         fill: Fill?,
         privacy: Joinability?
     ): PartyNow? {
+        // Runs on the worker thread inside ModeChange.run, so the token read here
+        // is off the UI thread.
         val account = Session.accountId() ?: return null
-        val api = partyApi() ?: return null
+        val token = Session.partyToken() ?: return null
+        val api = partyClient(UrlConnectionTransport(), token, account)
         var last: PartyNow? = null
         repeat(4) { attempt ->
             val state = runCatching { FetchPartyState(api).state() }.getOrNull() ?: return@repeat
@@ -355,7 +358,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     }
 
     internal suspend fun afterModeSwitch() {
-        val line = PartyStatusLine.text(partyState, Session.accountId().orEmpty(), usual, settings.wording)
+        val account = withContext(Dispatchers.IO) { Session.accountId().orEmpty() }
+        val line = PartyStatusLine.text(partyState, account, usual, settings.wording)
         StatusCache.save(getApplication(), line, usual)
         _state.value = _state.value.copy(usualMode = usual, statusLine = line)
         refreshPartyInternal()
@@ -378,18 +382,21 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     fun searchLive() {
         val query = _state.value.searchQuery.trim()
         if (query.isBlank()) return
-        val account = Session.accountId()
-        val token = Session.epicToken().orEmpty()
-        if (account == null || token.isBlank()) return
         _state.value = _state.value.copy(searchBusy = true)
         viewModelScope.launch {
             val attempt = withContext(Dispatchers.IO) {
-                runCatching {
-                    ModeSearch(DiscoveryTransport(), token, account).search(query)
+                val account = Session.accountId()
+                val token = Session.epicToken().orEmpty()
+                if (account == null || token.isBlank()) {
+                    null
+                } else {
+                    runCatching {
+                        ModeSearch(DiscoveryTransport(), token, account).search(query)
+                    }.getOrNull()
                 }
             }
             if (_state.value.searchQuery.trim() != query) return@launch
-            val live = attempt.getOrNull()
+            val live = attempt
             if (live == null) {
                 _state.value = _state.value.copy(searchBusy = false)
                 speak("Live search is not available. Showing your modes.")
@@ -472,7 +479,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         val chosen = pick.pair
         launchWithLoading {
             try {
-                val account = Session.accountId()
+                val account = withContext(Dispatchers.IO) { Session.accountId() }
                 val api = partyApi() ?: return@launchWithLoading
                 if (pick.sentence != null) {
                     speak(pick.sentence)
@@ -607,10 +614,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
      * file that Epic holds, so the list stays a small read with no screen of its
      * own. Nothing is downloaded, uploaded or deleted from here.
      */
-    internal suspend fun refreshFilesInternal() {
+    internal suspend fun refreshFilesInternal() = withContext(Dispatchers.IO) {
+        // The saved sign-in lives in encrypted storage: never read it on the UI thread.
         if (!authRepository.isAuthenticated) {
             log("Not signed in to Epic. Sign in to Epic, then refresh the file list.")
-            return
+            return@withContext
         }
         log("Reading your Epic cloud storage file list now.")
         cloudRepository.listFiles(true)
@@ -637,12 +645,12 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
      * so a saved value can never stand in for the live party.
      */
     /** The party was read: Home's mode line is filled from this read alone. */
-    override fun onPartyRead(party: PartyState) {
-        notePartyFacts(party)
+    override fun onPartyRead(party: PartyState, accountId: String) {
+        notePartyFacts(party, accountId)
     }
 
-    internal fun notePartyFacts(party: PartyState?) {
-        val facts = PartyFactsReader.of(party, Session.accountId().orEmpty())
+    internal fun notePartyFacts(party: PartyState?, accountId: String = Session.accountId().orEmpty()) {
+        val facts = PartyFactsReader.of(party, accountId)
         if (facts == null) {
             _state.value = _state.value.copy(
                 partyPlaylist = null,

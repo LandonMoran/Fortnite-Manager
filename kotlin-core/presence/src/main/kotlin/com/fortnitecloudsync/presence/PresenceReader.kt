@@ -81,58 +81,119 @@ data class PresenceReading(
  *
  * A refusal from Epic is reported as no number, not as a guessed count. The note
  * carries the status for the log so he can copy the reason.
+ *
+ * A 401 on the read means the cached presence token was refused. The reader
+ * throws that token away through [repairPresenceToken], mints one fresh token,
+ * and retries the read once. A second refusal, or a refused repair, stands as a
+ * plain sentence about the presence token.
  */
 class PresenceReader(
     private val rest: PresenceRest,
     private val accountId: String,
+    /** Throw away the refused token and mint one fresh token, or null when no repair exists. */
+    private val repairPresenceToken: (() -> String)? = null,
     /** The live presence token. It refreshes itself when it is close to expiry. */
     private val presenceToken: () -> String
 ) {
 
     fun read(): PresenceReading {
-        val token = try {
+        var token = try {
             presenceToken()
         } catch (e: PresenceException) {
-            return PresenceReading.unavailable(accountId, e.spoken, detail = e.spoken)
+            return tokenFailure(e)
         }
 
-        return try {
-            val answer = rest.read(token, accountId)
-            if (!answer.isUsable) {
-                // Epic's own code is the reason, so the screen says 429 or 500 and
-                // never the same words for both.
+        var repaired = false
+        while (true) {
+            val answer = try {
+                rest.read(token, accountId)
+            } catch (e: PresenceException) {
+                return PresenceReading.unavailable(accountId, e.spoken, detail = e.spoken)
+            } catch (e: Exception) {
                 return PresenceReading.unavailable(
                     accountId = accountId,
-                    note = "REST refused with ${answer.status}",
-                    reason = answer.status.toString(),
-                    detail = "Epic refused the presence read with code ${answer.status}."
+                    note = "the REST read failed",
+                    detail = "The connection failed during the read. Check your connection."
                 )
             }
-            val record = answer.record
-                ?: return PresenceReading.unavailable(
+
+            if (answer.isUsable) {
+                val record = answer.record
+                    ?: return PresenceReading.unavailable(
+                        accountId = accountId,
+                        note = "the answer has no self record",
+                        detail = "Epic sent no presence record for your account."
+                    )
+                return PresenceReading(
                     accountId = accountId,
-                    note = "the answer has no self record",
-                    detail = "Epic sent no presence record for your account."
+                    playersLeft = record.playersLeft,
+                    source = PresenceSource.REST,
+                    note = when {
+                        !record.namespaceMatched -> "the record has no Fortnite namespace"
+                        record.playersLeft == null -> "the record has no players-left prop"
+                        else -> ""
+                    },
+                    record = record
                 )
-            PresenceReading(
+            }
+
+            // The presence token itself was refused. Repair it once and try the
+            // same read again; a read that is still refused is said plainly.
+            if (answer.status == 401 && !repaired && repairPresenceToken != null) {
+                repaired = true
+                token = try {
+                    repairPresenceToken.invoke()
+                } catch (e: PresenceException) {
+                    return tokenFailure(e)
+                } catch (e: Exception) {
+                    return PresenceReading.unavailable(
+                        accountId = accountId,
+                        note = "the presence token repair failed",
+                        detail = "The connection failed during the token repair. Check your connection."
+                    )
+                }
+                if (token.isBlank()) {
+                    return tokenRefused(answer.status)
+                }
+                continue
+            }
+
+            val note = "REST refused with ${answer.status}"
+            if (answer.status == 401 || answer.status == 403) {
+                return PresenceReading.unavailable(
+                    accountId = accountId,
+                    note = note,
+                    reason = answer.status.toString(),
+                    detail = "Epic refused the presence token with HTTP ${answer.status}."
+                )
+            }
+            // Epic's own code is the reason, so the screen says 429 or 500 and
+            // never the same words for both.
+            return PresenceReading.unavailable(
                 accountId = accountId,
-                playersLeft = record.playersLeft,
-                source = PresenceSource.REST,
-                note = when {
-                    !record.namespaceMatched -> "the record has no Fortnite namespace"
-                    record.playersLeft == null -> "the record has no players-left prop"
-                    else -> ""
-                },
-                record = record
-            )
-        } catch (e: PresenceException) {
-            PresenceReading.unavailable(accountId, e.spoken, detail = e.spoken)
-        } catch (e: Exception) {
-            PresenceReading.unavailable(
-                accountId = accountId,
-                note = "the REST read failed",
-                detail = "The connection failed during the read. Check your connection."
+                note = note,
+                reason = answer.status.toString(),
+                detail = "Epic refused the presence read with code ${answer.status}."
             )
         }
     }
+
+    /** A refusal while getting or repairing the token itself. */
+    private fun tokenFailure(e: PresenceException): PresenceReading {
+        val refused = e.status == 401 || e.status == 403
+        return if (refused && e.status != null) {
+            tokenRefused(e.status)
+        } else {
+            PresenceReading.unavailable(accountId, e.spoken, detail = e.spoken)
+        }
+    }
+
+    /** The token was refused, and no repair is left. */
+    private fun tokenRefused(status: Int): PresenceReading =
+        PresenceReading.unavailable(
+            accountId = accountId,
+            note = "REST refused with $status",
+            reason = status.toString(),
+            detail = "Epic refused the presence token with HTTP $status."
+        )
 }

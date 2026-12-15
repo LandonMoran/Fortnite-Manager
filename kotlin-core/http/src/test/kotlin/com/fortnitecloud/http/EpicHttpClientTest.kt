@@ -268,6 +268,20 @@ class EpicHttpClientTest {
     }
 
     @Test
+    fun a_reply_over_the_cap_fails_with_one_plain_sentence_and_no_retry() {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("x".repeat(64)))
+
+        val failure = assertThrows<HttpFailure> {
+            EpicHttpClient.forTest(fastPolicy, maxReplyBytes = 16).send(
+                HttpRequestSpec.ofText(method = "GET", url = url())
+            )
+        }
+
+        assertEquals(REPLY_TOO_LARGE, failure.message)
+        assertEquals(1, server.requestCount, "a huge reply is not retried")
+    }
+
+    @Test
     fun the_log_never_holds_a_token_device_key_or_account_id() {
         server.enqueue(MockResponse().setResponseCode(200).setBody("ok"))
         val account = "0123456789abcdef0123456789abcdef"

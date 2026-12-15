@@ -9,8 +9,11 @@ import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +64,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android 15 draws edge-to-edge for targetSdk 35. Turn it on for every
+        // version, then keep the content inside the system bars below.
+        enableEdgeToEdge()
 
         // The sign-in store is built here, on its own, before anything else can fail.
         // A failed settings copy must never leave it unbuilt: the token screens would
@@ -90,6 +96,11 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeDrawingPadding()
+                    ) {
                     // The first screen is built here. A crash in it is caught by the process
                     // handler, and the next launch draws the tab list with one spoken line.
                     StartGuard(safeMode) {
@@ -144,7 +155,8 @@ class MainActivity : ComponentActivity() {
                                 LinkService.requestNotifications(this@MainActivity) { permission ->
                                     notificationPermission.launch(permission)
                                 }
-                                LinkService.start(this@MainActivity)
+                                // The sign-in check reads encrypted storage: off the UI thread.
+                                LinkService.startOffMain(this@MainActivity)
                                 LinkService.askBatteryOptimisation(this@MainActivity)
                             } else {
                                 LinkService.stop(this@MainActivity)
@@ -267,6 +279,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                    }
                 }
             }
         }
@@ -281,10 +294,8 @@ class MainActivity : ComponentActivity() {
      */
     override fun onResume() {
         super.onResume()
-        if (Session.hasSignIn()) {
-            Session.retryParty()
-            LinkService.resume(this)
-        }
+        Session.retryParty()
+        LinkService.resumeOffMain(this)
     }
 
     /**

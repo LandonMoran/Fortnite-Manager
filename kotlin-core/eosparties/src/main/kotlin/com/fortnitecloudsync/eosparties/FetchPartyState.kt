@@ -16,12 +16,13 @@ class FetchPartyState(private val api: EosPartyApi) {
             // A refused link keeps its own sentence: the token path retried once
             // already. Every other status takes the table's sentence, so a busy
             // service (429) and a broken one (5xx) are never both "not answering".
+            // The spoken sentence also names the HTTP status and Epic's errorCode.
             val sentence = if (response.status == 401 || response.status == 403) {
                 PartyException.PARTY_UNAVAILABLE
             } else {
                 null
             }
-            throw PartyException.fromMessage("reading your party", response.status, sentence)
+            throw PartyException.forRead("reading your party", response, sentence)
         }
         return PartyStateParser.parseState(response.body)
     }
@@ -35,7 +36,7 @@ class FetchPartyState(private val api: EosPartyApi) {
             } else {
                 null
             }
-            throw PartyException.fromMessage("reading the party", response.status, sentence)
+            throw PartyException.forRead("reading the party", response, sentence)
         }
         // A 200 whose body is not JSON is a failed read, not a party that is gone.
         // Returning null here said `the party has closed` for an unreadable page.
@@ -43,9 +44,9 @@ class FetchPartyState(private val api: EosPartyApi) {
             Json.mapOrNull(Json.parse(response.body))
         } catch (e: Exception) {
             null
-        } ?: throw PartyException.fromMessage(
+        } ?: throw PartyException.forRead(
             operation = "reading the party",
-            status = response.status,
+            response = response,
             message = PartyException.PARTY_READ_FAILED
         )
         return PartyStateParser.parsePartyRecord(root["current"] ?: root)

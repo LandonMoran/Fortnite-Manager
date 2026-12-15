@@ -100,6 +100,24 @@ class PresenceAuthTest {
     }
 
     @Test
+    fun aZeroExpiryFallsBackToTheTwoHourLife() {
+        val reply = PartyResponse(
+            200,
+            Fixtures.text("token_reply.json").replace("\"expires_in\":7200", "\"expires_in\":0")
+        )
+        val transport = ReplayTransport(exchangeReply(), reply)
+        val auth = auth(transport)
+
+        assertEquals(PRESENCE_TOKEN, auth.token(EG1))
+        assertEquals(clock + 7_200_000L, auth.state.expiresAtMs)
+
+        // The two-hour fallback is real: the token is reused inside it.
+        clock += 3_600_000L
+        assertEquals(PRESENCE_TOKEN, auth.token(EG1))
+        assertEquals("one exchange and one token call", 2, transport.requests.size)
+    }
+
+    @Test
     fun anEmptySessionTokenMakesNoCall() {
         val transport = ReplayTransport(exchangeReply(), tokenReply())
         try {

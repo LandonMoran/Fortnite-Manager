@@ -22,6 +22,8 @@ import java.io.InputStream
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
 import java.net.Socket
 import java.net.URI
 import java.nio.charset.Charset
@@ -35,6 +37,12 @@ import javax.net.ssl.SSLSocketFactory
 /** The Python module's `_REQUEST_TIMEOUT = (5, 10)`. */
 const val CONNECT_TIMEOUT_MILLIS: Int = 5_000
 const val READ_TIMEOUT_MILLIS: Int = 10_000
+
+/** The largest reply the cloud client will read, in bytes (16 MiB). */
+const val MAX_REPLY_BYTES: Int = 16 * 1024 * 1024
+
+/** One plain sentence for a reply over [MAX_REPLY_BYTES]. */
+const val REPLY_TOO_LARGE: String = "The reply from Epic was too large to read."
 
 // The User-Agent is epic-auth's PYTHON_REQUESTS_USER_AGENT: one place for the whole port.
 
@@ -87,6 +95,7 @@ class CloudHttpClient(
     val userAgent: String = PYTHON_REQUESTS_USER_AGENT,
     val connectTimeoutMillis: Int = CONNECT_TIMEOUT_MILLIS,
     val readTimeoutMillis: Int = READ_TIMEOUT_MILLIS,
+    val maxReplyBytes: Int = MAX_REPLY_BYTES,
 ) {
     fun get(url: String, headers: Map<String, String>): CloudHttpResponse =
         request("GET", url, headers, null)
@@ -204,7 +213,7 @@ class CloudHttpClient(
             append("\r\n")
         }.toByteArray(Charsets.ISO_8859_1)
 
-        val socket = openSocket(host, port, https)
+        val socket = openSocket(uri, host, port, https)
         try {
             val output = socket.getOutputStream()
             output.write(requestHead)
@@ -218,8 +227,8 @@ class CloudHttpClient(
             val status = parseStatus(statusLine)
             val reason = statusLine.split(' ', limit = 3).getOrNull(2)?.trim() ?: ""
             val responseHeaders = readHeaders(input)
-            val rawBody = readBody(input, status, responseHeaders)
-            val decoded = decodeContent(rawBody, responseHeaders)
+            val rawBody = readBody(input, status, responseHeaders, maxReplyBytes)
+            val decoded = decodeContent(rawBody, responseHeaders, maxReplyBytes)
             return CloudHttpResponse(status, reason, responseHeaders, decoded, url)
         } catch (exc: CloudRequestException) {
             throw exc
@@ -233,7 +242,33 @@ class CloudHttpClient(
         }
     }
 
-    private fun openSocket(host: String, port: Int, https: Boolean): Socket {
+    /**
+     * Open the connection the phone's proxy settings ask for. A selected proxy is
+     * used for the connection; the origin request bytes stay exactly the same.
+     */
+    private fun openSocket(uri: URI, host: String, port: Int, https: Boolean): Socket {
+        val proxies = try {
+            ProxySelector.getDefault()?.select(uri)?.filterNotNull() ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (proxies.isEmpty()) return openDirectSocket(host, port, https)
+        var lastError: Exception? = null
+        for (proxy in proxies) {
+            try {
+                return openProxiedSocket(proxy, host, port, https)
+            } catch (exc: Exception) {
+                lastError = exc
+            }
+        }
+        throw when (lastError) {
+            is CloudRequestException -> lastError
+            is IOException -> CloudConnectionError(describe(lastError))
+            else -> CloudConnectionError("The phone's proxy could not be reached.")
+        }
+    }
+
+    private fun openDirectSocket(host: String, port: Int, https: Boolean): Socket {
         val addresses = try {
             InetAddress.getAllByName(host).sortedBy { if (it is Inet4Address) 0 else 1 }
         } catch (exc: IOException) {
@@ -245,14 +280,7 @@ class CloudHttpClient(
             try {
                 raw.connect(InetSocketAddress(address, port), connectTimeoutMillis)
                 raw.soTimeout = readTimeoutMillis
-                if (!https) return raw
-                val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory)
-                    .createSocket(raw, host, port, true) as SSLSocket
-                val params = ssl.sslParameters
-                params.endpointIdentificationAlgorithm = "HTTPS"
-                ssl.sslParameters = params
-                ssl.startHandshake()
-                return ssl
+                return maybeTls(raw, host, port, https)
             } catch (exc: IOException) {
                 lastError = exc
                 try {
@@ -264,6 +292,72 @@ class CloudHttpClient(
         throw CloudConnectionError(
             describe(lastError ?: IOException("no address for $host")),
         )
+    }
+
+    private fun openProxiedSocket(proxy: Proxy, host: String, port: Int, https: Boolean): Socket {
+        if (proxy.type() == Proxy.Type.DIRECT) return openDirectSocket(host, port, https)
+        if (proxy.type() == Proxy.Type.SOCKS) {
+            val raw = Socket(proxy)
+            try {
+                raw.connect(InetSocketAddress(host, port), connectTimeoutMillis)
+                raw.soTimeout = readTimeoutMillis
+                return maybeTls(raw, host, port, https)
+            } catch (exc: Exception) {
+                try {
+                    raw.close()
+                } catch (_: IOException) {
+                }
+                throw exc
+            }
+        }
+
+        // An HTTP proxy gets a CONNECT tunnel. After it answers 200, the origin
+        // request is written byte for byte as it is on a direct connection.
+        val address = proxy.address() as? InetSocketAddress
+            ?: throw CloudConnectionError("The phone's proxy has no address.")
+        val raw = Socket()
+        try {
+            val proxyAddress = if (address.isUnresolved) {
+                InetSocketAddress(address.hostString, address.port)
+            } else {
+                address
+            }
+            raw.connect(proxyAddress, connectTimeoutMillis)
+            raw.soTimeout = readTimeoutMillis
+            val shownHost = if (host.contains(':')) "[$host]" else host
+            val authority = shownHost + ":" + port
+            val connect = "CONNECT " + authority + " HTTP/1.1\r\n" +
+                "Host: " + authority + "\r\n\r\n"
+            val out = raw.getOutputStream()
+            out.write(connect.toByteArray(Charsets.ISO_8859_1))
+            out.flush()
+            val input = raw.getInputStream()
+            val statusLine = readLine(input)
+                ?: throw CloudConnectionError("The proxy closed the connection without an answer.")
+            val status = parseStatus(statusLine)
+            readHeaders(input)
+            if (status !in 200..299) {
+                throw CloudConnectionError("The proxy refused the connection with HTTP $status.")
+            }
+            return maybeTls(raw, host, port, https)
+        } catch (exc: Exception) {
+            try {
+                raw.close()
+            } catch (_: IOException) {
+            }
+            throw exc
+        }
+    }
+
+    private fun maybeTls(raw: Socket, host: String, port: Int, https: Boolean): Socket {
+        if (!https) return raw
+        val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory)
+            .createSocket(raw, host, port, true) as SSLSocket
+        val params = ssl.sslParameters
+        params.endpointIdentificationAlgorithm = "HTTPS"
+        ssl.sslParameters = params
+        ssl.startHandshake()
+        return ssl
     }
 
     private fun hostHeader(host: String, port: Int, https: Boolean): String {
@@ -323,13 +417,14 @@ class CloudHttpClient(
         input: InputStream,
         status: Int,
         headers: List<Pair<String, String>>,
+        limit: Int,
     ): ByteArray {
         if (status == 204 || status == 304) return ByteArray(0)
         val transferEncoding = headers.firstOrNull {
             it.first.equals("Transfer-Encoding", ignoreCase = true)
         }?.second?.lowercase(Locale.ROOT)
         if (transferEncoding != null && transferEncoding.contains("chunked")) {
-            return readChunked(input)
+            return readChunked(input, limit)
         }
         val lengthText = headers.firstOrNull {
             it.first.equals("Content-Length", ignoreCase = true)
@@ -337,14 +432,29 @@ class CloudHttpClient(
         if (lengthText != null) {
             val length = lengthText.toLongOrNull()
                 ?: throw CloudConnectionError("Bad Content-Length: $lengthText")
+            if (length > limit.toLong()) throw CloudConnectionError(REPLY_TOO_LARGE)
             return readExactly(input, length)
         }
-        return input.readBytes()
+        return readLimited(input, limit)
+    }
+
+    private fun readLimited(input: InputStream, limit: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            if (out.size().toLong() + read > limit.toLong()) {
+                throw CloudConnectionError(REPLY_TOO_LARGE)
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
     }
 
     private fun readExactly(input: InputStream, length: Long): ByteArray {
         if (length == 0L) return ByteArray(0)
-        if (length > Int.MAX_VALUE) throw CloudConnectionError("Response body too large")
+        if (length > Int.MAX_VALUE) throw CloudConnectionError(REPLY_TOO_LARGE)
         val buffer = ByteArray(length.toInt())
         var offset = 0
         while (offset < buffer.size) {
@@ -357,7 +467,7 @@ class CloudHttpClient(
         return buffer
     }
 
-    private fun readChunked(input: InputStream): ByteArray {
+    private fun readChunked(input: InputStream, limit: Int): ByteArray {
         val out = ByteArrayOutputStream()
         while (true) {
             val sizeLine = readLine(input) ?: throw CloudConnectionError("Closed in a chunk")
@@ -371,26 +481,39 @@ class CloudHttpClient(
                 }
                 return out.toByteArray()
             }
+            if (out.size().toLong() + size > limit.toLong()) {
+                throw CloudConnectionError(REPLY_TOO_LARGE)
+            }
             out.write(readExactly(input, size))
             readLine(input)
         }
     }
 
-    private fun decodeContent(raw: ByteArray, headers: List<Pair<String, String>>): ByteArray {
+    private fun decodeContent(
+        raw: ByteArray,
+        headers: List<Pair<String, String>>,
+        limit: Int,
+    ): ByteArray {
         val encoding = headers.filter {
             it.first.equals("Content-Encoding", ignoreCase = true)
         }.joinToString(",") { it.second.lowercase(Locale.ROOT) }
         return when {
             encoding.contains("gzip") -> try {
-                GZIPInputStream(raw.inputStream()).use { it.readBytes() }
+                GZIPInputStream(raw.inputStream()).use { readLimited(it, limit) }
+            } catch (exc: CloudRequestException) {
+                throw exc
             } catch (_: IOException) {
                 raw
             }
             encoding.contains("deflate") -> try {
-                InflaterInputStream(raw.inputStream()).use { it.readBytes() }
+                InflaterInputStream(raw.inputStream()).use { readLimited(it, limit) }
+            } catch (exc: CloudRequestException) {
+                throw exc
             } catch (_: IOException) {
                 try {
-                    InflaterInputStream(raw.inputStream(), Inflater(true)).use { it.readBytes() }
+                    InflaterInputStream(raw.inputStream(), Inflater(true)).use { readLimited(it, limit) }
+                } catch (exc: CloudRequestException) {
+                    throw exc
                 } catch (_: IOException) {
                     raw
                 }

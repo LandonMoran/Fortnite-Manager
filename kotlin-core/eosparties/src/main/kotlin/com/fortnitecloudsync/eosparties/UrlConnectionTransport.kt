@@ -41,6 +41,9 @@ class UrlConnectionTransport : PartyTransport {
     }
 
     companion object {
+        /** The same reply cap the shared client applies, in bytes. */
+        const val MAX_REPLY_BYTES = EpicHttpClient.MAX_REPLY_BYTES
+
         const val ACCEPT_ENCODING = "Accept-Encoding"
         const val GZIP = "gzip"
 

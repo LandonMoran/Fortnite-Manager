@@ -127,7 +127,7 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
     fun setPartyLink(on: Boolean) {
         val control = object : LinkControl {
             override fun start() {
-                LinkService.start(getApplication())
+                LinkService.startOffMain(getApplication())
             }
 
             override fun stop() {
@@ -144,7 +144,8 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
     internal fun updateSettings(change: (AppSettings) -> AppSettings, sentence: String) {
         settings = change(settings)
         settingsStore.write(settings)
-        val account = Session.accountId().orEmpty()
+        // The account id was read with the live party. No Keystore read on the UI thread.
+        val account = _state.value.selfAccountId
         val line = if (partyState.party == null) {
             PartyStatusLine.noParty(usual, settings.wording)
         } else {

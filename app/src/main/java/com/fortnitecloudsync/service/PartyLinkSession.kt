@@ -38,6 +38,10 @@ object LinkNotice {
     /** The read did not answer, so no party is claimed. */
     const val FAILED = "Party link on. The party did not answer."
 
+    /** Android 15 ended the data sync service after its daily time limit. */
+    const val TIMEOUT =
+        "Android stopped the party link after its time limit. Open the app to start it again."
+
     /** A party with [count] players, from a real answer. */
     fun inParty(count: Int): String =
         "Party link on. In a party with $count " + if (count == 1) "player." else "players."

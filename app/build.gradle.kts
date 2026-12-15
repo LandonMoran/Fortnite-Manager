@@ -18,12 +18,12 @@ val releaseSigningReady = releaseKeystorePath != null &&
 
 android {
     namespace = "com.fortnitecloudsync"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.fortnitecloudsync"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 35
         versionCode = 67
         versionName = "1.0.65"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -67,6 +67,12 @@ class HttpResponseSpec(
         headers.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second
 }
 
+/** The largest reply the shared client will read, in bytes (16 MiB). */
+const val MAX_REPLY_BYTES: Int = 16 * 1024 * 1024
+
+/** One plain sentence for a reply over [MAX_REPLY_BYTES]. */
+const val REPLY_TOO_LARGE: String = "The reply from Epic was too large to read."
+
 /**
  * A request that did not get an HTTP answer.
  *
