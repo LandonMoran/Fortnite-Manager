@@ -88,6 +88,11 @@ class PartyPrivacy(
             "The party did not say who can invite, so nothing was sent. " +
                 "Refresh the party, then try again."
 
+        /** Said when the party did not say who can join. Nothing is sent. */
+        const val JOIN_NOT_READ =
+            "The party did not say who can join, so nothing was sent. " +
+                "Refresh the party, then try again."
+
         fun userPartyRequest(accountId: String, token: String): EpicRequest = EpicRequest(
             method = "GET",
             url = PARTY_HOST + "/party/api/v1/Fortnite/user/" + accountId,

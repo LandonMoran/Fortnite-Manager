@@ -182,6 +182,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 invites = state.invites,
                 joinRequests = state.joinRequests,
                 joinability = privacy?.joinability,
+                invitePermission = privacy?.invitePermission,
                 partyFill = privacy?.fill,
                 accountLabel = accountLabel(),
                 partyFailure = null,
@@ -489,7 +490,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      * it, it reads the party once and sends only with the value Epic gave. An
      * unknown value sends nothing, so a press cannot overwrite it.
      */
-    fun setJoinability(open: Boolean) {
+    fun setJoinability(target: Joinability) {
         if (!changeGate.begin()) {
             speak(ChangeGate.LOADING)
             return
@@ -502,17 +503,58 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                     speak(PartyPrivacy.INVITE_NOT_READ)
                     return@launchWithLoading
                 }
-                val target = if (open) Joinability.OPEN else Joinability.INVITE_ONLY
-                val report = withContext(Dispatchers.IO) {
-                    PartyPrivacy({ Session.epicToken() }, { account }).set(target, invite)
-                }
-                speak(report.spoken)
-                refreshPartyInternal()
+                writePrivacy(account, target, invite)
             } finally {
                 changeGate.end()
             }
         }
     }
+
+    /**
+     * Who can invite people. The joinability is never guessed: when the app has
+     * not read it, it reads the party once and sends only with the value Epic
+     * gave, so a press cannot overwrite a value the app never saw.
+     */
+    fun setInvitePermission(target: InvitePermission) {
+        if (!changeGate.begin()) {
+            speak(ChangeGate.LOADING)
+            return
+        }
+        launchWithLoading {
+            try {
+                val account = Session.accountId() ?: return@launchWithLoading
+                val join = _state.value.joinability ?: readJoinability(account)
+                if (join == null) {
+                    speak(PartyPrivacy.JOIN_NOT_READ)
+                    return@launchWithLoading
+                }
+                writePrivacy(account, join, target)
+            } finally {
+                changeGate.end()
+            }
+        }
+    }
+
+    /** One privacy write, read back before the app says it worked. */
+    private suspend fun writePrivacy(
+        account: String,
+        join: Joinability,
+        invite: InvitePermission
+    ) {
+        val report = withContext(Dispatchers.IO) {
+            PartyPrivacy({ Session.epicToken() }, { account }).set(join, invite)
+        }
+        speak(report.spoken)
+        refreshPartyInternal()
+    }
+
+    /** The joinability the party holds right now. Null means the party did not say. */
+    private suspend fun readJoinability(account: String): Joinability? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()?.joinability
+            }.getOrNull()
+        }
 
     /**
      * The invite permission the party holds right now, read once. Null means the

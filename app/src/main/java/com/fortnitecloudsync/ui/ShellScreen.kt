@@ -42,6 +42,8 @@ import com.fortnitecloudsync.data.BattleRoyaleMode
 import com.fortnitecloudsync.data.ChangeStep
 import com.fortnitecloudsync.data.CountdownSetting
 import com.fortnitecloudsync.data.Fill
+import com.fortnitecloudsync.data.InvitePermission
+import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.LockerActions
 import com.fortnitecloudsync.data.LockerUiState
 import com.fortnitecloudsync.data.PassesActions
@@ -97,7 +99,10 @@ data class ShellActions(
     val declineInvite: (PartyInvite) -> Unit = {},
     val acceptRequest: (PartyJoinRequest) -> Unit = {},
     val declineRequest: (PartyJoinRequest) -> Unit = {},
-    val joinability: (Boolean) -> Unit = {},
+    /** Who can join the party: open, invite only or closed. */
+    val joinability: (Joinability) -> Unit = {},
+    /** Who can invite people to the party. */
+    val invitePermission: (InvitePermission) -> Unit = {},
     val leaveParty: () -> Unit = {},
     val promoteMember: (String, String) -> Unit = { _, _ -> },
     val kickMember: (String, String) -> Unit = { _, _ -> },

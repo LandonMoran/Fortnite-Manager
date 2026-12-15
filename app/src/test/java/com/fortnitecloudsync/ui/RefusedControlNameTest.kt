@@ -3,6 +3,8 @@ package com.fortnitecloudsync.ui
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import com.fortnitecloudsync.data.InvitePermission
+import com.fortnitecloudsync.data.Joinability
 import org.junit.Test
 
 /**
@@ -72,12 +74,16 @@ class RefusedControlNameTest {
     fun a_join_choice_that_was_not_read_says_so() {
         assertEquals(
             "Let anyone join your party. Not read from the party yet, so it cannot change.",
-            joinabilityName(open = true, read = false, selected = false)
+            joinabilityName(Joinability.OPEN, read = false, selected = false)
         )
         assertEquals(
             "Let only people you invite join your party. Not read from the party yet, " +
                 "so it cannot change.",
-            joinabilityName(open = false, read = false, selected = false)
+            joinabilityName(Joinability.INVITE_ONLY, read = false, selected = false)
+        )
+        assertEquals(
+            "Let nobody join your party. Not read from the party yet, so it cannot change.",
+            joinabilityName(Joinability.CLOSED, read = false, selected = false)
         )
     }
 
@@ -85,19 +91,46 @@ class RefusedControlNameTest {
     fun a_join_choice_that_was_read_keeps_its_own_words() {
         assertEquals(
             "Let anyone join your party, selected",
-            joinabilityName(open = true, read = true, selected = true)
+            joinabilityName(Joinability.OPEN, read = true, selected = true)
         )
         assertEquals(
-            "Let anyone join your party",
-            joinabilityName(open = true, read = true, selected = false)
+            "Let only people you invite join your party, not selected",
+            joinabilityName(Joinability.INVITE_ONLY, read = true, selected = false)
         )
         assertEquals(
-            "Let only people you invite join your party, selected",
-            joinabilityName(open = false, read = true, selected = true)
+            "Let nobody join your party, selected",
+            joinabilityName(Joinability.CLOSED, read = true, selected = true)
+        )
+    }
+
+    @Test
+    fun every_join_choice_has_a_short_label() {
+        assertEquals("Open", joinabilityLabel(Joinability.OPEN))
+        assertEquals("Invite only", joinabilityLabel(Joinability.INVITE_ONLY))
+        assertEquals("Closed", joinabilityLabel(Joinability.CLOSED))
+        Joinability.values().forEach { target ->
+            val name = joinabilityName(target, read = true, selected = false)
+            assertTrue(name, name.endsWith("not selected"))
+            assertFalse(name, name.contains("button", ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun an_invite_choice_says_what_it_does_and_that_it_was_not_read() {
+        assertEquals(
+            "Let anyone in the party invite people. Not read from the party yet, " +
+                "so it cannot change.",
+            inviteName(InvitePermission.ANYONE, read = false, selected = false)
         )
         assertEquals(
-            "Let only people you invite join your party",
-            joinabilityName(open = false, read = true, selected = false)
+            "Let only the leader invite people, selected",
+            inviteName(InvitePermission.LEADER, read = true, selected = true)
         )
+        assertEquals("Any party member", inviteLabel(InvitePermission.ANY_MEMBER))
+        InvitePermission.values().forEach { target ->
+            val name = inviteName(target, read = true, selected = true)
+            assertFalse(name, name.contains("Claim", ignoreCase = true))
+            assertFalse(name, name.contains("button", ignoreCase = true))
+        }
     }
 }

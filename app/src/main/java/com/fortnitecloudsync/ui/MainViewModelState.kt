@@ -219,6 +219,8 @@ data class AppState(
     val invites: List<PartyInvite> = emptyList(),
     val joinRequests: List<PartyJoinRequest> = emptyList(),
     val joinability: Joinability? = null,
+    /** Who can invite people to the party, as the party service last said. */
+    val invitePermission: InvitePermission? = null,
     /** Fill, read from the party. Null when the party record omits it. */
     val partyFill: Fill? = null,
     val partyLoaded: Boolean = false,

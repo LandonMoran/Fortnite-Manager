@@ -35,6 +35,8 @@ import com.fortnitecloudsync.data.AppSettings
 import com.fortnitecloudsync.data.ChangeVoice
 import com.fortnitecloudsync.data.ConnectionLine
 import com.fortnitecloudsync.data.Fill
+import com.fortnitecloudsync.data.InvitePermission
+import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.PartySpeechTruth
 
 /**
@@ -207,26 +209,54 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
             )
         }
         item {
-            val open = state.joinability?.wire == "OPEN"
-            val inviteOnly = state.joinability?.wire == "INVITE_ONLY"
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // The buttons wait for a real read: a press before the party is
-                // read could overwrite an invite permission the app never saw.
-                val read = state.joinability != null
-                ChoiceButton(
-                    text = "Open",
-                    selected = open,
-                    spoken = joinabilityName(open = true, read = read, selected = open),
-                    onClick = { actions.joinability(true) },
-                    enabled = read
-                )
-                ChoiceButton(
-                    text = "Invite only",
-                    selected = inviteOnly,
-                    spoken = joinabilityName(open = false, read = read, selected = inviteOnly),
-                    onClick = { actions.joinability(false) },
-                    enabled = read
-                )
+            // The buttons wait for a real read: a press before the party is read
+            // could overwrite a permission the app never saw.
+            val read = state.joinability != null
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Joinability.values().forEach { target ->
+                    val selected = state.joinability == target
+                    ChoiceButton(
+                        text = joinabilityLabel(target),
+                        selected = selected,
+                        spoken = joinabilityName(target, read = read, selected = selected),
+                        onClick = { actions.joinability(target) },
+                        enabled = read
+                    )
+                }
+            }
+        }
+
+        item {
+            Text(
+                "Who can invite people",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() }
+            )
+            Text(
+                state.invitePermission?.spoken ?: "Who can invite: not known yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics {
+                    contentDescription = state.invitePermission?.spoken
+                        ?: "Who can invite: not known yet."
+                }
+            )
+        }
+
+        item {
+            val read = state.joinability != null && state.invitePermission != null
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                InvitePermission.values().forEach { target ->
+                    val selected = state.invitePermission == target
+                    ChoiceButton(
+                        text = inviteLabel(target),
+                        selected = selected,
+                        spoken = inviteName(target, read = read, selected = selected),
+                        onClick = { actions.invitePermission(target) },
+                        enabled = read
+                    )
+                }
             }
         }
 
@@ -256,8 +286,35 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
  * a press before the party is read could overwrite a permission the app never
  * saw, so a refused button says that reason in its own name.
  */
-internal fun joinabilityName(open: Boolean, read: Boolean, selected: Boolean): String {
-    val what = if (open) "Let anyone join your party" else "Let only people you invite join your party"
+internal fun joinabilityLabel(target: Joinability): String = when (target) {
+    Joinability.OPEN -> "Open"
+    Joinability.INVITE_ONLY -> "Invite only"
+    Joinability.CLOSED -> "Closed"
+}
+
+internal fun joinabilityName(target: Joinability, read: Boolean, selected: Boolean): String {
+    val what = when (target) {
+        Joinability.OPEN -> "Let anyone join your party"
+        Joinability.INVITE_ONLY -> "Let only people you invite join your party"
+        Joinability.CLOSED -> "Let nobody join your party"
+    }
     if (!read) return "$what. Not read from the party yet, so it cannot change."
-    return what + if (selected) ", selected" else ""
+    return "$what, " + if (selected) "selected" else "not selected"
+}
+
+internal fun inviteLabel(target: InvitePermission): String = when (target) {
+    InvitePermission.ANYONE -> "Anyone"
+    InvitePermission.ANY_MEMBER -> "Any party member"
+    InvitePermission.LEADER -> "Only the leader"
+}
+
+/** The name of one who-can-invite choice, said as one sentence. */
+internal fun inviteName(target: InvitePermission, read: Boolean, selected: Boolean): String {
+    val what = when (target) {
+        InvitePermission.ANYONE -> "Let anyone in the party invite people"
+        InvitePermission.ANY_MEMBER -> "Let any party member invite people"
+        InvitePermission.LEADER -> "Let only the leader invite people"
+    }
+    if (!read) return "$what. Not read from the party yet, so it cannot change."
+    return "$what, " + if (selected) "selected" else "not selected"
 }
