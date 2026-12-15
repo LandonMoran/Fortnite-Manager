@@ -1,0 +1,28 @@
+name: apply-nocatch2
+
+on:
+  push:
+    branches: [ "chore/no-silent-catch-2" ]
+    paths: [ "nocatch2.b64" ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: chore/no-silent-catch-2
+      - name: Apply the diff and commit
+        run: |
+          set -e
+          base64 -d nocatch2.b64 | gunzip > /tmp/nocatch2.diff
+          git apply --index /tmp/nocatch2.diff
+          git config user.name "Buffy"
+          git config user.email "buffy@users.noreply.github.com"
+          git rm -q nocatch2.b64 .github/workflows/apply-nocatch2.yml
+          git add -A
+          git commit -m "Keep the reason the rest of the caught failures gave"
+          git push origin HEAD:chore/no-silent-catch-2
