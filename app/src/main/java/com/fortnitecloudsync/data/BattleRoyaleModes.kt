@@ -72,5 +72,35 @@ object BattleRoyaleModes : BattleRoyaleSource {
         held = emptyList()
         rotation = null
         rotationNote = ""
+        RankedChoice.reset()
+    }
+}
+
+/**
+ * The Ranked switch of each game, play type and team size. Off by default.
+ *
+ * Ranked is not a row and not a level: it is a switch inside the chosen play
+ * type, and it changes the code a team row sends. Its key names the game, the
+ * play type and the team size but not the map, so a Reload switch stays on
+ * across a slot change and sends the new live map's ranked code.
+ */
+object RankedChoice {
+
+    @Volatile
+    private var keys: Set<String> = emptySet()
+
+    /** The switch's own key: the game, the play type and the team size. */
+    fun key(pair: BattleRoyalePair): String =
+        pair.game + "|" + pair.mode.name + "|" + pair.team.key
+
+    fun isOn(pair: BattleRoyalePair): Boolean = keys.contains(key(pair))
+
+    fun set(pair: BattleRoyalePair, on: Boolean) {
+        keys = if (on) keys + key(pair) else keys - key(pair)
+    }
+
+    /** Forget every switch. Tests call this; the app never needs to. */
+    fun reset() {
+        keys = emptySet()
     }
 }

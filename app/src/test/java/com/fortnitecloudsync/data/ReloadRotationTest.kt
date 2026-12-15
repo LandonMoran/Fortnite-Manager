@@ -7,6 +7,7 @@ import com.fortnitecloud.discovery.ReloadSlot
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -58,6 +59,7 @@ private val ROTATION = ReloadRotation(
 /**
  * Reload's live map: Epic picks it and rotates it, so the app shows the map that
  * is live now and the time it has left, and never a map the player cannot pick.
+ * Its Ranked switch moves with the live map too.
  */
 class ReloadRotationTest {
 
@@ -82,6 +84,10 @@ class ReloadRotationTest {
             "Springfield. 1 minute left. Next, Squid Grounds at 9:00.",
             BattleRoyale.reloadLine()
         )
+        assertEquals(
+            "Springfield. 1 minute left. Next, Squid Grounds at 9:00.",
+            BattleRoyale.heading(ModeNav().openBattleRoyale().openGame(BattleRoyale.GAME_RELOAD))
+        )
     }
 
     @Test
@@ -96,9 +102,11 @@ class ReloadRotationTest {
 
     @Test
     fun a_slot_change_moves_the_rows_to_the_next_map_codes() {
-        val before = BattleRoyale.pairsFor(BattleRoyaleMode.BUILD).map { it.code }
+        val before = BattleRoyale.rowsFor(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.BUILD)
+            .map { it.code }
         BattleRoyaleModes.clock = { AT_9_01_PM }
-        val after = BattleRoyale.pairsFor(BattleRoyaleMode.BUILD).map { it.code }
+        val after = BattleRoyale.rowsFor(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.BUILD)
+            .map { it.code }
 
         assertEquals(
             listOf(
@@ -120,41 +128,104 @@ class ReloadRotationTest {
 
     @Test
     fun the_rows_are_the_live_map_only_and_never_the_other_maps() {
-        val codes = BattleRoyale.pairs.map { it.code }
+        val rows = BattleRoyale.rows.filter { it.game == BattleRoyale.GAME_RELOAD }
+        val codes = rows.map { it.code }
 
-        assertEquals(12, codes.size)
+        assertEquals(6, codes.size)
+        assertEquals(
+            listOf(
+                "Reload, Springfield, Build, Solo",
+                "Reload, Springfield, Build, Duo",
+                "Reload, Springfield, Build, Squad",
+                "Reload, Springfield, Zero Build, Solo",
+                "Reload, Springfield, Zero Build, Duo",
+                "Reload, Springfield, Zero Build, Squad"
+            ),
+            rows.map { it.title }
+        )
         assertTrue(codes.all { it.contains("springfield") })
         assertFalse(codes.any { it.contains("squidgrounds") || it.contains("surfcityremix") })
     }
 
     @Test
-    fun the_ranked_zero_build_squad_row_uses_the_ranked_no_build_squad_code_of_the_live_map() {
-        val pair = BattleRoyale.pair(BattleRoyaleMode.RANKED_ZERO_BUILD, TeamSize.SQUAD)!!
+    fun the_map_step_draws_the_live_map_and_nothing_else() {
+        val nav = ModeNav().openBattleRoyale().openGame(BattleRoyale.GAME_RELOAD)
+        val rows = ModeList.rows(nav, emptyList())
 
-        assertEquals("playlist_habanero_nobuild_springfield_squads", pair.code)
-        assertEquals("Reload, Springfield, Ranked Zero Build, Squad", pair.label)
-    }
+        assertEquals(ModeStep.MAPS, nav.step)
+        assertEquals(listOf(ModeRow.MapRow("Springfield"), ModeRow.Back), rows)
 
-    @Test
-    fun the_team_step_says_the_live_map_before_the_rows() {
-        val rows = ModeList.rows(ModeNav(ModeStep.TEAMS, BattleRoyaleMode.BUILD), emptyList())
-
+        BattleRoyaleModes.clock = { AT_9_01_PM }
         assertEquals(
-            ModeRow.ReloadHeading("Springfield. 1 minute left. Next, Squid Grounds at 9:00."),
-            rows.first()
+            listOf(ModeRow.MapRow("Squid Grounds"), ModeRow.Back),
+            ModeList.rows(nav, emptyList())
         )
-        assertEquals(ModeRow.Back, rows.last())
     }
 
     @Test
-    fun a_missing_rotation_shows_no_reload_rows_and_says_why() {
+    fun the_reload_switch_uses_the_live_maps_ranked_code_and_moves_at_a_slot_change() {
+        val row = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, TeamSize.SQUAD)!!
+        assertEquals("Reload, Springfield, Zero Build, Squad", row.title)
+        assertEquals("playlist_springfieldnobuildsquads", row.code)
+
+        assertEquals("Reload, Springfield, Zero Build, Squad, Ranked", BattleRoyale.flipRanked(row))
+        assertTrue(RankedChoice.isOn(row))
+        val on = BattleRoyale.forSwitch(row, true)
+        assertTrue(on.ranked)
+        assertEquals("playlist_habanero_nobuild_springfield_squads", on.code)
+        assertEquals("Reload, Springfield, Zero Build, Squad, Ranked", on.title)
+
+        // 9:01 PM: Squid Grounds is live now, and the switch is still on.
+        BattleRoyaleModes.clock = { AT_9_01_PM }
+        val moved = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, TeamSize.SQUAD)!!
+        assertTrue("the switch stays on across a slot change", RankedChoice.isOn(moved))
+        val sent = BattleRoyale.forSwitch(moved, true)
+        assertTrue(sent.ranked)
+        assertEquals("playlist_habanero_nobuild_squidgrounds_squads", sent.code)
+        assertEquals("Reload, Squid Grounds, Zero Build, Squad, Ranked", sent.title)
+        assertEquals("Squid Grounds", sent.map)
+        assertEquals(sent, BattleRoyale.pairOf("playlist_habanero_nobuild_squidgrounds_squads"))
+
+        // The switch off sends the normal code of the map that is live now.
+        assertEquals("Reload, Squid Grounds, Zero Build, Squad", BattleRoyale.flipRanked(moved))
+        assertFalse(RankedChoice.isOn(moved))
+        assertEquals(
+            "playlist_squidgroundsnobuildsquads",
+            BattleRoyale.forSwitch(moved, false).code
+        )
+    }
+
+    @Test
+    fun the_reload_ranked_rows_are_the_live_maps_own_codes() {
+        val ranked = BattleRoyale.rankedPairs.filter { it.game == BattleRoyale.GAME_RELOAD }
+
+        assertEquals(6, ranked.size)
+        assertEquals(
+            listOf(
+                "playlist_habanero_springfield_solo",
+                "playlist_habanero_springfield_duos",
+                "playlist_habanero_springfield_squads",
+                "playlist_habanero_nobuild_springfield_solo",
+                "playlist_habanero_nobuild_springfield_duos",
+                "playlist_habanero_nobuild_springfield_squads"
+            ),
+            ranked.map { it.code }
+        )
+        assertEquals(
+            "Reload, Springfield, Zero Build, Squad, Ranked",
+            ranked.last().title
+        )
+    }
+
+    @Test
+    fun a_missing_rotation_shows_no_reload_map_row_and_says_why() {
         BattleRoyaleModes.rememberReload(null, BattleRoyaleLinks.NO_ROTATION_SENTENCE)
+        val nav = ModeNav().openBattleRoyale().openGame(BattleRoyale.GAME_RELOAD)
 
-        val rows = ModeList.rows(ModeNav(ModeStep.TEAMS, BattleRoyaleMode.BUILD), emptyList())
-
-        assertEquals(
-            listOf(ModeRow.ReloadHeading(BattleRoyaleLinks.NO_ROTATION_SENTENCE), ModeRow.Back),
-            rows
-        )
+        assertEquals(listOf(ModeRow.Back), ModeList.rows(nav, emptyList()))
+        assertEquals(BattleRoyaleLinks.NO_ROTATION_SENTENCE, BattleRoyale.heading(nav))
+        assertNull(BattleRoyaleModes.liveReload())
+        assertTrue(BattleRoyale.rows.none { it.game == BattleRoyale.GAME_RELOAD })
+        assertTrue(BattleRoyale.rankedPairs.none { it.game == BattleRoyale.GAME_RELOAD })
     }
 }
