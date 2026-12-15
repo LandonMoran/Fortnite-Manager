@@ -84,13 +84,7 @@ interface DiscoveryTransport {
  */
 class UrlConnectionTransport : DiscoveryTransport {
     override fun send(request: DiscoveryRequest): DiscoveryResponse {
-        val spec = HttpRequestSpec(
-            method = request.method,
-            url = request.url,
-            headers = request.headers,
-            bodyBytes = request.body.ifEmpty { null }?.toByteArray(Charsets.UTF_8),
-            followRedirects = false,
-        )
+        val spec = specFor(request)
         val response = try {
             EpicHttpClient.shared.send(spec)
         } catch (failure: HttpFailure) {
@@ -100,4 +94,23 @@ class UrlConnectionTransport : DiscoveryTransport {
         }
         return DiscoveryResponse(response.status, response.bodyText)
     }
+
+    /**
+     * The one shape this transport sends.
+     *
+     * A mode list and a links reply are big reads, so the call asks for a gzip
+     * reply. That is the only difference from the proved request: the method,
+     * the path, the header order and the body are the caller's, byte for byte.
+     * Redirects stay off: the discovery and links services were proved to answer
+     * on the address they are asked, and following a redirect would change a
+     * call that already works. Turning them on needs a live proof first.
+     */
+    internal fun specFor(request: DiscoveryRequest): HttpRequestSpec = HttpRequestSpec(
+        method = request.method,
+        url = request.url,
+        headers = request.headers,
+        bodyBytes = request.body.ifEmpty { null }?.toByteArray(Charsets.UTF_8),
+        followRedirects = false,
+        gzip = true,
+    )
 }
