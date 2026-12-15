@@ -84,22 +84,25 @@ object DiscoverVersion : VersionStore {
     }
 }
 
-/** How one version string maps to the two forms the two Discover calls want. */
+/** How one version string maps to the forms the Discover calls want. */
 object DiscoverVersions {
 
     /** `37.30.1-Release` is version 37.30, so it reads `37.30.1`. */
     private val NUMBERED = Regex("""^(\d+)\.(\d+)(?:\.\d+)?""")
 
     /**
-     * The branch the discovery access-token call asks for.
+     * The stream the Discovery surface asks for, and the branch its access token
+     * is keyed to.
      *
-     * The access-token route takes the build branch, not the version string:
-     * `37.30.1-Release` is `++Fortnite+Release-37.30`. A value that already is a
-     * branch is used as it is, so a version read from the launcher needs no work.
+     * A build version from the launcher keeps its `-CL-` number and loses only
+     * `-Windows`: `++Fortnite+Release-44.00-CL-61384392-Windows` becomes
+     * `++Fortnite+Release-44.00-CL-61384392`. Cutting the `-CL-` part is what made
+     * the surface answer one empty panel. An older short value such as
+     * `37.30.1-Release` maps to its build branch, `++Fortnite+Release-37.30`.
      */
     fun tokenBranchOf(version: String): String {
         val value = version.trim()
-        if (value.startsWith("++")) return value
+        if (value.startsWith("++")) return LauncherClient.streamOf(value)
         val numbers = NUMBERED.find(value) ?: return value
         return "++Fortnite+Release-" + numbers.groupValues[1] + "." + numbers.groupValues[2]
     }
