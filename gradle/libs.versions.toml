@@ -20,6 +20,9 @@ espresso = "3.6.1"
 robolectric = "4.14.1"
 leakcanary = "2.14"
 truth = "1.4.4"
+mockk = "1.13.13"
+turbine = "1.2.0"
+espressoAccessibility = "3.6.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -56,6 +59,9 @@ junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 leakcanary-android = { group = "com.squareup.leakcanary", name = "leakcanary-android", version.ref = "leakcanary" }
 truth = { group = "com.google.truth", name = "truth", version.ref = "truth" }
+mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
+turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
+espresso-accessibility = { group = "androidx.test.espresso", name = "espresso-accessibility", version.ref = "espressoAccessibility" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
