@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.67] - 2026-12-15
+
+Party privacy is yours to set, the code is tidier, and the tests catch more.
+
+- **Party privacy.** Joinability is Open, Invite only or Closed, and who may
+  invite is anyone, any member or the leader. Each choice is read back from
+  Epic and the app says what Epic kept.
+- **A failed read keeps its reason.** A caught failure is written to the copy
+  log, so a bug can be read instead of guessed.
+- **Picture tests.** A layout fault now shows in CI as a changed picture, with
+  no phone needed.
+- **Code split up.** The party-fact helpers live in their own file. Behaviour
+  did not change.
+
 ## [1.0.66] - 2026-12-15
 
 Jam tracks and lobby music are two slots and both can be worn at once, and
