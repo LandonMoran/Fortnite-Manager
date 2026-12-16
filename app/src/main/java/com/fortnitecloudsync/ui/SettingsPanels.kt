@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -65,6 +66,14 @@ internal fun SettingsRoot(state: AppState, actions: ShellActions) {
         return
     }
     var extra by remember { mutableStateOf("") }
+    val subScreenOpen = state.settingsPane != SettingsPane.CHOICE || extra == ACCOUNT_SCREEN
+    BackHandler(enabled = subScreenOpen) {
+        if (extra == ACCOUNT_SCREEN) {
+            extra = ""
+        } else {
+            actions.openSettings(SettingsPane.CHOICE)
+        }
+    }
     when (state.settingsPane) {
         SettingsPane.MODE ->
             SettingsSubScreen("Your mode", onBack = { actions.openSettings(SettingsPane.CHOICE) }) {
