@@ -145,15 +145,26 @@ class MainActivity : ComponentActivity() {
                         val partyExtrasViewModel: PartyExtrasViewModel = viewModel()
                         // The tab view models are activity-scoped. A sign-out or a
                         // different account clears every one of them, so no tab can
-                        // show the last account's rows.
+                        // show the last account's rows. The last account key is saved
+                        // across rotation, so a rotation never clears loaded tabs or
+                        // forgets the countdown that was just said.
+                        val accountKey = if (state.isAuthenticated) {
+                            "account:" + state.accountId.orEmpty()
+                        } else {
+                            "none"
+                        }
+                        var lastAccountKey by rememberSaveable { mutableStateOf(accountKey) }
                         LaunchedEffect(state.isAuthenticated, state.accountId) {
-                            CountdownAnnouncer.reset()
-                            lockerViewModel.reset()
-                            shopViewModel.reset()
-                            progressViewModel.reset()
-                            passesViewModel.reset()
-                            spritesViewModel.reset()
-                            partyExtrasViewModel.reset()
+                            if (lastAccountKey != accountKey) {
+                                lastAccountKey = accountKey
+                                CountdownAnnouncer.reset()
+                                lockerViewModel.reset()
+                                shopViewModel.reset()
+                                progressViewModel.reset()
+                                passesViewModel.reset()
+                                spritesViewModel.reset()
+                                partyExtrasViewModel.reset()
+                            }
                         }
                         var showWebLogin by remember { mutableStateOf(false) }
                         var quickSwitchDone by rememberSaveable { mutableStateOf(false) }

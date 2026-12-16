@@ -27,6 +27,11 @@ class SettingsBackupStore(private val directory: File) {
         backups().dropLast(KEPT).forEach { old -> runCatching { old.delete() } }
     }
 
+    /** Delete every backup. Sign-out calls this so one account's file never answers for another. */
+    fun clear() {
+        backups().forEach { old -> runCatching { old.delete() } }
+    }
+
     /** The newest backup, or null when there is none. */
     fun latest(): File? = backups().lastOrNull()
 

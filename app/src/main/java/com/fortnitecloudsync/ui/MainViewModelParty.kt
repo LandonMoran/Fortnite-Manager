@@ -200,7 +200,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 joinability = privacy?.joinability,
                 invitePermission = privacy?.invitePermission,
                 partyFill = privacy?.fill,
-                accountLabel = accountLabel(),
+                accountLabel = accountLabel(account),
                 partyFailure = null,
                 selfAccountId = account,
                 partyId = facts.partyId,

@@ -86,6 +86,11 @@ object SignInWords {
     fun exchangeFailed(message: String): String {
         if (message == SIGN_IN_NOT_SAVED) return SIGN_IN_NOT_SAVED
         val text = message.lowercase(Locale.ROOT)
+        val unreadable = text.contains("could not read") ||
+            text.contains("not a json object") ||
+            text.contains("malformed") ||
+            text.contains("json")
+        if (unreadable) return UNREADABLE
         val network = text.contains("sign-in request failed") ||
             text.contains("could not reach") ||
             text.contains("could not connect") ||

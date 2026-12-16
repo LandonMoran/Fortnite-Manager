@@ -127,8 +127,7 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
         app.packageManager.getPackageInfo(app.packageName, 0).versionName
     }.getOrNull().orEmpty().ifBlank { "unknown" }
 
-    internal fun accountLabel(): String {
-        val account = Session.accountId().orEmpty()
+    internal fun accountLabel(account: String = Session.accountId().orEmpty()): String {
         val name = partyState.party?.members
             ?.firstOrNull { it.accountId == account }
             ?.displayName

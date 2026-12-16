@@ -360,6 +360,14 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         viewModelScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { authRepository.clearSession() }
+                withContext(Dispatchers.IO) {
+                    // Backups belong to the account that signed out, not the next one.
+                    val folder = File(
+                        getApplication<Application>().filesDir,
+                        com.fortnitecloudsync.data.SettingsBackupStore.FOLDER
+                    )
+                    com.fortnitecloudsync.data.SettingsBackupStore(folder).clear()
+                }
             }.onFailure { e -> log("The sign-in cleanup did not finish: ${e.message}") }
         }
         // Nothing is kept running for a sign-in that is gone.

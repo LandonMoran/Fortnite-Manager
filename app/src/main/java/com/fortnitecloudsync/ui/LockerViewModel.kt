@@ -472,6 +472,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val kind = openKind() ?: return
         if (_state.value.writeBusy) return
         val row = _state.value.row
+        // What was open when Equip was tapped. The user may leave this slot or
+        // rows while the write runs, so the result only updates the same screen.
+        val slotKey = _state.value.openKey
+        val stylesFor = _state.value.stylesFor
         _state.value = _state.value.copy(writeBusy = true)
         launchTracked { gen ->
             try {
@@ -493,11 +497,21 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 group = updated
                 val slots = withContext(Dispatchers.IO) { slotLines() }
                 if (gen != generation) return@launchTracked
-                _state.value = _state.value.copy(
-                    slots = slots,
-                    openEquipped = equippedName(kind, row),
-                    rows = lockerRowLabels(kind, group)
-                )
+                val current = _state.value
+                if (current.openKey == slotKey && current.row == row &&
+                    current.stylesFor == stylesFor
+                ) {
+                    _state.value = current.copy(
+                        slots = slots,
+                        openEquipped = equippedName(kind, row),
+                        rows = lockerRowLabels(kind, group)
+                    )
+                } else {
+                    // The screen moved on. Update the slot list and rebuild only
+                    // the screen that is open now, never the old row's labels.
+                    _state.value = current.copy(slots = slots)
+                    refreshOpenSlot()
+                }
                 writeCache(account)
                 speak("Equipped $name. It is on your character now.")
             } catch (e: LockerException) {
@@ -569,6 +583,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val templateId = _state.value.stylesFor ?: return
         if (_state.value.writeBusy) return
         val row = _state.value.row
+        val slotKey = _state.value.openKey
+        val stylesFor = _state.value.stylesFor
         val kept = lockerKeptVariants(group, kind, templateId, row, channel)
         val variants = kept + LockerVariant(channel, tag)
         _state.value = _state.value.copy(writeBusy = true)
@@ -600,18 +616,28 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
                 if (gen != generation) return@launchTracked
-                _state.value = _state.value.copy(
-                    slots = slots,
-                    openEquipped = equippedName(kind, row),
-                    rows = lockerRowLabels(kind, group),
-                    styles = if (rebuiltStyles.isNotEmpty()) rebuiltStyles else {
-                        _state.value.styles.map { choice ->
-                            choice.copy(
-                                selected = choice.channel == channel && choice.tag == tag
-                            )
+                val current = _state.value
+                if (current.openKey == slotKey && current.row == row &&
+                    current.stylesFor == stylesFor
+                ) {
+                    _state.value = current.copy(
+                        slots = slots,
+                        openEquipped = equippedName(kind, row),
+                        rows = lockerRowLabels(kind, group),
+                        styles = if (rebuiltStyles.isNotEmpty()) rebuiltStyles else {
+                            current.styles.map { choice ->
+                                choice.copy(
+                                    selected = choice.channel == channel && choice.tag == tag
+                                )
+                            }
                         }
-                    }
-                )
+                    )
+                } else {
+                    // The user left this slot, row or style screen. Keep the
+                    // current screen's styles and rebuild its labels only.
+                    _state.value = current.copy(slots = slots)
+                    refreshOpenSlot()
+                }
                 writeCache(account)
                 speak("Equipped $name with the ${styleWord(tag)} style. It is on your character now.")
             } catch (e: LockerException) {
@@ -724,7 +750,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         refreshItems = { rebuildItems() },
         say = { speak(it) },
         scope = viewModelScope,
-        generation = { generation }
+        generation = { generation },
+        busy = { _state.value.writeBusy },
+        setBusy = { _state.value = _state.value.copy(writeBusy = it) }
     )
 
     /** Unarchive one item. */

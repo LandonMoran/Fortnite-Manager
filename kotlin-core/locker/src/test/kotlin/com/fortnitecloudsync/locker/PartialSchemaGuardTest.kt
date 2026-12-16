@@ -33,8 +33,12 @@ private const val MALFORMED_CHARACTER = """
 
 private class SchemaScripted(private val body: String) : PartyTransport {
     val requests = mutableListOf<PartyRequest>()
+    private var lastWrite: String? = null
     override fun send(request: PartyRequest): PartyResponse {
         requests.add(request)
+        if (request.method == "PUT") lastWrite = request.body
+        val echoed = lastWrite
+        if (request.method == "GET" && echoed != null) return PartyResponse(200, echoed)
         return PartyResponse(200, body)
     }
     fun writes(): List<PartyRequest> = requests.filter { it.method == "PUT" }
