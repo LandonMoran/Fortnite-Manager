@@ -94,7 +94,7 @@ internal fun LazyListScope.partyFriendSection(state: AppState, actions: ShellAct
         }
     }
     items(state.friendResults.mapIndexed { index, friend -> index to friend }, key = { "friend-" + it.first + "-" + it.second.accountId }) { (_, friend) ->
-        FriendRow(friend, actions)
+        FriendRow(friend, actions, enabled = !state.isLoading)
     }
     // The search box sits under the list, so the names are heard before the
     // filter. It shortens the list already read and never sends a call.
@@ -199,7 +199,7 @@ internal fun friendTapLine(friend: Friend): String =
  * nothing by itself.
  */
 @Composable
-private fun FriendRow(friend: Friend, actions: ShellActions) {
+private fun FriendRow(friend: Friend, actions: ShellActions, enabled: Boolean = true) {
     val view = LocalView.current
     val spoken = friendRowLabel(friend)
     val name = friendName(friend)
@@ -224,6 +224,7 @@ private fun FriendRow(friend: Friend, actions: ShellActions) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { actions.inviteFriend(friend) },
+                    enabled = enabled,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .semantics { contentDescription = "Invite $name to your party" }

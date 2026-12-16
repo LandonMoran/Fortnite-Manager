@@ -173,9 +173,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         if (settings.askBeforeSwitch) {
             val team = TeamSize.byKey(teamKey ?: usual.teamKey) ?: TeamSize.SOLO
             _state.value = _state.value.copy(
-                pendingSwitch = PendingSwitch(code, name, team.key, "$name, ${team.key}")
+                pendingSwitch = PendingSwitch(code, name, team.key, "$name, ${team.label}")
             )
-            speak("Switch to $name, ${team.key}?")
+            speak("Switch to $name, ${team.label}?")
             return
         }
         launchSwitch(code, name, teamKey)
@@ -224,6 +224,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             speak(ChangeGate.LOADING)
             return
         }
+        val gen = sessionGeneration
         launchWithLoading {
             try {
                 val target = pending.target
@@ -239,6 +240,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 val modeName = target.code?.trim()?.takeIf { it.isNotEmpty() }
                     ?.let { ModeNames.title(it) } ?: target.name
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
+                if (gen != sessionGeneration) return@launchWithLoading
                 var now = PartyNowReader.of(
                     partyState, usual, account.orEmpty(), _state.value.joinability
                 )
@@ -263,6 +265,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 } else {
                     null
                 }
+                if (gen != sessionGeneration) return@launchWithLoading
                 if (privacy != null && invite == null) {
                     speak(PartyPrivacy.INVITE_NOT_READ)
                     return@launchWithLoading
@@ -270,6 +273,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 speak(ChangeVoice.now(now))
                 // Let the sentence be read before the first request starts.
                 delay(1_200)
+                if (gen != sessionGeneration) return@launchWithLoading
 
                 val runner = ModeChange(
                     launch = { key, chosenTeam ->
@@ -303,6 +307,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                         now
                     )
                 }
+                if (gen != sessionGeneration) return@launchWithLoading
                 // The "Now" sentence was spoken before the change; the rest is new.
                 speak(outcome.sentences.drop(1).joinToString(" "))
                 if (!outcome.ok) {
@@ -320,7 +325,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     _state.value = _state.value.copy(usualMode = usual)
                 }
                 if (settings.vibrateOnSwitch) vibrate()
-                afterModeSwitch()
+                afterModeSwitch(gen)
             } finally {
                 changeGate.end()
             }
@@ -367,8 +372,14 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 rawNow
             }
             last = now
+            val backTeam = now.teamKey
+                ?: PartyStatusLine.teamFromCode(now.teamWord)
+                ?: TeamSize.values().firstOrNull {
+                    it.label.equals(now.teamWord, ignoreCase = true)
+                }?.key
+                ?: now.teamWord
             val matches = (now.modeName.equals(modeName, ignoreCase = true) || codeMatches) &&
-                now.teamWord.equals(teamKey, ignoreCase = true) &&
+                backTeam.equals(teamKey, ignoreCase = true) &&
                 (fill == null || now.fill == fill) &&
                 (privacy == null || now.joinability == privacy)
             if (matches) return now
@@ -391,8 +402,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         openTarget(searchRow(result))
     }
 
-    internal suspend fun afterModeSwitch() {
+    internal suspend fun afterModeSwitch(gen: Long = sessionGeneration) {
         val account = withContext(Dispatchers.IO) { Session.accountId().orEmpty() }
+        if (gen != sessionGeneration) return
         val line = PartyStatusLine.text(partyState, account, usual, settings.wording)
         StatusCache.save(getApplication(), line, usual)
         _state.value = _state.value.copy(usualMode = usual, statusLine = line)
@@ -538,9 +550,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             speak(ChangeGate.LOADING)
             return
         }
+        val gen = sessionGeneration
         launchWithLoading {
             try {
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
+                if (gen != sessionGeneration) return@launchWithLoading
                 val pick = BattleRoyale.pick(pair)
                 val chosen = if (pick.sentence != null) {
                     speak(pick.sentence)
@@ -551,18 +565,21 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 } else {
                     pick.pair
                 }
+                if (gen != sessionGeneration) return@launchWithLoading
                 val report = withContext(Dispatchers.IO) {
                     ModeSwitch(
                         tokenProvider = { Session.launchToken() },
                         failure = { Session.launchFailureSentence() }
                     ).launchCode(chosen.code, chosen.team.key, chosen.modeName)
                 }
+                if (gen != sessionGeneration) return@launchWithLoading
                 logDetail("Battle Royale ${chosen.mode.name} ${chosen.team.key}: ${report.detail}")
                 speak(report.spoken)
                 if (!report.ok) return@launchWithLoading
                 // The proof is the party record, not the reply: the code has to be
                 // the one the party carries now.
                 val held = withContext(Dispatchers.IO) { readPartyCodeNow(account, chosen.code) }
+                if (gen != sessionGeneration) return@launchWithLoading
                 when {
                     held == null -> speak(BattleRoyale.NOT_READ)
                     held.equals(chosen.code, ignoreCase = true) -> {
@@ -578,7 +595,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     }
                     else -> speak(BattleRoyale.notHeld(chosen))
                 }
-                afterModeSwitch()
+                afterModeSwitch(gen)
             } finally {
                 changeGate.end()
             }
@@ -695,6 +712,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
      * own. Nothing is downloaded, uploaded or deleted from here.
      */
     internal suspend fun refreshFilesInternal() = withContext(Dispatchers.IO) {
+        val gen = sessionGeneration
+        val account = Session.accountId()
         // The saved sign-in lives in encrypted storage: never read it on the UI thread.
         if (!authRepository.isAuthenticated) {
             log("Not signed in to Epic. Sign in to Epic, then refresh the file list.")
@@ -703,6 +722,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         log("Reading your Epic cloud storage file list now.")
         cloudRepository.listFiles(true)
             .onSuccess { (files, filteredCount) ->
+                if (gen != sessionGeneration || account != Session.accountId()) return@withContext
                 val msg = if (filteredCount > 0) {
                     "Found ${files.size} files in cloud storage (filtered $filteredCount restricted files)"
                 } else {
@@ -735,7 +755,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             _state.value = _state.value.copy(
                 partyPlaylist = null,
                 partyTeam = null,
-                partyModeKnown = false
+                partyModeKnown = false,
+                partyFill = null
             )
             return
         }
