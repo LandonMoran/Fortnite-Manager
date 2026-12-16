@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -116,6 +117,24 @@ class SettingsSaveGuardTest {
     }
 
     // The order in the save -------------------------------------------------------------------
+
+    @Test
+    fun a_non_running_phone_with_a_loaded_file_is_not_refused_by_the_early_guard() {
+        // The early guard must test the running flag alone. Passing two null
+        // hashes into refusal() made every save say Fortnite is running.
+        val early = viewModel.substringAfter("val running =").substringBefore("val base =")
+        assertTrue("the early guard must check if (running)", early.contains("if (running)"))
+        assertFalse("the early guard must not pass null hashes to refusal", early.contains("refusal("))
+        assertFalse("Fortnite never runs on Android", FortniteRunning.isRunning())
+        assertNull(
+            "a non-running phone with a valid loaded hash must not be refused here",
+            SettingsSaveGuard.refusal(FortniteRunning.isRunning(), sha, sha)
+        )
+        // The real loaded/cloud hash check stays inside the flow.
+        assertTrue(flow.contains("SettingsSaveGuard.refusal("))
+        assertTrue(flow.contains("loadedSha1 = loadedSha1"))
+        assertTrue(flow.contains("cloudSha1 = cloudSha1"))
+    }
 
     @Test
     fun the_save_runs_the_guards_in_fa11ys_order() {

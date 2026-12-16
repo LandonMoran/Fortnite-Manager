@@ -378,7 +378,10 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             val fileName = _state.value.settingsFileName.ifBlank { SETTINGS_FILE_NAME_VALUE }
             // The game must be closed: while it runs, it writes its own copy back.
             val running = com.fortnitecloudsync.data.FortniteRunning.isRunning()
-            if (com.fortnitecloudsync.data.SettingsSaveGuard.refusal(running, null, null) != null) {
+            // The running check stands alone here. The hash check needs the loaded and cloud
+            // hashes, and SettingsSaveFlow runs it with both real hashes before any byte is
+            // built or sent.
+            if (running) {
                 speak(com.fortnitecloudsync.data.SettingsSaveGuard.FORTNITE_RUNNING)
                 log("The save was refused: Fortnite is running.")
                 return@launchWithLoading

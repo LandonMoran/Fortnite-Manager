@@ -185,6 +185,8 @@ internal class FileChatKeyStore(context: Context) : ChatKeyStore {
 
 data class AppState(
     val isAuthenticated: Boolean = false,
+    /** The signed-in Epic account id, or empty when signed out. */
+    val accountId: String = "",
     val isLoading: Boolean = false,
     /** Why the last sign-in attempt failed, for the sign-in screen to show. */
     val signInError: String? = null,

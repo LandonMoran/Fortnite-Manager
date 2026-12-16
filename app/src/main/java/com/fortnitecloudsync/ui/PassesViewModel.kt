@@ -166,6 +166,35 @@ class PassesViewModel(
         refresh()
     }
 
+    /**
+     * Sign-out or account change: forget every pass row, claimed reward and
+     * quest of the last account. The next open reads from scratch.
+     */
+    fun reset() {
+        loadJob?.cancel()
+        loadJob = null
+        claimJob?.cancel()
+        claimJob = null
+        watchJob?.cancel()
+        watchJob = null
+        ageJob?.cancel()
+        ageJob = null
+        watchOpen = false
+        watchGate.onClose()
+        catalogues.clear()
+        chosen = SeasonPassKind.BATTLE
+        xp = null
+        progress = null
+        profileReadFailed = false
+        entries = emptyList()
+        textLoaded = false
+        textFailed = false
+        lastQuestReadAt = 0L
+        lastComplete = emptySet()
+        completeBaseline = false
+        _state.value = PassesUiState()
+    }
+
     fun refresh() {
         if (loadJob?.isActive == true) return
         _state.value = _state.value.copy(busy = true, questsBusy = true)
@@ -188,8 +217,22 @@ class PassesViewModel(
                 } else {
                     null
                 }
-                val athena = answer?.progress
-                if (answer != null && athena == null) {
+                if (account == null || bearer == null || answer == null) {
+                    // No signed-in account, no working token or no profile answer:
+                    // never fall through to publish with a null profile, which
+                    // would show every reward and quest as unclaimed.
+                    profileReadFailed = true
+                    progress = null
+                    entries = emptyList()
+                    _state.value = failedReadState(_state.value)
+                    speak("The passes read failed. " + SignInWords.profileFailure(
+                        refused = false,
+                        unreadable = false
+                    ))
+                    return@launch
+                }
+                val athena = answer.progress
+                if (athena == null) {
                     // The read was refused, unreachable or unreadable. No pass is
                     // shown: an empty pass would look like a real one.
                     profileReadFailed = true
@@ -206,7 +249,7 @@ class PassesViewModel(
                 progress = athena
                 publish(kind, season, athena)
 
-                if (season == null && athena != null) {
+                if (season == null) {
                     speak(CATALOGUE_FAILED)
                 }
                 readQuests(athena, initial = !completeBaseline)

@@ -54,6 +54,13 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
         _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
     }
 
+    /** Sign-out or account change: forget the last account's Sprites and token. */
+    fun reset() {
+        reading = null
+        service.forgetToken()
+        _state.value = OwnedSpritesUiState()
+    }
+
     /** The tab opened. Read once, unless the read already happened. */
     fun load() {
         if (_state.value.loaded || _state.value.busy) return

@@ -87,6 +87,18 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     // Reading -----------------------------------------------------------------
 
+    /** Sign-out or account change: forget the catalog, owned marks and purchases. */
+    fun reset() {
+        guard.cancel()
+        connect.clear()
+        catalog = ShopCatalog.EMPTY
+        history = PurchaseHistory.EMPTY
+        ownedIds = emptySet()
+        ownedRead = false
+        ownedNoticeSaid = false
+        _state.value = ShopUiState()
+    }
+
     fun load() {
         if (_state.value.loaded || _state.value.busy) return
         refresh()

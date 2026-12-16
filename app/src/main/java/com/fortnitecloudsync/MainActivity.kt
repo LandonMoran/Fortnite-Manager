@@ -134,6 +134,16 @@ class MainActivity : ComponentActivity() {
                         val passesState by passesViewModel.state.collectAsStateWithLifecycle()
                         val spritesViewModel: SpritesViewModel = viewModel()
                         val spritesState by spritesViewModel.state.collectAsStateWithLifecycle()
+                        // The tab view models are activity-scoped. A sign-out or a
+                        // different account clears every one of them, so no tab can
+                        // show the last account's rows.
+                        LaunchedEffect(state.isAuthenticated, state.accountId) {
+                            lockerViewModel.reset()
+                            shopViewModel.reset()
+                            progressViewModel.reset()
+                            passesViewModel.reset()
+                            spritesViewModel.reset()
+                        }
                         var showWebLogin by remember { mutableStateOf(false) }
                         var quickSwitchDone by remember { mutableStateOf(false) }
 

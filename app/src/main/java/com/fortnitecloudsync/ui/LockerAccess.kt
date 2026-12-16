@@ -34,6 +34,11 @@ internal class LockerAccess(private val say: (String) -> Unit) {
 
     fun accountId(): String? = Session.accountId()
 
+    /** Sign-out or account change: drop the cached locker token. */
+    fun clearToken() {
+        connect.clear()
+    }
+
     /** A fresh locker token for this call. Null means nothing can be sent. */
     fun token(): String? {
         val epic = Session.epicToken()
