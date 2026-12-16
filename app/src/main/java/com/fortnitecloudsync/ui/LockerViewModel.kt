@@ -91,6 +91,20 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     // Reading -----------------------------------------------------------------
 
+    /** Sign-out or account change: forget every row and cache for the last account. */
+    fun reset() {
+        loading = false
+        rebuildSeq += 1
+        group = LockerGroup.EMPTY
+        presets = emptyList()
+        presetGroups = emptyList()
+        cosmetics = null
+        profile = null
+        cachedItemIds = emptyList()
+        access.clearToken()
+        _state.value = LockerUiState()
+    }
+
     fun load() {
         if (_state.value.loaded || _state.value.busy || loading) return
         loading = true
