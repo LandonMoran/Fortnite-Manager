@@ -189,6 +189,11 @@ object Session {
     /** The line about the saved key, said once, then null. */
     fun takeDeviceKeySentence(): String? = keeper?.takeDeviceKeySentence()
 
+    /** Deliver each saved-key line as soon as it is ready, including from a worker. */
+    fun setDeviceKeyListener(listener: (String) -> Unit) {
+        keeper?.setDeviceKeyListener(listener)
+    }
+
     /** True when this phone holds a device key. */
     fun hasDeviceKey(): Boolean = keeper?.hasDeviceKey() == true
 

@@ -152,6 +152,12 @@ class SessionKeeper(
     /** The line about the saved key, said once, then forgotten. Null after that. */
     fun takeDeviceKeySentence(): String? = device.takeLine()
 
+    /** Deliver a device-key sentence as soon as it is ready, including a background worker. */
+    fun setDeviceKeyListener(listener: ((String) -> Unit)?) {
+        device.onLine = listener
+        if (listener != null) device.takeLine()?.let(listener)
+    }
+
     /**
      * Keep what a finished sign-in returned.
      *
@@ -197,7 +203,27 @@ class SessionKeeper(
         partyFailedAtMs = 0L
         partyFailure = null
         lastFailure = null
-        device.ensure(accessToken, accountId)
+        // Key creation is slow network work, so it never holds the sign-in exchange.
+        if (!device.hasKey(accountId)) createDeviceKeyInBackground(accessToken, accountId)
+    }
+
+    /**
+     * Make the saved key on its own thread. The worker takes the renewal lock,
+     * then checks again that the same sign-in is still saved before it writes a
+     * key, so a sign-out or Forget this device can never be followed by a late key.
+     */
+    private fun createDeviceKeyInBackground(accessToken: String, accountId: String) {
+        val worker = Thread({
+            synchronized(renewLock) {
+                if (!hasSignIn()) return@synchronized
+                val saved = store.read() ?: return@synchronized
+                if (saved.accountId != accountId) return@synchronized
+                if (device.hasKey(accountId)) return@synchronized
+                device.ensure(accessToken, accountId)
+            }
+        }, "device-key-create")
+        worker.isDaemon = true
+        worker.start()
     }
 
     /**
@@ -290,13 +316,7 @@ class SessionKeeper(
                 // never ends the sign-in.
                 val account = store.read()?.accountId
                 if (!account.isNullOrBlank()) {
-                    val worker = Thread({
-                        runCatching {
-                            if (!device.hasKey(account)) device.ensure(token, account)
-                        }
-                    }, "device-key-create")
-                    worker.isDaemon = true
-                    worker.start()
+                    createDeviceKeyInBackground(token, account)
                 }
                 SignInProof.WORKING
             }
@@ -444,8 +464,11 @@ class SessionKeeper(
         }
         lastFailure = null
         // A sign-in from before the device key existed gets its key here, so the
-        // next renewal needs no browser and no code.
-        if (!device.hasKey(saved.accountId)) device.ensure(newAccess, saved.accountId)
+        // next renewal needs no browser and no code. The key is made in the
+        // background, so a slow create never holds up this renewal.
+        if (!device.hasKey(saved.accountId)) {
+            createDeviceKeyInBackground(newAccess, saved.accountId)
+        }
         return newAccess
     }
 
@@ -538,20 +561,22 @@ class SessionKeeper(
 
     /** Forget everything, the device key too. The next sign-in writes a fresh key. */
     fun signOut() {
-        // Wait for any renewal that is already in flight, then clear the store. A
-        // renewal that started before sign-out can no longer write the old tokens
-        // back after it.
-        synchronized(renewLock) {
-            store.write(SavedTokens())
-            device.clear()
-            device.reset()
-            party.forget()
-            renewalFailed = false
-            keyTried = false
-            partyFailed = false
-            partyFailedAtMs = 0L
-            partyFailure = null
-            lastFailure = null
+        // Wait for any party mint or renewal that is already in flight, then clear
+        // the store. The lock order is the same as partyTokenLocked: party, then
+        // renewal, so the two can never deadlock.
+        synchronized(partyLock) {
+            synchronized(renewLock) {
+                store.write(SavedTokens())
+                device.clear()
+                device.reset()
+                party.forget()
+                renewalFailed = false
+                keyTried = false
+                partyFailed = false
+                partyFailedAtMs = 0L
+                partyFailure = null
+                lastFailure = null
+            }
         }
     }
 
