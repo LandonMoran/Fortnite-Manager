@@ -147,7 +147,7 @@ class FillSwitchAndModeSpeechTest {
                     SwitchReport(true, "Epic told the game to switch. The lobby should change now.", "code")
                 },
                 setFill = { FillReport(true, "The party kept fill on.", "fill") },
-                setPrivacy = { PrivacyReport(true, "The party service kept both settings.", "privacy") },
+                setPrivacy = { PrivacyReport(true, "The party service kept both settings.", "privacy") }
                 readBack = { now }
             ).run(
                 ChangeRequest(
@@ -189,7 +189,9 @@ class FillSwitchAndModeSpeechTest {
         )
         val now = PartyNowReader.of(party(emptyMap()), saved, SELF)
         assertEquals("a saved mode stood in for the live party", "", now.modeName)
-        assertEquals("", now.teamWord)
+        // The team size comes from the party itself, never from the saved mode.
+        assertEquals("Solo", now.teamWord)
+        assertEquals("solo", now.teamKey)
         assertNull("a saved fill stood in for the live party", now.fill)
 
         val none = PartyNowReader.of(null, saved, SELF)
@@ -212,7 +214,7 @@ class FillSwitchAndModeSpeechTest {
         val state = party(
             mapOf(
                 "Default:PlaylistName_s" to "playlist_nobuildbr_solo",
-                "Default:PreferredPrivacy_s" to "NoFill"
+                "Default:PreferredFill_s" to "NoFill"
             )
         )
         val line = PartyStatusLine.text(state, SELF, UsualMode(fill = true))
