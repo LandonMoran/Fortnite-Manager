@@ -100,6 +100,12 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
     /** The SHA-1 of the settings file the editor loaded, as Epic lists it. */
     internal var baseSettingsSha1: String? = null
 
+    /** The file exactly as it was downloaded, so a discard restores the original save base. */
+    internal var originalSettingsBytes: ByteArray? = null
+
+    /** The SHA-1 of the file exactly as it was downloaded, kept with [originalSettingsBytes]. */
+    internal var originalSettingsSha1: String? = null
+
     /** Bumped when a file pick starts, closes, or is replaced, so stale loads are dropped. */
     internal var settingsPickRequest = 0
 

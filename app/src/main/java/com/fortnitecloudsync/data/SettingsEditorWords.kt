@@ -33,6 +33,10 @@ object SettingsEditorWords {
             "was changed. Open Fortnite once so it writes a fresh file, then open the editor " +
             "again."
 
+    /** Home's mode button was pressed while a settings save or file load is running. */
+    const val WAIT_FOR_EDITOR =
+        "Wait for the settings save or file load to finish."
+
     /** The picker's own heading, drawn and spoken. */
     const val PICKER_HINT =
         "Your Epic account holds these settings files. Choose the one to edit. The file you " +
@@ -104,6 +108,11 @@ object SettingsEditorWords {
     /** The draft was thrown away. */
     const val DISCARDED =
         "Your changes are discarded. Nothing was saved, and the file is as you downloaded it."
+
+    /** The draft was discarded after Epic may have taken an unconfirmed upload. */
+    const val DISCARDED_UNCONFIRMED =
+        "Your changes are discarded. The draft is back to the downloaded file. Epic may still " +
+            "hold the earlier upload, so open the editor again to check your Epic copy."
 
     const val DISCARD_FAILED =
         "Your changes were not discarded, so they are still here. Nothing was saved."
