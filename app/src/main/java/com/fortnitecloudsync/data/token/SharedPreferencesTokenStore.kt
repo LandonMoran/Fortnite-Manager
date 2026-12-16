@@ -91,7 +91,7 @@ class SharedPreferencesTokenStore(
             .put("androidExpiresAtMs", tokens.androidExpiresAtMs)
             .put("androidRefreshExpiresAtMs", tokens.androidRefreshExpiresAtMs)
             .toString()
-        runCatching { writeEncrypted(json) }
+        writeEncrypted(json)
     }
 
     private fun writeEncrypted(json: String) {
@@ -99,7 +99,10 @@ class SharedPreferencesTokenStore(
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val body = cipher.doFinal(json.toByteArray(Charsets.UTF_8))
         val bytes = cipher.iv + body
-        prefs.edit().putString(KEY, Base64.encodeToString(bytes, Base64.NO_WRAP)).apply()
+        val saved = prefs.edit()
+            .putString(KEY, Base64.encodeToString(bytes, Base64.NO_WRAP))
+            .commit()
+        if (!saved) throw java.io.IOException("the token store could not be written")
     }
 
     private fun decrypt(stored: String): String? {
