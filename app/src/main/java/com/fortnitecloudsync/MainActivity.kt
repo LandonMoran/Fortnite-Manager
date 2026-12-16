@@ -41,11 +41,13 @@ import com.fortnitecloudsync.data.ProgressActions
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.SessionLog
 import com.fortnitecloudsync.data.SettingsDataStore
+import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.ShellTabs
 import com.fortnitecloudsync.data.ShopActions
 import com.fortnitecloudsync.data.SignInWords
 import com.fortnitecloudsync.data.StartFailure
 import com.fortnitecloudsync.data.token.SignInProof
+import com.fortnitecloudsync.ui.CountdownAnnouncer
 import com.fortnitecloudsync.ui.LockerViewModel
 import com.fortnitecloudsync.ui.LoginScreen
 import com.fortnitecloudsync.ui.MainViewModel
@@ -145,6 +147,7 @@ class MainActivity : ComponentActivity() {
                         // different account clears every one of them, so no tab can
                         // show the last account's rows.
                         LaunchedEffect(state.isAuthenticated, state.accountId) {
+                            CountdownAnnouncer.reset()
                             lockerViewModel.reset()
                             shopViewModel.reset()
                             progressViewModel.reset()
@@ -236,7 +239,10 @@ class MainActivity : ComponentActivity() {
                                 },
                                 isLoading = state.isLoading,
                                 signInError = state.signInError ?: sessionSentence,
-                                onRetrySavedSignIn = if (state.savedSignInRetry && !state.isLoading) {
+                                savedSignInChecking = state.savedSignInChecking,
+                                onRetrySavedSignIn = if (state.savedSignInRetry && !state.isLoading ||
+                                    state.savedSignInChecking && !state.isLoading
+                                ) {
                                     {
                                         sessionSentence = null
                                         viewModel.retrySavedSignIn()
@@ -259,13 +265,15 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             // Back must not close the editor while a save or file load is running.
+                            // It stays consumed while the editor or picker is open, and only on
+                            // the Settings tab, so Back on another tab never discards a draft.
                             val settingsSaving = state.isLoading &&
                                 (state.settingsLoaded || state.settingsPickerOpen)
                             BackHandler(
-                                enabled = (state.settingsLoaded || state.settingsPickerOpen) &&
-                                    !settingsSaving
+                                enabled = state.shell.tab == ShellTab.SETTINGS &&
+                                    (state.settingsLoaded || state.settingsPickerOpen)
                             ) {
-                                viewModel.closeSettingsEditor()
+                                if (!settingsSaving) viewModel.closeSettingsEditor()
                             }
                             ShellScreen(
                                 state = state,
