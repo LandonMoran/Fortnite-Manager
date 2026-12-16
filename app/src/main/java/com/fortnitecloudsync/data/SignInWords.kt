@@ -84,6 +84,7 @@ object SignInWords {
      * different action.
      */
     fun exchangeFailed(message: String): String {
+        if (message == SIGN_IN_NOT_SAVED) return SIGN_IN_NOT_SAVED
         val text = message.lowercase(Locale.ROOT)
         val network = text.contains("sign-in request failed") ||
             text.contains("could not reach") ||
@@ -91,9 +92,16 @@ object SignInWords {
             text.contains("timed out") ||
             text.contains("timeout") ||
             text.contains("unknown host") ||
+            text.contains("unable to resolve host") ||
+            text.contains("network is unreachable") ||
             text.contains("no route to host")
         return if (network) CODE_NO_ANSWER else CODE_REFUSED
     }
+
+    /** The sign-in worked but the token store did not keep it. */
+    const val SIGN_IN_NOT_SAVED =
+        "Your sign-in could not be saved on this phone, so you are still signed out. " +
+            "Try signing in again."
 
     /** The one sentence for a profile read that gave nothing back. */
     fun profileFailure(refused: Boolean, unreadable: Boolean): String = when {

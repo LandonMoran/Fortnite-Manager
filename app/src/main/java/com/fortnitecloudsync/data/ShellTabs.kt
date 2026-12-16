@@ -127,7 +127,11 @@ data class PendingChange(
         get() = teamKey != null && teamKey != TeamSize.SOLO.key
 
     /** [target] and [teamKey] as one spoken phrase, for the question. */
-    val spoken: String get() = listOfNotNull(target.name, teamKey).joinToString(", ")
+    val spoken: String
+        get() = listOfNotNull(
+            target.name,
+            teamKey?.let { key -> TeamSize.byKey(key)?.label ?: ChangeVoice.teamWord(key) }
+        ).joinToString(", ")
 
     /** Fill is chosen, so the next question is privacy. */
     fun withFill(choice: Fill): PendingChange = copy(fill = choice, step = ChangeStep.PRIVACY)

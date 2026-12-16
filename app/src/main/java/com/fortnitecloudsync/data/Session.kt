@@ -111,25 +111,27 @@ object Session {
         accountId: String,
         expiresInSeconds: Long,
         refreshExpiresInSeconds: Long
-    ) {
-        val current = keeper ?: return
+    ): Boolean {
+        val current = keeper ?: return false
         // A late exchange after the user left Epic's sign-in page must not save a sign-in.
         val bound = boundAttempt.get()
         if (bound != null) {
-            if (!isSignInAttemptActive(bound)) return
+            if (!isSignInAttemptActive(bound)) return false
         } else if (activeAttempt > 0 && !isSignInAttemptActive(activeAttempt)) {
-            return
+            return false
         }
-        current.saveSignIn(
+        val saved = current.saveSignIn(
             accessToken = accessToken,
             refreshToken = refreshToken,
             accountId = accountId,
             expiresInSeconds = expiresInSeconds,
             refreshExpiresInSeconds = refreshExpiresInSeconds
         )
+        if (!saved) return false
         // A new sign-in has its own launch token; the old one belonged to the old account.
         launcher?.forget()
         EpicSession.set(accessToken, accountId)
+        return true
     }
 
     /** The Epic token for cloud storage and the mode switch, renewed when it must be. */
