@@ -1,0 +1,35 @@
+name: Apply audit 8 fixes
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/audit8
+          fetch-depth: 0
+      - name: Apply four fix batches
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "Buffy"
+          git config user.email "buffy@freebuff.local"
+          for n in 1 2 3 4; do
+            base64 -d ".github/audit8_b${n}.b64" | gunzip > "/tmp/audit8_b${n}.patch"
+            git apply --check "/tmp/audit8_b${n}.patch"
+            git apply "/tmp/audit8_b${n}.patch"
+            git add -A
+            case "$n" in
+              1) msg="Fix audit 8 locker and shop findings" ;;
+              2) msg="Fix audit 8 party, presence and progress findings" ;;
+              3) msg="Fix audit 8 cloud and web rotation findings" ;;
+              4) msg="Fix audit 8 sign-in, sign-out and settings findings" ;;
+            esac
+            git commit -m "$msg"
+          done
+          git rm .github/workflows/apply-audit8.yml .github/audit8_b1.b64 .github/audit8_b2.b64 .github/audit8_b3.b64 .github/audit8_b4.b64
+          git commit -m "Remove temporary audit 8 apply files"
+          git push origin HEAD:fix/audit8
