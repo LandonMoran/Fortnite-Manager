@@ -249,6 +249,8 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
 
     /** Change one setting in the draft. Nothing is uploaded until saveSettings(). */
     fun applySetting(settingId: String, value: String) {
+        // A save or load is running: ignore a late tap, so its change cannot miss the saved bytes.
+        if (_state.value.isLoading) return
         launchWithLoading {
             // The old value, read before the change, so the sentence can hold both.
             val before = _state.value.settingsTabs

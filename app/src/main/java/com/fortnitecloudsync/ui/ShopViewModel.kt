@@ -27,12 +27,14 @@ import com.fortnitecloudsync.shop.ShopOffer
 import com.fortnitecloudsync.shop.ShopOutcomeUnknown
 import com.fortnitecloudsync.shop.ShopService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The Item shop tab.
@@ -65,22 +67,36 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     private var ownedRead = false
     private var ownedNoticeSaid = false
     private var noticeSeq = 0L
+    private var generation = 0L
+    private val jobs = mutableListOf<Job>()
+
+    private fun track(job: Job) {
+        synchronized(jobs) { jobs += job }
+        job.invokeOnCompletion { synchronized(jobs) { jobs.remove(job) } }
+    }
+
+    private fun launchTracked(block: suspend (Long) -> Unit) {
+        val gen = generation
+        val job = viewModelScope.launch { block(gen) }
+        track(job)
+    }
 
     private fun speak(sentence: String) {
         noticeSeq += 1
         _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
     }
 
-    private fun accountId(): String? = Session.accountId()
-
     /** The Epic access token the shop reads and writes with. */
-    private fun epicToken(): String? {
+    private fun epicToken(gen: Long? = null): String? {
+        if (gen != null && gen != generation) return null
         val token = Session.epicToken()
         if (token.isNullOrBlank()) {
-            speak(
-                Session.lastFailureSentence()
-                    ?: "Your Epic sign-in failed, so the shop could not open. Sign in again."
-            )
+            if (gen == null || gen == generation) {
+                speak(
+                    Session.lastFailureSentence()
+                        ?: "Your Epic sign-in failed, so the shop could not open. Sign in again."
+                )
+            }
             return null
         }
         return token
@@ -90,6 +106,11 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Sign-out or account change: forget the catalog, owned marks and purchases. */
     fun reset() {
+        generation += 1
+        synchronized(jobs) {
+            jobs.forEach { it.cancel() }
+            jobs.clear()
+        }
         guard.cancel()
         connect.clear()
         catalog = ShopCatalog.EMPTY
@@ -107,20 +128,25 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Read the catalog again, and the owned marks with it. */
     fun refresh() {
-        val account = accountId() ?: run {
-            speak("Not signed in to Epic. Sign in to read the shop.")
-            return
-        }
         _state.value = _state.value.copy(busy = true)
-        viewModelScope.launch {
-            val token = withContext(Dispatchers.IO) { epicToken() }
+        launchTracked { gen ->
+            val account = withContext(Dispatchers.IO) { Session.accountId() }
+            if (gen != generation) return@launchTracked
+            if (account == null) {
+                _state.value = _state.value.copy(busy = false)
+                speak("Not signed in to Epic. Sign in to read the shop.")
+                return@launchTracked
+            }
+            val token = withContext(Dispatchers.IO) { epicToken(gen) }
+            if (gen != generation) return@launchTracked
             if (token == null) {
                 _state.value = _state.value.copy(busy = false)
-                return@launch
+                return@launchTracked
             }
             val service = ShopService(ShopApi(transport, { token }, account))
             try {
                 val fresh = withContext(Dispatchers.IO) { service.catalog() }
+                if (gen != generation) return@launchTracked
                 catalog = fresh
                 ownedRead = false
                 ownedNoticeSaid = false
@@ -130,6 +156,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 // The balance and the purchase counts come from the same read.
                 readHistory(account)
             } catch (e: ShopException) {
+                if (gen != generation) return@launchTracked
                 // A failed read keeps no old offers and no open offer, so nothing
                 // stale can be opened or bought. It is said as failed, never as empty.
                 guard.cancel()
@@ -138,6 +165,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 _state.value = _state.value.afterCatalogFailure()
                 speak(e.speakable)
             } catch (e: Exception) {
+                if (gen != generation) return@launchTracked
                 guard.cancel()
                 catalog = ShopCatalog.EMPTY
                 ownedRead = false
@@ -153,22 +181,50 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun readOwned(account: String) {
         if (ownedRead) return
-        viewModelScope.launch {
+        launchTracked { gen ->
             try {
-                val epic = withContext(Dispatchers.IO) { Session.epicToken() } ?: return@launch
+                val epic = withContext(Dispatchers.IO) { Session.epicToken() }
+                if (gen != generation) return@launchTracked
+                if (epic.isNullOrBlank()) return@launchTracked
                 val bearer = withContext(Dispatchers.IO) { connect.validToken(epic) }
-                val items = withContext(Dispatchers.IO) {
-                    LockerCatalog(LockerApi(transport, { bearer }, account)).all()
+                if (gen != generation) return@launchTracked
+                val current = AtomicReference<String?>(bearer)
+                val renew: () -> String? = {
+                    val fresh = Session.freshEpicToken()
+                    if (fresh.isNullOrBlank()) {
+                        null
+                    } else {
+                        runCatching {
+                            connect.clear()
+                            current.set(null)
+                            val renewed = connect.validToken(fresh)
+                            current.set(renewed)
+                            renewed
+                        }.getOrNull()
+                    }
                 }
+                val items = withContext(Dispatchers.IO) {
+                    LockerCatalog(
+                        LockerApi(
+                            transport = transport,
+                            accessToken = { current.get() },
+                            accountId = account,
+                            renewToken = renew
+                        )
+                    ).all()
+                }
+                if (gen != generation) return@launchTracked
                 ownedIds = items.map { it.templateId.lowercase(Locale.US) }.toSet()
                 ownedRead = true
                 _state.value = _state.value.copy(notice = "")
                 showCatalog()
             } catch (e: LockerException) {
+                if (gen != generation) return@launchTracked
                 // The shop still works, but the own marks did not arrive, and a
                 // read that says nothing is a dead end. One sentence, once.
                 ownedReadFailed(e.speakable)
             } catch (e: Exception) {
+                if (gen != generation) return@launchTracked
                 ownedReadFailed(null)
             }
         }
@@ -216,11 +272,14 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         guard.cancel()
         when (chosen) {
             ShopPart.PURCHASES -> {
-                val account = accountId()
-                if (account == null) {
-                    speak("Not signed in to Epic. Sign in to read your purchases.")
-                } else {
-                    readHistory(account)
+                launchTracked { gen ->
+                    val account = withContext(Dispatchers.IO) { Session.accountId() }
+                    if (gen != generation) return@launchTracked
+                    if (account == null) {
+                        speak("Not signed in to Epic. Sign in to read your purchases.")
+                    } else {
+                        readHistory(account)
+                    }
                 }
             }
             else -> Unit
@@ -237,21 +296,25 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     private fun readHistory(account: String) {
         if (_state.value.purchasesBusy) return
         _state.value = _state.value.copy(purchasesBusy = true)
-        viewModelScope.launch {
-            val token = withContext(Dispatchers.IO) { epicToken() }
+        launchTracked { gen ->
+            val token = withContext(Dispatchers.IO) { epicToken(gen) }
+            if (gen != generation) return@launchTracked
             if (token == null) {
                 _state.value = _state.value.copy(purchasesBusy = false)
-                return@launch
+                return@launchTracked
             }
             try {
                 val fresh = withContext(Dispatchers.IO) {
                     ShopService(ShopApi(transport, { token }, account)).history()
                 }
+                if (gen != generation) return@launchTracked
                 history = fresh
                 showHistory()
             } catch (e: ShopException) {
+                if (gen != generation) return@launchTracked
                 historyFailed(e.speakable)
             } catch (e: Exception) {
+                if (gen != generation) return@launchTracked
                 historyFailed(
                     "Your purchase history could not be read. Check your connection, " +
                         "then refresh the shop."
@@ -343,6 +406,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     /** First press. It says the item and the price, and sends nothing. */
     fun buy() {
+        if (_state.value.buying || _state.value.refundingBusy) return
         val openId = _state.value.openOfferId
         if (openId == null) {
             speak(ShopWording.NO_OPEN_OFFER)
@@ -371,12 +435,14 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cancelBuy() {
+        if (_state.value.buying) return
         guard.cancel()
         _state.value = _state.value.copy(askingBuy = false)
     }
 
     /** Second press. This is the only place a buy goes out. */
     fun confirmBuy() {
+        if (_state.value.buying || _state.value.refundingBusy) return
         val confirmed = guard.confirm()
         if (confirmed == null) {
             // The question expired or was cancelled. Nothing is sent.
@@ -384,46 +450,58 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             speak("The buy question is closed, so nothing was bought. Choose Buy again if you want it.")
             return
         }
-        val account = accountId()
-        if (account == null) {
-            _state.value = _state.value.copy(askingBuy = false)
-            speak("You are not signed in to Epic, so nothing was bought.")
-            return
-        }
-        _state.value = _state.value.copy(askingBuy = false)
-        viewModelScope.launch {
-            // epicToken speaks its own sentence when the sign-in has failed.
-            val token = withContext(Dispatchers.IO) { epicToken() } ?: return@launch
-            val service = ShopService(ShopApi(transport, { token }, account))
+        _state.value = _state.value.copy(askingBuy = false, buying = true)
+        launchTracked { gen ->
             try {
-                val result = withContext(Dispatchers.IO) { service.purchase(confirmed) }
-                // The new items are owned now. Nothing is equipped here.
-                ownedIds = ownedIds + confirmed.offer.itemIds
-                showCatalog()
-                _state.value = _state.value.copy(
-                    openOfferId = null,
-                    openName = "",
-                    openPrice = null,
-                    openPriceText = "",
-                    openOwned = false,
-                    openItemKinds = emptyList()
-                )
-                speak(result.sentence)
-                readHistory(account)
-            } catch (e: ShopOutcomeUnknown) {
-                // The call may have arrived. The service read the purchases after
-                // it, so show that read, then say that the buy is not known.
-                e.history?.let { fresh ->
-                    history = fresh
-                    showHistory()
+                val account = withContext(Dispatchers.IO) { Session.accountId() }
+                if (gen != generation) return@launchTracked
+                if (account == null) {
+                    speak("You are not signed in to Epic, so nothing was bought.")
+                    return@launchTracked
                 }
-                speak(e.speakable)
-            } catch (e: ShopException) {
-                // Epic answered, and its answer is a refusal. Nothing was bought.
-                speak(e.speakable)
-            } catch (e: Exception) {
-                // Nothing here proves the buy failed, so it is never said.
-                speak(ShopOutcomeUnknown.sentence(confirmed.offer.name, refund = false))
+                // epicToken speaks its own sentence when the sign-in has failed.
+                val token = withContext(Dispatchers.IO) { epicToken(gen) }
+                if (gen != generation) return@launchTracked
+                if (token == null) return@launchTracked
+                val service = ShopService(ShopApi(transport, { token }, account))
+                try {
+                    val result = withContext(Dispatchers.IO) { service.purchase(confirmed) }
+                    if (gen != generation) return@launchTracked
+                    // The new items are owned now. Nothing is equipped here.
+                    ownedIds = ownedIds + confirmed.offer.itemIds
+                    showCatalog()
+                    _state.value = _state.value.copy(
+                        openOfferId = null,
+                        openName = "",
+                        openPrice = null,
+                        openPriceText = "",
+                        openOwned = false,
+                        openItemKinds = emptyList()
+                    )
+                    speak(result.sentence)
+                    readHistory(account)
+                } catch (e: ShopOutcomeUnknown) {
+                    if (gen != generation) return@launchTracked
+                    // The call may have arrived. The service read the purchases after
+                    // it, so show that read, then say that the buy is not known.
+                    e.history?.let { fresh ->
+                        history = fresh
+                        showHistory()
+                    }
+                    speak(e.speakable)
+                } catch (e: ShopException) {
+                    if (gen != generation) return@launchTracked
+                    // Epic answered, and its answer is a refusal. Nothing was bought.
+                    speak(e.speakable)
+                } catch (e: Exception) {
+                    if (gen != generation) return@launchTracked
+                    // Nothing here proves the buy failed, so it is never said.
+                    speak(ShopOutcomeUnknown.sentence(confirmed.offer.name, refund = false))
+                }
+            } finally {
+                if (gen == generation) {
+                    _state.value = _state.value.copy(buying = false)
+                }
             }
         }
     }
@@ -432,6 +510,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     /** One question before the refund goes. */
     fun askRefund(purchaseId: String) {
+        if (_state.value.buying || _state.value.refundingBusy) return
         val purchase = history.purchases.firstOrNull { it.purchaseId == purchaseId }
         if (purchase == null) {
             speak("That purchase is not in the history I read, so nothing was refunded. Refresh the shop.")
@@ -442,10 +521,12 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cancelRefund() {
+        if (_state.value.refundingBusy) return
         _state.value = _state.value.copy(refunding = null)
     }
 
     fun confirmRefund() {
+        if (_state.value.refundingBusy || _state.value.buying) return
         val purchaseId = _state.value.refunding
         if (purchaseId == null) {
             speak("The refund question is closed, so nothing was refunded. Choose Refund again if you want it.")
@@ -456,38 +537,50 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             speak("That purchase is not in the history I read, so nothing was refunded. Refresh the shop.")
             return
         }
-        val account = accountId()
-        if (account == null) {
-            _state.value = _state.value.copy(refunding = null)
-            speak("You are not signed in to Epic, so nothing was refunded.")
-            return
-        }
-        _state.value = _state.value.copy(refunding = null)
-        viewModelScope.launch {
-            // epicToken speaks its own sentence when the sign-in has failed.
-            val token = withContext(Dispatchers.IO) { epicToken() } ?: return@launch
-            val service = ShopService(ShopApi(transport, { token }, account))
+        _state.value = _state.value.copy(refunding = null, refundingBusy = true)
+        launchTracked { gen ->
             try {
-                withContext(Dispatchers.IO) { service.refund(purchase) }
-                speak(purchase.refundedSentence)
-                val removed = (catalog.grantedIds(purchase.offerId) +
-                    purchase.itemType.lowercase(Locale.US))
-                    .filter { it.isNotBlank() }
-                    .toSet()
-                ownedIds = ownedIds - removed
-                showCatalog()
-                readHistory(account)
-            } catch (e: ShopOutcomeUnknown) {
-                e.history?.let { fresh ->
-                    history = fresh
-                    showHistory()
+                val account = withContext(Dispatchers.IO) { Session.accountId() }
+                if (gen != generation) return@launchTracked
+                if (account == null) {
+                    speak("You are not signed in to Epic, so nothing was refunded.")
+                    return@launchTracked
                 }
-                speak(e.speakable)
-            } catch (e: ShopException) {
-                speak(e.speakable)
-            } catch (e: Exception) {
-                // A refund that may have arrived is never called a failure.
-                speak(ShopOutcomeUnknown.sentence(purchase.name, refund = true))
+                // epicToken speaks its own sentence when the sign-in has failed.
+                val token = withContext(Dispatchers.IO) { epicToken(gen) }
+                if (gen != generation) return@launchTracked
+                if (token == null) return@launchTracked
+                val service = ShopService(ShopApi(transport, { token }, account))
+                try {
+                    withContext(Dispatchers.IO) { service.refund(purchase) }
+                    if (gen != generation) return@launchTracked
+                    speak(purchase.refundedSentence)
+                    val removed = (catalog.grantedIds(purchase.offerId) +
+                        purchase.itemType.lowercase(Locale.US))
+                        .filter { it.isNotBlank() }
+                        .toSet()
+                    ownedIds = ownedIds - removed
+                    showCatalog()
+                    readHistory(account)
+                } catch (e: ShopOutcomeUnknown) {
+                    if (gen != generation) return@launchTracked
+                    e.history?.let { fresh ->
+                        history = fresh
+                        showHistory()
+                    }
+                    speak(e.speakable)
+                } catch (e: ShopException) {
+                    if (gen != generation) return@launchTracked
+                    speak(e.speakable)
+                } catch (e: Exception) {
+                    if (gen != generation) return@launchTracked
+                    // A refund that may have arrived is never called a failure.
+                    speak(ShopOutcomeUnknown.sentence(purchase.name, refund = true))
+                }
+            } finally {
+                if (gen == generation) {
+                    _state.value = _state.value.copy(refundingBusy = false)
+                }
             }
         }
     }
