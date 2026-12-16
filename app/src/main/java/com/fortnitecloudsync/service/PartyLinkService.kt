@@ -366,7 +366,7 @@ class PartyLinkService : Service() {
         return builder
             .setContentTitle("Fortnite Manager")
             .setContentText(line)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(open)
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)
