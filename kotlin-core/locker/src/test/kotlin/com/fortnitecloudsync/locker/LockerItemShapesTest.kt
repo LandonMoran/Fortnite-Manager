@@ -144,6 +144,40 @@ class LockerItemShapesTest {
     }
 
     @Test
+    fun duplicateTemplateIdsFoldIntoOneRowForStatusAndStyles() {
+        val duplicate = """
+        {"profileChanges":[{"profile":{"items":{
+          "1":{"templateId":"AthenaCharacter:character_lethalpoison","itemId":"guid-one",
+               "attributes":{"archived":false},
+               "variants":[{"channel":"Material","active":"A","owned":["A","B"]}]},
+          "2":{"templateId":"AthenaCharacter:character_lethalpoison","itemId":"guid-two",
+               "attributes":{"archived":true},
+               "variants":[
+                 {"channel":"Material","active":"A","owned":["B","C"]},
+                 {"channel":"Clothing","active":"X","owned":["X","Y"]}
+               ]}
+        }}}]}
+        """
+        val profile = AthenaProfile(ShapeTransport(PartyResponse(200, duplicate)), { TOKEN }, ME)
+
+        val items = profile.items()
+
+        assertEquals("both guids survive", 2, items.size)
+        assertEquals(
+            listOf("guid-one", "guid-two"),
+            items.itemsFor("AthenaCharacter:character_lethalpoison").map { it.itemId }
+        )
+        val row = items.itemFor("AthenaCharacter:character_lethalpoison")!!
+        assertEquals("the first guid is kept for one-id callers", "guid-one", row.itemId)
+        assertTrue("the row is archived when any record is archived", row.archived)
+        assertEquals(2, row.variants.size)
+        assertEquals(
+            listOf("A", "B", "C"),
+            row.variants.first { it.channel == "Material" }.owned
+        )
+    }
+
+    @Test
     fun anEmptySlotListStillReadsTheOtherSchemas() {
         val group = LockerGroup.parse("""{"loadouts":{}}""")
 

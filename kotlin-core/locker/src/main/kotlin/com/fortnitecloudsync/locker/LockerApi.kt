@@ -324,13 +324,24 @@ class LockerCatalog(
         const val BUSY_SENTENCE =
             "Epic is busy with your locker, so the item list may be short. Try again in a moment."
 
+        /** Said when a 200 page is not a readable locker page. */
+        const val PAGE_UNREADABLE =
+            "Epic sent a reply the locker could not read. Refresh the locker and try again."
+
         fun parsePage(text: String): CosmeticPage {
             val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull()
-                ?: return CosmeticPage(emptyList(), null)
+                ?: throw LockerException.fromMessage(null, PAGE_UNREADABLE)
             // The service answers `cosmeticItems` for an owned page. `items` is
-            // read too, so an older reply shape still parses.
-            val items = Json.listOrNull(root["cosmeticItems"] ?: root["items"])
-                .orEmpty().mapNotNull { entry ->
+            // read too, so an older reply shape still parses. A body with neither
+            // list is an unreadable reply, not an empty locker.
+            val rawItems = when {
+                root.containsKey("cosmeticItems") -> root["cosmeticItems"]
+                root.containsKey("items") -> root["items"]
+                else -> throw LockerException.fromMessage(null, PAGE_UNREADABLE)
+            }
+            val rawList = Json.listOrNull(rawItems)
+                ?: throw LockerException.fromMessage(null, PAGE_UNREADABLE)
+            val items = rawList.mapNotNull { entry ->
                 val item = Json.mapOrNull(entry) ?: return@mapNotNull null
                 val templateId = Json.text(item["templateId"]).orEmpty()
                 if (templateId.isBlank()) return@mapNotNull null

@@ -4,6 +4,7 @@ import com.fortnitecloudsync.locker.AthenaProfile
 import com.fortnitecloudsync.locker.LockerException
 import com.fortnitecloudsync.locker.LockerName
 import com.fortnitecloudsync.locker.ProfileItem
+import com.fortnitecloudsync.locker.itemsFor
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.SessionLog
 import kotlinx.coroutines.CoroutineScope
@@ -25,11 +26,25 @@ internal sealed class UnarchivePlan {
  * sent an empty id and then said the item was unarchived.
  */
 internal fun unarchivePlan(itemId: String, name: String): UnarchivePlan =
-    if (itemId.isBlank()) {
+    unarchivePlan(listOf(itemId), name)
+
+/** The plan for one press that may carry every archived guid of a template id. */
+internal fun unarchivePlan(itemIds: List<String>, name: String): UnarchivePlan {
+    val usable = itemIds.filter { it.isNotBlank() }
+    return if (usable.isEmpty()) {
         UnarchivePlan.Refuse("Could not unarchive $name. The game sent no item id for it.")
     } else {
-        UnarchivePlan.Send(listOf(itemId))
+        UnarchivePlan.Send(usable)
     }
+}
+
+/** Every archived profile guid for one template id, so one press clears each copy. */
+internal fun archivedIdsFor(profile: Map<String, ProfileItem>?, templateId: String): List<String> =
+    profile?.itemsFor(templateId).orEmpty()
+        .filter { it.archived }
+        .map { it.itemId }
+        .filter { it.isNotBlank() }
+        .distinct()
 
 /**
  * The archived part of the Locker tab: unarchive one item, or every archived
@@ -83,14 +98,20 @@ internal class LockerArchived(
             say("Your items are not read yet, so $name was not unarchived. Open the archived list again.")
             return
         }
-        val record = lockerProfileItem(items, templateId)
-        if (record == null) {
+        if (items.itemsFor(templateId).isEmpty()) {
             say("$name is not in the items I read, so nothing was unarchived. Refresh the locker.")
+            return
+        }
+        // Send every archived guid for this template id: one row can stand for
+        // several profile records, and all of them must be unarchived together.
+        val ids = archivedIdsFor(items, templateId)
+        if (ids.isEmpty()) {
+            say("$name is not archived, so nothing was unarchived.")
             return
         }
         // An item with no id cannot be sent: the batch call would take an empty
         // id and report a success that never happened.
-        val plan = unarchivePlan(record.itemId, name)
+        val plan = unarchivePlan(ids, name)
         if (plan is UnarchivePlan.Refuse) {
             say(plan.sentence)
             return

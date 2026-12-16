@@ -206,6 +206,20 @@ class ShopGuardTest {
     }
 
     @Test
+    fun a_403_is_not_the_401_sign_in_sentence() {
+        val unauthorized = ShopException.sentenceFor("buying that item", 401, null)
+        val forbidden = ShopException.sentenceFor("buying that item", 403, null)
+
+        assertEquals("Epic refused buying that item. Please sign in again.", unauthorized)
+        assertEquals(
+            "Epic refused buying that item. Your account does not have permission for it.",
+            forbidden
+        )
+        assertTrue("a 403 must not tell him to sign in again", !forbidden.contains("sign in again"))
+        assertTrue("the two statuses keep different sentences", forbidden != unauthorized)
+    }
+
+    @Test
     fun a_refused_buy_is_one_plain_sentence() {
         val transport = CallRecorder(
             PartyResponse(

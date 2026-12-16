@@ -120,7 +120,8 @@ open class ShopException(
 
             return when (status) {
                 400 -> "Epic did not accept $operation. Try again."
-                401, 403 -> "Epic refused $operation. Please sign in again."
+                401 -> "Epic refused $operation. Please sign in again."
+                403 -> "Epic refused $operation. Your account does not have permission for it."
                 404 -> "Epic could not find what $operation needed."
                 409 -> "Epic was still working on the last change for $operation. Try again."
                 429 -> "Epic is busy with $operation. Wait a moment and try again."
