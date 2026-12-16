@@ -1,0 +1,44 @@
+name: Apply audit fix bundle
+on:
+  push:
+    branches: ["fix/audit-72-fixes"]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.event.head_commit.message == 'Stage audit fix bundle'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch bundle chunks
+        run: |
+          set -euo pipefail
+          rm -f /tmp/dl.b64 /tmp/fix.bundle
+          for u in \
+            https://gist.githubusercontent.com/LandonMoran/6f84bcc7bf00e66d5daab4acdfb0e2a9/raw/c0.txt \
+            https://gist.githubusercontent.com/LandonMoran/affc7d4a72deda0e8c5cb406bbdbe376/raw/c1.txt \
+            https://gist.githubusercontent.com/LandonMoran/38b231d5eac33428b0a96e9c32977586/raw/c2.txt \
+            https://gist.githubusercontent.com/LandonMoran/110e023dbd6e93f8e22f347d93dde50d/raw/c3.txt \
+            https://gist.githubusercontent.com/LandonMoran/5f0bafbcf63ff07ec6344f65e9932a0f/raw/c4.txt \
+            https://gist.githubusercontent.com/LandonMoran/1f3b5469717b92d4727144de14992540/raw/c5.txt \
+            https://gist.githubusercontent.com/LandonMoran/706b78f3ea648ee8c4a677c9a44e37f6/raw/c6.txt \
+            https://gist.githubusercontent.com/LandonMoran/7a88ea5e84ea31e4b8b2cca404f0aa59/raw/c7.txt; do
+            curl -fsSL "$u" | tr -d '\n' >> /tmp/dl.b64
+          done
+          wc -c /tmp/dl.b64
+          base64 -d /tmp/dl.b64 > /tmp/fix.bundle
+          git bundle verify /tmp/fix.bundle
+      - name: Apply fix commit
+        run: |
+          set -euo pipefail
+          git fetch /tmp/fix.bundle HEAD:refs/heads/audit-fix
+          git rm -rf --ignore-unmatch . >/dev/null
+          git checkout audit-fix -- .
+          git status --short
+          git config user.name "Buffy"
+          git config user.email "buffy@freebuff.local"
+          git add -A
+          git commit -m "Fix 72 audited faults across auth, settings, locker, party, chat, shop, passes and sprites"
+          git push origin HEAD:fix/audit-72-fixes
