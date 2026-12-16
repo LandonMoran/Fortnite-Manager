@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -171,7 +171,9 @@ internal fun LazyListScope.purchasesSection(state: ShopUiState, actions: ShopAct
             )
         }
     }
-    items(state.purchases, key = { it.purchaseId }) { purchase ->
+    itemsIndexed(state.purchases, key = { index, purchase ->
+        "purchase-$index-" + purchase.purchaseId
+    }) { _, purchase ->
         PurchaseRow(purchase, actions)
     }
 }

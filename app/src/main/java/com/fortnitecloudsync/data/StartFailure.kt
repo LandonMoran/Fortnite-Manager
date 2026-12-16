@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.data
 
 import android.content.Context
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -13,14 +14,17 @@ import java.util.concurrent.atomic.AtomicBoolean
  *  - whether the app is still inside its start window, and
  *  - whether the last launch closed at start, in one local flag.
  *
- * The flag is read once and cleared at once, so a normal launch never stays in
- * safe mode. It lives in the app's Preferences DataStore under the old
- * start-guard key. Nothing here is uploaded, counted or analysed.
+ * The flag is written as a tiny marker file, so the crash handler can record it
+ * without waiting on DataStore. The old DataStore key is still read once, so an
+ * update keeps a crash flag from the previous version. The flag is read once and
+ * cleared at once, so a normal launch never stays in safe mode. Nothing here is
+ * uploaded, counted or analysed.
  */
 object StartFailure {
 
     private const val FILE = "start-guard"
     private const val KEY = "crashed_at_start"
+    private const val MARKER = "start-crashed.flag"
 
     /** True until the first screen has been drawn once. */
     private val starting = AtomicBoolean(true)
@@ -39,20 +43,69 @@ object StartFailure {
     /** True when this process is the first to see a start crash. */
     fun firstAnswer(): Boolean = answered.compareAndSet(false, true)
 
+    private fun marker(context: Context): File =
+        File(context.applicationContext.filesDir, MARKER)
+
+    /** True when a start crash flag is waiting to be read. */
+    fun hasCrashMarker(context: Context): Boolean =
+        try {
+            marker(context).isFile
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The start crash flag could not be checked.",
+                e.message ?: e::class.java.simpleName
+            )
+            false
+        }
+
     /** Record a start crash, for the next launch only. */
     fun markStartCrashed(context: Context) {
-        runCatching {
-            SettingsDataStore.writeBoolean(context, FILE, KEY, true)
+        try {
+            val file = marker(context)
+            val temp = File(file.parentFile, file.name + ".tmp")
+            temp.writeText("1", Charsets.UTF_8)
+            if (!temp.renameTo(file)) {
+                file.writeText("1", Charsets.UTF_8)
+                temp.delete()
+            }
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The start crash could not be recorded.",
+                e.message ?: e::class.java.simpleName
+            )
         }
     }
 
     /** Read and clear the flag. True means this launch draws the tab list. */
     fun consumeSafeMode(context: Context): Boolean {
-        val crashed = runCatching {
-            val value = SettingsDataStore.readBoolean(context, FILE, KEY, false)
-            if (value) SettingsDataStore.remove(context, FILE, KEY)
-            value
-        }.getOrNull() ?: false
+        val app = context.applicationContext
+        var crashed = false
+        try {
+            val file = marker(app)
+            if (file.isFile) {
+                crashed = true
+                if (!file.delete()) {
+                    SessionLog.add("The start crash flag could not be cleared.")
+                }
+            }
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The start crash flag could not be read.",
+                e.message ?: e::class.java.simpleName
+            )
+        }
+        try {
+            val legacy = SettingsDataStore.readBoolean(app, FILE, KEY, false)
+            if (legacy) {
+                crashed = true
+                SettingsDataStore.remove(app, FILE, KEY)
+            }
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The old start crash flag could not be read.",
+                e.message ?: e::class.java.simpleName
+            )
+        }
         return crashed
     }
 

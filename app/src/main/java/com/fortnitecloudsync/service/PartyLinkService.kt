@@ -17,6 +17,7 @@ import com.fortnitecloudsync.data.ConnectionLine
 import com.fortnitecloudsync.data.PresenceController
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.SessionLog
+import com.fortnitecloudsync.data.SettingsDataStore
 import com.fortnitecloudsync.data.DataStoreAppSettingsStore
 import com.fortnitecloudsync.eosparties.EosPartyApi
 import com.fortnitecloudsync.eosparties.LegacyPartyRead
@@ -83,24 +84,30 @@ class PartyLinkService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!linkEnabled()) {
-            // The switch is off, so nothing may keep reading.
-            SessionLog.add("Party link is off in Settings, so the service stopped.")
-            stopAndClear()
-            return START_NOT_STICKY
-        }
-        // One notification, raised once and re-posted in place when its words
-        // change. A second start never raises a second notice.
-        if (!inForeground) {
-            startInForeground()
-            if (!inForeground) return START_NOT_STICKY
-        }
-        if (intent?.action == ACTION_RESUME && session.running()) {
-            // The app came back: read at once, so a dead session is rebuilt.
-            scope.launch { session.resume() }
-        } else {
-            // A second start reuses the one loop and starts nothing.
-            session.start(scope)
+        scope.launch {
+            // Reading the saved switch runs off the main thread. The saved value is
+            // loaded before the service starts its loop.
+            if (!linkEnabled()) {
+                // The switch is off, so nothing may keep reading.
+                SessionLog.add("Party link is off in Settings, so the service stopped.")
+                stopAndClear()
+                return@launch
+            }
+            withContext(Dispatchers.Main.immediate) {
+                // One notification, raised once and re-posted in place when its words
+                // change. A second start never raises a second notice.
+                if (!inForeground) {
+                    startInForeground()
+                    if (!inForeground) return@withContext
+                }
+                if (intent?.action == ACTION_RESUME && session.running()) {
+                    // The app came back: read at once, so a dead session is rebuilt.
+                    scope.launch { session.resume() }
+                } else {
+                    // A second start reuses the one loop and starts nothing.
+                    session.start(scope)
+                }
+            }
         }
         // A killed service comes back, because the link is the point of the app.
         return START_STICKY
@@ -133,9 +140,15 @@ class PartyLinkService : Service() {
         session.stop()
         scope.cancel()
         // The notice never outlives the service that raised it.
-        runCatching {
+        val cancelled = runCatching {
             (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
                 ?.cancel(NOTIFICATION_ID)
+        }
+        cancelled.onFailure { error ->
+            SessionLog.add(
+                "The connection notice could not be removed.",
+                error.message ?: error::class.java.simpleName
+            )
         }
         inForeground = false
         noticeWord = null
@@ -144,8 +157,10 @@ class PartyLinkService : Service() {
     }
 
     /** True when the switch in Settings is on. */
-    private fun linkEnabled(): Boolean =
-        DataStoreAppSettingsStore(this).read().partyLinkOn
+    private suspend fun linkEnabled(): Boolean = withContext(Dispatchers.IO) {
+        SettingsDataStore.preload(applicationContext)
+        DataStoreAppSettingsStore(applicationContext).read().partyLinkOn
+    }
 
     /** The screen is on, so the fast interval applies. */
     private fun isScreenOn(): Boolean {
@@ -209,17 +224,32 @@ class PartyLinkService : Service() {
         }
     }
 
-    private fun acquireWakeLock(): PowerManager.WakeLock? = runCatching {
-        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
-        power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).apply {
-            setReferenceCounted(false)
-            acquire(WAKE_LOCK_MS)
+    private fun acquireWakeLock(): PowerManager.WakeLock? {
+        val held = runCatching {
+            val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+            power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).apply {
+                setReferenceCounted(false)
+                acquire(WAKE_LOCK_MS)
+            }
         }
-    }.getOrNull()
+        held.onFailure { error ->
+            SessionLog.add(
+                "The wake lock for the party link could not be taken.",
+                error.message ?: error::class.java.simpleName
+            )
+        }
+        return held.getOrNull()
+    }
 
     private fun releaseWakeLock(lock: PowerManager.WakeLock?) {
         if (lock == null) return
-        runCatching { if (lock.isHeld) lock.release() }
+        val released = runCatching { if (lock.isHeld) lock.release() }
+        released.onFailure { error ->
+            SessionLog.add(
+                "The wake lock for the party link could not be released.",
+                error.message ?: error::class.java.simpleName
+            )
+        }
     }
 
     /**
@@ -260,9 +290,15 @@ class PartyLinkService : Service() {
      * shade, so the notice goes first and `stopSelf` comes last.
      */
     private fun stopAndClear() {
-        runCatching {
+        val cancelled = runCatching {
             (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
                 ?.cancel(NOTIFICATION_ID)
+        }
+        cancelled.onFailure { error ->
+            SessionLog.add(
+                "The connection notice could not be removed.",
+                error.message ?: error::class.java.simpleName
+            )
         }
         inForeground = false
         noticeWord = null

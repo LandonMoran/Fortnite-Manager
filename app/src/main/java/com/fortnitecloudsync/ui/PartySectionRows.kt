@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -82,7 +82,9 @@ internal fun LazyListScope.partyMembersSection(
             )
         }
     } else {
-        items(state.partyMembers, key = { it.accountId }) { member ->
+        itemsIndexed(state.partyMembers, key = { index, member ->
+            "member-$index-" + member.accountId
+        }) { _, member ->
             val spoken = memberSentence(member)
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -150,7 +152,9 @@ internal fun LazyListScope.partyInvitesSection(state: AppState, actions: ShellAc
                 }
             )
         }
-        items(state.invites, key = { "invite-" + it.partyId + it.inviterId }) { invite ->
+        itemsIndexed(state.invites, key = { index, invite ->
+            "invite-$index-" + invite.partyId + invite.inviterId
+        }) { _, invite ->
             val name = invite.inviterName.ifBlank { "a player" }
             AnswerRow(
                 spoken = "Invitation from $name",
@@ -181,7 +185,9 @@ internal fun LazyListScope.partyJoinRequestsSection(state: AppState, actions: Sh
                 }
             )
         }
-        items(state.joinRequests, key = { "request-" + it.requesterId }) { request ->
+        itemsIndexed(state.joinRequests, key = { index, request ->
+            "request-$index-" + request.requesterId
+        }) { _, request ->
             val name = request.requesterName.ifBlank { "a player" }
             AnswerRow(
                 spoken = "$name asks to join your party",

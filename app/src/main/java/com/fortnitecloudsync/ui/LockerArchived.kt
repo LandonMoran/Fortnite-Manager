@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.fortnitecloudsync.data.SessionLog
 
 /** What one unarchive press does: the ids to send, or the sentence to say instead. */
 internal sealed class UnarchivePlan {
@@ -96,11 +97,6 @@ internal class LockerArchived(
     }
 
     private fun unarchiveIds(ids: List<String>, refusal: String?, done: () -> Unit) {
-        val account = access.accountId()
-        if (account == null) {
-            say("You are not signed in to Epic, so nothing was unarchived.")
-            return
-        }
         // A blank id is never sent, whatever route it came by.
         val usable = ids.filter { it.isNotBlank() }
         if (usable.isEmpty()) {
@@ -109,6 +105,11 @@ internal class LockerArchived(
         }
         val chosen = usable.toSet()
         scope.launch {
+            val account = withContext(Dispatchers.IO) { access.accountId() }
+            if (account == null) {
+                say("You are not signed in to Epic, so nothing was unarchived.")
+                return@launch
+            }
             val bearer = withContext(Dispatchers.IO) { access.token() }
             if (bearer == null) {
                 say("You are not signed in to Epic, so nothing was unarchived.")
@@ -128,6 +129,10 @@ internal class LockerArchived(
             } catch (e: LockerException) {
                 say(e.speakable)
             } catch (e: Exception) {
+                SessionLog.add(
+                    "The unarchive request failed.",
+                    e.message ?: e::class.java.simpleName
+                )
                 say("Could not unarchive. Check your connection, then try again.")
             }
         }

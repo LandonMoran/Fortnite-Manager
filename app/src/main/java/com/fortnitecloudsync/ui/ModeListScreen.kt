@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -140,10 +141,10 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
 
             val rows = ModeList.rows(nav)
             items(
-                count = rows.size,
-                key = { index -> rowKey(rows[index]) }
-            ) { index ->
-                when (val row = rows[index]) {
+                items = rows,
+                key = { row -> rowKey(row) }
+            ) { row ->
+                when (row) {
                     ModeRow.BattleRoyaleEntry -> ModeCard(
                         label = BattleRoyale.NAME,
                         detail = "Battle Royale, Reload and Blitz Royale",

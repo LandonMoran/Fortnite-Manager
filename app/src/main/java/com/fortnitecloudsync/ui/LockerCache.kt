@@ -2,6 +2,7 @@ package com.fortnitecloudsync.ui
 
 import com.fortnitecloudsync.data.LockerPresetLine
 import com.fortnitecloudsync.data.LockerSlotLine
+import com.fortnitecloudsync.data.SessionLog
 import java.io.File
 import java.util.Locale
 
@@ -38,7 +39,7 @@ internal class LockerCache(private val dir: File?) {
         val slots = mutableListOf<LockerSlotLine>()
         val presets = mutableListOf<LockerPresetLine>()
         val items = mutableListOf<String>()
-        val ok = runCatching {
+        val ok = try {
             file.bufferedReader(Charsets.UTF_8).useLines { lines ->
                 for (line in lines) {
                     if (line.isBlank()) continue
@@ -61,16 +62,23 @@ internal class LockerCache(private val dir: File?) {
                     }
                 }
             }
-        }.isSuccess
+            true
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The locker cache could not be read.",
+                e.message ?: e::class.java.simpleName
+            )
+            false
+        }
         if (!ok) return null
         val cached = CachedLocker(slots, presets, items)
         return if (cached.isEmpty) null else cached
     }
 
-    /** Keep a whole read. A file that cannot be written is not an error he hears. */
+    /** Keep a whole read. A file that cannot be written is logged, not spoken. */
     fun write(account: String, value: CachedLocker) {
         val file = fileFor(account) ?: return
-        runCatching {
+        try {
             file.parentFile?.mkdirs()
             val temp = File(file.parentFile, file.name + ".tmp")
             temp.bufferedWriter(Charsets.UTF_8).use { out ->
@@ -92,8 +100,16 @@ internal class LockerCache(private val dir: File?) {
             }
             if (!temp.renameTo(file)) {
                 file.delete()
-                temp.renameTo(file)
+                if (!temp.renameTo(file)) {
+                    temp.delete()
+                    SessionLog.add("The locker cache could not be replaced.")
+                }
             }
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The locker cache could not be saved.",
+                e.message ?: e::class.java.simpleName
+            )
         }
     }
 

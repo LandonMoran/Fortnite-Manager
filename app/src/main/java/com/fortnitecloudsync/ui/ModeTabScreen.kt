@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -108,7 +108,9 @@ internal fun ModeTab(state: AppState, actions: ShellActions) {
                         )
                     }
                 }
-                items(shown, key = { it.code }) { result ->
+                itemsIndexed(shown, key = { index, result ->
+                    "search-$index-" + result.code
+                }) { _, result ->
                     val line = SearchSpeech.text(result, state.appSettings.resultDetail)
                     Card(
                         modifier = Modifier

@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -188,7 +188,9 @@ private fun ShopRoot(state: ShopUiState, actions: ShopActions) {
                     )
                 }
             }
-            items(state.lines, key = { it.offerId }) { line ->
+            itemsIndexed(state.lines, key = { index, line ->
+                "offer-$index-" + line.offerId
+            }) { _, line ->
                 ShopLineRow(line, actions)
             }
         }

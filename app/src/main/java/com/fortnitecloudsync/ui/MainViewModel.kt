@@ -86,10 +86,8 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
             // status log CopyLog copies.
             StatusLog.sink = { message -> log(message) }
             val app = getApplication<Application>()
-            // The mode names of the last live read are read back before any party
-            // is named, so a party's mode is known right after a restart.
-            ModeNameCache.attach(java.io.File(app.filesDir, "mode-names.txt"))
-            ModeNames.restoreSaved()
+            // The mode names and saved settings were loaded off the UI thread
+            // before this screen was built. These reads come from memory.
             usual = StatusCache.usualMode(app)
             settings = settingsStore.read()
             _state.value = _state.value.copy(

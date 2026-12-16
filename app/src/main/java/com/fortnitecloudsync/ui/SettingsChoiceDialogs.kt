@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -45,7 +45,9 @@ internal fun ChoiceSettingDialog(
                     Spacer(Modifier.height(8.dp))
                 }
                 LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                    items(setting.choices, key = { it.value }) { choice ->
+                    itemsIndexed(setting.choices, key = { index, choice ->
+                        "choice-$index-" + choice.value
+                    }) { _, choice ->
                         val selected = choice.value == setting.value
                         Row(
                             modifier = Modifier

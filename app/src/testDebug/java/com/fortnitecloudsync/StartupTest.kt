@@ -40,8 +40,12 @@ class StartupTest {
         assertNotNull("the activity was not created", rule.activity)
         assertFalse("the activity is finishing", rule.activity.isFinishing)
 
-        // The first screen is the sign-in screen with no saved session, and it holds a
-        // control he can press. A screen that drew nothing would fail here.
+        // The first screen loads its saved settings off the main thread, then the
+        // sign-in screen is drawn with a control he can press. Wait for that screen
+        // instead of reading the one blank frame before the off-main load ends.
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+        }
         val controls = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes()
         assertTrue("the first screen drew no control at all", controls.isNotEmpty())
     }
