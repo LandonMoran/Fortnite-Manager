@@ -73,6 +73,13 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
         return epic
     }
 
+    /** Sign-out or account change: forget the last account's level, XP and quests. */
+    fun reset() {
+        progress = null
+        readAt = 0L
+        _state.value = ProgressUiState()
+    }
+
     fun load() {
         if (_state.value.loaded || _state.value.busy) return
         refresh()

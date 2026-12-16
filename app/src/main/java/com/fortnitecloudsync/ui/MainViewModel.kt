@@ -148,9 +148,12 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                     else -> SignInWords.NOT_SIGNED_IN
                 }
                 if (proof == SignInProof.WORKING) {
-                    val label = withContext(Dispatchers.IO) { accountLabel() }
+                    val (label, accountId) = withContext(Dispatchers.IO) {
+                        accountLabel() to Session.accountId().orEmpty()
+                    }
                     _state.value = _state.value.copy(
                         isAuthenticated = true,
+                        accountId = accountId,
                         accountLabel = label,
                         isLoading = false,
                         signInLine = signInLine
