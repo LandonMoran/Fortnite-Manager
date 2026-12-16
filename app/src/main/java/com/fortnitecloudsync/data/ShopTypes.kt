@@ -67,6 +67,9 @@ data class ShopUiState(
     val openItemKinds: List<String> = emptyList(),
     // The second question. Only its Buy press sends the call.
     val askingBuy: Boolean = false,
+    // A buy or refund call is in flight. No second press can send one.
+    val buying: Boolean = false,
+    val refundingBusy: Boolean = false,
     // The V-Bucks balance, said as `1,500 V-Bucks`. Blank until the profile is read.
     val balanceText: String = "",
     val purchases: List<ShopPurchaseLine> = emptyList(),
@@ -124,7 +127,9 @@ fun ShopUiState.afterCatalogFailure(): ShopUiState = copy(
     openPriceText = "",
     openOwned = false,
     openItemKinds = emptyList(),
-    askingBuy = false
+    askingBuy = false,
+    buying = false,
+    refundingBusy = false
 )
 
 /** Every shop action the screen can take. The screen only draws and calls these. */

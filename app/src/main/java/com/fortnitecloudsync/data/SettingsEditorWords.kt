@@ -144,6 +144,11 @@ object SettingsEditorWords {
         "The save failed, so nothing in your Epic account was changed and your changes are " +
             "still here to try again."
 
+    /** Epic took the upload, but the listing could not be read back. */
+    const val READ_BACK_FAILED =
+        "Epic took the upload, but the read-back failed, so the save is not confirmed. " +
+            "Reload the settings to check what Epic has."
+
     /** Epic took the file but the read-back did not prove it. */
     fun notProven(): String =
         "Epic accepted the file, but reading it back did not prove the change, so it is not " +

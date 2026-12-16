@@ -3,6 +3,7 @@ package com.fortnitecloudsync.partysocial
 import com.fortnitecloudsync.eosparties.EpicUserAgent
 import com.fortnitecloudsync.eosparties.Json
 import com.fortnitecloudsync.eosparties.PartyRequest
+import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.eosparties.PartyTransport
 import java.security.PrivateKey
 import java.time.Duration
@@ -31,7 +32,9 @@ class ChatKey(
     private val publicKeyUrl: String = PUBLICKEY_URL,
     private val now: () -> Instant = Instant::now,
     private val newCorrelationId: () -> String = { UUID.randomUUID().toString() },
-    private val userAgent: String = EpicUserAgent.VALUE
+    private val userAgent: String = EpicUserAgent.VALUE,
+    /** A fresh Epic token for one retry after a 401 or 403. */
+    private val renewToken: () -> String? = { null }
 ) {
 
     class Registered(val privateKey: PrivateKey, val jwt: String)
@@ -44,24 +47,12 @@ class ChatKey(
         val publicRaw = Base64.getEncoder().encodeToString(Ed25519.rawPublic(pair.public))
         val body = Json.write(linkedMapOf("key" to publicRaw, "algorithm" to "ed25519"))
 
-        val token = epicAccessToken()
+        val startToken = epicAccessToken()
             ?: throw ChatException(null, "You are not signed in, so I cannot set up chat.")
-        val request = PartyRequest(
-            method = "POST",
-            url = publicKeyUrl,
-            headers = mapOf(
-                "Authorization" to "Bearer $token",
-                "Accept" to "application/json",
-                "Content-Type" to "application/json",
-                "X-Epic-Correlation-ID" to newCorrelationId(),
-                "User-Agent" to userAgent
-            ),
-            body = body
-        )
-        val response = try {
-            transport.send(request)
-        } catch (e: Exception) {
-            throw ChatException(null, "I could not reach Epic. Try again in a moment.")
+        var response = register(startToken, body)
+        if (response.status == 401 || response.status == 403) {
+            val fresh = renewToken()?.takeIf { it.isNotBlank() && it != startToken }
+            if (fresh != null) response = register(fresh, body)
         }
         val answer = try {
             Json.mapOrNull(Json.parse(response.body))
@@ -86,6 +77,26 @@ class ChatKey(
             )
         )
         return Registered(pair.private, jwt)
+    }
+
+    private fun register(token: String, body: String): PartyResponse {
+        val request = PartyRequest(
+            method = "POST",
+            url = publicKeyUrl,
+            headers = mapOf(
+                "Authorization" to "Bearer $token",
+                "Accept" to "application/json",
+                "Content-Type" to "application/json",
+                "X-Epic-Correlation-ID" to newCorrelationId(),
+                "User-Agent" to userAgent
+            ),
+            body = body
+        )
+        return try {
+            transport.send(request)
+        } catch (e: Exception) {
+            throw ChatException(null, "I could not reach Epic. Try again in a moment.")
+        }
     }
 
     private fun stored(): Registered? {
