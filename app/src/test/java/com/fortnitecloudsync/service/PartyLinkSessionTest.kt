@@ -178,7 +178,7 @@ class PartyLinkSessionTest {
     }
 
     @Test
-    fun the_switch_stops_the_service() {
+    fun the_switch_stops_the_service() = runBlocking {
         val store = SessionSettingsStore()
         val control = FakeLinkControl()
         val switch = PartyLinkSwitch(store, control)

@@ -96,14 +96,18 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refresh() {
-        val account = Session.accountId() ?: run {
-            speak("Not signed in. Sign in to read your progress.")
-            return
-        }
         val gen = generation
         _state.value = _state.value.copy(busy = true)
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
+            // Reading the saved account is encrypted-storage work, off the UI thread.
+            val account = withContext(Dispatchers.IO) { Session.accountId() }
+            if (gen != generation) return@launch
+            if (account == null) {
+                _state.value = _state.value.copy(busy = false)
+                speak("Not signed in. Sign in to read your progress.")
+                return@launch
+            }
             val bearer = withContext(Dispatchers.IO) { token(gen) }
             if (gen != generation) return@launch
             if (bearer == null) {

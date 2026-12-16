@@ -243,22 +243,36 @@ internal class DeviceKeySession(
 
         // A store that cannot write must never close the app. The token in hand is
         // still good for this launch, and the next start renews again.
+        // The read-modify-write takes the shared lock and re-reads the store, so a
+        // new sign-in or sign-out during the renewal is never overwritten.
+        var savedRenewal = false
         runCatching {
-            tokens.write(
-                latest.copy(
-                    accountId = key.accountId,
-                    epicAccessToken = traded.token,
-                    epicRefreshToken = latest.epicRefreshToken,
-                    epicExpiresAtMs = now() + traded.seconds * 1000L,
-                    androidAccessToken = bearer,
-                    androidRefreshToken = refreshToken,
-                    androidExpiresAtMs = bearerExpiresAtMs,
-                    androidRefreshExpiresAtMs = refreshExpiresAtMs
+            synchronized(tokenStoreLock) {
+                val current = tokens.read() ?: SavedTokens()
+                if (current.accountId != key.accountId ||
+                    current.epicRefreshToken != latest.epicRefreshToken
+                ) {
+                    log("Device key: the saved sign-in changed during renewal, so it was not saved.")
+                    return@synchronized
+                }
+                tokens.write(
+                    current.copy(
+                        accountId = key.accountId,
+                        epicAccessToken = traded.token,
+                        epicRefreshToken = current.epicRefreshToken,
+                        epicExpiresAtMs = now() + traded.seconds * 1000L,
+                        androidAccessToken = bearer,
+                        androidRefreshToken = refreshToken,
+                        androidExpiresAtMs = bearerExpiresAtMs,
+                        androidRefreshExpiresAtMs = refreshExpiresAtMs
+                    )
                 )
-            )
+                savedRenewal = true
+            }
         }.onFailure {
             log("Device key: the renewed token could not be saved. This launch still uses it.")
         }
+        if (!savedRenewal) return null
         refused = false
         // Said once, the first time the key is used. A normal launch says nothing.
         if (line == null && !said) {

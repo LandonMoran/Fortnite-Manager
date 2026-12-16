@@ -20,7 +20,11 @@ private const val GROUP = """
        "itemCustomizations":[{"channelTag":"Material","variantTag":"Lethal Poisons"}]},
       {"slotTemplate":"LoadoutSlot_Backpack","equippedItemId":"AthenaBackpack:backpack_sizetribe",
        "itemCustomizations":[]},
-      {"slotTemplate":"LoadoutSlot_Pickaxe","equippedItemId":"","itemCustomizations":[]}
+      {"slotTemplate":"LoadoutSlot_Pickaxe","equippedItemId":"","itemCustomizations":[]},
+      {"slotTemplate":"LoadoutSlot_Glider","equippedItemId":"","itemCustomizations":[]},
+      {"slotTemplate":"LoadoutSlot_Contrails","equippedItemId":"","itemCustomizations":[]},
+      {"slotTemplate":"LoadoutSlot_Shoes","equippedItemId":"","itemCustomizations":[]},
+      {"slotTemplate":"LoadoutSlot_Aura","equippedItemId":"","itemCustomizations":[]}
     ],
     "shuffleType":"DISABLED"
   }
@@ -60,7 +64,7 @@ class LoadoutGroupTest {
         val group = LockerGroup.parse(GROUP)
 
         val slots = group.slotsFor(LockerSlots.byKey("skin")!!)
-        assertEquals(3, slots.size)
+        assertEquals(7, slots.size)
         assertEquals("AthenaCharacter:character_lethalpoison", slots[0].equippedItemId)
         assertEquals(listOf(LockerVariant("Material", "Lethal Poisons")), slots[0].customizations)
         assertEquals("AthenaBackpack:backpack_sizetribe", slots[1].equippedItemId)

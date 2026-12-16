@@ -120,7 +120,7 @@ class LockerService(private val api: LockerApi) {
         templateId: String,
         accountHasItems: Boolean = false
     ): LockerGroup {
-        val current = loadedGroup(accountHasItems)
+        val current = loadedGroup(accountHasItems, kind)
         // A second tap on the item he already wears keeps the styles he chose on
         // it. Equipping is not a way to undo a style.
         val held = current.slotsFor(kind).firstOrNull {
@@ -138,7 +138,7 @@ class LockerService(private val api: LockerApi) {
         variants: List<LockerVariant>,
         accountHasItems: Boolean = false
     ): LockerGroup {
-        val current = loadedGroup(accountHasItems)
+        val current = loadedGroup(accountHasItems, kind)
         return writeOne(current, kind, row, templateId, variants)
     }
 
@@ -207,7 +207,7 @@ class LockerService(private val api: LockerApi) {
         // one of the three the game uses.
         val kind = LockerSlots.bySchema(preset.loadoutType)
             ?: throw LockerException.fromMessage(null, PRESET_UNKNOWN_TYPE)
-        val current = loadedGroup(accountHasItems)
+        val current = loadedGroup(accountHasItems, kind)
         LockerBackup.save(current)
         val slots = merged(current.slotsFor(kind), preset.slots)
         writeSchema(kind.schema, slots, current.shuffle(kind.schema))
@@ -243,9 +243,13 @@ class LockerService(private val api: LockerApi) {
      * items, an empty group is a failed read: nothing is sent and one sentence
      * says so.
      */
-    private fun loadedGroup(accountHasItems: Boolean): LockerGroup {
+    private fun loadedGroup(accountHasItems: Boolean, kind: LockerSlotKind): LockerGroup {
         val current = group()
         if (accountHasItems && current.isEmpty) {
+            throw LockerException.fromMessage(null, LOADOUT_NOT_LOADED)
+        }
+        // A partial schema would make the PUT delete the slots it did not carry.
+        if (kind.canEquip && !current.isCompleteFor(kind)) {
             throw LockerException.fromMessage(null, LOADOUT_NOT_LOADED)
         }
         return current

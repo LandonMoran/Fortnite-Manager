@@ -95,6 +95,7 @@ class SessionKeeper(
      * The party failure, kept apart from [lastFailure] so a party refusal never
      * reads as a sign-in failure on the other tabs.
      */
+    @Volatile
     var partyFailure: String? = null
         private set
 
@@ -103,7 +104,7 @@ class SessionKeeper(
         private set
 
     /** One lock, so two callers never spend the same exchange code or refresh token twice. */
-    private val partyLock = Any()
+    private val partyMintLock = Any()
 
     /**
      * One lock around the Epic token, so two screens that open together never
@@ -135,8 +136,8 @@ class SessionKeeper(
     private var keyTried = false
 
     /** The party token failed, and when. It must never close the Epic sign-in. */
-    private var partyFailed = false
-    private var partyFailedAtMs = 0L
+    @Volatile private var partyFailed = false
+    @Volatile private var partyFailedAtMs = 0L
 
     /** True when a saved sign-in can be tried without the browser. */
     fun hasSignIn(): Boolean {
@@ -294,16 +295,28 @@ class SessionKeeper(
         return answer.get() ?: SignInProof.UNREACHABLE
     }
 
+    /** True when the store still holds the sign-in this check is about. */
+    private fun savedStillMatches(account: String?, refresh: String?): Boolean {
+        if (account.isNullOrBlank() || refresh.isNullOrBlank()) return false
+        val saved = synchronized(tokenStoreLock) { store.read() } ?: return false
+        return saved.accountId == account && saved.epicRefreshToken == refresh
+    }
+
     /** The check itself. [abandoned] is set when [prove] gave up, so no clear happens late. */
     private fun proveOnThisThread(abandoned: AtomicBoolean): SignInProof {
         endedSentence = null
-        if (!hasSignIn()) {
+        val start = synchronized(tokenStoreLock) { store.read() }
+        if (start == null || start.epicRefreshToken.isNullOrBlank() || start.accountId.isNullOrBlank()) {
             lastFailure = null
             return SignInProof.NO_SIGN_IN
         }
         val token = epicToken() ?: return when (lastFailure) {
             SIGN_IN_AGAIN, SIGN_IN_DEVICE_DEAD -> {
                 if (abandoned.get()) return SignInProof.UNREACHABLE
+                // A new sign-in or a sign-out during the check must not be cleared here.
+                if (!savedStillMatches(start.accountId, start.epicRefreshToken)) {
+                    return SignInProof.UNREACHABLE
+                }
                 // Kept before the clear, so the sign-in screen can say why.
                 endedSentence = lastFailure
                 signOut()
@@ -311,6 +324,17 @@ class SessionKeeper(
             }
             else -> SignInProof.UNREACHABLE
         }
+
+        // The saved sign-in this check is proving. A new sign-in that landed during
+        // the renewal above stores a different access token and is left alone.
+        val checked = synchronized(tokenStoreLock) { store.read() }
+        if (checked == null || checked.accountId != start.accountId ||
+            checked.epicAccessToken != token
+        ) {
+            return SignInProof.UNREACHABLE
+        }
+        val checkedRefresh = checked.epicRefreshToken
+        if (checkedRefresh.isNullOrBlank()) return SignInProof.UNREACHABLE
 
         val status = try {
             epicTransport.send(SessionRequests.verify(token)).status
@@ -321,11 +345,16 @@ class SessionKeeper(
         }
         return when (status) {
             200 -> {
+                // A new sign-in during verify owns the screen now. Do not make a key
+                // or report the old sign-in as working.
+                if (!savedStillMatches(checked.accountId, checkedRefresh)) {
+                    return SignInProof.UNREACHABLE
+                }
                 // First run with a saved session: make the key in the background
                 // with the token that just proved good. Key creation is slow network
                 // work, so the proof must not wait on it. It is silent, and a failure
                 // never ends the sign-in.
-                val account = store.read()?.accountId
+                val account = checked.accountId
                 if (!account.isNullOrBlank()) {
                     createDeviceKeyInBackground(token, account)
                 }
@@ -336,14 +365,29 @@ class SessionKeeper(
                 // thrown away, the saved key gets one turn: a refused check can
                 // mean only that the token was stale, and the key can mint another.
                 log("Launch check: Epic refused the saved token with HTTP $status.")
-                when (renewWithSavedKey()) {
+                if (!savedStillMatches(checked.accountId, checkedRefresh)) {
+                    log("Launch check: the saved sign-in changed during the check. It is kept.")
+                    return SignInProof.UNREACHABLE
+                }
+                when (renewWithSavedKey(checked.accountId, checkedRefresh)) {
                     KeyRenewal.RENEWED -> {
                         log("Launch check: the saved key answered with a new token.")
                         SignInProof.WORKING
                     }
+                    KeyRenewal.CHANGED -> {
+                        log("Launch check: the saved sign-in changed during the check. It is kept.")
+                        SignInProof.UNREACHABLE
+                    }
                     KeyRenewal.REFUSED -> {
                         if (abandoned.get()) return SignInProof.UNREACHABLE
+                        if (!savedStillMatches(checked.accountId, checkedRefresh)) {
+                            log("Launch check: the saved sign-in changed during the check. It is kept.")
+                            return SignInProof.UNREACHABLE
+                        }
                         log("Launch check: Epic refused the saved key. The sign-in is cleared.")
+                        // Keep the specific reason before the clear, so the sign-in
+                        // screen says whether the key was refused or the sign-in expired.
+                        endedSentence = if (device.refused) SIGN_IN_DEVICE_DEAD else SIGN_IN_AGAIN
                         signOut()
                         SignInProof.REJECTED
                     }
@@ -371,15 +415,30 @@ class SessionKeeper(
      * key did not answer; the caller then clears the sign-in, because Epic has
      * refused it twice.
      */
-    private fun renewWithSavedKey(): KeyRenewal = synchronized(renewLock) {
-        val account = store.read()?.accountId
-        if (account == null || !device.hasKey(account)) {
+    private fun renewWithSavedKey(
+        expectedAccount: String? = null,
+        expectedRefresh: String? = null
+    ): KeyRenewal = synchronized(renewLock) {
+        val saved = store.read()
+        val account = saved?.accountId
+        if (account == null ||
+            (expectedAccount != null && account != expectedAccount) ||
+            (expectedRefresh != null && saved?.epicRefreshToken != expectedRefresh)
+        ) {
+            log("Launch check: the saved sign-in changed, so no key was tried.")
+            return@synchronized KeyRenewal.CHANGED
+        }
+        if (!device.hasKey(account)) {
             log("Launch check: this phone holds no saved key, so no key was tried.")
             return@synchronized KeyRenewal.REFUSED
         }
         keyTried = true
         val renewed = device.renew(account)
         if (renewed == null) {
+            if (expectedRefresh != null && !savedStillMatches(account, expectedRefresh)) {
+                log("Launch check: the saved sign-in changed, so no key was tried.")
+                return@synchronized KeyRenewal.CHANGED
+            }
             if (device.refused) {
                 log("Launch check: the saved key was tried and Epic refused it.")
                 return@synchronized KeyRenewal.REFUSED
@@ -387,13 +446,17 @@ class SessionKeeper(
             log("Launch check: the saved key was tried and did not answer.")
             return@synchronized KeyRenewal.UNREACHABLE
         }
+        if (expectedRefresh != null && !savedStillMatches(account, expectedRefresh)) {
+            log("Launch check: the saved sign-in changed during the key renewal.")
+            return@synchronized KeyRenewal.CHANGED
+        }
         renewalFailed = false
         lastFailure = null
         KeyRenewal.RENEWED
     }
 
     /** How one saved-key renewal at launch ended. */
-    private enum class KeyRenewal { RENEWED, REFUSED, UNREACHABLE }
+    private enum class KeyRenewal { RENEWED, REFUSED, UNREACHABLE, CHANGED }
 
     private fun epicTokenLocked(): String? {
         val saved = store.read()
@@ -460,9 +523,16 @@ class SessionKeeper(
         renewalFailed = false
         // A store that cannot write must never close the app. The token in hand is
         // still good for this launch, and the next start renews again.
+        var changedDuringRenewal = false
         runCatching {
             synchronized(tokenStoreLock) {
-                val latest = store.read() ?: saved
+                val latest = store.read()
+                if (latest == null || latest.accountId != saved.accountId ||
+                    latest.epicRefreshToken != refresh
+                ) {
+                    changedDuringRenewal = true
+                    return@synchronized
+                }
                 store.write(
                     latest.copy(
                         epicAccessToken = newAccess,
@@ -475,6 +545,10 @@ class SessionKeeper(
             }
         }.onFailure {
             log("Epic token: the renewed token could not be saved. This launch still uses it.")
+        }
+        if (changedDuringRenewal) {
+            log("Epic token: the saved sign-in changed during renewal, so the renewal was dropped.")
+            return null
         }
         lastFailure = null
         // A sign-in from before the device key existed gets its key here, so the
@@ -494,17 +568,17 @@ class SessionKeeper(
      * the first one minted. A saved token that Epic refuses is replaced, once,
      * before anything bad is said.
      */
-    fun partyToken(): String? = synchronized(partyLock) { partyTokenLocked() }
+    fun partyToken(): String? = synchronized(partyMintLock) { partyTokenLocked() }
 
     /**
      * The Party tab opened, or the app came back to the front: one fresh try is
      * allowed. This clears the wait only; the next [partyToken] makes the try.
+     *
+     * This runs on the main thread, so it takes no lock and never waits on a mint.
      */
     fun retryParty() {
-        synchronized(partyLock) {
-            partyFailed = false
-            partyFailure = null
-        }
+        partyFailed = false
+        partyFailure = null
     }
 
     /**
@@ -522,15 +596,19 @@ class SessionKeeper(
      * A fresh Epic `eg1` token now, for a service that refused the saved one.
      * The device key renews it first, so no browser and no code are needed.
      */
-    fun freshEpicToken(): String? = synchronized(partyLock) {
-        synchronized(tokenStoreLock) {
-            val saved = store.read() ?: return null
-            store.write(saved.copy(epicExpiresAtMs = 0L))
+    fun freshEpicToken(): String? = synchronized(partyMintLock) {
+        runCatching {
+            synchronized(tokenStoreLock) {
+                val saved = store.read() ?: return null
+                store.write(saved.copy(epicExpiresAtMs = 0L))
+            }
+        }.onFailure {
+            log("Epic token: the forced renewal could not be marked. Renewal is tried anyway.")
         }
         epicToken()
     }
 
-    fun renewPartyToken(): String? = synchronized(partyLock) {
+    fun renewPartyToken(): String? = synchronized(partyMintLock) {
         party.discard()
         log("Party token: the party service refused the party token. Minting a fresh one.")
         partyFailed = false
@@ -578,11 +656,18 @@ class SessionKeeper(
     /** Forget everything, the device key too. The next sign-in writes a fresh key. */
     fun signOut() {
         // Wait for any party mint or renewal that is already in flight, then clear
-        // the store. The lock order is the same as partyTokenLocked: party, then
-        // renewal, so the two can never deadlock.
-        synchronized(partyLock) {
+        // the store. The lock order is the same as partyTokenLocked: party mint,
+        // then renewal, so the two can never deadlock.
+        synchronized(partyMintLock) {
             synchronized(renewLock) {
-                synchronized(tokenStoreLock) { store.write(SavedTokens()) }
+                try {
+                    synchronized(tokenStoreLock) { store.write(SavedTokens()) }
+                } catch (e: Exception) {
+                    // A store that cannot write must not skip the rest of the sign-out:
+                    // the key, the party token and the in-memory state still go.
+                    log("Sign-out could not clear the saved tokens: " +
+                        (e.message ?: e::class.java.simpleName))
+                }
                 device.clear()
                 device.reset()
                 party.forget()

@@ -133,8 +133,13 @@ class EpicGamesAuth(
         }
 
         if (response.status == 200) {
-            val result = parseObject(response.text())
-                ?: throw IllegalStateException("Epic's token answer was not a JSON object")
+            // A captive portal or proxy can answer 200 with HTML. That is an answer
+            // the app could not read, not Epic refusing the sign-in code.
+            val result = try {
+                parseObject(response.text())
+            } catch (error: Exception) {
+                null
+            } ?: return false to "Epic sent an answer the app could not read. Try again."
             // Python keeps whatever the reply holds, even when it is not enough to sign in.
             // The session was cleared first, so these are this reply's values and never the
             // account before it.

@@ -87,6 +87,12 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
     /** The SHA-1 of the settings file the editor loaded, as Epic lists it. */
     internal var baseSettingsSha1: String? = null
 
+    /** Bumped when a file pick starts, closes, or is replaced, so stale loads are dropped. */
+    internal var settingsPickRequest = 0
+
+    /** True after Epic took an upload whose read-back did not confirm the save. */
+    internal var settingsSaveUnconfirmed = false
+
     // The token request writes its steps here, in the app's cache folder.
     internal val traceFile: File by lazy { File(getApplication<Application>().cacheDir, "epic-token-trace.log") }
 
@@ -121,8 +127,7 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
         app.packageManager.getPackageInfo(app.packageName, 0).versionName
     }.getOrNull().orEmpty().ifBlank { "unknown" }
 
-    internal fun accountLabel(): String {
-        val account = Session.accountId().orEmpty()
+    internal fun accountLabel(account: String = Session.accountId().orEmpty()): String {
         val name = partyState.party?.members
             ?.firstOrNull { it.accountId == account }
             ?.displayName

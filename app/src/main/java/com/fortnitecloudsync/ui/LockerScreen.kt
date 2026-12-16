@@ -348,6 +348,7 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
             item {
                 OutlinedButton(
                     onClick = actions.unarchiveAll,
+                    enabled = !state.writeBusy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
@@ -427,6 +428,7 @@ private fun ItemRow(item: LockerItemLine, actions: LockerActions, writeBusy: Boo
                 if (item.archived) {
                     OutlinedButton(
                         onClick = { actions.unarchive(item.templateId) },
+                        enabled = !writeBusy,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .semantics { contentDescription = "Unarchive ${item.name} now" }

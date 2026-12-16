@@ -21,7 +21,9 @@ data class PartyNow(
     val teamWord: String,
     val fill: Fill? = null,
     val joinability: Joinability? = null,
-    val teamKey: String? = null
+    val teamKey: String? = null,
+    /** True when the team key came from the party size, not from the code. */
+    val teamFromPartySize: Boolean = false
 )
 
 /** One change, in his order: mode, team size, fill, privacy. */
@@ -62,7 +64,11 @@ class ModeChange(
     private val readBack: () -> PartyNow?
 ) {
 
-    fun run(request: ChangeRequest, now: PartyNow): ChangeOutcome {
+    fun run(
+        request: ChangeRequest,
+        now: PartyNow,
+        abort: () -> Boolean = { false }
+    ): ChangeOutcome {
         // No change goes out without a Fill choice. Fill is part of the request,
         // not a follow-up: a launch without it leaves the squad on whatever it had.
         val fill = request.fill ?: return ChangeOutcome(
@@ -74,9 +80,11 @@ class ModeChange(
         sentences += ChangeVoice.now(now)
         // What will change, said before anything is sent.
         sentences += ChangeVoice.willChange(request)
+        if (abort()) return ChangeOutcome(false, sentences, "session changed before launch")
 
         val launchReport = launch(request.modeKey, request.teamKey)
         sentences += launchReport.spoken
+        if (abort()) return ChangeOutcome(false, sentences, "session changed after launch")
         if (!launchReport.ok) {
             return ChangeOutcome(false, sentences, launchReport.detail)
         }
@@ -84,6 +92,7 @@ class ModeChange(
         val fillReport = setFill(fill)
         val fillOk = fillReport.ok
         sentences += fillReport.spoken
+        if (abort()) return ChangeOutcome(false, sentences, "session changed after fill")
 
         var privacyOk = true
         request.privacy?.let { joinability ->
@@ -91,8 +100,10 @@ class ModeChange(
             privacyOk = report.ok
             sentences += report.spoken
         }
+        if (abort()) return ChangeOutcome(false, sentences, "session changed after privacy")
 
         val after = readBack()
+        if (abort()) return ChangeOutcome(false, sentences, "session changed during read-back")
         if (after == null) {
             sentences += ChangeVoice.unconfirmed()
             return ChangeOutcome(false, sentences, "read-back: no party")
@@ -106,26 +117,49 @@ class ModeChange(
         } else {
             missed += "mode"
         }
+        // A code that carries no team-size suffix takes its size from the party,
+        // so a solo party choosing Duo or Squad is accepted when the mode matches.
+        val effectiveAfter = if (
+            after.teamFromPartySize && after.modeName.equals(request.modeName, ignoreCase = true)
+        ) {
+            after.copy(
+                teamKey = request.teamKey,
+                teamWord = TeamSize.byKey(request.teamKey)
+                    ?.let { BattleRoyale.teamWord(it) } ?: after.teamWord,
+                teamFromPartySize = false
+            )
+        } else after
         val afterTeam = after.teamKey
             ?: PartyStatusLine.teamFromCode(after.teamWord)
-            ?: TeamSize.values().firstOrNull { it.label.equals(after.teamWord, ignoreCase = true) }?.key
+            ?: TeamSize.values().firstOrNull {
+                it.label.equals(after.teamWord, ignoreCase = true)
+            }?.key
             ?: after.teamWord
-        if (afterTeam.equals(request.teamKey, ignoreCase = true)) {
+        // A code with no team-size suffix takes its size from the party, so accept
+        // the requested team size when the mode matches.
+        val effectiveTeam = if (effectiveAfter.teamKey != after.teamKey) {
+            effectiveAfter.teamKey ?: afterTeam
+        } else afterTeam
+        if (effectiveTeam.equals(request.teamKey, ignoreCase = true)) {
             held += "team size"
         } else {
             missed += "team size"
         }
-        if (after.fill == fill) held += "fill" else missed += "fill"
+        if (effectiveAfter.fill == fill) held += "fill" else missed += "fill"
         request.privacy?.let { joinability ->
-            if (after.joinability == joinability) held += "party privacy" else missed += "party privacy"
+            if (effectiveAfter.joinability == joinability) held += "party privacy" else missed += "party privacy"
         }
 
         sentences += if (missed.isEmpty()) {
-            ChangeVoice.after(after)
+            ChangeVoice.after(effectiveAfter)
         } else {
-            ChangeVoice.partial(held, missed, after)
+            ChangeVoice.partial(held, missed, effectiveAfter)
         }
-        return ChangeOutcome(missed.isEmpty() && fillOk && privacyOk, sentences, "read-back: $after")
+        return ChangeOutcome(
+            missed.isEmpty() && fillOk && privacyOk,
+            sentences,
+            "read-back: $effectiveAfter"
+        )
     }
 
     companion object {

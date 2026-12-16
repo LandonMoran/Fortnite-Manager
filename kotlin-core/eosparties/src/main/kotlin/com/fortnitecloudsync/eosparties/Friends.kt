@@ -60,6 +60,10 @@ class Friends(
     var lastReadFailed = false
         private set
 
+    /** Epic's HTTP status of the last failed list read, or null when none arrived. */
+    var lastReadStatus: Int? = null
+        private set
+
     /**
      * Every friend of this account, from the summary the game's client reads.
      *
@@ -68,9 +72,11 @@ class Friends(
      */
     fun all(): List<Friend> {
         lastReadFailed = false
+        lastReadStatus = null
         val root = try {
             readSummary()
         } catch (e: PartyException) {
+            lastReadStatus = e.status
             val statusPart = if (e.status == null) "no answer" else "HTTP ${e.status}"
             log("Friends: reading your friends failed ($statusPart).")
             null
@@ -210,6 +216,7 @@ class Friends(
     /** One log line: the step, the status and Epic's own code. */
     private fun fail(step: String, status: Int?, code: String?) {
         lastReadFailed = true
+        lastReadStatus = status
         val statusPart = if (status == null) "no answer" else "HTTP $status"
         val codePart = if (code.isNullOrBlank()) "" else " [$code]"
         log("Friends: $step failed ($statusPart)$codePart.")

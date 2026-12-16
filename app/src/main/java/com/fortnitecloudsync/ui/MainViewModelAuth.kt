@@ -146,7 +146,6 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                 // gets an answer instead of waiting on a request that never returns.
                 val startedAt = EpicTime.nowMillis()
                 val exchange = withContext(Dispatchers.IO) { exchangeOnOwnThread(code, attempt) }
-                if (signInAttempt != attempt || !Session.isSignInAttemptActive(attempt)) return@launch
                 val seconds = "%.1f".format((EpicTime.nowMillis() - startedAt) / 1000.0)
 
                 // The request writes each step to a file, so a request that stops says where.
@@ -158,7 +157,9 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                     log("Epic did not answer in ${EXCHANGE_LIMIT_MS / 1000} seconds.")
                     if (stoppedAt != null) log("The request stopped at: $stoppedAt")
                     log("Check your connection, then sign in to Epic again.")
-                    if (signInAttempt == attempt && Session.isSignInAttemptActive(attempt)) {
+                    // The timeout cancelled this attempt itself, so report it while
+                    // this is still the same attempt. Leave or a newer attempt says nothing.
+                    if (signInAttempt == attempt) {
                         _state.value = _state.value.copy(
                             signInError = if (stoppedAt == null) {
                                 "Epic did not answer. Check your connection, then sign in to Epic again."
@@ -171,6 +172,8 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                     return@launch
                 }
 
+                // A late answer after the limit or Leave must never touch the screen.
+                if (signInAttempt != attempt || !Session.isSignInAttemptActive(attempt)) return@launch
                 log("Epic answered in $seconds s")
 
                 result
@@ -274,7 +277,11 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                 if (step !in steps) steps.add(step)
             }
             if (finished) return ExchangeAnswer(answer.get(), steps)
-            if (EpicTime.nowMillis() >= deadline) return ExchangeAnswer(null, steps)
+            if (EpicTime.nowMillis() >= deadline) {
+                // Cancel only this attempt, so a late reply cannot save its tokens.
+                if (attempt != null) Session.cancelSignInAttempt(attempt)
+                return ExchangeAnswer(null, steps)
+            }
         }
     }
 
@@ -303,10 +310,18 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
     /** Forget this phone's device key, and the sign-in that depends on it. */
     fun forgetDevice() {
         viewModelScope.launch {
-            val line = withContext(Dispatchers.IO) { Session.forgetDevice() }
-            log(line)
-            logout()
-            _state.value = _state.value.copy(signInError = line)
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching { Session.forgetDevice() }
+            }
+            outcome.onSuccess { line ->
+                log(line)
+                logout()
+                _state.value = _state.value.copy(signInError = line)
+            }.onFailure { error ->
+                // A failed store write must never close the app. Say it instead.
+                log("The device key could not be removed: " + error.javaClass.simpleName)
+                _state.value = _state.value.copy(signInError = SignInWords.DEVICE_KEY_NOT_REMOVED)
+            }
         }
     }
 
@@ -345,6 +360,14 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         viewModelScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { authRepository.clearSession() }
+                withContext(Dispatchers.IO) {
+                    // Backups belong to the account that signed out, not the next one.
+                    val folder = File(
+                        getApplication<Application>().filesDir,
+                        com.fortnitecloudsync.data.SettingsBackupStore.FOLDER
+                    )
+                    com.fortnitecloudsync.data.SettingsBackupStore(folder).clear()
+                }
             }.onFailure { e -> log("The sign-in cleanup did not finish: ${e.message}") }
         }
         // Nothing is kept running for a sign-in that is gone.

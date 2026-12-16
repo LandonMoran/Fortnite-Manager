@@ -549,12 +549,14 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         // Remove the row at once so a second refund cannot be sent while history reloads.
+        val rowsBefore = _state.value.purchases
         _state.value = _state.value.copy(
             refunding = null,
             refundingBusy = true,
             purchases = _state.value.purchases.filterNot { it.purchaseId == purchaseId }
         )
         launchTracked { gen ->
+            var refunded = false
             try {
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
                 if (gen != generation) return@launchTracked
@@ -570,6 +572,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     withContext(Dispatchers.IO) { service.refund(purchase) }
                     if (gen != generation) return@launchTracked
+                    refunded = true
                     history = history.removed(purchase.purchaseId)
                     showHistory()
                     speak(purchase.refundedSentence)
@@ -597,7 +600,17 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } finally {
                 if (gen == generation) {
-                    _state.value = _state.value.copy(refundingBusy = false)
+                    val current = _state.value
+                    // A failed refund keeps the row so he can try again. History is
+                    // the source of truth: a fresh history from an unknown outcome
+                    // that already dropped the row wins.
+                    val restore = !refunded &&
+                        current.purchases.none { it.purchaseId == purchaseId } &&
+                        history.purchases.any { it.purchaseId == purchaseId }
+                    _state.value = current.copy(
+                        refundingBusy = false,
+                        purchases = if (restore) rowsBefore else current.purchases
+                    )
                 }
             }
         }

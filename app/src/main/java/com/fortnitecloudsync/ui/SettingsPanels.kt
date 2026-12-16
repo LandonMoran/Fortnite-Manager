@@ -23,10 +23,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +42,7 @@ import com.fortnitecloudsync.data.AppSettings
 import com.fortnitecloudsync.data.CountdownSetting
 import com.fortnitecloudsync.data.ResultDetail
 import com.fortnitecloudsync.data.Wording
+import kotlinx.coroutines.launch
 
 /**
  * The Settings tab: the countdown switch, the game's own settings, the app's
@@ -226,8 +229,11 @@ private fun SettingsChoiceTab(
 @Composable
 private fun CountdownSwitch() {
     val context = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(CountdownSetting.isOn(context)) }
     var stored by remember { mutableStateOf(CountdownSetting.isStored(context)) }
+    var saving by remember { mutableStateOf(false) }
     // A switch he never saved is the app's default, and it says so.
     val stateWord = AppSettings.switchWord(on, stored).replaceFirstChar { it.uppercase() } + "."
     val stateSpoken = AppSettings.switchWord(on, stored)
@@ -260,10 +266,23 @@ private fun CountdownSwitch() {
         // The name once, then the state once: "Countdown speech, on, switch".
         Switch(
             checked = on,
+            enabled = !saving,
             onCheckedChange = { checked ->
-                on = checked
-                CountdownSetting.setOn(context, checked)
-                stored = true
+                if (!saving) {
+                    saving = true
+                    scope.launch {
+                        val saved = CountdownSetting.setOn(context, checked)
+                        if (saved) {
+                            on = checked
+                            stored = true
+                        } else {
+                            on = CountdownSetting.enabled
+                            stored = CountdownSetting.isStored(context)
+                            view.announceForAccessibility(CountdownSetting.SAVE_FAILED)
+                        }
+                        saving = false
+                    }
+                }
             },
             modifier = Modifier
                 .heightIn(min = 48.dp)

@@ -370,7 +370,7 @@ private fun SettingsFilePicker(
             TopAppBar(
                 title = { Text("Choose a settings file") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, enabled = !state.isLoading) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back"

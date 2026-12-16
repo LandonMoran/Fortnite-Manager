@@ -200,7 +200,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 joinability = privacy?.joinability,
                 invitePermission = privacy?.invitePermission,
                 partyFill = privacy?.fill,
-                accountLabel = accountLabel(),
+                accountLabel = accountLabel(account),
                 partyFailure = null,
                 selfAccountId = account,
                 partyId = facts.partyId,
@@ -385,16 +385,19 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 _state.value = _state.value.copy(friendsBusy = false)
                 return@launch
             }
-            var list = withContext(Dispatchers.IO) {
+            var read = withContext(Dispatchers.IO) {
                 readFriends(account) { Session.epicToken() }
             }
             if (gen != sessionGeneration) return@launch
-            if (list == null) {
-                list = withContext(Dispatchers.IO) {
+            // Only a refused token (401) gets one more try. A 403 or any other
+            // failure is the answer itself, so a fresh token cannot help.
+            if (read.first == null && read.second == 401) {
+                read = withContext(Dispatchers.IO) {
                     readFriends(account) { Session.freshEpicToken() }
                 }
             }
             if (gen != sessionGeneration) return@launch
+            val list = read.first
             if (list == null) {
                 // A failed read is not an empty list. `friendsLoaded` stays as it
                 // was, so the screen can never say "none" or "empty" after a
@@ -413,14 +416,20 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         }
     }
 
-    private fun readFriends(account: String, token: () -> String?): List<Friend>? {
-        val reader = Friends(
-            transport = UrlConnectionTransport(),
-            accessToken = token,
-            accountId = account,
-            log = StatusLog::add
-        )
-        return runCatching { reader.all().takeIf { !reader.lastReadFailed } }.getOrNull()
+    private fun readFriends(account: String, token: () -> String?): Pair<List<Friend>?, Int?> {
+        var status: Int? = null
+        val list = runCatching {
+            val reader = Friends(
+                transport = UrlConnectionTransport(),
+                accessToken = token,
+                accountId = account,
+                log = StatusLog::add
+            )
+            val friends = reader.all()
+            status = reader.lastReadStatus
+            friends.takeIf { !reader.lastReadFailed }
+        }.getOrNull()
+        return list to status
     }
 
     /** Filter the list already read: name order, and every friend when blank. */

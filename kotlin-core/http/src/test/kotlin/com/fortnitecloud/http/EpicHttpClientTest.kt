@@ -173,6 +173,33 @@ class EpicHttpClientTest {
     }
 
     @Test
+    fun a_5xx_never_retries_a_post_write() {
+        server.enqueue(MockResponse().setResponseCode(500).setBody("bad"))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("never reached"))
+
+        val response = EpicHttpClient.forTest(fastPolicy).send(
+            HttpRequestSpec.ofText(method = "POST", url = url(), body = "{\"a\":1}")
+        )
+
+        assertEquals(500, response.status)
+        assertEquals("bad", response.bodyText)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun a_dropped_call_never_retries_a_patch_write() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("never reached"))
+
+        assertThrows<HttpFailure> {
+            EpicHttpClient.forTest(fastPolicy).send(
+                HttpRequestSpec.ofText(method = "PATCH", url = url(), body = "{}")
+            )
+        }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun a_401_renews_the_token_once_and_sends_the_same_request_again() {
         server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
         server.enqueue(MockResponse().setResponseCode(200).setBody("ok"))

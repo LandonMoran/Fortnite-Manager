@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.ui
 
 import android.app.Application
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.service.PartyLinkSwitch
@@ -11,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
@@ -92,6 +94,12 @@ class ViewModelScreensTest {
     fun the_party_link_switch_saves_off_and_says_so() {
         val vm = viewModel()
         vm.setPartyLink(false)
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline && vm.state.value.notice != PartyLinkSwitch.OFF) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertFalse(vm.state.value.appSettings.partyLinkOn)
         assertEquals(PartyLinkSwitch.OFF, vm.state.value.notice)
         assertTrue(vm.state.value.statusMessages.any { it.endsWith(PartyLinkSwitch.OFF) })

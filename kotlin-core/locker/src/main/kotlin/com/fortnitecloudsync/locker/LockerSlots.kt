@@ -125,6 +125,22 @@ object LockerSlots {
             .sortedBy { it.name.lowercase(Locale.US) }
     }
 
+    /**
+     * Every slot template the app knows for one schema, in the order the game sends.
+     *
+     * A write replaces a schema whole, so an absent schema is rebuilt from this
+     * list and a present schema must hold every one of these before it is written.
+     */
+    fun templatesFor(schema: String): List<String> = when (schema) {
+        PLATFORM_SCHEMA -> listOf(
+            "LoadoutSlot_Banner_Icon",
+            "LoadoutSlot_Banner_Color",
+            "LoadoutSlot_LobbyMusic",
+            "LoadoutSlot_LoadingScreen"
+        )
+        else -> all.filter { it.schema == schema }.flatMap { it.slots }.distinct()
+    }
+
     fun byKey(key: String): LockerSlotKind? =
         all.firstOrNull { it.key == key } ?: readOnly.firstOrNull { it.key == key }
 

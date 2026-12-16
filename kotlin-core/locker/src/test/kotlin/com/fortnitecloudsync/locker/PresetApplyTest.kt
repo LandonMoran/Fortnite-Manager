@@ -121,7 +121,14 @@ class PresetApplyTest {
     fun a_preset_slot_the_group_does_not_hold_is_added_and_nothing_is_dropped() {
         val transport = Queue(
             PartyResponse(200, """{"loadouts":{"CosmeticLoadout:LoadoutSchema_Emotes":{"loadoutSlots":[
-                ${"{\"slotTemplate\":\"LoadoutSlot_Emote_0\",\"equippedItemId\":\"AthenaDance:eid_floss\",\"itemCustomizations\":[]}"}
+                {"slotTemplate":"LoadoutSlot_Emote_0","equippedItemId":"AthenaDance:eid_floss","itemCustomizations":[]},
+                {"slotTemplate":"LoadoutSlot_Emote_1","equippedItemId":"","itemCustomizations":[]},
+                {"slotTemplate":"LoadoutSlot_Emote_2","equippedItemId":"","itemCustomizations":[]},
+                {"slotTemplate":"LoadoutSlot_Emote_3","equippedItemId":"","itemCustomizations":[]},
+                {"slotTemplate":"LoadoutSlot_Emote_4","equippedItemId":"","itemCustomizations":[]},
+                {"slotTemplate":"LoadoutSlot_Emote_5","equippedItemId":"","itemCustomizations":[]},
+                {"slotTemplate":"LoadoutSlot_Emote_6","equippedItemId":"","itemCustomizations":[]},
+                {"slotTemplate":"LoadoutSlot_Emote_7","equippedItemId":"","itemCustomizations":[]}
                 ],"shuffleType":"DISABLED"}}}"""),
             PartyResponse(200, "{}")
         )

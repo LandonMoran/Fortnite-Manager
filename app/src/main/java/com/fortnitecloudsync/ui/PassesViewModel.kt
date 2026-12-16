@@ -212,7 +212,7 @@ class PassesViewModel(
             try {
                 val kind = chosen
                 val season = catalogueOf(kind)
-                readXp()
+                val xpFailed = !readXp()
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
                 val bearer = withContext(Dispatchers.IO) { token() }
                 if (gen != generation) return@launch
@@ -261,6 +261,8 @@ class PassesViewModel(
                     if (season == null) {
                         speak(CATALOGUE_FAILED)
                     }
+                    // publish() clears the old notice, so the XP failure is said after it.
+                    if (xpFailed) speak(SeasonXpText.FAILED)
                 }
                 readQuests(athena, initial = !completeBaseline, gen = gen)
             } catch (e: CancellationException) {
@@ -319,14 +321,12 @@ class PassesViewModel(
      * asked again on the next refresh, because the first failure may have been one
      * lost request and the quest lines stay without XP until it works.
      */
-    private suspend fun readXp() {
-        if (xp != null) return
+    private suspend fun readXp(): Boolean {
+        if (xp != null) return true
         val fresh = withContext(Dispatchers.IO) { xpService.seasonXp() }
-        if (fresh == null) {
-            speak(SeasonXpText.FAILED)
-            return
-        }
+        if (fresh == null) return false
         xp = fresh
+        return true
     }
 
     /** The pass header, its currency, its ownership line and its rewards. */
@@ -556,8 +556,8 @@ class PassesViewModel(
      * says one line per quest. A changed number alone is not spoken.
      */
     private suspend fun readProfileForQuests() {
-        val account = Session.accountId() ?: return
-        val bearer = Session.epicToken()
+        val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
+        val bearer = withContext(Dispatchers.IO) { Session.epicToken() }
         if (bearer.isNullOrBlank()) return
         val athena = withContext(Dispatchers.IO) {
             AthenaQuery.read(transport, bearer, account)

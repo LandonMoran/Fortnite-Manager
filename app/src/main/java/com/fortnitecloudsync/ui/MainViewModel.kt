@@ -131,17 +131,26 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
 
         private fun checkSavedSignIn() {
             viewModelScope.launch {
+                // A new sign-in or a sign-out while the proof waits must win. Keep
+                // the generation and attempt this check started for, and drop every
+                // late answer from a check that is no longer current.
+                val gen = sessionGeneration
+                val attempt = Session.currentSignInAttempt()
+                fun stillCurrent(): Boolean =
+                    gen == sessionGeneration && attempt == Session.currentSignInAttempt()
                 // The store is read before the proof, so "the sign-in never started"
                 // and "the sign-in is gone" are never said with the same words.
                 val ready = Session.isReady()
                 val proof = withTimeoutOrNull(START_CHECK_LIMIT_MS) {
                     withContext(Dispatchers.IO) { authRepository.startSession() }
                 }
+                if (!stillCurrent()) return@launch
                 if (proof == null) {
                     // The check did not answer in time. The saved sign-in is kept, and
                     // the screen says what to do. Nothing here can leave a spinner up.
                     log(SignInWords.NOT_ANSWERED_YET)
                     val saved = ready && withContext(Dispatchers.IO) { Session.hasSignIn() }
+                    if (!stillCurrent()) return@launch
                     if (!_state.value.isAuthenticated) {
                         _state.value = _state.value.copy(
                             isLoading = false,
@@ -156,6 +165,7 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                 // The Keystore read is blocking work: keep it off the UI thread.
                 val hasKey = proof == SignInProof.WORKING &&
                     withContext(Dispatchers.IO) { Session.hasDeviceKey() }
+                if (!stillCurrent()) return@launch
                 val signInLine = when {
                     !ready -> SignInWords.NOT_READY
                     // A stored key means Epic will not ask him for a code again.
@@ -171,6 +181,7 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                     val (label, accountId) = withContext(Dispatchers.IO) {
                         accountLabel() to Session.accountId().orEmpty()
                     }
+                    if (!stillCurrent()) return@launch
                     _state.value = _state.value.copy(
                         isAuthenticated = true,
                         accountId = accountId,
@@ -188,6 +199,7 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                 } else {
                     val canRetry = proof == SignInProof.UNREACHABLE && ready &&
                         withContext(Dispatchers.IO) { Session.hasSignIn() }
+                    if (!stillCurrent()) return@launch
                     _state.value = _state.value.copy(
                         isLoading = false,
                         signInLine = signInLine,

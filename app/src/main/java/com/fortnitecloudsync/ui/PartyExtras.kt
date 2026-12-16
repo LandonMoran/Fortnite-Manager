@@ -250,11 +250,16 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
             }
             if (result.isSuccess && accept) {
                 if (gen != generation) return@launch
-                var list = withContext(Dispatchers.IO) { readList { Session.epicToken() } }
-                if (gen != generation) return@launch
-                if (list == null) {
-                    list = withContext(Dispatchers.IO) { readList { Session.freshEpicToken() } }
+                var read = withContext(Dispatchers.IO) {
+                    runCatching { readList { Session.epicToken() } }.getOrNull()
                 }
+                if (gen != generation) return@launch
+                if (read?.first == null && read?.second == 401) {
+                    read = withContext(Dispatchers.IO) {
+                        runCatching { readList { Session.freshEpicToken() } }.getOrNull()
+                    }
+                }
+                val list = read?.first
                 if (list != null && gen == generation) {
                     _state.value = _state.value.copy(
                         failed = false,
@@ -300,16 +305,19 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         val gen = generation
         _state.value = _state.value.copy(busy = true, notice = "")
         viewModelScope.launch {
-            var list = withContext(Dispatchers.IO) {
+            var read = withContext(Dispatchers.IO) {
                 runCatching { readList { Session.epicToken() } }.getOrNull()
             }
             if (gen != generation) return@launch
-            if (list == null) {
-                list = withContext(Dispatchers.IO) {
+            // Only a refused token (401) gets one more try, never a 403 or a
+            // connection failure.
+            if (read?.first == null && read?.second == 401) {
+                read = withContext(Dispatchers.IO) {
                     runCatching { readList { Session.freshEpicToken() } }.getOrNull()
                 }
             }
             if (gen != generation) return@launch
+            val list = read?.first
             if (list == null) {
                 // A failed read is never an empty list or the last account's list:
                 // nothing can be tapped, and the window says the read failed.
@@ -335,11 +343,16 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    private fun readList(token: () -> String?): List<Friend>? =
-        runCatching {
+    private fun readList(token: () -> String?): Pair<List<Friend>?, Int?> {
+        var status: Int? = null
+        val list = runCatching {
             val reader = Friends(transport, token, accountId(), log = StatusLog::add)
-            reader.all().takeIf { !reader.lastReadFailed }
+            val friends = reader.all()
+            status = reader.lastReadStatus
+            friends.takeIf { !reader.lastReadFailed }
         }.getOrNull()
+        return list to status
+    }
 
     private fun filtered(all: List<Friend>, query: String): List<Friend> =
         FriendFilter.of(all, query)

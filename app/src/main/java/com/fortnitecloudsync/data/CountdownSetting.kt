@@ -1,6 +1,8 @@
 package com.fortnitecloudsync.data
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The one switch for the countdown speech, on by default.
@@ -48,9 +50,22 @@ object CountdownSetting {
     fun isStored(context: Context): Boolean =
         SettingsDataStore.contains(context, FILE, KEY)
 
-    fun setOn(context: Context, on: Boolean) {
+    /** Save the switch and wait for DataStore to confirm it. */
+    suspend fun setOn(context: Context, on: Boolean): Boolean {
+        val before = enabled
+        val saved = withContext(Dispatchers.IO) {
+            runCatching {
+                SettingsDataStore.writeFileAndConfirm(context, FILE, mapOf(KEY to on.toString()))
+            }.getOrDefault(false)
+        }
+        if (!saved) {
+            enabled = before
+            return false
+        }
         enabled = on
         attached = true
-        SettingsDataStore.writeBoolean(context, FILE, KEY, on)
+        return true
     }
+
+    const val SAVE_FAILED = "That setting could not be saved, so it was put back."
 }

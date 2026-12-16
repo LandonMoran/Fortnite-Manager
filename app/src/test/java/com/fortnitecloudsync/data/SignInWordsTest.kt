@@ -41,6 +41,22 @@ class SignInWordsTest {
     }
 
     @Test
+    fun a_200_html_answer_is_unreadable_not_a_refused_code() {
+        assertEquals(
+            SignInWords.UNREADABLE,
+            SignInWords.exchangeFailed("Epic sent an answer the app could not read. Try again.")
+        )
+        assertEquals(
+            SignInWords.UNREADABLE,
+            SignInWords.exchangeFailed("Epic's token answer was not a JSON object")
+        )
+        assertEquals(
+            SignInWords.UNREADABLE,
+            SignInWords.exchangeFailed("com.google.gson.stream.MalformedJsonException: Use JsonReader")
+        )
+    }
+
+    @Test
     fun a_profile_refusal_says_epic_refused() {
         assertEquals(
             SignInWords.REFUSED,

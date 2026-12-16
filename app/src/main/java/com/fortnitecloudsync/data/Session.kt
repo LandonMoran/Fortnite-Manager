@@ -42,10 +42,18 @@ object Session {
         activeAttempt == attempt && cancelledAttempt < attempt
 
     /** The user left Epic's sign-in page, so a late result must be ignored. */
-    fun cancelSignInAttempt() {
-        val current = activeAttempt
-        if (current > cancelledAttempt) cancelledAttempt = current
+    fun cancelSignInAttempt(attempt: Int? = null) {
+        synchronized(this) {
+            val current = activeAttempt
+            // A timeout may cancel only its own attempt, never a newer sign-in.
+            if ((attempt == null || attempt == current) && current > cancelledAttempt) {
+                cancelledAttempt = current
+            }
+        }
     }
+
+    /** The current sign-in attempt number, for a startup check to detect a new sign-in. */
+    fun currentSignInAttempt(): Int = activeAttempt
 
     /** Tie this worker thread to one sign-in attempt, so a late save is refused. */
     fun bindSignInAttempt(attempt: Int) {

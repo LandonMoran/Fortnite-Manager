@@ -77,19 +77,16 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
         com.fortnitecloud.settings.SettingsLog.sink = { line -> log(line) }
     }
 
-    /** Bumped when a file pick starts, closes, or is replaced, so stale loads are dropped. */
-    private var settingsPickRequest = 0
-    /** True after Epic took an upload whose read-back did not confirm the save. */
-    private var settingsSaveUnconfirmed = false
-
     // Fortnite's own settings, edited outside the game -----------------------------------------
 
     /** List the account's settings files and let him pick one. Nothing is opened yet. */
     fun openSettingsEditor() {
         val gen = sessionGeneration
+        val pick = settingsPickRequest
         launchWithLoading {
             val authed = withContext(Dispatchers.IO) { authRepository.isAuthenticated }
             if (gen != sessionGeneration) return@launchWithLoading
+            if (pick != settingsPickRequest) return@launchWithLoading
             if (!authed) {
                 // A silent failure is a dead end for a blind player: say it.
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.OPEN_NOT_SIGNED_IN)
@@ -103,6 +100,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 cloudRepository.listFiles(filterRestricted = true)
             }
             if (gen != sessionGeneration) return@launchWithLoading
+            if (pick != settingsPickRequest) return@launchWithLoading
             if (_state.value.settingsPane != SettingsPane.FORTNITE) return@launchWithLoading
             val all = listed.getOrNull()?.first
             if (all == null) {
@@ -354,6 +352,12 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
         }
     }
 
+    override fun closeHiddenSettingsEditor() {
+        if (_state.value.settingsLoaded || _state.value.settingsPickerOpen) {
+            closeSettingsEditor()
+        }
+    }
+
     fun closeSettingsEditor(afterSave: Boolean = false) {
         // Back must not close the editor while a save is still running.
         if (!afterSave && _state.value.settingsLoaded && _state.value.isLoading) return
@@ -465,9 +469,11 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             speak(outcome.sentence)
             if (!outcome.saved) {
                 if (outcome.uploaded) {
-                    // Epic may hold the new file. Keep the sent hash as the next base so a
-                    // retry is not refused, and remember the save is not confirmed.
+                    // Epic may hold the new file. Keep the sent bytes and hash as the next
+                    // base so a retry is not refused and the backup matches, and remember
+                    // the save is not confirmed.
                     outcome.sentSha1?.let { baseSettingsSha1 = it }
+                    outcome.bytes?.let { baseSettingsBytes = it }
                     settingsSaveUnconfirmed = true
                 }
                 return@launchWithLoading

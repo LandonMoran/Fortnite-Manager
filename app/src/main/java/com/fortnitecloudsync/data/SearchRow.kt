@@ -15,9 +15,13 @@ data class SearchRow(
     val teamSize: Int = 0
 ) {
 
+    /** The Battle Royale pair whose code this row is, when the live links name it. */
+    private val pair: BattleRoyalePair?
+        get() = BattleRoyale.pairOf(code)
+
     /** The team size this row can be launched with, when the record says one. */
     val teamKey: String?
-        get() = when (teamSize) {
+        get() = pair?.team?.key ?: when (teamSize) {
             1 -> "solo"
             2 -> "duo"
             3 -> "trio"
@@ -27,11 +31,12 @@ data class SearchRow(
         }
 
     /**
-     * The team sizes this row's own record offers: its maximum, and nothing above
-     * it. A row with no team size offers none, and the app does not guess one.
+     * The team sizes this row offers. A fixed pair code starts only its own team
+     * size; another row offers its maximum and nothing above it. A row with no
+     * team size offers none, and the app does not guess one.
      */
     val teams: List<TeamSize>
-        get() = when {
+        get() = pair?.let { listOf(it.team) } ?: when {
             teamSize <= 0 -> emptyList()
             teamSize == 1 -> listOf(TeamSize.SOLO)
             teamSize == 2 -> listOf(TeamSize.SOLO, TeamSize.DUO)

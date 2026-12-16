@@ -64,6 +64,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -74,19 +76,32 @@ import java.util.concurrent.atomic.AtomicReference
 /** The app settings. One write per change, then one sentence. */
 abstract class MainViewModelAppSettings(application: Application) : MainViewModelChat(application) {
 
+    // One setting write at a time, so two quick switches cannot overwrite each other.
+    private val settingsWrites = Mutex()
+
     // App settings ----------------------------------------------------------------
 
     fun openSettingsPane(pane: SettingsPane) {
         _state.value = _state.value.copy(settingsPane = pane)
     }
 
-    /** Home's mode button opens the live mode list at once, on the Settings tab. */
-    fun openMode() {
-        // Close any hidden editor or picker first, so the Mode pane is what opens.
+    /** Closes a hidden Fortnite settings editor or picker the normal way. */
+    protected open fun closeHiddenSettingsEditor() {
         if (_state.value.settingsLoaded) {
             runCatching { AppBackend.closeFortniteSettings() }
                 .onFailure { e -> log("The settings editor did not close cleanly: ${e.message}") }
         }
+    }
+
+    /** Home's mode button opens the live mode list at once, on the Settings tab. */
+    fun openMode() {
+        // Close any hidden editor or picker first, so the Mode pane is what opens.
+        closeHiddenSettingsEditor()
+        // A list read or download from before is stale, and no old draft base stays.
+        settingsPickRequest += 1
+        baseSettingsBytes = null
+        baseSettingsSha1 = null
+        settingsSaveUnconfirmed = false
         _state.value = _state.value.copy(
             settingsPane = SettingsPane.MODE,
             settingsLoaded = false,
@@ -150,41 +165,56 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
                 LinkService.stop(getApplication())
             }
         }
-        val sentence = PartyLinkSwitch(settingsStore, control).set(on)
-        settings = settingsStore.read()
-        _state.value = _state.value.copy(appSettings = settings)
-        speak(sentence)
+        viewModelScope.launch {
+            settingsWrites.withLock {
+                val sentence = PartyLinkSwitch(settingsStore, control).set(on)
+                settings = runCatching { settingsStore.read() }.getOrDefault(settings)
+                _state.value = _state.value.copy(appSettings = settings)
+                speak(sentence)
+            }
+        }
     }
 
     /** Save one setting, rebuild the status line in the new wording, and say it. */
     internal fun updateSettings(change: (AppSettings) -> AppSettings, sentence: String) {
-        val before = settings
-        val next = change(before)
-        settings = next
-        _state.value = _state.value.copy(appSettings = next)
         viewModelScope.launch {
-            val saved = withContext(Dispatchers.IO) {
-                runCatching { settingsStore.writeAndConfirm(next) }.getOrDefault(false)
-            }
-            if (!saved) {
-                if (settings == next) {
-                    settings = before
-                    _state.value = _state.value.copy(appSettings = before)
+            settingsWrites.withLock {
+                val before = settings
+                val next = change(before)
+                settings = next
+                _state.value = _state.value.copy(appSettings = next)
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching { settingsStore.writeAndConfirm(next) }.getOrDefault(false)
                 }
-                speak("That setting could not be saved, so it was put back.")
-                return@launch
+                if (!saved) {
+                    // The store rolled its cache back. Read what is really saved so
+                    // two quick changes cannot leave one setting shown as saved.
+                    val restored = withContext(Dispatchers.IO) {
+                        runCatching { settingsStore.read() }.getOrDefault(before)
+                    }
+                    settings = before
+                    if (restored != before) {
+                        settings = restored
+                        _state.value = _state.value.copy(appSettings = restored)
+                        speak("That setting could not be saved.")
+                    } else {
+                        _state.value = _state.value.copy(appSettings = before)
+                        speak("That setting could not be saved, so it was put back.")
+                    }
+                    return@withLock
+                }
+                if (settings != next) return@withLock
+                // The account id was read with the live party. No Keystore read on the UI thread.
+                val account = _state.value.selfAccountId
+                val line = if (partyState.party == null) {
+                    PartyStatusLine.noParty(usual, settings.wording)
+                } else {
+                    PartyStatusLine.text(partyState, account, usual, settings.wording)
+                }
+                StatusCache.save(getApplication(), line, usual)
+                _state.value = _state.value.copy(appSettings = settings, statusLine = line)
+                speak(sentence)
             }
-            if (settings != next) return@launch
-            // The account id was read with the live party. No Keystore read on the UI thread.
-            val account = _state.value.selfAccountId
-            val line = if (partyState.party == null) {
-                PartyStatusLine.noParty(usual, settings.wording)
-            } else {
-                PartyStatusLine.text(partyState, account, usual, settings.wording)
-            }
-            StatusCache.save(getApplication(), line, usual)
-            _state.value = _state.value.copy(appSettings = settings, statusLine = line)
-            speak(sentence)
         }
     }
 

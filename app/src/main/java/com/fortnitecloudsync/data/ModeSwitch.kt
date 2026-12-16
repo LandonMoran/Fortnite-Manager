@@ -283,7 +283,7 @@ class ModeSwitch(
                 return SwitchReport(
                     false,
                     "$modeName allows at most $maximum on a team. " +
-                        "${team.key.replaceFirstChar { it.uppercase() }} needs " +
+                        "${BattleRoyale.teamWord(team)} needs " +
                         "${team.players} players. Nothing was sent.",
                     "code=$code max=$maximum team=${team.key}"
                 )

@@ -51,6 +51,12 @@ internal fun ModeTab(state: AppState, actions: ShellActions) {
     val trimmedQuery = state.searchQuery.trim()
     var searchInFlightFor by remember { mutableStateOf<String?>(null) }
     var searchFinishedFor by remember { mutableStateOf<String?>(null) }
+    // A query change clears the old "finished" answer, so editing away and back
+    // never says no mode matches while the new search has not run yet.
+    LaunchedEffect(trimmedQuery) {
+        searchFinishedFor = null
+        searchInFlightFor = null
+    }
     LaunchedEffect(state.searchBusy, trimmedQuery) {
         if (state.searchBusy) {
             searchInFlightFor = trimmedQuery
