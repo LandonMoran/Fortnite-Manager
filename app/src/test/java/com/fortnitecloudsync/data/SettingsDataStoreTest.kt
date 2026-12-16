@@ -239,6 +239,25 @@ class SettingsDataStoreTest {
     }
 
     @Test
+    fun a_failed_write_is_retried_and_not_lost_after_a_reload() {
+        runBlocking { SettingsDataStore.preload(app) }
+        SettingsDataStore.failNextWritesForTest(1)
+        SettingsDataStore.writeString(app, "app-settings", "wording", "friendly")
+
+        runBlocking { SettingsDataStore.flush() }
+
+        assertEquals("the failed batch is still pending", 0, SettingsDataStore.pendingCountForTest())
+        assertTrue("the retry did not reach DataStore", SettingsDataStore.writeCountForTest() >= 1L)
+        assertTrue(
+            "the failed write was not logged",
+            SessionLog.all().any { it.contains("Saved settings could not be saved.") }
+        )
+        SettingsDataStore.resetForTest()
+        runBlocking { SettingsDataStore.preload(app) }
+        assertEquals("friendly", SettingsDataStore.readString(app, "app-settings", "wording"))
+    }
+
+    @Test
     fun a_damaged_file_with_no_usable_backup_resets_to_defaults_and_says_so() {
         runBlocking { SettingsDataStore.preload(app) }
         SettingsDataStore.writeString(app, "quest_filter", "chosen", "ALL")

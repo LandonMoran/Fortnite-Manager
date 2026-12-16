@@ -132,7 +132,7 @@ class PartyLinkService : Service() {
         SessionLog.add(line)
         PartyLink.fail(line)
         ConnectionLine.notConnected()
-        showNotice(line)
+        showTimeoutNotice(line)
         stopAndClear()
     }
 
@@ -205,7 +205,8 @@ class PartyLinkService : Service() {
                 transport = UrlConnectionTransport(),
                 accessToken = { token },
                 selfAccountId = account,
-                log = { line -> SessionLog.add(line) }
+                log = { line -> SessionLog.add(line) },
+                renewToken = { Session.freshEpicToken() }
             )
             try {
                 val state = reader.state()
@@ -282,6 +283,11 @@ class PartyLinkService : Service() {
         } else {
             inForeground = true
             noticeWord = word
+            // A new link clears the old timeout notice, which is no longer true.
+            runCatching {
+                (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+                    ?.cancel(TIMEOUT_NOTIFICATION_ID)
+            }
         }
     }
 
@@ -332,7 +338,24 @@ class PartyLinkService : Service() {
             }
     }
 
-    private fun buildNotification(line: String): Notification {
+    /**
+     * Show the Android 15 timeout sentence in its own notice. The service is about
+     * to stop and cancel its ongoing notice, so this one is not ongoing and uses a
+     * separate id to stay in the shade after the stop.
+     */
+    private fun showTimeoutNotice(text: String) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return
+        runCatching { manager.notify(TIMEOUT_NOTIFICATION_ID, buildNotification(text, ongoing = false)) }
+            .onFailure { error ->
+                SessionLog.add(
+                    "The timeout notice could not be shown.",
+                    error.message ?: error::class.java.simpleName
+                )
+            }
+    }
+
+    private fun buildNotification(line: String, ongoing: Boolean = true): Notification {
         val open = PendingIntent.getActivity(
             this,
             0,
@@ -345,7 +368,8 @@ class PartyLinkService : Service() {
             .setContentText(line)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(open)
-            .setOngoing(true)
+            .setOngoing(ongoing)
+            .setAutoCancel(!ongoing)
             .setOnlyAlertOnce(true)
             .build()
     }
@@ -357,6 +381,9 @@ class PartyLinkService : Service() {
         const val ACTION_RESUME = "com.fortnitecloudsync.action.PARTY_LINK_RESUME"
 
         private const val NOTIFICATION_ID = 4_102
+
+        /** The Android 15 timeout notice, kept apart so stopping the service keeps it. */
+        private const val TIMEOUT_NOTIFICATION_ID = 4_103
 
         /** The wake lock is held for one read, never longer. */
         private const val WAKE_LOCK_MS = 30_000L

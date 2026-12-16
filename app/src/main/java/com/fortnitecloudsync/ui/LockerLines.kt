@@ -101,6 +101,21 @@ internal fun lockerItemLines(
 }
 
 /**
+ * Every owned template id: the catalogue, the Athena profile, and the cache,
+ * with repeats folded by template id. None of the three reads is complete alone.
+ */
+internal fun lockerOwnedIds(
+    cosmetics: List<CosmeticItem>?,
+    profile: Map<String, ProfileItem>?,
+    cached: List<String>
+): List<String> =
+    (cosmetics?.map { it.templateId }.orEmpty() +
+        profile?.values?.map { it.templateId }.orEmpty() +
+        cached)
+        .filter { it.isNotBlank() }
+        .distinctBy { it.lowercase(java.util.Locale.US) }
+
+/**
  * The rows for a known set of template ids, for example the ids from the cache.
  *
  * Every row carries a name. [lockerItemName] answers the name map, then says the

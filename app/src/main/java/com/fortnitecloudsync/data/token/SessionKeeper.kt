@@ -284,12 +284,19 @@ class SessionKeeper(
         }
         return when (status) {
             200 -> {
-                // First run with a saved session: make the key now, with the token
-                // that just proved good. It is silent, and a failure never ends
-                // the sign-in. The launch check already runs off the UI thread.
+                // First run with a saved session: make the key in the background
+                // with the token that just proved good. Key creation is slow network
+                // work, so the proof must not wait on it. It is silent, and a failure
+                // never ends the sign-in.
                 val account = store.read()?.accountId
-                if (!account.isNullOrBlank() && !device.hasKey(account)) {
-                    device.ensure(token, account)
+                if (!account.isNullOrBlank()) {
+                    val worker = Thread({
+                        runCatching {
+                            if (!device.hasKey(account)) device.ensure(token, account)
+                        }
+                    }, "device-key-create")
+                    worker.isDaemon = true
+                    worker.start()
                 }
                 SignInProof.WORKING
             }

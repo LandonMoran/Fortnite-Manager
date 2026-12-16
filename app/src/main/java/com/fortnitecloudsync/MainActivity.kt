@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import com.fortnitecloudsync.data.token.SignInProof
 import com.fortnitecloudsync.ui.LockerViewModel
 import com.fortnitecloudsync.ui.LoginScreen
 import com.fortnitecloudsync.ui.MainViewModel
+import com.fortnitecloudsync.ui.PartyExtrasViewModel
 import com.fortnitecloudsync.ui.PassesViewModel
 import com.fortnitecloudsync.ui.ProgressViewModel
 import com.fortnitecloudsync.ui.SessionCheckScreen
@@ -138,6 +140,7 @@ class MainActivity : ComponentActivity() {
                         val passesState by passesViewModel.state.collectAsStateWithLifecycle()
                         val spritesViewModel: SpritesViewModel = viewModel()
                         val spritesState by spritesViewModel.state.collectAsStateWithLifecycle()
+                        val partyExtrasViewModel: PartyExtrasViewModel = viewModel()
                         // The tab view models are activity-scoped. A sign-out or a
                         // different account clears every one of them, so no tab can
                         // show the last account's rows.
@@ -147,9 +150,15 @@ class MainActivity : ComponentActivity() {
                             progressViewModel.reset()
                             passesViewModel.reset()
                             spritesViewModel.reset()
+                            partyExtrasViewModel.reset()
                         }
                         var showWebLogin by remember { mutableStateOf(false) }
-                        var quickSwitchDone by remember { mutableStateOf(false) }
+                        var quickSwitchDone by rememberSaveable { mutableStateOf(false) }
+                        // A successful sign-in leaves the browser screen behind, so a
+                        // later sign-out lands on the login screen and shows its message.
+                        LaunchedEffect(state.isAuthenticated) {
+                            if (state.isAuthenticated) showWebLogin = false
+                        }
 
                         // The saved sign-in is proved before any signed-in screen opens.
                         // A saved token that Epic rejects is cleared, and the one
@@ -226,7 +235,13 @@ class MainActivity : ComponentActivity() {
                                     showWebLogin = true
                                 },
                                 isLoading = state.isLoading,
-                                signInError = state.signInError ?: sessionSentence
+                                signInError = state.signInError ?: sessionSentence,
+                                onRetrySavedSignIn = if (state.savedSignInRetry && !state.isLoading) {
+                                    {
+                                        sessionSentence = null
+                                        viewModel.retrySavedSignIn()
+                                    }
+                                } else null
                             )
                         } else if (!check.working) {
                             // Nothing about the account or the party is shown behind a
@@ -243,8 +258,9 @@ class MainActivity : ComponentActivity() {
                                     viewModel.switchUsualMode()
                                 }
                             }
-                            // Back must not close the editor while a settings save is running.
-                            val settingsSaving = state.settingsLoaded && state.isLoading
+                            // Back must not close the editor while a save or file load is running.
+                            val settingsSaving = state.isLoading &&
+                                (state.settingsLoaded || state.settingsPickerOpen)
                             BackHandler(
                                 enabled = (state.settingsLoaded || state.settingsPickerOpen) &&
                                     !settingsSaving

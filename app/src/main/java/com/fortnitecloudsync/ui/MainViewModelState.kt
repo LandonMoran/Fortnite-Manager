@@ -190,6 +190,8 @@ data class AppState(
     val isLoading: Boolean = false,
     /** Why the last sign-in attempt failed, for the sign-in screen to show. */
     val signInError: String? = null,
+    /** True when a saved sign-in exists and the last saved check did not answer. */
+    val savedSignInRetry: Boolean = false,
     val cloudFiles: List<CloudFile> = emptyList(),
     val statusMessages: List<String> = emptyList(),
     val settingsLoaded: Boolean = false,
@@ -254,6 +256,14 @@ data class AppState(
     val chatMessages: List<ChatLine> = emptyList(),
     val chatText: String = "",
     val chatBusy: Boolean = false,
+    /** True while the open chat's messages are being read. */
+    val chatLoading: Boolean = false,
+    /** True once the open chat's messages were read. */
+    val chatLoaded: Boolean = false,
+    /** True when the open chat's messages could not be read. */
+    val chatFailed: Boolean = false,
+    /** The one sentence shown when the open chat could not be read. */
+    val chatFailure: String? = null,
     /** The unread count of the open chat, or null when no record was read. */
     val chatUnread: Int? = null,
 

@@ -12,6 +12,7 @@ import com.fortnitecloudsync.data.PassChoiceLine
 import com.fortnitecloudsync.data.PassesUiState
 import com.fortnitecloudsync.data.ProgressUiState
 import com.fortnitecloudsync.data.QuestLine
+import com.fortnitecloudsync.data.SessionLog
 import com.fortnitecloudsync.data.ShopLine
 import com.fortnitecloudsync.data.ShopUiState
 import com.fortnitecloudsync.eosparties.PartyInfo
@@ -115,6 +116,41 @@ class AccountResetTest {
     }
 
     @Test
+    fun logout_clears_the_old_session_log_and_keeps_only_the_sign_out_lines() {
+        val viewModel = MainViewModel(app)
+        SessionLog.add("Old account secret detail.")
+
+        viewModel.logout()
+
+        val lines = SessionLog.all()
+        assertTrue("the old account log survived sign-out", lines.none { it.contains("Old account secret detail.") })
+        assertTrue("the sign-out line is missing", lines.any { it.contains("Signed out.") })
+    }
+
+    @Test
+    fun party_extras_reset_clears_the_old_friend_list_and_failed_read_flags() {
+        val extras = PartyExtrasViewModel(app)
+        setState(
+            extras,
+            "_state",
+            PartyExtrasState(
+                query = "old friend",
+                loaded = true,
+                failed = false,
+                searched = true,
+                notice = "An old sentence."
+            )
+        )
+
+        extras.reset()
+
+        assertEquals("", extras.state.value.query)
+        assertFalse("the old loaded flag stayed", extras.state.value.loaded)
+        assertFalse("the old searched flag stayed", extras.state.value.searched)
+        assertEquals("", extras.state.value.notice)
+    }
+
+    @Test
     fun every_tab_view_model_reset_clears_its_loaded_rows() {
         val locker = LockerViewModel(app)
         setState(
@@ -205,7 +241,8 @@ class AccountResetTest {
             "shopViewModel",
             "progressViewModel",
             "passesViewModel",
-            "spritesViewModel"
+            "spritesViewModel",
+            "partyExtrasViewModel"
         )) {
             assertTrue("$name is not reset on an account change", activity.contains("$name.reset()"))
         }

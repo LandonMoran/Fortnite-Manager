@@ -60,6 +60,24 @@ class LockerFastReadTest {
     }
 
     @Test
+    fun the_owned_ids_union_the_catalogue_profile_and_cache_without_repeats() {
+        val ids = lockerOwnedIds(
+            listOf(item("AthenaCharacter:Character_A")),
+            mapOf("guid-b" to ProfileItem("AthenaCharacter:Character_B", "guid-b", false, emptyList())),
+            listOf("AthenaCharacter:Character_A", "AthenaCharacter:Character_C")
+        )
+
+        assertEquals(
+            listOf(
+                "AthenaCharacter:Character_A",
+                "AthenaCharacter:Character_B",
+                "AthenaCharacter:Character_C"
+            ),
+            ids
+        )
+    }
+
+    @Test
     fun every_row_from_the_cached_ids_has_a_name_and_no_row_is_blank() {
         val rows = lockerItemLinesFromIds(
             skin,

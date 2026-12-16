@@ -15,6 +15,7 @@
 package com.fortnitecloudsync.data.bridge
 
 import com.fortnitecloud.settings.SettingsCatalog
+import com.fortnitecloud.settings.SettingsGamepad
 import com.fortnitecloud.settings.SettingsView
 import com.fortnitecloud.settings.SettingsValueError
 import com.fortnitecloud.settings.buildBytes
@@ -247,6 +248,31 @@ object SettingsBridge {
         return out
     }
 
+    /**
+     * Give the curved look and turn speed rows their decimal places, so the phone
+     * shows a decimal keyboard and keeps the right precision for float values.
+     */
+    private fun decimalEntry(entry: LinkedHashMap<String, Any?>): LinkedHashMap<String, Any?> {
+        val id = entry["id"] as? String ?: return entry
+        val decimals: Long? = when {
+            id.startsWith("turn/speed:") -> 1L
+            id.startsWith("look/") && entry["kind"] == "text" -> {
+                val key = entry["key"] as? String ?: return entry
+                val option = SettingsGamepad.LOOK_OPTIONS
+                    .firstOrNull { it.part + "." + it.name == key }
+                when (option?.kind) {
+                    "float" -> 4L
+                    "uint" -> 0L
+                    else -> null
+                }
+            }
+            else -> null
+        } ?: return entry
+        val out = LinkedHashMap(entry)
+        out["decimals"] = decimals
+        return out
+    }
+
     /** Every setting as a flat list. Each one remembers its tab and group. */
     private fun entries(view: SettingsView): List<LinkedHashMap<String, Any?>> {
         val specs = SettingsCatalog.specs()
@@ -258,7 +284,7 @@ object SettingsBridge {
                 val heading = group["heading"] as String
                 @Suppress("UNCHECKED_CAST")
                 for (setting in group["settings"] as List<LinkedHashMap<String, Any?>>) {
-                    val entry = numberEntry(LinkedHashMap(setting), specs)
+                    val entry = decimalEntry(numberEntry(LinkedHashMap(setting), specs))
                     entry["tab"] = tabName
                     entry["group"] = heading
                     out.add(entry)

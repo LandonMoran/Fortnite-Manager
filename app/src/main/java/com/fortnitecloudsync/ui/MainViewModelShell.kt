@@ -256,11 +256,10 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     }
                     now = now.copy(fill = chosenFill)
                 }
-                // A privacy write carries the invite permission. It is never
-                // guessed: when the app has not read it, one read is made first,
-                // and an unknown value sends nothing.
+                // A privacy write always carries a fresh invite permission: the
+                // cached value may be stale, and an unknown value sends nothing.
                 val invite = if (privacy != null) {
-                    invitePermission ?: readInvitePermission(account.orEmpty())
+                    readInvitePermission(account.orEmpty())
                 } else {
                     null
                 }
@@ -350,7 +349,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     transport = UrlConnectionTransport(),
                     accessToken = { token },
                     selfAccountId = account,
-                    log = StatusLog::add
+                    log = StatusLog::add,
+                    renewToken = { Session.freshEpicToken() }
                 ).state()
             }.getOrNull() ?: return@repeat
             partyState = state
@@ -425,7 +425,14 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     null
                 } else {
                     runCatching {
-                        ModeSearch(DiscoveryTransport(), token, account).search(query)
+                        try {
+                            ModeSearch(DiscoveryTransport(), token, account).search(query)
+                        } catch (error: com.fortnitecloud.discovery.DiscoveryHttpException) {
+                            if (error.response.status != 401 && error.response.status != 403) throw error
+                            val fresh = Session.freshEpicToken()
+                            if (fresh.isNullOrBlank() || fresh == token) throw error
+                            ModeSearch(DiscoveryTransport(), fresh, account).search(query)
+                        }
                     }.getOrNull()
                 }
             }
@@ -592,7 +599,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             transport = UrlConnectionTransport(),
             accessToken = { token },
             selfAccountId = account.orEmpty(),
-            log = StatusLog::add
+            log = StatusLog::add,
+            renewToken = { Session.freshEpicToken() }
         )
         var last: String? = null
         repeat(4) { attempt ->

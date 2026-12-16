@@ -331,7 +331,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             if (items.isNotEmpty()) cosmetics = items
             freshProfile.getOrNull()?.let { profile = it.toMutableMap() }
 
-            val count = cosmetics?.size ?: cachedItemIds.size
+            val count = lockerOwnedIds(cosmetics, profile, cachedItemIds).size
             val before = _state.value.itemsCount
             val profileFailure = freshProfile.exceptionOrNull()
             val failedStatus = catalogRead.getOrNull()?.failedStatus
@@ -371,7 +371,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun rebuildItems() {
         val kind = openKind() ?: return
-        val owned = cosmetics?.map { it.templateId } ?: cachedItemIds
+        val owned = lockerOwnedIds(cosmetics, profile, cachedItemIds)
         if (owned.isEmpty()) return
         val profileNow = profile
         val query = _state.value.query
@@ -391,7 +391,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun writeCache(account: String) {
-        val ids = cosmetics?.map { it.templateId } ?: cachedItemIds
+        val ids = lockerOwnedIds(cosmetics, profile, cachedItemIds)
         if (ids.isEmpty()) return
         val value = CachedLocker(
             slots = _state.value.slots,
@@ -508,7 +508,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                     openEquipped = equippedName(kind, row),
                     rows = lockerRowLabels(kind, group),
                     styles = _state.value.styles.map { choice ->
-                        choice.copy(selected = choice.tag == tag)
+                        choice.copy(selected = choice.channel == channel && choice.tag == tag)
                     }
                 )
                 writeCache(account)

@@ -11,6 +11,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private class DeviceAnsweringEpic(vararg answers: Pair<Int, String>) : EpicTransport {
     private val queue = answers.toMutableList()
@@ -114,6 +116,10 @@ class DeviceKeySignInTest {
 
         assertEquals(SignInProof.WORKING, keeper.prove())
 
+        // Key creation runs on its own daemon thread, so the proof does not wait for it.
+        val deadline = System.currentTimeMillis() + 3_000
+        while (keys.read() == null && System.currentTimeMillis() < deadline) Thread.sleep(10)
+
         assertEquals("verify, exchanges, then one key create", 4, epic.requests.size)
         assertTrue(epic.requests[0].url.endsWith(SessionKeeper.VERIFY_PATH))
         assertTrue(epic.requests[1].url.endsWith("/account/api/oauth/exchange"))
@@ -121,5 +127,54 @@ class DeviceKeySignInTest {
         assertNotNull("the first-run key is kept", keys.read())
         assertEquals(KEY_SECRET, keys.read()?.secret)
         assertTrue("the key values are never logged", logs.none { it.contains(KEY_SECRET) })
+    }
+
+    @Test
+    fun a_slow_first_run_key_does_not_hold_the_proof() {
+        val store = MemoryTokenStore(
+            SavedTokens(
+                accountId = KEY_ACCOUNT,
+                epicAccessToken = "eg1~old",
+                epicRefreshToken = "rt-1",
+                epicExpiresAtMs = clock + 7_200_000L,
+                epicRefreshExpiresAtMs = clock + 86_400_000L
+            )
+        )
+        val keys = MemoryDeviceKeyStore()
+        val exchangeStarted = CountDownLatch(1)
+        val releaseExchange = CountDownLatch(1)
+        val epic = BlockingKeyEpic(exchangeStarted, releaseExchange)
+        val keeper = keeper(store, keys, epic)
+
+        try {
+            val startedAt = System.nanoTime()
+            assertEquals(SignInProof.WORKING, keeper.prove())
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+            assertTrue("the proof waited for key creation: $elapsedMs ms", elapsedMs < 1_500)
+            assertTrue("the background key did not start", exchangeStarted.await(2, TimeUnit.SECONDS))
+        } finally {
+            releaseExchange.countDown()
+        }
+        val deadline = System.currentTimeMillis() + 2_000
+        while (keys.read() == null && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertNotNull("the background key was not kept", keys.read())
+    }
+}
+
+private class BlockingKeyEpic(
+    private val exchangeStarted: CountDownLatch,
+    private val releaseExchange: CountDownLatch
+) : EpicTransport {
+    override fun send(request: EpicRequest): EpicResponse = when {
+        request.url.endsWith(SessionKeeper.VERIFY_PATH) -> EpicResponse(200, KEY_VERIFIED)
+        request.url.endsWith("/account/api/oauth/exchange") -> {
+            exchangeStarted.countDown()
+            releaseExchange.await(5, TimeUnit.SECONDS)
+            EpicResponse(200, EXCHANGE_OK)
+        }
+        request.url.contains("/oauth/token") -> EpicResponse(200, ANDROID_OK)
+        request.url.endsWith("/account/api/public/account/$KEY_ACCOUNT/deviceAuth") ->
+            EpicResponse(200, KEY_CREATED)
+        else -> EpicResponse(500, "")
     }
 }

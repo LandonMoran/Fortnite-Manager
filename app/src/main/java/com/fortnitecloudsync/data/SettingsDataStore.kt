@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
@@ -85,6 +86,7 @@ object SettingsDataStore {
     private val pending = ArrayList<PendingOp>()
     private var generation = 0L
     private var writeBatches = 0L
+    private var failWritesForTest = 0
 
     private fun key(file: String, name: String) = "$file.$name"
 
@@ -104,6 +106,7 @@ object SettingsDataStore {
         storeDir = null
         pending.clear()
         writeBatches = 0L
+        failWritesForTest = 0
     }
 
     private fun backupFile(context: Context): File =
@@ -374,6 +377,13 @@ object SettingsDataStore {
                 app = currentApp
             }
             try {
+                val injectFailure = synchronized(lock) {
+                    if (failWritesForTest > 0) {
+                        failWritesForTest -= 1
+                        true
+                    } else false
+                }
+                if (injectFailure) throw java.io.IOException("test write failure")
                 dataStore(app).edit { prefs ->
                     for (op in batch) applyOp(prefs, op)
                 }
@@ -382,10 +392,14 @@ object SettingsDataStore {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Keep the unsaved batch at the front, so the next try writes it
+                // before anything newer. The short wait prevents a tight loop.
+                synchronized(lock) { pending.addAll(0, batch) }
                 SessionLog.add(
                     "Saved settings could not be saved.",
                     e.message ?: e::class.java.simpleName
                 )
+                delay(WRITE_RETRY_MS)
             }
         }
     }
@@ -604,8 +618,14 @@ object SettingsDataStore {
 
     internal fun pendingCountForTest(): Int = synchronized(lock) { pending.size }
 
+    internal fun failNextWritesForTest(count: Int) {
+        synchronized(lock) { failWritesForTest = count }
+    }
+
     internal fun writeCountForTest(): Long = synchronized(lock) { writeBatches }
 
     /** The backup file a test can damage or inspect. */
     internal fun backupFileForTest(context: Context): File = backupFile(context)
+
+    private const val WRITE_RETRY_MS = 200L
 }

@@ -113,6 +113,17 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
             // and a blind user is never locked out of the only way in. If the check
             // gives no answer at all, the one line below says so and the button still
             // works.
+            checkSavedSignIn()
+        }
+
+        /** Ask Epic again whether the saved sign-in works, after a silent check. */
+        fun retrySavedSignIn() {
+            if (_state.value.isLoading) return
+            _state.value = _state.value.copy(signInError = null, savedSignInRetry = false)
+            checkSavedSignIn()
+        }
+
+        private fun checkSavedSignIn() {
             viewModelScope.launch {
                 // The store is read before the proof, so "the sign-in never started"
                 // and "the sign-in is gone" are never said with the same words.
@@ -124,11 +135,13 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                     // The check did not answer in time. The saved sign-in is kept, and
                     // the screen says what to do. Nothing here can leave a spinner up.
                     log(SignInWords.NOT_ANSWERED_YET)
+                    val saved = ready && withContext(Dispatchers.IO) { Session.hasSignIn() }
                     if (!_state.value.isAuthenticated) {
                         _state.value = _state.value.copy(
                             isLoading = false,
                             signInLine = SignInWords.NOT_CHECKED,
-                            signInError = SignInWords.NOT_ANSWERED_YET
+                            signInError = SignInWords.NOT_ANSWERED_YET,
+                            savedSignInRetry = saved
                         )
                     }
                     return@launch
@@ -156,14 +169,21 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                         accountId = accountId,
                         accountLabel = label,
                         isLoading = false,
-                        signInLine = signInLine
+                        signInLine = signInLine,
+                        savedSignInRetry = false
                     )
                     log("Signed in with the saved Epic sign-in.")
                     refreshFilesInternal()
                     refreshPartyInternal()
                     prefetchModeNames()
                 } else {
-                    _state.value = _state.value.copy(isLoading = false, signInLine = signInLine)
+                    val canRetry = proof == SignInProof.UNREACHABLE && ready &&
+                        withContext(Dispatchers.IO) { Session.hasSignIn() }
+                    _state.value = _state.value.copy(
+                        isLoading = false,
+                        signInLine = signInLine,
+                        savedSignInRetry = canRetry
+                    )
                     // No saved sign-in says nothing: nothing ended. Only a saved
                     // sign-in that failed gets a sentence, and it says what to do.
                     val sentence = when (proof) {

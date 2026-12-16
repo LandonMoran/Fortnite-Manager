@@ -11,6 +11,7 @@ import com.fortnitecloudsync.data.ShopPurchaseLine
 import com.fortnitecloudsync.data.ShopUiState
 import com.fortnitecloudsync.data.ShopView
 import com.fortnitecloudsync.data.ShopWording
+import com.fortnitecloudsync.data.afterCatalogFailure
 import com.fortnitecloudsync.data.afterHistoryFailure
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.locker.ConnectToken
@@ -129,13 +130,18 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 // The balance and the purchase counts come from the same read.
                 readHistory(account)
             } catch (e: ShopException) {
-                // A failed read is said as failed. It is never drawn as a part with
-                // no offers, because that would be a fact about today's shop the
-                // app did not read.
-                _state.value = _state.value.copy(busy = false, loadFailed = true)
+                // A failed read keeps no old offers and no open offer, so nothing
+                // stale can be opened or bought. It is said as failed, never as empty.
+                guard.cancel()
+                catalog = ShopCatalog.EMPTY
+                ownedRead = false
+                _state.value = _state.value.afterCatalogFailure()
                 speak(e.speakable)
             } catch (e: Exception) {
-                _state.value = _state.value.copy(busy = false, loadFailed = true)
+                guard.cancel()
+                catalog = ShopCatalog.EMPTY
+                ownedRead = false
+                _state.value = _state.value.afterCatalogFailure()
                 speak("The item shop could not be read. Check your connection, then refresh the shop.")
             }
         }

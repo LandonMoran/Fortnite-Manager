@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fortnitecloudsync.data.ConnectionLine
 import com.fortnitecloudsync.data.Fill
+import com.fortnitecloudsync.data.FillSwitch
 import com.fortnitecloudsync.data.HomeLines
 import com.fortnitecloudsync.data.ProgressActions
 import com.fortnitecloudsync.data.ProgressUiState
@@ -107,7 +108,7 @@ internal fun HomeTab(
             )
         }
 
-        if (state.partyId.isNotBlank()) {
+        if (state.partyId.isNotBlank() && FillSwitch.visible(state.partyTeam)) {
             item {
                 FillSwitchRow(
                     fill = state.partyFill,

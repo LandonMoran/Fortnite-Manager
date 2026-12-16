@@ -19,7 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -216,25 +218,42 @@ fun ShellScreen(
     // A tab that opens says one line: its state, then the status line if he asked
     // for it. It does not say the tab's name a second time: the tab control he
     // just picked already said the plain name, the role and the selected state.
-    LaunchedEffect(state.shell.tab, playMode) {
+    LaunchedEffect(state.shell.tab) {
         // A tab he cannot use says why, in one full sentence, and says nothing else.
         val why = TabSpeech.unusable(state.shell.tab, playMode)
-        val line = why ?: TabSpeech.announcement(
-            tab = state.shell.tab,
-            presence = presence,
-            locker = locker,
-            shop = shop,
-            partyPlayers = if (state.partyLoaded) state.partyMembers.size else null,
-            // A leader the record did not name is said as not known, never as
-            // "you are not the leader".
-            isLeader = if (state.partyLoaded && state.leaderKnown) state.isLeader else null,
-            sprites = sprites,
-            statusLine = state.statusLine.takeIf {
-                state.appSettings.announceStatusOnOpen && it.isNotBlank()
-            },
-            mode = playMode
-        )
-        if (line.isNotBlank()) view.announceForAccessibility(line)
+        if (why != null) {
+            view.announceForAccessibility(why)
+        } else {
+            val line = TabSpeech.announcement(
+                tab = state.shell.tab,
+                presence = presence,
+                locker = locker,
+                shop = shop,
+                partyPlayers = if (state.partyLoaded) state.partyMembers.size else null,
+                // A leader the record did not name is said as not known, never as
+                // "you are not the leader".
+                isLeader = if (state.partyLoaded && state.leaderKnown) state.isLeader else null,
+                sprites = sprites,
+                statusLine = state.statusLine.takeIf {
+                    state.appSettings.announceStatusOnOpen && it.isNotBlank()
+                },
+                mode = playMode
+            )
+            if (line.isNotBlank()) view.announceForAccessibility(line)
+        }
+    }
+    // A live mode change can make Sprites unusable while it is open. Announce
+    // only that change; never repeat the current tab and status line.
+    var lastMode by remember { mutableStateOf(playMode) }
+    LaunchedEffect(playMode) {
+        if (playMode != lastMode) {
+            lastMode = playMode
+            if (state.shell.tab == ShellTab.SPRITES) {
+                TabSpeech.unusable(state.shell.tab, playMode)?.let { why ->
+                    view.announceForAccessibility(why)
+                }
+            }
+        }
     }
     // And every result, refusal or failure is said once.
     LaunchedEffect(state.noticeId) {
