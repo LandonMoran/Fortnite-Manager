@@ -99,7 +99,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
     }
 
     fun openWhisper(friend: Friend) {
-        openChat(ChatTarget(friend.displayName, null, friend.accountId), partyChat = false)
+        openChat(whisperTarget(friend), partyChat = false)
     }
 
     fun closeChat() {
@@ -166,8 +166,12 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
 
     internal fun chatLines(messages: List<ChatMessage>, self: String): List<ChatLine> {
         val names = buildMap {
-            putAll(_state.value.friends.associate { it.accountId to it.displayName })
-            putAll(_state.value.partyMembers.associate { it.accountId to it.name })
+            _state.value.friends.forEach { friend ->
+                friend.displayName.trim().takeIf { it.isNotEmpty() }?.let { put(friend.accountId, it) }
+            }
+            _state.value.partyMembers.forEach { member ->
+                member.name.trim().takeIf { it.isNotEmpty() }?.let { put(member.accountId, it) }
+            }
         }
         return messages.mapIndexed { index, message ->
             ChatLine(
@@ -227,6 +231,9 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                             tools.chat.send(existing, listOf(friendId), text)
                         } else {
                             Whisper(tools.api, tools.keys, self).send(friendId, text)
+                            // The whisper started the conversation. Forget the
+                            // empty lookup before openChat reads it again.
+                            tools.chat.clearDirectConversationMiss(friendId)
                         }
                     }
                 }
@@ -251,6 +258,10 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             "Chat could not be reached. Check your connection, then try again."
     }
 }
+
+/** The chat target for a direct message, named with the friend row's fallback. */
+internal fun whisperTarget(friend: Friend): ChatTarget =
+    ChatTarget(friendName(friend), null, friend.accountId)
 
 /**
  * Why a message cannot be sent: no open chat, no text, no party chat, or nobody

@@ -80,6 +80,16 @@ class EpicChat(
         return id
     }
 
+    /**
+     * Forget that a friend had no direct conversation yet, after a whisper
+     * started one. The next lookup sends a real read, so the opened chat is not
+     * the cached empty answer.
+     */
+    fun clearDirectConversationMiss(friendId: String) {
+        noDirectConversation.remove(friendId)
+        cache.remove("/users/$selfAccountId/conversations/dm/$friendId")
+    }
+
     // Oldest first, as FA11y sorts them.
     fun messages(conversationId: String, conversationType: String = "dm"): List<ChatMessage> {
         val data = read("/conversations/$conversationId/messages?requestingAccountId=$selfAccountId")

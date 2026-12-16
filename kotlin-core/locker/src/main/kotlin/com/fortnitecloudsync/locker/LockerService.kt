@@ -192,8 +192,8 @@ class LockerService(private val api: LockerApi) {
      *
      * The service replaces a whole schema, so a preset that carries one slot must
      * not delete the six other body slots. The list starts from the slots read
-     * now, and each preset slot replaces the slot with the same `slotTemplate`.
-     * A slot the preset does not carry stays as it is.
+     * now, and each preset slot replaces the slot that names the same slot. A slot
+     * the preset does not carry stays as it is.
      */
     fun applyPreset(preset: LockerPreset, accountHasItems: Boolean = false): LockerGroup {
         // A preset read that came back with no item would put an empty loadout
@@ -210,22 +210,25 @@ class LockerService(private val api: LockerApi) {
         val slots = merged(current.slotsFor(kind), preset.slots)
         writeSchema(kind.schema, slots, current.shuffle(kind.schema))
         val after = group()
-        // Every slot the preset carries must be the slot Epic holds now.
+        // Every slot the preset carries must be the slot Epic holds now. The live
+        // service may answer with the prefixed slot name, so compare by slot.
         val kept = preset.slots.all { want ->
             after.slotsFor(kind).any { got ->
-                got.slotTemplate == want.slotTemplate && got.equippedItemId == want.equippedItemId
+                LockerGroup.sameSlot(got.slotTemplate, want.slotTemplate) &&
+                    got.equippedItemId == want.equippedItemId
             }
         }
         if (!kept) throw LockerException.fromMessage(null, SAVE_NOT_KEPT)
         return after
     }
 
-    /** The current slots with each preset slot put in by its template. */
+    /** The current slots with each preset slot put in by its slot name. */
     private fun merged(current: List<LockerSlot>, preset: List<LockerSlot>): List<LockerSlot> {
         val slots = current.toMutableList()
         for (slot in preset) {
-            val at = slots.indexOfFirst { it.slotTemplate == slot.slotTemplate }
-            if (at >= 0) slots[at] = slot else slots.add(slot)
+            val at = slots.indexOfFirst { LockerGroup.sameSlot(it.slotTemplate, slot.slotTemplate) }
+            // Keep the live slot name, so the write does not add a second slot.
+            if (at >= 0) slots[at] = slot.copy(slotTemplate = slots[at].slotTemplate) else slots.add(slot)
         }
         return slots
     }

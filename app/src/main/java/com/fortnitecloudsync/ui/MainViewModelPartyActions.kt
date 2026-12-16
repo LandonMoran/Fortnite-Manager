@@ -134,16 +134,10 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
                     InvitePartyMember(api).invite(friend.accountId)
                 }
                 // 409 proves an invite is already waiting, so say that, not "invited".
-                speak(
-                    if (response.status == 409) {
-                        "An invite to ${friend.displayName} was already waiting."
-                    } else {
-                        "You invited ${friend.displayName}."
-                    }
-                )
+                speak(inviteResultLine(friend, response.status))
                 refreshPartyInternal()
             } catch (e: PartyException) {
-                speak(inviteSentence(e, friend.displayName))
+                speak(inviteSentence(e, friendName(friend)))
             } catch (e: Exception) {
                 speak("The invite was not sent. Check your connection, then try again.")
             }
@@ -161,5 +155,15 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
         error.errorCode?.contains("invite_already_exists") == true ->
             "An invite to $name was already waiting."
         else -> error.speakable
+    }
+}
+
+/** What is said after an invite is accepted, or refused as already waiting. */
+internal fun inviteResultLine(friend: Friend, status: Int): String {
+    val name = friendName(friend)
+    return if (status == 409) {
+        "An invite to $name was already waiting."
+    } else {
+        "You invited $name."
     }
 }
