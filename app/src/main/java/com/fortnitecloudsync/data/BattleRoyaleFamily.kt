@@ -39,7 +39,7 @@ data class BattleRoyalePair internal constructor(
     /** The name the party record gives this mode: `Battle Royale`, `Zero Build`, `Reload` or `Blitz Royale`. */
     val modeName: String get() = BattleRoyale.modeName(game, mode)
 
-    /** The word on the row: `Solo`, `Duo`, `Trio`, `Square` or `Six Stack`. */
+    /** The word on the row: `Solo`, `Duo`, `Trio`, `Squad` or `Six Stack`. */
     val label: String get() = BattleRoyale.teamWord(team)
 
     /**
