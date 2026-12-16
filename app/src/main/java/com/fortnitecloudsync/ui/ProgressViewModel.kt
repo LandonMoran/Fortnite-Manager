@@ -49,7 +49,9 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
     private val text = QuestTextApi(
         transport,
         log = StatusLog::add,
-        store = FileQuestTextStore(File(getApplication<Application>().filesDir, "quest-text.json"))
+        logDetail = StatusLog::detail,
+        store = FileQuestTextStore(File(getApplication<Application>().filesDir, "quest-text.json")),
+        batchPauseMs = QuestTextApi.DEFAULT_BATCH_PAUSE_MS
     )
     private var progress: AthenaProgress? = null
 
@@ -152,9 +154,12 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
 
     /** Read the words for one row, once. */
     fun questText(templateId: String) {
-        if (text.cached(templateId) != null) return
         val source = progress ?: return
         viewModelScope.launch {
+            val known = withContext(Dispatchers.IO) {
+                text.cached(templateId) != null
+            }
+            if (known) return@launch
             withContext(Dispatchers.IO) { text.fetch(templateId) }
             _state.value = _state.value.copy(quests = lines(source))
         }

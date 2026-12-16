@@ -90,7 +90,9 @@ class PassesViewModel(
     private val text = QuestTextApi(
         transport,
         log = StatusLog::add,
-        store = FileQuestTextStore(File(application.filesDir, "quest-text.json"))
+        logDetail = StatusLog::detail,
+        store = FileQuestTextStore(File(application.filesDir, "quest-text.json")),
+        batchPauseMs = QuestTextApi.DEFAULT_BATCH_PAUSE_MS
     )
     private val xpService = SeasonXpApi(transport)
     private val filterStore = QuestFilterStore(application)
@@ -381,7 +383,9 @@ class PassesViewModel(
             }
         }
         // The rows have text when the list or the fallback read any of it.
-        textLoaded = ok || ownedText()
+        // A fallback stopped by the service's limit keeps trying on the next tick.
+        val ownedTextNow = ownedText()
+        textLoaded = ok || (ownedTextNow && !text.isRateLimited())
         textFailed = !textLoaded
     }
 
