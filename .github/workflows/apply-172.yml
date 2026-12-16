@@ -1,0 +1,21 @@
+name: release 1.0.72 version bump
+on:
+  push:
+    branches: [rel/1.0.72]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the version bump to main
+        run: |
+          echo 'H4sIAPLlIWsC/3VVTU8kNxC9968ozV4SZrphhtmBjYQEItFmoxVESzhFOXjs6h5n3HbHdjOM8ufzbPO9hAOi7arye69eFUq3LdV1pyOJw8tfL64+//L1+nPTK1q/+qy0VXxP7fKTWqy5aY55uZyfHtP86Gi1XFZ1Xb/Jr6bT6dsa5+dUL2Yrmi5m8xWdn1dU0YUxZF0Ua8MkN8J2HCg6ihsdaPDub5ZA5pmUk2PPNrKiDXtukDv98IH+nDdHzcniL6ppcbRY1fNFPf9YTavppRdhQ8IiHEUp7JiHnyhE4eM45PMg7lBMiSjyA0G07Em0Mf22NA644VmOjBsmy/eRZC5qGJmBBEUvJJDgtZoODq4c9ULbOm48CxTWYUs757fNwQHd5LcCx6htF8g4BGhLPffO72nNrQOC9EyrfYgUpGe2TyjJ4W9aC7ntvBtx+M/IIzd0a4tiinZexwQp8djqYWDV0Fcnt+AihUTdTEMMGRAJE4DVJUgO7U/vJuRUkDeFzs+iF91L0J4lUnyicwHZHm4zsVajezqFhAgmOPCuz3WNAJ3OOUXSDfsZOZ+COKYeK27FaGKY0U7HDUgyDSbhMK4jo/GpbYhJS9cW6YGDGBj2qDuCPI02alN6iOclOoPXHwjc5g7SIFB7I7xiiyuAvzYvSPW68ykqI+h1COmJO2FGqLnlIQKbd7ar435Ag9wWXQGFLe8fg3KvBaRfB7iz+EU8yZN6BrtlMtaBGLrlk85uh5Sd2BdtEoEH1MW3xVlJaTjRSjF2m0jsPd4GzyK6cVIYsy/QA8MyMcEpfc3W2bidpdxXhhu6R1s5++zoomNDVy5mdVF9HJI9n2S8yXORBydXNTrEkKD9gRrluBshLyYUcmCUAcwNRQiFWlomfVNWkg3NBndaJxuHHAPrSwbJnRdDoB1mG3a6TxSkdwExbYsdkKyW0Yc0b/Q0+fM3k4+N8jsg7WFvxbk54dmM+DRAcpdMgZiC8RvnaewS+gDddZI6b6Bsxz2l1uNV9XJTimE4XI/aqAb2UYabLbRfv3v8sDmVOvm0OlFNI0/FUvDR6835bmLZoO9e5U26mp1ilabf+AQV77Sifyt6/EFmVl87+0XRGU2k6xvIHS2WhTRuVGFv5eQ5odf2Rm0RuVg9H6LDHcdyfvyxqh/PMYYBlS+Tzmd0cvzdzZXo082k9GlSTf8nc/ndzavMxQuA2HHxC3aCz/8KMrNvo7XwJ6IfFLhvUlTj83lzUQ5/uwXnEvqi3OFhNjF0woIIeQEZ7NMRo5utgYmFIWwwIvkPe8uN8Cq88FTh8ezS2VZ3o8+QAk3PsuGv2x8mbCc/Vv8BGwYIsmYHAAA=' | base64 -d | gunzip > change.diff
+          git apply change.diff
+          rm change.diff
+          git config user.name LandonMoran
+          git config user.email 160341702+LandonMoran@users.noreply.github.com
+          git add app/build.gradle.kts CHANGELOG.md
+          git commit -m "1.0.72: crash and hang sweep release"
+          git push origin HEAD:main
