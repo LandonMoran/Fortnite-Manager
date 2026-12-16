@@ -91,8 +91,12 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
     internal val traceFile: File by lazy { File(getApplication<Application>().cacheDir, "epic-token-trace.log") }
 
     // The last party read, kept so the status line can be rebuilt after a change.
+    // The read-back runs on a worker thread, so this field must be visible across threads.
+    @Volatile
     internal var partyState: PartyState = PartyState.NONE
+    @Volatile
     internal var invitePermission: InvitePermission? = null
+    @Volatile
     internal var usual = UsualMode()
     internal var noticeSeq = 0L
     internal val settingsStore: AppSettingsStore = DataStoreAppSettingsStore(application)

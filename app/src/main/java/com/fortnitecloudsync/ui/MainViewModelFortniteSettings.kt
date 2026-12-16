@@ -367,22 +367,26 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 listFiles = { cloudRepository.listFiles(filterRestricted = true) },
                 beforeUpload = {
                     // The file that is about to be replaced is kept before the upload, so a
-                    // failed save still leaves him the file he had.
+                    // failed save still leaves him the file he had. The backup is disk work,
+                    // so it runs off the UI thread.
                     if (base != null) {
-                        val store = com.fortnitecloudsync.data.SettingsBackupStore(
-                            File(context.filesDir, com.fortnitecloudsync.data.SettingsBackupStore.FOLDER)
-                        )
-                        runCatching {
-                            store.save(
-                                base,
-                                baseSettingsSha1
-                                    ?: com.fortnitecloudsync.data.SettingsSaveGuard.sha1(base)
+                        val saved = withContext(Dispatchers.IO) {
+                            val store = com.fortnitecloudsync.data.SettingsBackupStore(
+                                File(context.filesDir, com.fortnitecloudsync.data.SettingsBackupStore.FOLDER)
                             )
-                        }
-                            .onSuccess {
-                                log("Your previous settings are backed up at: ${it.absolutePath}")
+                            runCatching {
+                                store.save(
+                                    base,
+                                    baseSettingsSha1
+                                        ?: com.fortnitecloudsync.data.SettingsSaveGuard.sha1(base)
+                                )
                             }
-                            .onFailure { e -> log("The backup was not written: ${e.message}") }
+                        }
+                        saved.onSuccess {
+                            log("Your previous settings are backed up at: ${it.absolutePath}")
+                        }.onFailure { e ->
+                            log("The backup was not written: ${e.message}")
+                        }
                     }
                 },
                 buildBytes = { withContext(Dispatchers.IO) { AppBackend.buildFortniteSettingsFile() } },
@@ -401,10 +405,12 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             val bytes = outcome.bytes ?: return@launchWithLoading
             // The game's own copy, so it does not download the old file again. On Android
             // that folder does not exist, and then this does nothing and says nothing.
-            com.fortnitecloudsync.data.SettingsLocalCache.update(
-                Session.accountId().orEmpty(),
-                bytes
-            )
+            withContext(Dispatchers.IO) {
+                com.fortnitecloudsync.data.SettingsLocalCache.update(
+                    Session.accountId().orEmpty(),
+                    bytes
+                )
+            }
             // The save is proved, so the close must not warn about unsaved changes.
             closeSettingsEditor(afterSave = true)
             refreshFilesInternal()
@@ -413,16 +419,24 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
 
     /** Say where his newest backup is, when he asks. */
     fun sayLatestBackup(context: Context) {
-        val store = com.fortnitecloudsync.data.SettingsBackupStore(
-            File(context.filesDir, com.fortnitecloudsync.data.SettingsBackupStore.FOLDER)
-        )
-        val latest = store.latest()
-        if (latest == null) {
-            speak(com.fortnitecloudsync.data.SettingsEditorWords.NO_BACKUP)
-            log("There is no settings backup yet. A backup is kept before every save.")
-            return
+        viewModelScope.launch {
+            val store = com.fortnitecloudsync.data.SettingsBackupStore(
+                File(context.filesDir, com.fortnitecloudsync.data.SettingsBackupStore.FOLDER)
+            )
+            val latest = try {
+                withContext(Dispatchers.IO) { store.latest() }
+            } catch (e: Exception) {
+                log("The newest settings backup could not be read: ${e.message ?: "unknown error"}")
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.backupAt("none"))
+                return@launch
+            }
+            if (latest == null) {
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.NO_BACKUP)
+                log("There is no settings backup yet. A backup is kept before every save.")
+                return@launch
+            }
+            speak(com.fortnitecloudsync.data.SettingsEditorWords.backupAt(latest.name))
+            log("The newest settings backup is at: ${latest.absolutePath}")
         }
-        speak(com.fortnitecloudsync.data.SettingsEditorWords.backupAt(latest.name))
-        log("The newest settings backup is at: ${latest.absolutePath}")
     }
 }

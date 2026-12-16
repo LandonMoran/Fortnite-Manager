@@ -280,8 +280,10 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            items(state.rows.indices.toList(), key = { "row-" + it }) { index ->
-                val label = state.rows[index]
+            itemsIndexed(
+                state.rows,
+                key = { position, label -> "row-$position-$label" }
+            ) { index, label ->
                 val selected = state.row == index
                 val modifier = Modifier
                     .fillMaxWidth()

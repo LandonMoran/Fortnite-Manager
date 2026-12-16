@@ -257,7 +257,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(tabs, key = { it.name }) { tab ->
+                    itemsIndexed(tabs, key = { index, tab -> "tab-$index-" + tab.name }) { _, tab ->
                         FilterChip(
                             selected = tab.name == activeTab?.name,
                             onClick = { chosenTab = tab.name },
@@ -287,11 +287,13 @@ fun SettingsScreen(
                             )
                         }
                     } else {
-                        tab.groups.forEach { group ->
-                            item(key = "heading-${group.heading}") {
+                        tab.groups.forEachIndexed { groupIndex, group ->
+                            item(key = "heading-$groupIndex-${group.heading}") {
                                 SectionHeading(group.heading)
                             }
-                            items(group.settings, key = { "${group.heading}/${it.id}" }) { setting ->
+                            itemsIndexed(group.settings, key = { index, setting ->
+                                "setting-$groupIndex-$index-${group.heading}/${setting.id}"
+                            }) { _, setting ->
                                 SettingRow(setting = setting) { editing = setting }
                             }
                         }
@@ -405,7 +407,7 @@ private fun SettingsFilePicker(
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(rows, key = { it.name }) { row ->
+                    itemsIndexed(rows, key = { index, row -> "file-$index-" + row.name }) { _, row ->
                         Surface(
                             onClick = { onPickFile(row.name) },
                             color = MaterialTheme.colorScheme.surfaceVariant,

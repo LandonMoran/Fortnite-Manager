@@ -15,15 +15,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.fortnitecloudsync.data.CrashTrace
 import com.fortnitecloudsync.data.SessionLog
 
 /**
@@ -41,6 +44,10 @@ internal fun LogScreen(onBack: () -> Unit) {
     // The log is read as a changing value, not as one snapshot: a line written
     // after this screen opened must be drawn and copied like every other line.
     val lines by SessionLog.lines.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // The saved crash trace stays on disk until this screen opens, so a crash
+    // that repeats before the screen is reachable is shown again next launch.
+    LaunchedEffect(Unit) { CrashTrace.acknowledge(context) }
 
     Column(
         modifier = Modifier

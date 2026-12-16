@@ -80,5 +80,6 @@ internal fun shellActions(
  * and nothing else, so it says only the mode's short line.
  */
 private fun MainViewModel.speakRanked(game: String, mode: BattleRoyaleMode) {
-    speak(BattleRoyale.flipRanked(BattleRoyale.rowsFor(game, mode).first()))
+    val row = BattleRoyale.rowsFor(game, mode).firstOrNull() ?: return
+    speak(BattleRoyale.flipRanked(row))
 }

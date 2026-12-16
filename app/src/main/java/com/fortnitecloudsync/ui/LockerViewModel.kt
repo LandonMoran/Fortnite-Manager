@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fortnitecloudsync.data.LockerSlotLine
 import com.fortnitecloudsync.data.LockerUiState
+import com.fortnitecloudsync.data.SessionLog
 import com.fortnitecloudsync.locker.AthenaProfile
 import com.fortnitecloudsync.locker.CosmeticItem
 import com.fortnitecloudsync.locker.CosmeticNames
@@ -54,8 +55,22 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         CosmeticNames.useLoader {
             application.assets.open(NAME_ASSET)
         }
+        // The name map is large. Read it once on IO, so the first tap on a
+        // cosmetic never reads the asset on the UI thread.
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                CosmeticNames.knownNames
+            } catch (e: Exception) {
+                SessionLog.add(
+                    "Locker item names could not be loaded.",
+                    e.message ?: e::class.java.simpleName
+                )
+            }
+        }
     }
 
+    private var loading = false
+    private var rebuildSeq = 0L
     private var group: LockerGroup = LockerGroup.EMPTY
     private var presets: List<LockerPreset> = emptyList()
 
@@ -77,25 +92,34 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     // Reading -----------------------------------------------------------------
 
     fun load() {
-        if (_state.value.loaded || _state.value.busy) return
-        val account = access.accountId()
-        if (account == null) {
-            speak("Sign in to Epic, then open the Locker tab.")
-            return
+        if (_state.value.loaded || _state.value.busy || loading) return
+        loading = true
+        viewModelScope.launch {
+            val account = withContext(Dispatchers.IO) { access.accountId() }
+            if (account == null) {
+                loading = false
+                speak("Sign in to Epic, then open the Locker tab.")
+                return@launch
+            }
+            // The cache is read off the UI thread: the tab opens at once, with the
+            // names it already knows, and the main thread never waits on disk.
+            val cached = withContext(Dispatchers.IO) { cache.read(account) }
+            if (cached != null) {
+                val rows = withContext(Dispatchers.IO) {
+                    cached.slots.ifEmpty { slotLines() }
+                }
+                cachedItemIds = cached.itemIds
+                _state.value = _state.value.copy(
+                    loaded = true,
+                    slots = rows,
+                    presets = cached.presets,
+                    itemsCount = cached.itemIds.size
+                )
+                speak(LockerWords.FROM_CACHE)
+            }
+            loading = false
+            readSlots(quiet = cached != null)
         }
-        // The cache first: the tab opens at once, with the names it already knows.
-        val cached = cache.read(account)
-        if (cached != null) {
-            cachedItemIds = cached.itemIds
-            _state.value = _state.value.copy(
-                loaded = true,
-                slots = cached.slots.ifEmpty { slotLines() },
-                presets = cached.presets,
-                itemsCount = cached.itemIds.size
-            )
-            speak(LockerWords.FROM_CACHE)
-        }
-        readSlots(quiet = cached != null)
     }
 
     /**
@@ -105,15 +129,16 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     fun refresh() = readSlots(quiet = false)
 
     private fun readSlots(quiet: Boolean) {
-        if (_state.value.busy) return
-        val account = access.accountId()
-        if (account == null) {
-            speak("Sign in to Epic, then open the Locker tab.")
-            return
-        }
+        if (_state.value.busy || loading) return
         _state.value = _state.value.copy(busy = true)
         if (!quiet) speak(LockerWords.SLOTS_STARTED)
         viewModelScope.launch {
+            val account = withContext(Dispatchers.IO) { access.accountId() }
+            if (account == null) {
+                _state.value = _state.value.copy(busy = false)
+                speak("Sign in to Epic, then open the Locker tab.")
+                return@launch
+            }
             val bearer = withContext(Dispatchers.IO) { access.token() }
             if (bearer == null) {
                 _state.value = _state.value.copy(busy = false)
@@ -136,9 +161,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             val freshPresets = withContext(Dispatchers.IO) { runCatching { service.presetGroups() } }
             val newGroup = freshGroup.getOrThrow()
             val groups = freshPresets.getOrElse { emptyList() }
-            val newSlots = lockerSlotLines(newGroup)
+            val newSlots = withContext(Dispatchers.IO) { lockerSlotLines(newGroup) }
             val newPresets = groups.flatMap { it.presets }
-            val newPresetLines = lockerPresetLines(newPresets)
+            val newPresetLines = withContext(Dispatchers.IO) { lockerPresetLines(newPresets) }
             val changed = newSlots != _state.value.slots || newPresetLines != _state.value.presets
             group = newGroup
             presets = newPresets
@@ -149,7 +174,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 slots = newSlots,
                 presets = newPresetLines
             )
-            writeCache()
+            writeCache(account)
             if (freshPresets.isSuccess) {
                 // An automatic read says nothing when nothing changed.
                 if (!quiet || changed) speak(presetSpeech(groups))
@@ -196,11 +221,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             styles = emptyList()
         )
         // The cached rows are drawn before the read starts, so the slot is never
-        // an empty screen.
+        // an empty screen. The rows are built off the UI thread.
         if (cachedItemIds.isNotEmpty() && cosmetics == null) {
-            _state.value = _state.value.copy(
-                items = lockerItemLinesFromIds(kind, cachedItemIds, profile, "")
-            )
+            rebuildItems()
         }
         ensureSlotItems(kind)
     }
@@ -244,14 +267,15 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             rebuildItems()
             return
         }
-        val account = access.accountId() ?: run {
-            // A press that ends with no word is a dead end. Say why it stopped.
-            speak(LockerWords.NOT_SIGNED_IN)
-            return
-        }
-        _state.value = _state.value.copy(itemsBusy = true, itemsFailed = false)
-        speak(LockerWords.ITEMS_STARTED)
         viewModelScope.launch {
+            val account = withContext(Dispatchers.IO) { access.accountId() }
+            if (account == null) {
+                // A press that ends with no word is a dead end. Say why it stopped.
+                speak(LockerWords.NOT_SIGNED_IN)
+                return@launch
+            }
+            _state.value = _state.value.copy(itemsBusy = true, itemsFailed = false)
+            speak(LockerWords.ITEMS_STARTED)
             val bearer = withContext(Dispatchers.IO) { access.token() }
             if (bearer == null) {
                 // The read started with a spoken line, so it must not stop in
@@ -284,7 +308,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 itemsFailed = failedStatus != null
             )
             rebuildItems()
-            writeCache()
+            writeCache(account)
+            val catalog = catalogRead.getOrNull()
             when {
                 // Nothing arrived at all: say Epic's status, not that it worked.
                 failedStatus != null && count == 0 ->
@@ -292,8 +317,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 failedStatus != null -> speak(LockerWords.PAGE_FAILED)
                 !catalogRead.isSuccess ->
                     speak(LockerWords.readFailed(statusOf(catalogRead.exceptionOrNull()), "your items"))
-                catalogRead.getOrNull()?.notice?.isNotBlank() == true ->
-                    speak(catalogRead.getOrNull()!!.notice)
+                catalog?.notice?.isNotBlank() == true -> speak(catalog.notice)
                 // A new count is said once. An unchanged one says nothing.
                 count != before -> speak(LockerWords.itemsLoaded(count))
             }
@@ -314,24 +338,34 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val kind = openKind() ?: return
         val owned = cosmetics?.map { it.templateId } ?: cachedItemIds
         if (owned.isEmpty()) return
-        _state.value = _state.value.copy(
-            items = lockerItemLinesFromIds(kind, owned, profile, _state.value.query),
-            archivedCount = lockerArchivedCount(profile)
-        )
+        val profileNow = profile
+        val query = _state.value.query
+        rebuildSeq += 1
+        val seq = rebuildSeq
+        viewModelScope.launch {
+            val built = withContext(Dispatchers.IO) {
+                lockerItemLinesFromIds(kind, owned, profileNow, query) to
+                    lockerArchivedCount(profileNow)
+            }
+            if (seq != rebuildSeq) return@launch
+            _state.value = _state.value.copy(
+                items = built.first,
+                archivedCount = built.second
+            )
+        }
     }
 
-    private fun writeCache() {
-        val account = access.accountId() ?: return
+    private fun writeCache(account: String) {
         val ids = cosmetics?.map { it.templateId } ?: cachedItemIds
         if (ids.isEmpty()) return
-        cache.write(
-            account,
-            CachedLocker(
-                slots = _state.value.slots,
-                presets = _state.value.presets,
-                itemIds = ids
-            )
+        val value = CachedLocker(
+            slots = _state.value.slots,
+            presets = _state.value.presets,
+            itemIds = ids
         )
+        viewModelScope.launch(Dispatchers.IO) {
+            cache.write(account, value)
+        }
     }
 
     // Writing -----------------------------------------------------------------
@@ -340,10 +374,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     fun equip(templateId: String) {
         val kind = openKind() ?: return
         val row = _state.value.row
-        val account = access.accountId() ?: return
-        val name = lockerItemName(templateId)
-        speak("Equipping $name now.")
         viewModelScope.launch {
+            val account = withContext(Dispatchers.IO) { access.accountId() } ?: return@launch
+            val name = withContext(Dispatchers.IO) { lockerItemName(templateId) }
+            speak("Equipping $name now.")
             val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
             try {
                 val updated = withContext(Dispatchers.IO) {
@@ -351,16 +385,21 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                         .equip(kind, row, templateId, accountHasItems())
                 }
                 group = updated
+                val slots = withContext(Dispatchers.IO) { slotLines() }
                 _state.value = _state.value.copy(
-                    slots = slotLines(),
+                    slots = slots,
                     openEquipped = equippedName(kind, row),
                     rows = lockerRowLabels(kind, group)
                 )
-                writeCache()
+                writeCache(account)
                 speak("Equipped $name. It is on your character now.")
             } catch (e: LockerException) {
                 speak(e.speakable)
             } catch (e: Exception) {
+                SessionLog.add(
+                    "Equipping a locker item failed.",
+                    e.message ?: e::class.java.simpleName
+                )
                 speak("Could not equip $name. Check your connection, then try again.")
             }
         }
@@ -369,29 +408,41 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     /** One tap on a cosmetic row: say which item it is, then open its styles. */
     fun openItem(templateId: String) {
         openKind() ?: return
-        val tap = itemTap(templateId, profile?.itemFor(templateId))
-        speak(tap.sentence)
-        if (tap.openStyles) openStyles(templateId)
+        val record = profile?.itemFor(templateId)
+        viewModelScope.launch {
+            val tap = withContext(Dispatchers.IO) { itemTap(templateId, record) }
+            speak(tap.sentence)
+            if (tap.openStyles) openStyles(templateId)
+        }
     }
 
     fun openStyles(templateId: String) {
         val kind = openKind() ?: return
-        val name = lockerItemName(templateId)
         val record = profile?.itemFor(templateId)
-        val choices = lockerStyleChoices(record) { channel ->
-            currentStyle(kind, templateId, channel)
+        val row = _state.value.row
+        val groupNow = group
+        viewModelScope.launch {
+            val computed = withContext(Dispatchers.IO) {
+                val name = lockerItemName(templateId)
+                val choices = lockerStyleChoices(record) { channel ->
+                    lockerCurrentStyle(groupNow, kind, templateId, row, channel)
+                }
+                name to choices
+            }
+            val name = computed.first
+            val choices = computed.second
+            if (choices.isEmpty()) {
+                speak("Could not open the styles of $name. This item has none.")
+                return@launch
+            }
+            speak("Opening the styles of $name.")
+            _state.value = _state.value.copy(
+                stylesFor = templateId,
+                stylesForName = name,
+                styles = choices
+            )
+            speak(stylesReadySentence(name, choices.size))
         }
-        if (choices.isEmpty()) {
-            speak("Could not open the styles of $name. This item has none.")
-            return
-        }
-        speak("Opening the styles of $name.")
-        _state.value = _state.value.copy(
-            stylesFor = templateId,
-            stylesForName = name,
-            styles = choices
-        )
-        speak(stylesReadySentence(name, choices.size))
     }
 
     fun closeStyles() {
@@ -402,13 +453,13 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     fun chooseStyle(channel: String, tag: String) {
         val kind = openKind() ?: return
         val templateId = _state.value.stylesFor ?: return
-        val account = access.accountId() ?: return
         val row = _state.value.row
         val kept = lockerKeptVariants(group, kind, row, channel)
         val variants = kept + LockerVariant(channel, tag)
-        val name = lockerItemName(templateId)
-        speak("Changing the style of $name now.")
         viewModelScope.launch {
+            val account = withContext(Dispatchers.IO) { access.accountId() } ?: return@launch
+            val name = withContext(Dispatchers.IO) { lockerItemName(templateId) }
+            speak("Changing the style of $name now.")
             val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
             try {
                 val updated = withContext(Dispatchers.IO) {
@@ -416,19 +467,24 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                         .equipWithStyles(kind, row, templateId, variants, accountHasItems())
                 }
                 group = updated
+                val slots = withContext(Dispatchers.IO) { slotLines() }
                 _state.value = _state.value.copy(
-                    slots = slotLines(),
+                    slots = slots,
                     openEquipped = equippedName(kind, row),
                     rows = lockerRowLabels(kind, group),
                     styles = _state.value.styles.map { choice ->
                         choice.copy(selected = choice.tag == tag)
                     }
                 )
-                writeCache()
+                writeCache(account)
                 speak("Equipped $name with the ${styleWord(tag)} style. It is on your character now.")
             } catch (e: LockerException) {
                 speak(e.speakable)
             } catch (e: Exception) {
+                SessionLog.add(
+                    "Changing a locker style failed.",
+                    e.message ?: e::class.java.simpleName
+                )
                 speak("Could not change the style of $name. Check your connection, then try again.")
             }
         }
@@ -440,10 +496,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     /** Put one saved preset's whole slot list back. */
     fun usePreset(index: Int) {
         val preset = presets.getOrNull(index) ?: return
-        val account = access.accountId() ?: return
         val name = preset.shownName
-        speak("Equipping the preset $name now.")
         viewModelScope.launch {
+            val account = withContext(Dispatchers.IO) { access.accountId() } ?: return@launch
+            speak("Equipping the preset $name now.")
             val bearer = withContext(Dispatchers.IO) { access.token() } ?: return@launch
             try {
                 val updated = withContext(Dispatchers.IO) {
@@ -451,13 +507,14 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                         .applyPreset(preset, accountHasItems())
                 }
                 group = updated
-                _state.value = _state.value.copy(slots = slotLines())
+                val slots = withContext(Dispatchers.IO) { slotLines() }
+                _state.value = _state.value.copy(slots = slots)
                 val kind = openKind()
                 if (kind != null) _state.value = _state.value.copy(
                     openEquipped = equippedName(kind, _state.value.row),
                     rows = lockerRowLabels(kind, group)
                 )
-                writeCache()
+                writeCache(account)
                 speak("Equipped the preset $name. Every item in it is on your character now.")
             } catch (e: LockerException) {
                 // A preset the code refuses is not one he can use: it is taken off
@@ -465,6 +522,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 dropPreset(index)
                 speak(e.speakable)
             } catch (e: Exception) {
+                SessionLog.add(
+                    "Equipping a locker preset failed.",
+                    e.message ?: e::class.java.simpleName
+                )
                 speak("Could not equip the preset $name. Check your connection, then try again.")
             }
         }

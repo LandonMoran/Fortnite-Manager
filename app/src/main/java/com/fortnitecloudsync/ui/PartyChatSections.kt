@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -92,7 +93,7 @@ internal fun LazyListScope.partyFriendSection(state: AppState, actions: ShellAct
             )
         }
     }
-    items(state.friendResults, key = { "friend-" + it.accountId }) { friend ->
+    items(state.friendResults.mapIndexed { index, friend -> index to friend }, key = { "friend-" + it.first + "-" + it.second.accountId }) { (_, friend) ->
         FriendRow(friend, actions)
     }
     // The search box sits under the list, so the names are heard before the
@@ -307,7 +308,9 @@ internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActio
                 )
             }
         }
-        items(state.chatMessages, key = { it.id }) { line ->
+        itemsIndexed(state.chatMessages, key = { index, line ->
+            chatRowKey(line.id, line.sender, index)
+        }) { _, line ->
             val spoken = if (line.mine) {
                 "You said: ${line.text}"
             } else {

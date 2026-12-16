@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -87,11 +87,13 @@ internal fun LazyListScope.questsSection(state: PassesUiState, actions: PassesAc
         item(key = "quests-notice") { Notice(state.questNotice) }
     }
 
-    for (group in state.questGroups) {
+    state.questGroups.forEachIndexed { groupIndex, group ->
         if (group.name.isNotBlank()) {
-            item(key = "quest-group-" + group.name) { GroupHeading(group) }
+            item(key = "quest-group-$groupIndex-" + group.name) { GroupHeading(group) }
         }
-        items(group.rows, key = { "quest-row-" + it.templateId }) { row -> QuestRowCard(row) }
+        itemsIndexed(group.rows, key = { rowIndex, row ->
+            "quest-row-$groupIndex-$rowIndex-" + row.templateId
+        }) { _, row -> QuestRowCard(row) }
     }
 }
 

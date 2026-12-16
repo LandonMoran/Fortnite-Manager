@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -28,11 +29,16 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fortnitecloudsync.data.AppBackend
+import com.fortnitecloudsync.data.CrashTrace
 import com.fortnitecloudsync.data.LockerActions
+import com.fortnitecloudsync.data.ModeNameCache
+import com.fortnitecloudsync.data.ModeNames
 import com.fortnitecloudsync.data.OwnedSpritesActions
 import com.fortnitecloudsync.data.PassesActions
 import com.fortnitecloudsync.data.ProgressActions
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.SessionLog
+import com.fortnitecloudsync.data.SettingsDataStore
 import com.fortnitecloudsync.data.ShellTabs
 import com.fortnitecloudsync.data.ShopActions
 import com.fortnitecloudsync.data.SignInWords
@@ -54,6 +60,10 @@ import com.fortnitecloudsync.service.BackupCleanupWorker
 import com.fortnitecloudsync.service.LinkService
 import com.fortnitecloudsync.ui.shellActions
 import com.fortnitecloudsync.ui.theme.FortniteCloudTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 class MainActivity : ComponentActivity() {
 
@@ -64,29 +74,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Install the guard first, so a failure anywhere in the start window is
+        // recorded and can open the safe launch.
+        installStartCrashGuard()
         // Android 15 draws edge-to-edge for targetSdk 35. Turn it on for every
         // version, then keep the content inside the system bars below.
         enableEdgeToEdge()
-
-        // The sign-in store is built here, on its own, before anything else can fail.
-        // A failed settings copy must never leave it unbuilt: the token screens would
-        // then say "Not signed in" while the sign-in itself looked finished.
-        runCatching { Session.configure(this) }
-
-        // The settings catalogue reads two JSON files from a folder, so copy them out of the APK's
-        // assets once and point the catalogue at the copy. This also sets up the saved session.
-        // A failed copy must not close the app: the screens that read the catalogue already say
-        // when their data is not there, and the start-up guard can still draw the tab list.
-        runCatching { AppBackend.prepare(this) }
-
-        // One daily background job on WorkManager: prune old settings backups.
-        // The party link itself stays a foreground service for its 15-second heartbeat.
-        runCatching { BackupCleanupWorker.schedule(this) }
-
-        // A crash while the first screen is built comes back once in safe mode,
-        // so the app opens and says one line instead of closing without words.
-        installStartCrashGuard()
-        val safeMode = StartFailure.consumeSafeMode(this)
 
         val quickSwitch = intent?.action == ACTION_QUICK_SWITCH
 
@@ -101,9 +94,34 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .safeDrawingPadding()
                     ) {
-                    // The first screen is built here. A crash in it is caught by the process
-                    // handler, and the next launch draws the tab list with one spoken line.
-                    StartGuard(safeMode) {
+                        var ready by remember { mutableStateOf(false) }
+                        var safeMode by remember { mutableStateOf(false) }
+
+                        // All start-up disk, asset, DataStore and WorkManager work
+                        // runs off the main thread. The cache is loaded before the
+                        // first screen is built, so every screen sees the saved values
+                        // without waiting on the UI thread.
+                        LaunchedEffect(Unit) {
+                            val prepared = withContext(Dispatchers.IO) {
+                                prepareStartup(applicationContext)
+                            }
+                            safeModeLaunch = prepared
+                            safeMode = prepared
+                            ready = true
+                        }
+                        LaunchedEffect(ready) {
+                            if (ready) {
+                                withFrameNanos { }
+                                StartFailure.startFinished()
+                            }
+                        }
+
+                        if (!ready) return@Box
+
+                        // The first screen is built here. A crash in it is caught by the
+                        // process handler, and the next launch draws the tab list with one
+                        // spoken line.
+                        StartGuard(safeMode) {
                         val viewModel: MainViewModel = viewModel()
                         val state by viewModel.state.collectAsStateWithLifecycle()
                         val lockerViewModel: LockerViewModel = viewModel()
@@ -172,7 +190,13 @@ class MainActivity : ComponentActivity() {
                                 // Leaving is always allowed, and it starts the next try clean.
                                 onCancel = {
                                     viewModel.clearSignInError()
-                                    runCatching { AppBackend.resetSignIn() }
+                                    val reset = runCatching { AppBackend.resetSignIn() }
+                                    reset.onFailure { error ->
+                                        SessionLog.add(
+                                            "The sign-in page did not reset cleanly.",
+                                            error.message ?: error::class.java.simpleName
+                                        )
+                                    }
                                     showWebLogin = false
                                     viewModel.appendLog("Left Epic's sign-in page.")
                                 },
@@ -298,34 +322,105 @@ class MainActivity : ComponentActivity() {
         LinkService.resumeOffMain(this)
     }
 
+    /** All the blocking start-up work, run on an IO coroutine. */
+    private suspend fun prepareStartup(app: Context): Boolean {
+        try {
+            CrashTrace.showOnNextLaunch(app)
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The saved crash trace could not be shown.",
+                e.message ?: e::class.java.simpleName
+            )
+        }
+        try {
+            SettingsDataStore.preload(app)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SessionLog.add(
+                "Saved settings could not be loaded.",
+                e.message ?: e::class.java.simpleName
+            )
+        }
+        try {
+            ModeNameCache.attach(File(app.filesDir, "mode-names.txt"))
+            ModeNames.restoreSaved()
+        } catch (e: Exception) {
+            SessionLog.add(
+                "Saved mode names could not be restored.",
+                e.message ?: e::class.java.simpleName
+            )
+        }
+        try {
+            Session.configure(app)
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The saved sign-in could not be set up.",
+                e.message ?: e::class.java.simpleName
+            )
+        }
+        try {
+            AppBackend.prepare(app)
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The settings data could not be prepared.",
+                e.message ?: e::class.java.simpleName
+            )
+        }
+        try {
+            BackupCleanupWorker.schedule(app)
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The settings cleanup job could not be scheduled.",
+                e.message ?: e::class.java.simpleName
+            )
+        }
+        return try {
+            StartFailure.consumeSafeMode(app)
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The start crash flag could not be checked.",
+                e.message ?: e::class.java.simpleName
+            )
+            false
+        }
+    }
+
     /**
      * The start-up crash guard.
      *
      * If the app throws while it builds or draws its first screen, the handler
-     * records that fact, schedules one relaunch a moment later, and then lets the
-     * process close as it must. The relaunch reads the flag, clears it and draws
-     * the tab list with one spoken line. A crash after the start window is left
-     * alone: it is a real fault, not a start failure, and the default handler
-     * still reports it to the system.
+     * records the crash trace, records that fact, schedules one relaunch a moment
+     * later, and then lets the process close as it must. The relaunch reads the
+     * flag, clears it and draws the tab list with one spoken line. A crash in the
+     * safe launch itself is never relaunched again, so a broken start cannot loop.
+     * A crash after the start window is left alone: it is a real fault, not a start
+     * failure, and the default handler still reports it to the system.
      *
-     * Nothing is sent anywhere. The flag is one boolean in this app's own
-     * preferences.
+     * Nothing is sent anywhere. The crash trace stays in this app's own storage.
      */
     private fun installStartCrashGuard() {
         if (guardInstalled) return
         guardInstalled = true
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            CrashTrace.record(this, error)
             if (StartFailure.withinStartWindow() && StartFailure.firstAnswer()) {
-                runCatching {
-                    StartFailure.markStartCrashed(this)
-                    scheduleSafeModeRelaunch()
+                val alreadySafe = safeModeLaunch || StartFailure.hasCrashMarker(this)
+                if (!alreadySafe) {
+                    try {
+                        StartFailure.markStartCrashed(this)
+                        scheduleSafeModeRelaunch()
+                    } catch (e: Throwable) {
+                        SessionLog.add(
+                            "The safe restart could not be scheduled.",
+                            e.message ?: e::class.java.simpleName
+                        )
+                    }
                 }
             }
             previous?.uncaughtException(thread, error)
         }
-        // The first screen has had its chance once the first frame is drawn.
-        window.decorView.post { StartFailure.startFinished() }
     }
 
     /** One relaunch through the system alarm, which survives this process. */
@@ -360,7 +455,13 @@ class MainActivity : ComponentActivity() {
                 Intent(this, MainActivity::class.java).setAction(ACTION_QUICK_SWITCH)
             )
             .build()
-        runCatching { ShortcutManagerCompat.requestPinShortcut(this, shortcut, null) }
+        val pinned = runCatching { ShortcutManagerCompat.requestPinShortcut(this, shortcut, null) }
+        pinned.onFailure { error ->
+            SessionLog.add(
+                "The home screen shortcut could not be requested.",
+                error.message ?: error::class.java.simpleName
+            )
+        }
     }
 
     companion object {
@@ -375,5 +476,9 @@ class MainActivity : ComponentActivity() {
 
         /** The process sets one handler, however often the activity is made. */
         private var guardInstalled = false
+
+        /** True when this process already started in safe mode. */
+        @Volatile
+        private var safeModeLaunch = false
     }
 }
