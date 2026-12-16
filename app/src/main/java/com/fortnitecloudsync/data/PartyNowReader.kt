@@ -35,6 +35,9 @@ object PartyNowReader {
             ""
         } else {
             val key = PartyStatusLine.teamFromCode(code)
+                ?: named.second
+                ?: party.memberIds.size.takeIf { it > 0 }
+                    ?.let { PartyStatusLine.teamFromSize(it) }
                 ?: PartyStatusLine.partySize(party)?.let { PartyStatusLine.teamFromSize(it) }
             key?.let { TeamSize.byKey(it) }?.let { BattleRoyale.teamWord(it) }.orEmpty()
         }

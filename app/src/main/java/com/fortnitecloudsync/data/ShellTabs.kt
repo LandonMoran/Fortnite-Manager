@@ -70,7 +70,8 @@ object ShellTabs {
         return when {
             text.contains("reload") -> PlayMode.RELOAD
             text.contains("br") || text.contains("battle royale") ||
-                text.contains("nobuild") || text.contains("blitz") -> PlayMode.BATTLE_ROYALE
+                text.contains("nobuild") || text.contains("blitz") ||
+                text.contains("zero build") -> PlayMode.BATTLE_ROYALE
             else -> PlayMode.OTHER
         }
     }
