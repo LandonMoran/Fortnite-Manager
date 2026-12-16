@@ -82,8 +82,21 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
 
     /** Home's mode button opens the live mode list at once, on the Settings tab. */
     fun openMode() {
+        // Close any hidden editor or picker first, so the Mode pane is what opens.
+        if (_state.value.settingsLoaded) {
+            runCatching { AppBackend.closeFortniteSettings() }
+                .onFailure { e -> log("The settings editor did not close cleanly: ${e.message}") }
+        }
         _state.value = _state.value.copy(
             settingsPane = SettingsPane.MODE,
+            settingsLoaded = false,
+            settingsTabs = emptyList(),
+            settingsChanges = emptyList(),
+            settingsStatus = "",
+            settingsFileName = "",
+            settingsPickerOpen = false,
+            settingsFileChoices = emptyList(),
+            settingsPickerNote = "",
             shell = _state.value.shell.open(ShellTab.SETTINGS)
         )
     }
@@ -145,18 +158,34 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
 
     /** Save one setting, rebuild the status line in the new wording, and say it. */
     internal fun updateSettings(change: (AppSettings) -> AppSettings, sentence: String) {
-        settings = change(settings)
-        settingsStore.write(settings)
-        // The account id was read with the live party. No Keystore read on the UI thread.
-        val account = _state.value.selfAccountId
-        val line = if (partyState.party == null) {
-            PartyStatusLine.noParty(usual, settings.wording)
-        } else {
-            PartyStatusLine.text(partyState, account, usual, settings.wording)
+        val before = settings
+        val next = change(before)
+        settings = next
+        _state.value = _state.value.copy(appSettings = next)
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching { settingsStore.writeAndConfirm(next) }.getOrDefault(false)
+            }
+            if (!saved) {
+                if (settings == next) {
+                    settings = before
+                    _state.value = _state.value.copy(appSettings = before)
+                }
+                speak("That setting could not be saved, so it was put back.")
+                return@launch
+            }
+            if (settings != next) return@launch
+            // The account id was read with the live party. No Keystore read on the UI thread.
+            val account = _state.value.selfAccountId
+            val line = if (partyState.party == null) {
+                PartyStatusLine.noParty(usual, settings.wording)
+            } else {
+                PartyStatusLine.text(partyState, account, usual, settings.wording)
+            }
+            StatusCache.save(getApplication(), line, usual)
+            _state.value = _state.value.copy(appSettings = settings, statusLine = line)
+            speak(sentence)
         }
-        StatusCache.save(getApplication(), line, usual)
-        _state.value = _state.value.copy(appSettings = settings, statusLine = line)
-        speak(sentence)
     }
 
     internal fun said(value: Boolean): String = if (value) "on" else "off"
@@ -164,12 +193,12 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
     // The rest of the party actions -------------------------------------------------
 
     fun leaveParty() {
-        launchWithLoading {
-            val api = partyApi() ?: return@launchWithLoading
+        runPartyAction {
+            val api = partyApi() ?: return@runPartyAction
             val partyId = _state.value.partyId
             if (partyId.isBlank()) {
                 speak("You are not in a party.")
-                return@launchWithLoading
+                return@runPartyAction
             }
             try {
                 withContext(Dispatchers.IO) { KickPartyMember(api).leave(partyId) }
