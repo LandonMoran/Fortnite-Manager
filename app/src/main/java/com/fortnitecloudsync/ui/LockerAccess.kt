@@ -7,6 +7,7 @@ import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.locker.ConnectToken
 import com.fortnitecloudsync.locker.LockerApi
 import com.fortnitecloudsync.locker.LockerException
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The Epic sign-in side of the Locker tab: the account id, one fresh locker
@@ -54,10 +55,13 @@ internal class LockerAccess(private val say: (String) -> Unit) {
         }
     }
 
-    fun api(account: String, bearer: String): LockerApi =
-        LockerApi(
+    fun api(account: String, bearer: String): LockerApi {
+        // One holder for this API object: a renewal updates the token that every
+        // later call reads, so the old bearer is never sent again.
+        val current = AtomicReference<String?>(bearer)
+        return LockerApi(
             transport = transport,
-            accessToken = { bearer },
+            accessToken = { current.get() },
             accountId = account,
             bigTransport = bigTransport,
             renewToken = {
@@ -70,11 +74,15 @@ internal class LockerAccess(private val say: (String) -> Unit) {
                 } else {
                     runCatching {
                         connect.clear()
-                        connect.validToken(fresh)
+                        current.set(null)
+                        val renewed = connect.validToken(fresh)
+                        current.set(renewed)
+                        renewed
                     }.getOrNull()
                 }
             }
         )
+    }
 
     /** The connection the small locker calls use. */
     val connection: UrlConnectionTransport get() = transport

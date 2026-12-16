@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,6 +66,16 @@ fun ShopTab(state: ShopUiState, actions: ShopActions) {
     LaunchedEffect(Unit) { actions.load() }
     LaunchedEffect(state.noticeId) {
         if (state.notice.isNotBlank()) view.announceForAccessibility(state.notice)
+    }
+
+    // Back leaves the open offer before it can finish the app. An open question
+    // closes first, so Back never throws away the offer under it.
+    BackHandler(enabled = state.openOfferId != null) {
+        when {
+            state.askingBuy -> actions.cancelBuy()
+            state.refunding != null -> actions.cancelRefund()
+            else -> actions.close()
+        }
     }
 
     if (state.askingBuy) BuyConfirmDialog(state, actions)

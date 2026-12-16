@@ -349,7 +349,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     transport = UrlConnectionTransport(),
                     accessToken = { token },
                     selfAccountId = account,
-                    log = StatusLog::add
+                    log = StatusLog::add,
+                    renewToken = { Session.freshEpicToken() }
                 ).state()
             }.getOrNull() ?: return@repeat
             partyState = state
@@ -424,7 +425,14 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     null
                 } else {
                     runCatching {
-                        ModeSearch(DiscoveryTransport(), token, account).search(query)
+                        try {
+                            ModeSearch(DiscoveryTransport(), token, account).search(query)
+                        } catch (error: com.fortnitecloud.discovery.DiscoveryHttpException) {
+                            if (error.response.status != 401 && error.response.status != 403) throw error
+                            val fresh = Session.freshEpicToken()
+                            if (fresh.isNullOrBlank() || fresh == token) throw error
+                            ModeSearch(DiscoveryTransport(), fresh, account).search(query)
+                        }
                     }.getOrNull()
                 }
             }
@@ -591,7 +599,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             transport = UrlConnectionTransport(),
             accessToken = { token },
             selfAccountId = account.orEmpty(),
-            log = StatusLog::add
+            log = StatusLog::add,
+            renewToken = { Session.freshEpicToken() }
         )
         var last: String? = null
         repeat(4) { attempt ->

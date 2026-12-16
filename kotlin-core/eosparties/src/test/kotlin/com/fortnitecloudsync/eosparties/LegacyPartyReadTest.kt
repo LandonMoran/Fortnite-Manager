@@ -1,7 +1,10 @@
 package com.fortnitecloudsync.eosparties
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /**
@@ -19,7 +22,19 @@ class LegacyPartyReadTest {
         }
     }
 
+    private class QueueTransport(vararg responses: PartyResponse) : PartyTransport {
+        private val queue = responses.toMutableList()
+        val requests = mutableListOf<PartyRequest>()
+        override fun send(request: PartyRequest): PartyResponse {
+            requests.add(request)
+            return if (queue.isEmpty()) PartyResponse(500, "{}") else queue.removeAt(0)
+        }
+    }
+
     private val me = "0123456789abcdef0123456789abcdef"
+
+    private val partyBody = """{"current":[{"id":"party-1","party_lead":"$me",
+        "members":[{"account_id":"$me","meta":{}}]}]}"""
 
     @Test
     fun reads_the_singular_user_route_with_the_epic_token() {
@@ -57,5 +72,92 @@ class LegacyPartyReadTest {
         val state = reader.state()
 
         assertNull(state.party)
+    }
+
+    @Test
+    fun a_401_retries_once_with_a_fresh_token() {
+        val transport = QueueTransport(PartyResponse(401, "{}"), PartyResponse(200, partyBody))
+        var renewals = 0
+        val reader = LegacyPartyRead(
+            transport = transport,
+            accessToken = { "eg1-old" },
+            selfAccountId = me,
+            renewToken = {
+                renewals += 1
+                "eg1-fresh"
+            }
+        )
+
+        val state = reader.state()
+
+        assertEquals(2, transport.requests.size)
+        assertEquals("Bearer eg1-old", transport.requests[0].headers["Authorization"])
+        assertEquals("Bearer eg1-fresh", transport.requests[1].headers["Authorization"])
+        assertEquals(1, renewals)
+        assertEquals("party-1", state.party?.id)
+    }
+
+    @Test
+    fun a_403_retries_once_with_a_fresh_token() {
+        val transport = QueueTransport(PartyResponse(403, "{}"), PartyResponse(200, partyBody))
+        val reader = LegacyPartyRead(
+            transport = transport,
+            accessToken = { "eg1-old" },
+            selfAccountId = me,
+            renewToken = { "eg1-fresh" }
+        )
+
+        val state = reader.state()
+
+        assertEquals(2, transport.requests.size)
+        assertEquals("Bearer eg1-fresh", transport.requests[1].headers["Authorization"])
+        assertEquals("party-1", state.party?.id)
+    }
+
+    @Test
+    fun a_500_does_not_retry_or_renew() {
+        val transport = QueueTransport(PartyResponse(500, "{}"), PartyResponse(200, partyBody))
+        var renewed = false
+        val reader = LegacyPartyRead(
+            transport = transport,
+            accessToken = { "eg1-old" },
+            selfAccountId = me,
+            renewToken = {
+                renewed = true
+                "eg1-fresh"
+            }
+        )
+
+        try {
+            reader.state()
+            fail("a 500 must fail")
+        } catch (_: PartyException) {
+        }
+        assertEquals(1, transport.requests.size)
+        assertFalse("a 500 must not renew the token", renewed)
+    }
+
+    @Test
+    fun a_second_refusal_does_not_loop() {
+        val transport = QueueTransport(PartyResponse(401, "{}"), PartyResponse(401, "{}"))
+        var renewals = 0
+        val reader = LegacyPartyRead(
+            transport = transport,
+            accessToken = { "eg1-old" },
+            selfAccountId = me,
+            renewToken = {
+                renewals += 1
+                "eg1-fresh"
+            }
+        )
+
+        try {
+            reader.state()
+            fail("a second refusal must fail")
+        } catch (_: PartyException) {
+        }
+        assertEquals(2, transport.requests.size)
+        assertEquals(1, renewals)
+        assertTrue(transport.requests.all { it.method == "GET" })
     }
 }

@@ -166,7 +166,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                     transport = UrlConnectionTransport(),
                     accessToken = { token },
                     selfAccountId = account,
-                    log = StatusLog::add
+                    log = StatusLog::add,
+                    renewToken = { Session.freshEpicToken() }
                 ).state()
             }
             partyState = state
@@ -314,7 +315,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                     transport = UrlConnectionTransport(),
                     accessToken = { token },
                     selfAccountId = account,
-                    log = StatusLog::add
+                    log = StatusLog::add,
+                    renewToken = { Session.freshEpicToken() }
                 ).state()
             }.getOrNull()
         } ?: return

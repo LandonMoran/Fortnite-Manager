@@ -19,12 +19,35 @@ class LegacyPartyRead(
     private val selfAccountId: String,
     private val baseUrl: String = TokenRoutes.LEGACY_PARTY_BASE_URL,
     private val userAgent: String = EpicUserAgent.VALUE,
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    /** Makes one fresh token after a refusal, or null when it cannot. */
+    private val renewToken: (() -> String?)? = null
 ) {
 
+    private fun send(url: String, token: String): PartyResponse = try {
+        transport.send(
+            PartyRequest(
+                method = "GET",
+                url = url,
+                headers = mapOf(
+                    "Authorization" to "Bearer $token",
+                    "Accept" to "application/json",
+                    "User-Agent" to userAgent
+                ),
+                body = null
+            )
+        )
+    } catch (e: Exception) {
+        throw PartyException.fromMessage(
+            operation = "reading your party",
+            status = null,
+            message = "The connection failed during reading your party. Check your connection."
+        )
+    }
+
     fun state(): PartyState {
-        val token = accessToken()
-        if (token.isNullOrBlank()) {
+        val first = accessToken()
+        if (first.isNullOrBlank()) {
             throw PartyException.fromMessage(
                 operation = "reading your party",
                 status = null,
@@ -32,25 +55,18 @@ class LegacyPartyRead(
             )
         }
         val url = baseUrl.trimEnd('/') + "/user/" + selfAccountId
-        val response = try {
-            transport.send(
-                PartyRequest(
-                    method = "GET",
-                    url = url,
-                    headers = mapOf(
-                        "Authorization" to "Bearer $token",
-                        "Accept" to "application/json",
-                        "User-Agent" to userAgent
-                    ),
-                    body = null
-                )
-            )
-        } catch (e: Exception) {
-            throw PartyException.fromMessage(
-                operation = "reading your party",
-                status = null,
-                message = "The connection failed during reading your party. Check your connection."
-            )
+        var token = first
+        var response = send(url, token)
+        if (response.status == 401 || response.status == 403) {
+            val renew = renewToken
+            if (renew != null) {
+                val fresh = runCatching { renew() }.getOrNull()
+                if (!fresh.isNullOrBlank() && fresh != token) {
+                    log("Party read: the token was refused (HTTP ${response.status}); trying once with a fresh token.")
+                    token = fresh
+                    response = send(url, token)
+                }
+            }
         }
         if (response.status == 404) return PartyState.NONE
         if (!response.isSuccess) {

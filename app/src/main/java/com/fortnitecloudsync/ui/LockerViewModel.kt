@@ -508,7 +508,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                     openEquipped = equippedName(kind, row),
                     rows = lockerRowLabels(kind, group),
                     styles = _state.value.styles.map { choice ->
-                        choice.copy(selected = choice.tag == tag)
+                        choice.copy(selected = choice.channel == channel && choice.tag == tag)
                     }
                 )
                 writeCache(account)

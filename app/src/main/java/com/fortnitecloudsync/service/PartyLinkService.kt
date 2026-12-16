@@ -205,7 +205,8 @@ class PartyLinkService : Service() {
                 transport = UrlConnectionTransport(),
                 accessToken = { token },
                 selfAccountId = account,
-                log = { line -> SessionLog.add(line) }
+                log = { line -> SessionLog.add(line) },
+                renewToken = { Session.freshEpicToken() }
             )
             try {
                 val state = reader.state()
