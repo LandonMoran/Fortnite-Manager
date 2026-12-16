@@ -96,8 +96,8 @@ class Audit3Batch3Test {
     fun choosing_a_style_compares_the_channel_and_the_tag() {
         val vm = source("ui/LockerViewModel.kt")
         assertTrue(
-            "the style update still compares the tag only",
-            vm.contains("choice.copy(selected = choice.channel == channel && choice.tag == tag)")
+            "styles are rebuilt from the updated group for every channel",
+            vm.contains("lockerStyleChoices(record)")
         )
         assertFalse("the old tag-only compare is still there", vm.contains("choice.copy(selected = choice.tag == tag)"))
     }

@@ -112,6 +112,8 @@ class PassesViewModel(
     private var profileReadFailed = false
     private var claimJob: Job? = null
     private var loadJob: Job? = null
+    private var chooseJob: Job? = null
+    private var generation = 0
 
     /** The filter he chose last time. The default when nothing is stored. */
     private var filter: QuestFilter = filterStore.read()
@@ -171,8 +173,11 @@ class PassesViewModel(
      * quest of the last account. The next open reads from scratch.
      */
     fun reset() {
+        generation += 1
         loadJob?.cancel()
         loadJob = null
+        chooseJob?.cancel()
+        chooseJob = null
         claimJob?.cancel()
         claimJob = null
         watchJob?.cancel()
@@ -197,6 +202,7 @@ class PassesViewModel(
 
     fun refresh() {
         if (loadJob?.isActive == true) return
+        val gen = generation
         _state.value = _state.value.copy(busy = true, questsBusy = true)
         loadJob = viewModelScope.launch {
             // A Refresh he asked for clears the quest-text failures, so a list
@@ -209,6 +215,7 @@ class PassesViewModel(
                 readXp()
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
                 val bearer = withContext(Dispatchers.IO) { token() }
+                if (gen != generation) return@launch
                 // This read is the section's opening read, so the watch waits a
                 // minute before it reads again.
                 if (account != null && bearer != null) watchGate.markRead(now())
@@ -217,6 +224,7 @@ class PassesViewModel(
                 } else {
                     null
                 }
+                if (gen != generation) return@launch
                 if (account == null || bearer == null || answer == null) {
                     // No signed-in account, no working token or no profile answer:
                     // never fall through to publish with a null profile, which
@@ -247,18 +255,20 @@ class PassesViewModel(
                 }
                 profileReadFailed = false
                 progress = athena
+                if (gen != generation) return@launch
                 if (kind == chosen) {
                     publish(kind, season, athena)
                     if (season == null) {
                         speak(CATALOGUE_FAILED)
                     }
                 }
-                readQuests(athena, initial = !completeBaseline)
+                readQuests(athena, initial = !completeBaseline, gen = gen)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // A caught failure speaks one line, as the other screens do. It never closes.
                 logFailure("passes read failed", e)
+                if (gen != generation) return@launch
                 _state.value = _state.value.copy(loaded = true, busy = false, questsBusy = false)
                 speak(PASSES_FAILED)
             }
@@ -277,16 +287,19 @@ class PassesViewModel(
         if (profileReadFailed) return
         publish(kind, catalogues[kind], progress)
         if (catalogues[kind] != null) return
+        val gen = generation
         _state.value = _state.value.copy(busy = true)
-        viewModelScope.launch {
+        chooseJob?.cancel()
+        chooseJob = viewModelScope.launch {
             try {
                 val season = catalogueOf(kind)
-                if (chosen != kind) return@launch
+                if (gen != generation || chosen != kind) return@launch
                 publish(kind, season, progress)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logFailure("pass catalogue read failed", e)
+                if (gen != generation) return@launch
                 _state.value = _state.value.copy(busy = false)
                 speak(PASSES_FAILED)
             }
@@ -387,12 +400,13 @@ class PassesViewModel(
      * read once for the session; a failure leaves the rows saying what is not
      * known, and never holds back a row.
      */
-    private suspend fun readQuests(athena: AthenaProgress?, initial: Boolean) {
+    private suspend fun readQuests(athena: AthenaProgress?, initial: Boolean, gen: Int = generation) {
         if (athena == null) {
-            _state.value = _state.value.copy(questsBusy = false)
+            if (gen == generation) _state.value = _state.value.copy(questsBusy = false)
             return
         }
         ensureQuestTexts()
+        if (gen != generation) return
         entries = QuestCatalogue.entries(
             athena,
             { id -> text.cached(id) },
@@ -677,10 +691,12 @@ class PassesViewModel(
             speak(ClaimText.claimBusy())
             return
         }
+        val gen = generation
         claimJob = viewModelScope.launch {
             try {
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
                 val bearer = withContext(Dispatchers.IO) { token() }
+                if (gen != generation) return@launch
                 if (account == null || bearer == null) {
                     _state.value = _state.value.copy(claimBusy = false)
                     return@launch
@@ -688,6 +704,7 @@ class PassesViewModel(
                 val response = withContext(Dispatchers.IO) {
                     runCatching { transport.send(SeasonOffers.request(account, bearer, offerId)) }.getOrNull()
                 }
+                if (gen != generation) return@launch
                 if (response == null) {
                     // No answer at all. The claim may still have arrived, so
                     // nothing here says that it failed.
@@ -703,8 +720,9 @@ class PassesViewModel(
                 }
                 // A 200 is not proof: read the profile and that pass's item again.
                 val after = withContext(Dispatchers.IO) { AthenaQuery.read(transport, bearer, account) }
+                if (gen != generation) return@launch
                 progress = after ?: progress
-                publish(kind, catalogues[kind], progress)
+                if (kind == chosen) publish(kind, catalogues[kind], progress)
                 _state.value = _state.value.copy(claimBusy = false)
                 // A null answer means the pass was not read again, so the claim
                 // may have spent his currency. Nothing here says that it did not.
@@ -720,6 +738,7 @@ class PassesViewModel(
                 throw e
             } catch (e: Exception) {
                 logFailure("claim failed", e)
+                if (gen != generation) return@launch
                 _state.value = _state.value.copy(claimBusy = false)
                 speak(ClaimText.sentUnread())
             }
@@ -730,9 +749,13 @@ class PassesViewModel(
         /** Said once when the text service answers nothing. */
         const val TEXT_FAILED = "Quest text did not load, so some progress is not available."
 
-        /** Said once when the catalogue answers nothing. The quests still show. */
+        /** Said once when the catalogue answers nothing. */
         const val CATALOGUE_FAILED =
-            "The reward list did not load. Your quests are below."
+            "The reward list did not load. Refresh your passes."
+
+        /** Said on the Quests tab after a failed profile read. */
+        const val QUEST_READ_FAILED =
+            "Your quests did not load. Refresh your passes."
 
         /** Said once when the passes screen fails. The app stays open. */
         const val PASSES_FAILED = "The passes did not load. Refresh your passes."
@@ -760,7 +783,7 @@ class PassesViewModel(
             questLine = "",
             questFilterLine = "",
             questAgeText = "",
-            questNotice = ""
+            questNotice = QUEST_READ_FAILED
         )
 
         /** How often the age line is said again while the section is open. */
