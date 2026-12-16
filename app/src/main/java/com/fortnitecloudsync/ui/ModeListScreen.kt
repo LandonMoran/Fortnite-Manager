@@ -224,7 +224,7 @@ private fun rowKey(row: ModeRow): String = when (row) {
  * The drawn label is cleared so nothing is said twice.
  */
 @Composable
-private fun RankedSwitchRow(
+internal fun RankedSwitchRow(
     rankedOn: Boolean,
     onToggle: () -> Unit
 ) {
@@ -246,7 +246,7 @@ private fun RankedSwitchRow(
             onCheckedChange = { onToggle() },
             modifier = Modifier
                 .padding(end = 4.dp)
-                .clearAndSetSemantics {
+                .semantics {
                     contentDescription = "Ranked"
                     stateDescription = if (rankedOn) "on" else "off"
                     role = Role.Switch

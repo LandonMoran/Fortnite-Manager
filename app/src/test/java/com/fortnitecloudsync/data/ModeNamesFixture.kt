@@ -12,6 +12,7 @@ internal fun rememberModeNamesFixture() {
         listOf(
             BattleRoyalePair(BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO, "playlist_nobuildbr_solo", game = BattleRoyale.GAME_BR),
             BattleRoyalePair(BattleRoyaleMode.ZERO_BUILD, TeamSize.DUO, "playlist_nobuildbr_duo", game = BattleRoyale.GAME_BR),
+            BattleRoyalePair(BattleRoyaleMode.ZERO_BUILD, TeamSize.TRIO, "playlist_nobuildbr_trio", game = BattleRoyale.GAME_BR),
             BattleRoyalePair(BattleRoyaleMode.ZERO_BUILD, TeamSize.SQUAD, "playlist_nobuildbr_squad", game = BattleRoyale.GAME_BR),
             BattleRoyalePair(
                 BattleRoyaleMode.ZERO_BUILD,

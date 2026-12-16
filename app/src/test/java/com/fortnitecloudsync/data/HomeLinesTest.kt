@@ -149,6 +149,19 @@ class HomeLinesTest {
     }
 
     @Test
+    fun zero_build_words_stay_battle_royale_and_keep_sprites() {
+        assertEquals(PlayMode.BATTLE_ROYALE, ShellTabs.modeOf("Zero Build"))
+        assertEquals(
+            PlayMode.BATTLE_ROYALE,
+            ShellTabs.modeOf(null, "Mode, Zero Build Duos. Fill on. Party of two.")
+        )
+        assertEquals(PlayMode.BATTLE_ROYALE, ShellTabs.modeOf(null, "Zero Build Battle Royale"))
+        assertTrue(ShellTabs.bar(ShellTabs.modeOf("Zero Build")).contains(ShellTab.SPRITES))
+        assertEquals(PlayMode.RELOAD, ShellTabs.modeOf(null, "Zero Build Reload"))
+        assertTrue(ShellTabs.bar(ShellTabs.modeOf(null, "Zero Build Reload")).contains(ShellTab.SPRITES))
+    }
+
+    @Test
     fun a_tab_he_cannot_use_says_why_in_one_sentence() {
         assertEquals(
             "Sprites. Sprites are only in Battle Royale and Reload, and this mode has none.",
