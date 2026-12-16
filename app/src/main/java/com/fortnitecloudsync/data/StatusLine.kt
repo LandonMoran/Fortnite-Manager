@@ -17,7 +17,8 @@ data class UsualMode(
     val code: String = "",
     val name: String = "",
     val teamKey: String = "solo",
-    val fill: Boolean = false
+    /** Null when the user never saved a fill, so a solo change does not guess one. */
+    val fill: Boolean? = null
 ) {
     val team: TeamSize get() = TeamSize.byKey(teamKey) ?: TeamSize.SOLO
     val modeName: String get() = name

@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity() {
                             // Do not show the login screen until the saved tokens and
                             // backups are cleared on disk, so a quick relaunch cannot
                             // restore the old account.
-                            SessionCheckScreen(sentence = "Signing out.")
+                            SessionCheckScreen(sentence = state.signInError ?: "Signing out.")
                         } else if (showWebLogin && !state.isAuthenticated) {
                             // The sign-in page stays on screen while the code is exchanged, so
                             // the progress and any failure are visible. It goes away by itself
@@ -262,7 +262,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onLog = { msg -> viewModel.appendLog(msg) },
                                 signInError = state.signInError,
-                                onRetry = { viewModel.clearSignInError() }
+                                onRetry = { viewModel.cancelSignIn() }
                             )
                         } else if (!state.isAuthenticated) {
                             LoginScreen(

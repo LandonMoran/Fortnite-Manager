@@ -37,7 +37,8 @@ class WebLoginRotationTest {
     fun the_login_url_and_code_state_survive_recreation() {
         val screen = source("ui/WebLoginScreen.kt")
         assertTrue("the login URL must be saved", screen.contains("var loginUrl by rememberSaveable"))
-        assertTrue("an already captured code must stay captured", screen.contains("var captured by rememberSaveable"))
+        assertTrue("captured must not survive process death", screen.contains("var captured by remember { mutableStateOf(false) }"))
+        assertTrue("finishing must not survive process death", screen.contains("var finishing by remember { mutableStateOf(false) }"))
         assertTrue("the started URL must be reloaded, not restarted", screen.contains("if (loginUrl.isNotBlank())"))
     }
 }

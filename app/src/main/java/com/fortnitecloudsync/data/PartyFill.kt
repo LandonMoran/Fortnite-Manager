@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloudsync.eosparties.PartyException
+
 /**
  * Fill for the party: whether random players may join his squad.
  *
@@ -242,9 +244,7 @@ class PartyFill(
                 }
                 if (user.status != 200) {
                     return Result.failure(
-                        IllegalStateException(
-                            "The party service answered ${user.status}. Refresh the party, then try again."
-                        )
+                        IllegalStateException(readFailure(user.status))
                     )
                 }
                 val partyId = partyIdIn(user.body)
@@ -260,9 +260,7 @@ class PartyFill(
                 }
                 if (party.status != 200) {
                     return Result.failure(
-                        IllegalStateException(
-                            "The party service answered ${party.status}. Refresh the party, then try again."
-                        )
+                        IllegalStateException(readFailure(party.status))
                     )
                 }
                 return Result.success(stateOf(partyId, party.body, accountId))
@@ -332,7 +330,7 @@ class PartyFill(
         if (response.status !in 200..204) {
             return FillReport(
                 false,
-                "Fill did not change. " + epicReason(response.status, response.body),
+                "Fill did not change. " + writeFailure(response.status, response.body),
                 "party=${before.partyId} HTTP ${response.status}"
             )
         }
@@ -382,6 +380,18 @@ class PartyFill(
                 detail
             )
         }
+    }
+
+    private fun readFailure(status: Int): String = when (status) {
+        401 -> PartyException.PARTY_LINK_REFUSED
+        403 -> PartyException.PARTY_REFUSED
+        else -> "The party service answered $status. Refresh the party, then try again."
+    }
+
+    private fun writeFailure(status: Int, body: String): String = when (status) {
+        401 -> PartyException.PARTY_LINK_REFUSED
+        403 -> PartyException.PARTY_REFUSED
+        else -> epicReason(status, body)
     }
 
     private fun epicReason(status: Int, body: String): String {

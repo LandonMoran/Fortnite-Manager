@@ -137,6 +137,17 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         _state.value = _state.value.copy(shell = _state.value.shell.withFill(fill))
     }
 
+    /** Keep the current fill and continue to privacy. */
+    fun keepFill() {
+        if (_state.value.shell.pendingChange == null) return
+        val fill = FillForChange.of(null, _state.value.partyFill, usual.fill)
+        if (fill == null) {
+            speak(FillForChange.MISSING)
+            return
+        }
+        _state.value = _state.value.copy(shell = _state.value.shell.withFill(fill))
+    }
+
     /** Privacy was answered: send the change now, in his order. */
     fun choosePrivacy(open: Boolean) {
         val pending = _state.value.shell.pendingChange ?: return
@@ -252,11 +263,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 // a change with a fill step is refused: a party PATCH with no fill
                 // would reset the setting.
                 val chosenFill = FillForChange.of(pending.fill, _state.value.partyFill, usual.fill)
+                if (chosenFill == null) {
+                    speak(FillForChange.MISSING)
+                    return@launchWithLoading
+                }
                 if (pending.hasFillStep) {
-                    if (chosenFill == null) {
-                        speak(FillForChange.MISSING)
-                        return@launchWithLoading
-                    }
                     now = now.copy(fill = chosenFill)
                 }
                 // A privacy write always carries a fresh invite permission: the

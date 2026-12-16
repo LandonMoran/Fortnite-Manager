@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,7 +61,8 @@ data class PartyExtrasState(
     val failed: Boolean = false,
     val requests: List<FriendRequest> = emptyList(),
     val requestsRead: Boolean = false,
-    val notice: String = ""
+    val notice: String = "",
+    val noticeId: Long = 0L
 )
 
 /**
@@ -81,6 +83,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
 
     private val transport = UrlConnectionTransport()
     private var generation = 0L
+    private var noticeSeq = 0L
 
     /** Sign-out or account change: forget the last account's friends and requests. */
     fun reset() {
@@ -89,7 +92,14 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun speak(sentence: String) {
-        _state.value = _state.value.copy(notice = sentence)
+        noticeSeq += 1
+        _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
+    }
+
+    private fun clearNotice() {
+        if (_state.value.notice.isBlank()) return
+        noticeSeq += 1
+        _state.value = _state.value.copy(notice = "", noticeId = noticeSeq)
     }
 
     fun query(text: String) {
@@ -332,6 +342,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 speak(Friends.READ_FAILED)
                 return@launch
             }
+            clearNotice()
             _state.value = _state.value.copy(
                 busy = false,
                 searched = true,
@@ -495,15 +506,18 @@ private fun AskToJoinDialog(
                 if (state.notice.isNotBlank()) {
                     // The result of the request is a live region, as it is in the
                     // friend requests window. Without it the answer was drawn and
-                    // never spoken, so the press ended in silence.
-                    Text(
-                        state.notice,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.semantics {
-                            contentDescription = state.notice
-                            liveRegion = LiveRegionMode.Assertive
-                        }
-                    )
+                    // never spoken, so the press ended in silence. The key makes a
+                    // repeated identical sentence a new node, so TalkBack says it again.
+                    key(state.noticeId) {
+                        Text(
+                            state.notice,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.semantics {
+                                contentDescription = state.notice
+                                liveRegion = LiveRegionMode.Assertive
+                            }
+                        )
+                    }
                 }
             }
         },
@@ -580,14 +594,16 @@ private fun FriendRequestsDialog(
                     }
                 }
                 if (state.notice.isNotBlank()) {
-                    Text(
-                        state.notice,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.semantics {
-                            contentDescription = state.notice
-                            liveRegion = LiveRegionMode.Assertive
-                        }
-                    )
+                    key(state.noticeId) {
+                        Text(
+                            state.notice,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.semantics {
+                                contentDescription = state.notice
+                                liveRegion = LiveRegionMode.Assertive
+                            }
+                        )
+                    }
                 }
             }
         },

@@ -27,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -53,12 +52,8 @@ import com.fortnitecloudsync.data.RewardRowLine
  */
 @Composable
 fun PassesTab(state: PassesUiState, actions: PassesActions) {
-    val view = LocalView.current
     val top = rememberTabTop()
     LaunchedEffect(Unit) { actions.load() }
-    LaunchedEffect(state.noticeId) {
-        if (state.notice.isNotBlank()) view.announceForAccessibility(state.notice)
-    }
 
     if (state.pendingClaim != null) {
         // Both answers name the reward, so a button is never a bare "yes".
@@ -179,7 +174,7 @@ fun PassesTab(state: PassesUiState, actions: PassesActions) {
             // The index is in the key, so two categories that share a title can
             // never give the list two equal keys (which would crash the tab).
             itemsIndexed(state.rewardGroups, key = { index, group -> "group-$index-" + group.name }) { _, group ->
-                RewardGroup(group, actions)
+                RewardGroup(group, actions, claimEnabled = !state.busy && !state.claimBusy)
             }
         } else if (state.rewardsNotice.isNotBlank()) {
             item {
@@ -262,7 +257,7 @@ internal fun rewardSentence(reward: RewardRowLine): String {
 }
 
 @Composable
-private fun RewardGroup(group: RewardGroupLine, actions: PassesActions) {
+private fun RewardGroup(group: RewardGroupLine, actions: PassesActions, claimEnabled: Boolean) {
     val line = rewardGroupHeading(group.name.ifBlank { "Rewards" }, group.rows.size)
     Text(
         line,
@@ -276,7 +271,7 @@ private fun RewardGroup(group: RewardGroupLine, actions: PassesActions) {
                 contentDescription = line
             }
     )
-    group.rows.forEach { reward -> RewardRow(reward, actions) }
+    group.rows.forEach { reward -> RewardRow(reward, actions, claimEnabled) }
 }
 
 /**
@@ -285,7 +280,7 @@ private fun RewardGroup(group: RewardGroupLine, actions: PassesActions) {
  * cannot be pressed.
  */
 @Composable
-private fun RewardRow(reward: RewardRowLine, actions: PassesActions) {
+private fun RewardRow(reward: RewardRowLine, actions: PassesActions, claimEnabled: Boolean) {
     val spoken = rewardSentence(reward)
 
     Card(
@@ -334,6 +329,7 @@ private fun RewardRow(reward: RewardRowLine, actions: PassesActions) {
                 // "Claim Sprite Falls, free reward."
                 Button(
                     onClick = { actions.askClaim(reward.offerId) },
+                    enabled = claimEnabled,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)

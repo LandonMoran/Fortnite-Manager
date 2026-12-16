@@ -67,7 +67,8 @@ internal fun HomeTab(
     val connection by ConnectionLine.line.collectAsStateWithLifecycle()
     val top = rememberTabTop()
     val partyRead = state.partyLoaded
-    val inParty = (state.partyPlayerCount ?: 0) > 0
+    val hasParty = state.partyId.isNotBlank()
+    val inParty = hasParty || (state.partyPlayerCount ?: 0) > 0
     val lines = HomeLines.all(
         levelText = progress.levelText,
         xpText = progress.xpText,
@@ -75,9 +76,10 @@ internal fun HomeTab(
         connectionLine = connection,
         partyRead = partyRead,
         inParty = inParty,
-        partyCount = if (partyRead) (state.partyPlayerCount ?: 0) else null,
+        partyCount = if (partyRead) state.partyPlayerCount else null,
         leader = if (partyRead && state.leaderKnown) state.isLeader else null,
-        ageText = progress.ageText
+        ageText = progress.ageText,
+        hasParty = hasParty
     )
 
     LazyColumn(

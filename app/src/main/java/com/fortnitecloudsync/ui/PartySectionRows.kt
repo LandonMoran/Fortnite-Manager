@@ -31,8 +31,11 @@ import com.fortnitecloudsync.data.PartySpeechTruth
  * A count is said only from a read that finished. Before that the heading says
  * it was not read: `none` is a fact about the party, and the app had none.
  */
-internal fun playersHeading(count: Int, loaded: Boolean = true): String =
-    PartySpeechTruth.membersHeading(count, loaded)
+internal fun playersHeading(
+    count: Int?,
+    loaded: Boolean = true,
+    hasParty: Boolean = count != null && count > 0
+): String = PartySpeechTruth.membersHeading(count, loaded, hasParty)
 
 /**
  * One member, said as one sentence: the name, the role and the platform.
@@ -53,7 +56,11 @@ internal fun LazyListScope.partyMembersSection(
 ) {
     item {
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        val line = playersHeading(state.partyPlayerCount ?: state.partyMembers.size, state.partyLoaded)
+        val line = playersHeading(
+            state.partyPlayerCount,
+            state.partyLoaded,
+            state.partyId.isNotBlank()
+        )
         Text(
             line,
             style = MaterialTheme.typography.titleSmall,
@@ -70,7 +77,8 @@ internal fun LazyListScope.partyMembersSection(
         val empty = PartySpeechTruth.emptyMembersLine(
             loaded = state.partyLoaded,
             hasParty = state.partyId.isNotBlank(),
-            failure = state.partyFailure
+            failure = state.partyFailure,
+            sizeKnown = state.partyPlayerCount != null
         )
         item {
             Text(

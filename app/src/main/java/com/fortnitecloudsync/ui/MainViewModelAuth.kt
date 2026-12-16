@@ -35,6 +35,7 @@ import com.fortnitecloudsync.data.StatusCache
 import com.fortnitecloudsync.data.TeamSize
 import com.fortnitecloudsync.data.UsualMode
 import com.fortnitecloudsync.data.Wording
+import com.fortnitecloudsync.data.bridge.AuthBridge
 import com.fortnitecloudsync.data.model.CloudFile
 import com.fortnitecloudsync.data.token.SessionKeeper
 import com.fortnitecloudsync.data.token.SignInProof
@@ -105,19 +106,42 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
     private var signInJob: Job? = null
     private var signInAttempt = 0
 
+    /** Bumped when a saved sign-in check starts or is cancelled, so an old check cannot clear a newer one. */
+    @Volatile
+    protected var savedSignInCheckToken = 0
+
+    /** Stop any saved sign-in check that is still waiting and clear its checking line. */
+    protected fun invalidateSavedSignInCheck() {
+        savedSignInCheckToken += 1
+        if (_state.value.savedSignInChecking) {
+            _state.value = _state.value.copy(savedSignInChecking = false)
+        }
+    }
+
     /** The user left Epic's page: stop waiting and ignore any late answer. */
     fun cancelSignIn() {
+        invalidateSavedSignInCheck()
         signInAttempt = 0
         Session.cancelSignInAttempt()
         signInJob?.cancel()
         signInJob = null
-        _state.value = _state.value.copy(isLoading = false, signInError = null, savedSignInRetry = false)
+        _state.value = _state.value.copy(
+            isLoading = false,
+            signInError = null,
+            savedSignInRetry = false,
+            savedSignInChecking = false
+        )
     }
 
     fun authenticate(input: String) {
+        invalidateSavedSignInCheck()
         val attempt = Session.beginSignInAttempt()
         signInAttempt = attempt
-        _state.value = _state.value.copy(signInError = null, savedSignInRetry = false)
+        _state.value = _state.value.copy(
+            signInError = null,
+            savedSignInRetry = false,
+            savedSignInChecking = false
+        )
         signInJob?.cancel()
         signInJob = viewModelScope.launch {
             _state.value = _state.value.copy(isLoading = true)
@@ -262,12 +286,14 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
     internal fun exchangeOnOwnThread(code: String, attempt: Int? = null): ExchangeAnswer {
         val answer = AtomicReference<Result<String>?>(null)
         val done = CountDownLatch(1)
-        runCatching { AppBackend.setSignInTracePath(traceFile.absolutePath) }
+        val trace = traceFileFor(attempt)
         val worker = Thread({
             if (attempt != null) Session.bindSignInAttempt(attempt)
+            AuthBridge.setThreadTracePath(trace.absolutePath)
             try {
                 answer.set(authRepository.exchangeCodeNow(code))
             } finally {
+                AuthBridge.clearThreadTracePath()
                 if (attempt != null) Session.clearBoundSignInAttempt()
                 done.countDown()
             }
@@ -279,7 +305,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         val deadline = EpicTime.nowMillis() + EXCHANGE_LIMIT_MS
         while (true) {
             val finished = done.await(1000, TimeUnit.MILLISECONDS)
-            for (step in readTraceSteps()) {
+            for (step in readTraceSteps(trace)) {
                 if (step !in steps) steps.add(step)
             }
             if (finished) return ExchangeAnswer(answer.get(), steps)
@@ -291,9 +317,14 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         }
     }
 
+    /** Each attempt writes its own trace file, so an old worker cannot mix steps with a new one. */
+    private fun traceFileFor(attempt: Int?): File =
+        if (attempt == null) traceFile
+        else File(traceFile.parentFile, "epic-token-trace-$attempt.log")
+
     /** The steps the token request has written so far. No file yet means no steps yet. */
-    internal fun readTraceSteps(): List<String> {
-        val lines = runCatching { traceFile.readLines() }.getOrNull() ?: return emptyList()
+    internal fun readTraceSteps(file: File = traceFile): List<String> {
+        val lines = runCatching { file.readLines() }.getOrNull() ?: return emptyList()
         return lines.mapNotNull { line -> line.trim().takeIf { it.isNotEmpty() } }
     }
 
@@ -321,8 +352,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
             }
             outcome.onSuccess { line ->
                 log(line)
-                logout()
-                _state.value = _state.value.copy(signInError = line)
+                logout(keepMessage = line)
             }.onFailure { error ->
                 // A failed store write must never close the app. Say it instead.
                 log("The device key could not be removed: " + error.javaClass.simpleName)
@@ -331,13 +361,9 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         }
     }
 
-    fun logout() {
+    fun logout(keepMessage: String? = null) {
         val app = getApplication<Application>()
-        // Write the pending marker before the UI changes. If the process stops
-        // during the clear, the next launch finishes the clear before any proof.
-        if (!Session.markSignOutPending(app)) {
-            log("The sign-out marker could not be written.")
-        }
+        val message = keepMessage
         // Reset the UI first so the user always lands back on the signing-out screen —
         // the transition must never depend on the backend call below.
         sessionGeneration += 1
@@ -377,6 +403,14 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         // disk. The token clear and the backup clear are separate, so one failure can
         // never skip the other.
         signOutScope.launch {
+            // The marker is disk work: keep it off the main thread. If it cannot be
+            // written, a failed token clear must keep the blocking signing-out state.
+            val markerWritten = withContext(Dispatchers.IO) {
+                Session.markSignOutPending(app)
+            }
+            if (!markerWritten) {
+                log("The sign-out marker could not be written.")
+            }
             val cleared = runCatching {
                 withContext(Dispatchers.IO) { authRepository.clearSession() }
             }.getOrElse { e ->
@@ -394,14 +428,20 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                 }
             }.onFailure { e -> log("The settings backups could not be cleared: ${e.message}") }
             if (cleared) {
-                _state.value = _state.value.copy(signingOut = false, signInError = null)
+                _state.value = _state.value.copy(signingOut = false, signInError = message)
             } else {
                 // The saved tokens are still on disk. The marker makes the next launch
                 // finish the clear, and this sentence says why the login screen is back.
-                val sentence = SIGN_OUT_NOT_FINISHED
+                val sentence = if (message != null) {
+                    "$message $SIGN_OUT_NOT_FINISHED"
+                } else {
+                    SIGN_OUT_NOT_FINISHED
+                }
                 log(sentence)
                 _state.value = _state.value.copy(
-                    signingOut = false,
+                    // Without a marker, do not let the login screen continue: keep the
+                    // blocking signing-out screen until the token clear is confirmed.
+                    signingOut = !markerWritten,
                     signInError = sentence
                 )
             }
@@ -412,6 +452,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         SessionLog.clear()
         SessionLog.add("Signed out.")
         log("Signed out. Not signed in yet.")
+        if (keepMessage != null) log(keepMessage)
     }
 
     companion object {

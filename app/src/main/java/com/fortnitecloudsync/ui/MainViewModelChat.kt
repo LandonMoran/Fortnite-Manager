@@ -80,6 +80,10 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
     private var chatSendJob: Job? = null
     private var chatSendToken = 0L
 
+    /** The one chat load in flight, and a token so a late load never touches a newer chat. */
+    private var chatLoadJob: Job? = null
+    private var chatLoadToken = 0L
+
     internal fun chatTools(account: String): ChatTools {
         val api = chatApi ?: ChatApi(
             UrlConnectionTransport(),
@@ -111,6 +115,9 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
     }
 
     fun closeChat() {
+        chatLoadToken += 1
+        chatLoadJob?.cancel()
+        chatLoadJob = null
         chatSendToken += 1
         chatSendJob?.cancel()
         chatSendJob = null
@@ -134,8 +141,11 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
 
     internal fun openChat(target: ChatTarget, partyChat: Boolean, clearDraft: Boolean = true) {
         val gen = sessionGeneration
-        // Opening or switching a chat cancels any send still in flight, so its late
-        // completion cannot clear this chat's busy state or reload it.
+        // Opening or switching a chat cancels any load or send still in flight, so
+        // a late completion cannot touch this chat's state or speech.
+        val loadToken = ++chatLoadToken
+        chatLoadJob?.cancel()
+        chatLoadJob = null
         chatSendToken += 1
         chatSendJob?.cancel()
         chatSendJob = null
@@ -151,65 +161,70 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             chatFailed = false,
             chatFailure = null
         )
-        viewModelScope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                runCatching {
-                    val self = Session.accountId()
-                        ?: throw ChatException(null, "You are not signed in, so I cannot read your messages.")
-                    val tools = chatTools(self)
-                    // A friend he has never messaged has no conversation yet, and
-                    // that is not a failure: the chat opens empty and the first
-                    // message goes on the whisper route. The `null` answer is kept
-                    // by the chat, so Send does not look the same friend up again.
-                    val id = target.conversationId
-                        ?: target.friendId?.let {
-                            // Re-check on every open: a friend may have started the DM
-                            // since the last empty answer.
-                            tools.chat.clearDirectConversationMiss(it)
-                            tools.chat.conversationIdOrNull(it)
+        chatLoadJob = viewModelScope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val self = Session.accountId()
+                            ?: throw ChatException(null, "You are not signed in, so I cannot read your messages.")
+                        val tools = chatTools(self)
+                        // A friend he has never messaged has no conversation yet, and
+                        // that is not a failure: the chat opens empty and the first
+                        // message goes on the whisper route. The `null` answer is kept
+                        // by the chat, so Send does not look the same friend up again.
+                        val id = target.conversationId
+                            ?: target.friendId?.let {
+                                // Re-check on every open: a friend may have started the DM
+                                // since the last empty answer.
+                                tools.chat.clearDirectConversationMiss(it)
+                                tools.chat.conversationIdOrNull(it)
+                            }
+                        if (id == null) {
+                            // No conversation yet: a first whisper starts it when he sends.
+                            // No record was read, so the unread count stays unknown.
+                            return@runCatching Triple("", emptyList<ChatMessage>(), null) to self
                         }
-                    if (id == null) {
-                        // No conversation yet: a first whisper starts it when he sends.
-                        // No record was read, so the unread count stays unknown.
-                        return@runCatching Triple("", emptyList<ChatMessage>(), null) to self
+                        val type = if (partyChat) "party" else "dm"
+                        val messages = tools.chat.messages(id, type)
+                        // The conversation count is extra. If it fails, the messages still
+                        // load and the unread count stays unknown, never 0.
+                        val unread = runCatching {
+                            tools.chat.conversations()
+                                .firstOrNull { it.id == id }?.unread
+                        }.getOrNull()
+                        Triple(id, messages, unread) to self
                     }
-                    val type = if (partyChat) "party" else "dm"
-                    val messages = tools.chat.messages(id, type)
-                    // The conversation count is extra. If it fails, the messages still
-                    // load and the unread count stays unknown, never 0.
-                    val unread = runCatching {
-                        tools.chat.conversations()
-                            .firstOrNull { it.id == id }?.unread
-                    }.getOrNull()
-                    Triple(id, messages, unread) to self
                 }
-            }
-            if (gen != sessionGeneration) return@launch
-            if (_state.value.chatTarget != target) return@launch
-            loaded.onSuccess { (payload, self) ->
-                val (id, messages, unread) = payload
-                _state.value = _state.value.copy(
-                    chatTarget = target.copy(conversationId = id.ifBlank { target.conversationId }),
-                    chatMessages = chatLines(messages, self),
-                    chatUnread = unread,
-                    chatBusy = false,
-                    chatLoading = false,
-                    chatLoaded = true,
-                    chatFailed = false,
-                    chatFailure = null
-                )
-            }.onFailure { error ->
-                val sentence = chatSentence(error)
-                _state.value = _state.value.copy(
-                    chatBusy = false,
-                    chatLoading = false,
-                    chatLoaded = false,
-                    chatFailed = true,
-                    chatFailure = sentence,
-                    chatMessages = emptyList(),
-                    chatUnread = null
-                )
-                speak(sentence)
+                if (gen != sessionGeneration) return@launch
+                if (loadToken != chatLoadToken) return@launch
+                if (_state.value.chatTarget != target) return@launch
+                loaded.onSuccess { (payload, self) ->
+                    val (id, messages, unread) = payload
+                    _state.value = _state.value.copy(
+                        chatTarget = target.copy(conversationId = id.ifBlank { target.conversationId }),
+                        chatMessages = chatLines(messages, self),
+                        chatUnread = unread,
+                        chatBusy = false,
+                        chatLoading = false,
+                        chatLoaded = true,
+                        chatFailed = false,
+                        chatFailure = null
+                    )
+                }.onFailure { error ->
+                    val sentence = chatSentence(error)
+                    _state.value = _state.value.copy(
+                        chatBusy = false,
+                        chatLoading = false,
+                        chatLoaded = false,
+                        chatFailed = true,
+                        chatFailure = sentence,
+                        chatMessages = emptyList(),
+                        chatUnread = null
+                    )
+                    speak(sentence)
+                }
+            } finally {
+                if (loadToken == chatLoadToken) chatLoadJob = null
             }
         }
     }

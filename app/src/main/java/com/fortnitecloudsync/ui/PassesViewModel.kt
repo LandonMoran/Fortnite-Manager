@@ -114,6 +114,7 @@ class PassesViewModel(
     private var loadJob: Job? = null
     private var chooseJob: Job? = null
     private var generation = 0
+    private var profileEpoch = 0L
 
     /** The filter he chose last time. The default when nothing is stored. */
     private var filter: QuestFilter = filterStore.read()
@@ -152,16 +153,15 @@ class PassesViewModel(
         _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
     }
 
+    private fun clearNotice() {
+        if (_state.value.notice.isBlank()) return
+        noticeSeq += 1
+        _state.value = _state.value.copy(notice = "", noticeId = noticeSeq)
+    }
+
     private fun now(): Long = EpicTime.nowMillis()
 
-    private fun token(): String? {
-        val epic = Session.epicToken()
-        if (epic.isNullOrBlank()) {
-            speak(Session.lastFailureSentence() ?: "Not signed in. Sign in to read your passes.")
-            return null
-        }
-        return epic
-    }
+    private fun token(): String? = Session.epicToken()?.takeIf { it.isNotBlank() }
 
     fun load() {
         if (_state.value.loaded || _state.value.busy) return
@@ -203,6 +203,7 @@ class PassesViewModel(
     fun refresh() {
         if (loadJob?.isActive == true) return
         val gen = generation
+        val epoch = profileEpoch
         _state.value = _state.value.copy(busy = true, questsBusy = true)
         loadJob = viewModelScope.launch {
             // A Refresh he asked for clears the quest-text failures, so a list
@@ -225,6 +226,10 @@ class PassesViewModel(
                     null
                 }
                 if (gen != generation) return@launch
+                if (epoch != profileEpoch) {
+                    _state.value = _state.value.copy(busy = false, questsBusy = false)
+                    return@launch
+                }
                 if (account == null || bearer == null || answer == null) {
                     // No signed-in account, no working token or no profile answer:
                     // never fall through to publish with a null profile, which
@@ -273,19 +278,27 @@ class PassesViewModel(
                     chooseJob = null
                     val currentSeason = catalogueOf(current)
                     if (gen != generation) return@launch
+                    if (epoch != profileEpoch) {
+                        _state.value = _state.value.copy(busy = false, questsBusy = false)
+                        return@launch
+                    }
                     if (chosen == current) {
                         publish(current, currentSeason, athena)
                         if (currentSeason == null) speak(CATALOGUE_FAILED)
                         if (xpFailed) speak(SeasonXpText.FAILED)
                     }
                 }
-                readQuests(athena, initial = !completeBaseline, gen = gen)
+                readQuests(athena, initial = !completeBaseline, gen = gen, epoch = epoch)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // A caught failure speaks one line, as the other screens do. It never closes.
                 logFailure("passes read failed", e)
                 if (gen != generation) return@launch
+                if (epoch != profileEpoch) {
+                    _state.value = _state.value.copy(busy = false, questsBusy = false)
+                    return@launch
+                }
                 _state.value = _state.value.copy(loaded = true, busy = false, questsBusy = false)
                 speak(PASSES_FAILED)
             }
@@ -347,6 +360,7 @@ class PassesViewModel(
 
     /** The pass header, its currency, its ownership line and its rewards. */
     private fun publish(kind: SeasonPassKind, season: SeasonPass?, athena: AthenaProgress?) {
+        clearNotice()
         val item = athena?.seasonItem(kind)
         val marked = season?.withClaimed(item?.purchasedOffers.orEmpty().toSet())
         if (marked != null) catalogues[kind] = marked
@@ -415,13 +429,23 @@ class PassesViewModel(
      * read once for the session; a failure leaves the rows saying what is not
      * known, and never holds back a row.
      */
-    private suspend fun readQuests(athena: AthenaProgress?, initial: Boolean, gen: Int = generation) {
+    private suspend fun readQuests(
+        athena: AthenaProgress?,
+        initial: Boolean,
+        gen: Int = generation,
+        epoch: Long = profileEpoch
+    ) {
         if (athena == null) {
-            if (gen == generation) _state.value = _state.value.copy(questsBusy = false)
+            if (gen == generation && epoch == profileEpoch) {
+                _state.value = _state.value.copy(questsBusy = false)
+            }
             return
         }
         ensureQuestTexts()
-        if (gen != generation) return
+        if (gen != generation || epoch != profileEpoch) {
+            if (gen == generation) _state.value = _state.value.copy(questsBusy = false)
+            return
+        }
         entries = QuestCatalogue.entries(
             athena,
             { id -> text.cached(id) },
@@ -490,6 +514,10 @@ class PassesViewModel(
         if (next == filter) return
         filter = next
         filterStore.write(next)
+        if (profileReadFailed && entries.isEmpty()) {
+            _state.value = _state.value.copy(questFilter = filter.spoken)
+            return
+        }
         publishQuests()
         if (entries.isNotEmpty()) speak(_state.value.questFilterLine)
     }
@@ -714,6 +742,9 @@ class PassesViewModel(
                 if (gen != generation) return@launch
                 if (account == null || bearer == null) {
                     _state.value = _state.value.copy(claimBusy = false)
+                    if (bearer == null) {
+                        speak(Session.lastFailureSentence() ?: "Not signed in. Sign in to read your passes.")
+                    }
                     return@launch
                 }
                 val response = withContext(Dispatchers.IO) {
@@ -734,6 +765,8 @@ class PassesViewModel(
                     return@launch
                 }
                 // A 200 is not proof: read the profile and that pass's item again.
+                // Any older profile read is now stale and must not publish over this.
+                profileEpoch += 1
                 val after = withContext(Dispatchers.IO) { AthenaQuery.read(transport, bearer, account) }
                 if (gen != generation) return@launch
                 progress = after ?: progress

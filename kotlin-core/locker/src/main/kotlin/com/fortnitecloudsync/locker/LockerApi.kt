@@ -215,11 +215,18 @@ class LockerCatalog(
         var pages = 0
         var stoppedEarly = false
         var failedStatus: Int? = null
+        var pageUnreadable = false
         while (true) {
             val page = try {
                 page(token)
             } catch (e: LockerException) {
-                failedStatus = e.status ?: 0
+                if (e.status == null && e.speakable == LockerCatalog.PAGE_UNREADABLE) {
+                    // The page arrived, but its body could not be read. This is
+                    // not a lost link, so status 0 stays for "no answer".
+                    pageUnreadable = true
+                } else {
+                    failedStatus = e.status ?: 0
+                }
                 break
             } catch (e: Exception) {
                 // No status came back at all: the link failed, not the service.
@@ -241,7 +248,7 @@ class LockerCatalog(
             }
             token = next
         }
-        return CatalogRead(items.values.toList(), stoppedEarly, failedStatus)
+        return CatalogRead(items.values.toList(), stoppedEarly, failedStatus, pageUnreadable)
     }
 
     /** One page added to the map, folded by template id. */
@@ -370,16 +377,19 @@ data class CosmeticPage(val items: List<CosmeticItem>, val nextToken: String?)
 data class CatalogRead(
     val items: List<CosmeticItem>,
     val stoppedEarly: Boolean,
-    /** Epic's status for the page that failed, `0` when no answer arrived, null when none failed. */
-    val failedStatus: Int? = null
+    /** Epic's status for the page that failed, `0` when no answer arrived, null when no HTTP status failed. */
+    val failedStatus: Int? = null,
+    /** True when a 200 page arrived but its body was not a readable locker page. */
+    val pageUnreadable: Boolean = false
 ) {
 
     /** True when a page failed, so the list he sees may be short. */
-    val failed: Boolean get() = failedStatus != null
+    val failed: Boolean get() = failedStatus != null || pageUnreadable
 
     /** The one sentence to say, or empty when every page was read. */
     val notice: String get() = when {
         stoppedEarly -> PARTIAL
+        pageUnreadable -> LockerCatalog.PAGE_UNREADABLE
         failedStatus != null -> PAGE_FAILED
         else -> ""
     }

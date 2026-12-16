@@ -127,9 +127,7 @@ fun ShopUiState.afterCatalogFailure(): ShopUiState = copy(
     openPriceText = "",
     openOwned = false,
     openItemKinds = emptyList(),
-    askingBuy = false,
-    buying = false,
-    refundingBusy = false
+    askingBuy = false
 )
 
 /** Every shop action the screen can take. The screen only draws and calls these. */

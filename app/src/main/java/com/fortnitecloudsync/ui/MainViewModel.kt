@@ -130,14 +130,17 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
         }
 
         private fun checkSavedSignIn() {
+            val checkToken = ++savedSignInCheckToken
             viewModelScope.launch {
+                try {
                 // A new sign-in or a sign-out while the proof waits must win. Keep
                 // the generation and attempt this check started for, and drop every
                 // late answer from a check that is no longer current.
                 val gen = sessionGeneration
                 val attempt = Session.currentSignInAttempt()
                 fun stillCurrent(): Boolean =
-                    gen == sessionGeneration && attempt == Session.currentSignInAttempt()
+                    checkToken == savedSignInCheckToken &&
+                        gen == sessionGeneration && attempt == Session.currentSignInAttempt()
                 // The store is read before the proof, so "the sign-in never started"
                 // and "the sign-in is gone" are never said with the same words.
                 val ready = Session.isReady()
@@ -236,6 +239,11 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                             }
                         }
                         if (!stillCurrent()) return@launch
+                    }
+                }
+                } finally {
+                    if (checkToken == savedSignInCheckToken && _state.value.savedSignInChecking) {
+                        _state.value = _state.value.copy(savedSignInChecking = false)
                     }
                 }
             }

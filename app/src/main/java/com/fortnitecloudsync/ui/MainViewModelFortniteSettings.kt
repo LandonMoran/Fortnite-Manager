@@ -186,11 +186,11 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             if (request != settingsPickRequest) return@launchWithSettingsBusy
             val bytes = download.getOrNull()
             if (bytes == null) {
-                speak(
-                    "${file.uniqueFilename} was not opened. " +
-                        com.fortnitecloudsync.data.SettingsEditorWords.OPEN_DOWNLOAD_FAILED
-                )
-                log("${file.uniqueFilename} could not be downloaded: ${download.exceptionOrNull()?.message}")
+                val error = download.exceptionOrNull()
+                val reason = cloudRepository.downloadFailureSentence(error)
+                    ?: com.fortnitecloudsync.data.SettingsEditorWords.OPEN_DOWNLOAD_FAILED
+                speak("${file.uniqueFilename} was not opened. $reason")
+                log("${file.uniqueFilename} could not be downloaded: ${error?.message}")
                 return@launchWithSettingsBusy
             }
             val size = cloudRepository.formatSize(bytes.size.toLong())

@@ -162,19 +162,65 @@ class CloudStorageRepository(
         val token = token()
         val account = account()
         if (token == null || account == null) {
-            return@withContext Result.failure(Exception(CloudSentences.AUTHENTICATION_REQUIRED))
+            val message = CloudSentences.AUTHENTICATION_REQUIRED
+            val failure = localFailure(
+                "GET",
+                filePath(filename),
+                "CloudStorageRepository.downloadFile -> auth check",
+                message,
+            )
+            return@withContext Result.failure(CloudCallException(message, failure))
         }
         if (!isFileAllowed(filename)) {
-            return@withContext Result.failure(
-                Exception(CloudSentences.restricted(filename, "downloaded"))
+            val message = CloudSentences.restricted(filename, "downloaded")
+            val failure = localFailure(
+                "GET",
+                filePath(filename),
+                "CloudStorageRepository.downloadFile -> restricted file check",
+                message,
             )
+            return@withContext Result.failure(CloudCallException(message, failure))
         }
         try {
             Result.success(downloadFileCall(token, account, filename))
         } catch (e: Exception) {
             logError("Download exception: ${e.javaClass.simpleName}")
-            Result.failure(Exception(failureText(e, account, token)))
+            val failure = failureFrom(
+                "GET",
+                filePath(filename),
+                "CloudStorageRepository.downloadFile -> AppBackend.downloadFile",
+                e,
+                account,
+                token,
+            )
+            Result.failure(CloudCallException(failureText(e, account, token), failure))
         }
+    }
+
+    /**
+     * The sentence to speak when a settings download fails. A refused sign-in or
+     * action keeps its own sentence; only a real network or server fault falls
+     * back to the connection sentence in the caller.
+     */
+    fun downloadFailureSentence(error: Throwable?): String? {
+        val e = error ?: return null
+        val status = when (e) {
+            is CloudCallException -> e.failure?.status
+            is CloudOperationException -> e.failure?.status
+            else -> null
+        }
+        if (status == 401 || status == 403) return failureText(e as Exception, null, null)
+        val message = e.message?.trim().orEmpty()
+        if (message == CloudSentences.AUTHENTICATION_REQUIRED) {
+            return SettingsEditorWords.OPEN_NOT_SIGNED_IN
+        }
+        if (message.startsWith("File ") && message.contains("restricted and cannot be downloaded")) {
+            return if (message.endsWith(".")) message else "$message."
+        }
+        if (status != null && message.isNotBlank()) {
+            return if (message.endsWith(".")) message else "$message."
+        }
+        return null
     }
 
     suspend fun uploadFile(filename: String, data: ByteArray): Result<String> =

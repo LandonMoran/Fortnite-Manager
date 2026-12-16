@@ -66,17 +66,24 @@ internal fun PlayersLeftSection() {
                     }
             )
         } else {
+            val note = PartySpeechTruth.playersLeftNote(
+                inMatch = state.inMatch,
+                numberRead = false,
+                failure = state.failure,
+                checked = state.checked,
+                busy = state.busy
+            )
             Text(
-                PartySpeechTruth.playersLeftNote(
-                    inMatch = state.inMatch,
-                    numberRead = false,
-                    failure = state.failure,
-                    checked = state.checked,
-                    busy = state.busy
-                ),
+                note,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 4.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .semantics {
+                        contentDescription = note
+                        if (state.failure != null) liveRegion = LiveRegionMode.Polite
+                    }
             )
         }
 

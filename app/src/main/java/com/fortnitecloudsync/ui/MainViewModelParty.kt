@@ -107,9 +107,19 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     /** One party read at a time, so a double tap cannot let an older failure wipe a newer answer. */
     private var partyReadInFlight = false
 
-    fun refreshParty() {
-        if (partyReadInFlight || _state.value.partyBusy) return
-        launchWithLoading { refreshPartyInternal(announceResult = true) }
+    /** A manual Refresh that arrived during the quiet watch read runs once after it. */
+    private var pendingRefresh = false
+    private var pendingRefreshAnnounce = false
+
+    fun refreshParty(announce: Boolean = false) {
+        if (partyReadInFlight || _state.value.partyBusy) {
+            if (partyReadInFlight && !_state.value.partyBusy) {
+                pendingRefresh = true
+                pendingRefreshAnnounce = pendingRefreshAnnounce || announce
+            }
+            return
+        }
+        launchWithLoading { refreshPartyInternal(announceResult = announce) }
     }
 
     internal suspend fun partyApi(guard: SessionGuard? = null): EosPartyApi? {
@@ -153,10 +163,10 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         if (partyReadInFlight) return
         partyReadInFlight = true
         val gen = sessionGeneration
+        _state.value = _state.value.copy(partyBusy = true)
         try {
             val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
             if (gen != sessionGeneration) return
-            _state.value = _state.value.copy(partyBusy = true)
             try {
             // The game-facing party service carries the real live party. It
             // takes the Epic eg1 token, never the EAS token.
@@ -347,8 +357,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     private suspend fun watchPartyOnce() {
         if (partyReadInFlight || _state.value.partyBusy) return
         partyReadInFlight = true
-        try {
         val gen = sessionGeneration
+        try {
         val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
         if (gen != sessionGeneration) return
         val token = withContext(Dispatchers.IO) { Session.launchToken() } ?: return
@@ -397,6 +407,14 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         if (settings.announceJoinLeave) sayPartyChanges(changes)
         } finally {
             partyReadInFlight = false
+            if (pendingRefresh) {
+                val announce = pendingRefreshAnnounce
+                pendingRefresh = false
+                pendingRefreshAnnounce = false
+                if (gen == sessionGeneration) {
+                    launchWithLoading { refreshPartyInternal(announceResult = announce) }
+                }
+            }
         }
     }
 
@@ -479,7 +497,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     internal fun sayPartyChanges(lines: List<String>) {
         if (lines.isEmpty()) return
         if (_state.value.shell.tab != ShellTab.PARTY && PresenceController.state.value.inMatch) return
-        lines.forEach { speak(it) }
+        speak(lines.joinToString(" "))
     }
 
     private var partyActionBusy = false

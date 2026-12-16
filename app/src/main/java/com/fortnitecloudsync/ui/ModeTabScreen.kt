@@ -266,6 +266,7 @@ internal fun FillDialog(
     mode: String,
     current: Fill? = null,
     onPick: (Fill) -> Unit,
+    onKeep: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -289,9 +290,9 @@ internal fun FillDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = onDismiss,
+                onClick = onKeep,
                 modifier = Modifier.semantics {
-                    contentDescription = "Keep my current fill. Nothing changes."
+                    contentDescription = "Keep my current fill. Continue the change."
                 }
             ) { Text("Keep my current fill") }
         }

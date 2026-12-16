@@ -67,16 +67,7 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
         _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
     }
 
-    private fun token(gen: Int): String? {
-        val epic = Session.epicToken()
-        if (epic.isNullOrBlank()) {
-            if (gen == generation) {
-                speak(Session.lastFailureSentence() ?: "Not signed in. Sign in to read your progress.")
-            }
-            return null
-        }
-        return epic
-    }
+    private fun token(): String? = Session.epicToken()?.takeIf { it.isNotBlank() }
 
     /** Sign-out or account change: forget the last account's level, XP and quests. */
     fun reset() {
@@ -108,10 +99,11 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                 speak("Not signed in. Sign in to read your progress.")
                 return@launch
             }
-            val bearer = withContext(Dispatchers.IO) { token(gen) }
+            val bearer = withContext(Dispatchers.IO) { token() }
             if (gen != generation) return@launch
             if (bearer == null) {
                 _state.value = _state.value.copy(busy = false)
+                speak(Session.lastFailureSentence() ?: "Not signed in. Sign in to read your progress.")
                 return@launch
             }
             // A Refresh he asked for clears the memos that stop a repeated read,

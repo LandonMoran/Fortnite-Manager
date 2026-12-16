@@ -64,6 +64,12 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
         _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
     }
 
+    private fun clearNotice() {
+        if (_state.value.notice.isBlank()) return
+        noticeSeq += 1
+        _state.value = _state.value.copy(notice = "", noticeId = noticeSeq)
+    }
+
     /** Sign-out or account change: forget the last account's Sprites and token. */
     fun reset() {
         generation += 1
@@ -102,6 +108,7 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
                 }
                 if (gen != generation) return@launchTracked
                 reading = answer
+                clearNotice()
                 _state.value = present(answer)
                 if (answer.sprites.isEmpty()) speak(SpritesText.EMPTY)
             } catch (e: SpriteException) {

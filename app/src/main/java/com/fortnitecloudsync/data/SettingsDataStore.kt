@@ -95,7 +95,7 @@ object SettingsDataStore {
     private var writeBatches = 0L
     private var failWritesForTest = 0
 
-    /** True only after one full read succeeded, so a partial map never replaces the backup. */
+    /** True when the cache holds the full saved map, so a partial map never replaces the backup. */
     @Volatile
     private var loadSucceeded = false
 
@@ -321,13 +321,7 @@ object SettingsDataStore {
             }
             if (legacy.isNotEmpty()) clearLegacy(app)
             val prefs = ds.data.first()
-            for ((prefKey, value) in prefs.asMap()) {
-                if (prefKey.name == MIGRATED.name) {
-                    if (value == true) stored[prefKey.name] = "true"
-                } else {
-                    stored[prefKey.name] = value.toString()
-                }
-            }
+            stored.putAll(storedMap(prefs))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -417,7 +411,7 @@ object SettingsDataStore {
                 }
                 // Do not replace a good full backup with a few keys when the last
                 // load failed and the cache does not hold the full saved map.
-                if (loadSucceeded) writeBackup(app, persistedCache)
+                updateBackupAfterWrite(app, batch)
                 doneWaiters.forEach { it.second.complete(true) }
                 if (attempts > 0) {
                     // A write that failed once and then arrived is reported once.
@@ -461,6 +455,54 @@ object SettingsDataStore {
                 }
             }
         }
+    }
+
+    private fun storedMap(prefs: Preferences): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for ((prefKey, value) in prefs.asMap()) {
+            if (prefKey.name == MIGRATED.name) {
+                if (value == true) out[prefKey.name] = "true"
+            } else {
+                out[prefKey.name] = value.toString()
+            }
+        }
+        return out
+    }
+
+    /**
+     * Keep the backup in step after a confirmed write. If the last load failed,
+     * the cache is only partial: re-read the full store, or merge this batch into
+     * the last good backup so later changes are not lost.
+     */
+    private suspend fun updateBackupAfterWrite(app: Context, batch: List<PendingOp>) {
+        if (loadSucceeded) {
+            writeBackup(app, persistedCache)
+            return
+        }
+        val full = try {
+            storedMap(dataStore(app).data.first())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        if (full != null) {
+            val updated = synchronized(lock) {
+                if (storeApp === app) {
+                    persistedCache = full
+                    cache = applyPending(full, pending)
+                    loadSucceeded = true
+                    true
+                } else false
+            }
+            if (updated) writeBackup(app, full)
+            return
+        }
+        val stillCurrent = synchronized(lock) { storeApp === app }
+        if (!stillCurrent) return
+        val merged = LinkedHashMap(readBackup(app))
+        for (op in batch) applyOpToMap(merged, op)
+        writeBackup(app, merged)
     }
 
     private fun applyOp(prefs: MutablePreferences, op: PendingOp) {
@@ -609,11 +651,22 @@ object SettingsDataStore {
         }
         scheduleWrite()
         val result = withTimeoutOrNull(15_000L) { ready.await() }
-        if (result == null) {
-            synchronized(lock) { writeWaiters.removeAll { it.first === op } }
-            return false
+        if (result != null) return result
+        // The wait timed out. If the op has not been taken by the writer yet,
+        // remove it and restore the cache atomically. If it is already in flight,
+        // wait for its confirmed result: reporting failure now could leave the
+        // new value on disk while the screen and speech hold the old one.
+        val cancelledBeforeWrite = synchronized(lock) {
+            val index = pending.indexOfFirst { it === op }
+            if (index >= 0) {
+                pending.removeAt(index)
+                writeWaiters.removeAll { it.first === op }
+                cache = applyPending(persistedCache, pending)
+                true
+            } else false
         }
-        return result
+        if (cancelledBeforeWrite) return false
+        return ready.await()
     }
 
     fun readString(context: Context, file: String, name: String): String? {
