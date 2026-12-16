@@ -164,7 +164,8 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                     Friends(transport, { Session.epicToken() }, accountId()).requests()
                 }
             }
-            if (result.isFailure && (result.exceptionOrNull() as? PartyException)?.status in setOf(401, 403)) {
+            if (gen != generation) return@launch
+            if (result.isFailure && (result.exceptionOrNull() as? PartyException)?.status == 401) {
                 result = withContext(Dispatchers.IO) {
                     runCatching {
                         Friends(transport, { Session.freshEpicToken() }, accountId()).requests()
@@ -216,7 +217,8 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                     if (accept) friends.accept(request) else friends.decline(request)
                 }
             }
-            if (result.isFailure && (result.exceptionOrNull() as? PartyException)?.status in setOf(401, 403)) {
+            if (gen != generation) return@launch
+            if (result.isFailure && (result.exceptionOrNull() as? PartyException)?.status == 401) {
                 result = withContext(Dispatchers.IO) {
                     runCatching {
                         val operation =
@@ -247,7 +249,9 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 speak(friendSentence(error, accept))
             }
             if (result.isSuccess && accept) {
+                if (gen != generation) return@launch
                 var list = withContext(Dispatchers.IO) { readList { Session.epicToken() } }
+                if (gen != generation) return@launch
                 if (list == null) {
                     list = withContext(Dispatchers.IO) { readList { Session.freshEpicToken() } }
                 }
@@ -296,9 +300,14 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         val gen = generation
         _state.value = _state.value.copy(busy = true, notice = "")
         viewModelScope.launch {
-            var list = withContext(Dispatchers.IO) { readList { Session.epicToken() } }
+            var list = withContext(Dispatchers.IO) {
+                runCatching { readList { Session.epicToken() } }.getOrNull()
+            }
+            if (gen != generation) return@launch
             if (list == null) {
-                list = withContext(Dispatchers.IO) { readList { Session.freshEpicToken() } }
+                list = withContext(Dispatchers.IO) {
+                    runCatching { readList { Session.freshEpicToken() } }.getOrNull()
+                }
             }
             if (gen != generation) return@launch
             if (list == null) {
@@ -326,10 +335,11 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    private fun readList(token: () -> String?): List<Friend>? {
-        val reader = Friends(transport, token, accountId(), log = StatusLog::add)
-        return runCatching { reader.all().takeIf { !reader.lastReadFailed } }.getOrNull()
-    }
+    private fun readList(token: () -> String?): List<Friend>? =
+        runCatching {
+            val reader = Friends(transport, token, accountId(), log = StatusLog::add)
+            reader.all().takeIf { !reader.lastReadFailed }
+        }.getOrNull()
 
     private fun filtered(all: List<Friend>, query: String): List<Friend> =
         FriendFilter.of(all, query)
