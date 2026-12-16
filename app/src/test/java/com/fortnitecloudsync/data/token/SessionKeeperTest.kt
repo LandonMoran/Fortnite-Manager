@@ -191,6 +191,19 @@ class SessionKeeperTest {
     }
 
     @Test
+    fun renew_now_gets_a_fresh_token_even_before_the_saved_date() {
+        signedIn()
+        val epic = FakeEpicTransport(200 to REFRESHED_EPIC)
+        val keeper = keeper(epic = epic)
+
+        assertTrue("renew now did not get a fresh token", keeper.renewNow())
+
+        assertEquals("one refresh request", 1, epic.requests.size)
+        assertEquals("eg1~new", keeper.epicToken())
+        assertEquals("rt-2", store.read()!!.epicRefreshToken)
+    }
+
+    @Test
     fun a_failed_renewal_is_one_sentence_and_does_not_spin() {
         signedIn()
         val epic = FakeEpicTransport(401 to """{"errorCode":"invalid_grant"}""")
