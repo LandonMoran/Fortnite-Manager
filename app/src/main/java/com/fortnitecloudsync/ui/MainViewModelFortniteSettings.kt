@@ -208,11 +208,16 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             if (request != settingsPickRequest) return@launchWithLoading
             if (!result.ok) {
                 // A bad header or an unknown version stops here. A partial file is
-                // never written back over a good one.
-                speak(
-                    "${file.uniqueFilename} was not opened. " +
-                        com.fortnitecloudsync.data.SettingsEditorWords.WRONG_FILE
-                )
+                // never written back over a good one. Missing app data is its own
+                // failure, never a claim that the file is not a settings file.
+                val failure = if (
+                    result.error == com.fortnitecloudsync.data.SettingsEditorWords.SETTINGS_DATA_NOT_READY
+                ) {
+                    com.fortnitecloudsync.data.SettingsEditorWords.SETTINGS_DATA_NOT_READY
+                } else {
+                    com.fortnitecloudsync.data.SettingsEditorWords.WRONG_FILE
+                }
+                speak("${file.uniqueFilename} was not opened. $failure")
                 val reason = result.error
                 if (!reason.isNullOrBlank()) log("The reader said: $reason")
                 return@launchWithLoading

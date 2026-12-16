@@ -220,6 +220,23 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                         log(sentence)
                         _state.value = _state.value.copy(signInError = sentence)
                     }
+                    // A rejected launch never calls logout(), so the old account's
+                    // settings backups are cleared here too. They belong to the
+                    // account whose sign-in ended, not the next one.
+                    if (proof == SignInProof.REJECTED) {
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                val folder = File(
+                                    getApplication<Application>().filesDir,
+                                    com.fortnitecloudsync.data.SettingsBackupStore.FOLDER
+                                )
+                                com.fortnitecloudsync.data.SettingsBackupStore(folder).clear()
+                            }.onFailure { e ->
+                                log("The settings backups could not be cleared: ${e.message}")
+                            }
+                        }
+                        if (!stillCurrent()) return@launch
+                    }
                 }
             }
         }

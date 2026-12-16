@@ -17,7 +17,7 @@ class PresenceTokenRefusedWordsTest {
     @Test
     fun a_403_names_the_refused_presence_token_not_only_the_number() {
         assertEquals(
-            "Epic refused the presence token with HTTP 403. Sign in again to read your match.",
+            "Epic refused the presence token with HTTP 403. A new sign-in will not help.",
             PresenceWords.failed("403")
         )
     }

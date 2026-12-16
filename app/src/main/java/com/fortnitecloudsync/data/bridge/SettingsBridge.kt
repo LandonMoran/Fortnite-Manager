@@ -23,6 +23,7 @@ import com.fortnitecloud.settings.parseFileRecovering
 import com.fortnitecloud.settings.stoppedAtSentence
 import com.fortnitecloudsync.data.SettingsEditorWords
 import java.io.File
+import java.nio.file.Files
 
 object SettingsBridge {
 
@@ -56,6 +57,10 @@ object SettingsBridge {
     fun openSettings(data: ByteArray): String {
         val started = System.nanoTime()
         synchronized(lock) {
+            if (!dataReady()) {
+                session = null
+                return error(SettingsEditorWords.SETTINGS_DATA_NOT_READY)
+            }
             val state = try {
                 start(data)
             } catch (error: Exception) {
@@ -360,7 +365,18 @@ object SettingsBridge {
 
     // Text ------------------------------------------------------------------------------------
 
+    private fun dataReady(): Boolean {
+        val dir = SettingsCatalog.dataDirectory
+        return Files.isRegularFile(dir.resolve("client_settings_schema_4230.json")) &&
+            Files.isRegularFile(dir.resolve("client_settings_defaults.json"))
+    }
+
     private fun readingError(error: Exception): String {
+        if (!dataReady() || error is java.nio.file.NoSuchFileException) {
+            val reason = error.message ?: error.javaClass.simpleName
+            com.fortnitecloud.settings.SettingsLog.sink("The settings data is not ready: $reason")
+            return SettingsEditorWords.SETTINGS_DATA_NOT_READY
+        }
         // The reason is a code or a byte offset, so it stays in the log. What he hears is one
         // full sentence that is always true, whatever part failed.
         val reason = error.message ?: error.javaClass.simpleName

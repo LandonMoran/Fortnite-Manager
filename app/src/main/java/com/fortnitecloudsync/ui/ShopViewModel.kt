@@ -151,7 +151,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 ownedRead = false
                 ownedNoticeSaid = false
                 showCatalog()
-                _state.value = _state.value.copy(loaded = true, busy = false, loadFailed = false, notice = "")
+                _state.value = _state.value.copy(loaded = true, busy = false, loadFailed = false)
                 readOwned(account)
                 // The balance and the purchase counts come from the same read.
                 readHistory(account)
@@ -216,7 +216,6 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 if (gen != generation) return@launchTracked
                 ownedIds = items.map { it.templateId.lowercase(Locale.US) }.toSet()
                 ownedRead = true
-                _state.value = _state.value.copy(notice = "")
                 showCatalog()
             } catch (e: LockerException) {
                 if (gen != generation) return@launchTracked
@@ -362,8 +361,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             balanceText = balanceText,
             returnTickets = history.returnTickets,
             purchases = purchases,
-            refunding = if (refundGone) null else refunding,
-            notice = ""
+            refunding = if (refundGone) null else refunding
         )
         if (refundGone) speak(ShopWording.STALE_REFUND)
         // The balance is said once each time it arrives or changes.

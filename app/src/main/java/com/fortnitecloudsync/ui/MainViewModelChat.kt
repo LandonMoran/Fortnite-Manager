@@ -57,6 +57,7 @@ import com.fortnitecloudsync.partysocial.ChatMessage
 import com.fortnitecloudsync.partysocial.EpicChat
 import com.fortnitecloudsync.partysocial.Whisper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,6 +75,10 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
     // Chat, inside the Party tab ------------------------------------------------------
 
     internal class ChatTools(val chat: EpicChat, val api: ChatApi, val keys: ChatKey)
+
+    /** The one send in flight, and a token so a late send never touches a newer chat. */
+    private var chatSendJob: Job? = null
+    private var chatSendToken = 0L
 
     internal fun chatTools(account: String): ChatTools {
         val api = chatApi ?: ChatApi(
@@ -106,6 +111,9 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
     }
 
     fun closeChat() {
+        chatSendToken += 1
+        chatSendJob?.cancel()
+        chatSendJob = null
         _state.value = _state.value.copy(
             chatTarget = null,
             chatTitle = "",
@@ -126,6 +134,11 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
 
     internal fun openChat(target: ChatTarget, partyChat: Boolean, clearDraft: Boolean = true) {
         val gen = sessionGeneration
+        // Opening or switching a chat cancels any send still in flight, so its late
+        // completion cannot clear this chat's busy state or reload it.
+        chatSendToken += 1
+        chatSendJob?.cancel()
+        chatSendJob = null
         _state.value = _state.value.copy(
             chatTarget = target,
             chatTitle = target.title,
@@ -149,7 +162,12 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                     // message goes on the whisper route. The `null` answer is kept
                     // by the chat, so Send does not look the same friend up again.
                     val id = target.conversationId
-                        ?: target.friendId?.let { tools.chat.conversationIdOrNull(it) }
+                        ?: target.friendId?.let {
+                            // Re-check on every open: a friend may have started the DM
+                            // since the last empty answer.
+                            tools.chat.clearDirectConversationMiss(it)
+                            tools.chat.conversationIdOrNull(it)
+                        }
                     if (id == null) {
                         // No conversation yet: a first whisper starts it when he sends.
                         // No record was read, so the unread count stays unknown.
@@ -248,57 +266,70 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             return
         }
         val gen = sessionGeneration
+        val sendToken = ++chatSendToken
+        chatSendJob?.cancel()
         _state.value = _state.value.copy(chatBusy = true)
-        viewModelScope.launch {
-            val sent = withContext(Dispatchers.IO) {
-                runCatching {
-                    val self = Session.accountId()
-                        ?: throw ChatException(null, "You are not signed in, so the message was not sent.")
-                    val tools = chatTools(self)
-                    val friendId = target.friendId
-                    if (friendId == null) {
-                        val id = target.conversationId ?: _state.value.chatConversationId
-                        if (id.isBlank()) throw ChatException(null, "There is no party chat yet.")
-                        val recipients = _state.value.partyMembers.map { it.accountId }
-                            .filterNot { self.isNotBlank() && it == self }
-                        // A message with no recipient is not sent, and "Message
-                        // sent." is never said for it.
-                        chatRecipientRefusal(recipients)?.let { throw ChatException(null, it) }
-                        tools.chat.send(id, recipients, text, party = true)
-                        // A send that came back is the only thing that makes the
-                        // next line say the message left.
-                    } else {
-                        // A chat that already exists takes the normal route. A first
-                        // message needs the game's whisper route.
-                        val existing = runCatching {
-                            tools.chat.conversationIdOrNull(friendId)
-                        }.getOrNull()
-                        if (existing != null) {
-                            tools.chat.send(existing, listOf(friendId), text)
+        chatSendJob = viewModelScope.launch {
+            try {
+                val sent = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val self = Session.accountId()
+                            ?: throw ChatException(null, "You are not signed in, so the message was not sent.")
+                        val tools = chatTools(self)
+                        val friendId = target.friendId
+                        if (friendId == null) {
+                            val id = target.conversationId ?: _state.value.chatConversationId
+                            if (id.isBlank()) throw ChatException(null, "There is no party chat yet.")
+                            val recipients = _state.value.partyMembers.map { it.accountId }
+                                .filterNot { self.isNotBlank() && it == self }
+                            // A message with no recipient is not sent, and "Message
+                            // sent." is never said for it.
+                            chatRecipientRefusal(recipients)?.let { throw ChatException(null, it) }
+                            tools.chat.send(id, recipients, text, party = true)
+                            // A send that came back is the only thing that makes the
+                            // next line say the message left.
                         } else {
-                            Whisper(tools.api, tools.keys, self).send(friendId, text)
-                            // The whisper started the conversation. Forget the
-                            // empty lookup before openChat reads it again.
-                            tools.chat.clearDirectConversationMiss(friendId)
+                            // A chat that already exists takes the normal route. A first
+                            // message needs the game's whisper route.
+                            val existing = runCatching {
+                                tools.chat.conversationIdOrNull(friendId)
+                            }.getOrNull()
+                            if (existing != null) {
+                                tools.chat.send(existing, listOf(friendId), text)
+                            } else {
+                                Whisper(tools.api, tools.keys, self).send(friendId, text)
+                                // The whisper started the conversation. Forget the
+                                // empty lookup before openChat reads it again.
+                                tools.chat.clearDirectConversationMiss(friendId)
+                            }
                         }
                     }
                 }
-            }
-            if (gen != sessionGeneration) return@launch
-            if (sent.isSuccess) {
-                val stillDraft = _state.value.chatText == draft
-                _state.value = _state.value.copy(
-                    chatBusy = false,
-                    chatText = if (stillDraft) "" else _state.value.chatText
-                )
-                speak("Message sent.")
-                val current = _state.value.chatTarget
-                if (current != null) {
-                    openChat(current, partyChat = current.friendId == null, clearDraft = false)
+                if (gen != sessionGeneration) return@launch
+                if (sendToken != chatSendToken) return@launch
+                if (_state.value.chatTarget != target) return@launch
+                if (sent.isSuccess) {
+                    val stillDraft = _state.value.chatText == draft
+                    _state.value = _state.value.copy(
+                        chatBusy = false,
+                        chatText = if (stillDraft) "" else _state.value.chatText
+                    )
+                    speak("Message sent.")
+                    val current = _state.value.chatTarget
+                    if (current == target) {
+                        openChat(current, partyChat = current.friendId == null, clearDraft = false)
+                    }
+                } else {
+                    _state.value = _state.value.copy(chatBusy = false)
+                    speak(chatSentence(sent.exceptionOrNull()))
                 }
-            } else {
-                _state.value = _state.value.copy(chatBusy = false)
-                speak(chatSentence(sent.exceptionOrNull()))
+            } finally {
+                if (sendToken == chatSendToken) {
+                    chatSendJob = null
+                    if (_state.value.chatBusy) {
+                        _state.value = _state.value.copy(chatBusy = false)
+                    }
+                }
             }
         }
     }

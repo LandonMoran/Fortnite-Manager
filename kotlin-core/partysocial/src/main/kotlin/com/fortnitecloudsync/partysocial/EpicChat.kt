@@ -31,8 +31,8 @@ class EpicChat(
     private val cache = HashMap<String, Cached>()
     private val directConversationIds = HashMap<String, String>()
 
-    /** Friends whose direct conversation does not exist yet. A null answer is kept. */
-    private val noDirectConversation = HashSet<String>()
+    /** Friends whose direct conversation did not exist yet, with when that was read. */
+    private val noDirectConversation = HashMap<String, Long>()
     private var retryAt = 0L
 
     fun conversations(): List<Conversation> {
@@ -70,13 +70,15 @@ class EpicChat(
     fun conversationIdOrNull(friendId: String): String? {
         synchronized(lock) {
             directConversationIds[friendId]?.let { return it }
-            if (friendId in noDirectConversation) return null
+            val missedAt = noDirectConversation[friendId]
+            if (missedAt != null && now() - missedAt < NO_DIRECT_TTL_MS) return null
+            if (missedAt != null) noDirectConversation.remove(friendId)
         }
         val data = read("/users/$selfAccountId/conversations/dm/$friendId")
         val id = Json.text(data["conversationId"]).orEmpty()
         synchronized(lock) {
             if (id.isEmpty()) {
-                noDirectConversation.add(friendId)
+                noDirectConversation[friendId] = now()
                 return null
             }
             noDirectConversation.remove(friendId)
@@ -209,6 +211,9 @@ class EpicChat(
 
     companion object {
         const val READ_CACHE_MILLIS = 5_000L
+
+        /** How long a "no direct conversation yet" answer is kept before re-checking. */
+        const val NO_DIRECT_TTL_MS = 30_000L
         const val RATE_LIMITED = "Epic is limiting chat requests for a moment. Messages will be available shortly."
     }
 }

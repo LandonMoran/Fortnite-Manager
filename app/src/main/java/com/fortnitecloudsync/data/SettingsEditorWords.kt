@@ -69,6 +69,11 @@ object SettingsEditorWords {
         "That file is not a settings file this editor can read, so nothing was changed. " +
             "Open Fortnite once so it writes a fresh file, then open the editor again."
 
+    /** The app's own settings data is missing, so no file can be read. */
+    const val SETTINGS_DATA_NOT_READY =
+        "The app's settings data is not ready, so the editor did not open and nothing was changed. " +
+            "Restart the app, then open the editor again."
+
     /** The editor opened, and the file it holds. A count is said only when it was read. */
     fun opened(settings: Int, tabs: Int): String = openedFrom("ClientSettings.sav", settings, tabs)
 
@@ -158,6 +163,11 @@ object SettingsEditorWords {
     const val READ_BACK_FAILED =
         "Epic took the upload, but the read-back failed, so the save is not confirmed. " +
             "Reload the settings to check what Epic has."
+
+    /** The upload failed without an answer, so Epic may or may not hold the new file. */
+    const val UPLOAD_UNCONFIRMED =
+        "Epic did not answer the upload, so the save may or may not have reached Epic. " +
+            "Open the editor again to check what Epic has."
 
     /** Epic took the file but the read-back did not prove it. */
     fun notProven(): String =

@@ -655,30 +655,28 @@ class SessionKeeper(
 
     /** Forget everything, the device key too. The next sign-in writes a fresh key. */
     fun signOut() {
-        // Wait for any party mint or renewal that is already in flight, then clear
-        // the store. The lock order is the same as partyTokenLocked: party mint,
-        // then renewal, so the two can never deadlock.
-        synchronized(partyMintLock) {
-            synchronized(renewLock) {
-                try {
-                    synchronized(tokenStoreLock) { store.write(SavedTokens()) }
-                } catch (e: Exception) {
-                    // A store that cannot write must not skip the rest of the sign-out:
-                    // the key, the party token and the in-memory state still go.
-                    log("Sign-out could not clear the saved tokens: " +
-                        (e.message ?: e::class.java.simpleName))
-                }
-                device.clear()
-                device.reset()
-                party.forget()
-                renewalFailed = false
-                keyTried = false
-                partyFailed = false
-                partyFailedAtMs = 0L
-                partyFailure = null
-                lastFailure = null
-            }
+        // Clear the persisted tokens first, without waiting on a network mint or
+        // renewal. A sign-out must be on disk before the UI says it finished, even
+        // when a renewal is stuck on the network. A late renewal cannot write the
+        // old tokens back: every renewal checks the saved account and refresh token
+        // before it writes, and the cleared store holds neither.
+        try {
+            synchronized(tokenStoreLock) { store.write(SavedTokens()) }
+        } catch (e: Exception) {
+            // A store that cannot write must not skip the rest of the sign-out:
+            // the key, the party token and the in-memory state still go.
+            log("Sign-out could not clear the saved tokens: " +
+                (e.message ?: e::class.java.simpleName))
         }
+        device.clear()
+        device.reset()
+        party.forget()
+        renewalFailed = false
+        keyTried = false
+        partyFailed = false
+        partyFailedAtMs = 0L
+        partyFailure = null
+        lastFailure = null
     }
 
     /** Nothing is saved, so nothing has ended. Say nothing. */

@@ -38,6 +38,7 @@ import com.fortnitecloudsync.data.PartyNowReader
 import com.fortnitecloudsync.data.PendingChange
 import com.fortnitecloudsync.data.PartyPrivacy
 import com.fortnitecloudsync.data.PartyStatusLine
+import com.fortnitecloudsync.data.PartyTeamMemory
 import com.fortnitecloudsync.data.ResultDetail
 import com.fortnitecloudsync.data.DataStoreAppSettingsStore
 import com.fortnitecloudsync.data.Session
@@ -316,6 +317,10 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 if (!outcome.ok) {
                     log(outcome.detail)
                     return@launchWithLoading
+                }
+                val acceptedPartyId = partyState.party?.id.orEmpty()
+                if (acceptedPartyId.isNotBlank()) {
+                    PartyTeamMemory.remember(acceptedPartyId, target.code, team.key)
                 }
                 val code = target.code
                 if (!code.isNullOrBlank()) {
@@ -609,6 +614,10 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     held == null -> speak(BattleRoyale.NOT_READ)
                     held.equals(chosen.code, ignoreCase = true) -> {
                         speak(BattleRoyale.confirmed(chosen))
+                        val acceptedPartyId = partyState.party?.id.orEmpty()
+                        if (acceptedPartyId.isNotBlank()) {
+                            PartyTeamMemory.remember(acceptedPartyId, chosen.code, chosen.team.key)
+                        }
                         usual = UsualMode(
                             code = chosen.code,
                             name = chosen.modeName,

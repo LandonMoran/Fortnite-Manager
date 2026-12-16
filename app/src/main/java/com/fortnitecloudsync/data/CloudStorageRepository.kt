@@ -73,9 +73,16 @@ class CloudStorageRepository(
         )
 
     private fun failureText(e: Exception, account: String?, secretToken: String?): String {
-        val message = e.message.orEmpty()
-        if (message.contains("401") || message.contains("403")) {
+        val status = when (e) {
+            is CloudCallException -> e.failure?.status
+            is CloudOperationException -> e.failure?.status
+            else -> null
+        }
+        if (status == 401) {
             return "Epic refused your saved sign-in. Sign in again, then try once more."
+        }
+        if (status == 403) {
+            return "Epic refused the cloud action. A new sign-in will not help."
         }
         val raw = e.message?.trim().orEmpty().ifEmpty { e.javaClass.simpleName }
         val cause = safe(raw, account, secretToken)

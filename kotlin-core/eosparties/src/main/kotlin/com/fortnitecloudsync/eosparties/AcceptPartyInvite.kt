@@ -11,15 +11,29 @@ package com.fortnitecloudsync.eosparties
 // 6. Join the invited party with my own connection, so the running game follows.
 class AcceptPartyInvite(private val api: EosPartyApi) {
 
-    fun accept(invite: PartyInvite) {
+    fun accept(invite: PartyInvite, abort: () -> Boolean = { false }) {
+        fun check() {
+            if (abort()) {
+                throw PartyException.fromMessage(
+                    "joining the party",
+                    null,
+                    "The sign-in changed, so the party action stopped."
+                )
+            }
+        }
+
+        check()
         val reads = FetchPartyState(api)
 
+        check()
         reads.party(invite.partyId)
             ?: throw PartyException.fromMessage("joining the party", 404, "That invite has expired.")
 
+        check()
         val state = reads.state()
         var connection = state.party?.let { PartyStateParser.gameConnection(it.members, api.selfId()) }
         if (connection == null && state.party != null) {
+            check()
             connection = reads.party(state.party.id)
                 ?.let { PartyStateParser.gameConnection(it.members, api.selfId()) }
         }
@@ -27,11 +41,15 @@ class AcceptPartyInvite(private val api: EosPartyApi) {
             throw PartyException.fromMessage("joining the party", null, "Start Fortnite to join a party.")
         }
 
+        check()
         val current = state.party
         if (current != null && current.id != invite.partyId) {
+            check()
             KickPartyMember(api).leave(current.id)
+            check()
         }
 
+        check()
         JoinPartyById(api).join(invite.partyId, connection)
     }
 }

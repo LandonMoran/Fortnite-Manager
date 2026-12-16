@@ -37,25 +37,18 @@ object PartyFactsReader {
         val party = state?.party ?: return null
         val code = PartyStatusLine.playlistCode(party, accountId) ?: return null
         val named = PartyStatusLine.describe(code) ?: return null
-        val team = PartyStatusLine.teamFromCode(code)?.let {
+        val teamKey = PartyStatusLine.teamFor(party, code)
+        val team = teamKey?.let {
             if (it.equals("stack", ignoreCase = true) || it.equals("sixstack", ignoreCase = true)) {
                 "Six Stack"
             } else {
                 PartyWords.teamWord(it)
             }
-        } ?: PartyWords.teamWord(fromSize(party.memberIds.size))
+        }.orEmpty()
         return LivePartyFacts(
             playlist = named.first,
             team = team,
             fill = PartyStatusLine.fillSetting(party, accountId)?.let { if (it) Fill.ON else Fill.OFF }
         )
-    }
-
-    /** A party of one is Solo. Battle Royale sends one code for every team size. */
-    private fun fromSize(size: Int): String = when {
-        size <= 1 -> "solo"
-        size == 2 -> "duo"
-        size == 3 -> "trio"
-        else -> "squad"
     }
 }

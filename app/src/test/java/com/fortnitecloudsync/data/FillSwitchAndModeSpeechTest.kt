@@ -13,7 +13,11 @@ import org.junit.Test
 private const val SELF = "0123456789abcdef0123456789abcdef"
 
 /** A party with one member (him, the leader) and the meta the test gives it. */
-private fun party(meta: Map<String, Any?>, memberCount: Int = 1): PartyState {
+private fun party(
+    meta: Map<String, Any?>,
+    memberCount: Int = 1,
+    memberMeta: Map<String, Any?> = emptyMap()
+): PartyState {
     val ids = List(memberCount) { index ->
         if (index == 0) SELF else index.toString().padStart(32, '0')
     }
@@ -28,7 +32,8 @@ private fun party(meta: Map<String, Any?>, memberCount: Int = 1): PartyState {
                     accountId = id,
                     displayName = if (index == 0) "Landon" else "Player",
                     connections = emptyList(),
-                    role = if (index == 0) "CAPTAIN" else "MEMBER"
+                    role = if (index == 0) "CAPTAIN" else "MEMBER",
+                    meta = memberMeta
                 )
             },
             meta = meta
@@ -50,6 +55,7 @@ class FillSwitchAndModeSpeechTest {
     /** The names the app may say are the ones the live links read gave. */
     @Before
     fun remember_the_names_epic_sent() {
+        PartyTeamMemory.clear()
         rememberModeNamesFixture()
     }
 
@@ -165,18 +171,34 @@ class FillSwitchAndModeSpeechTest {
     }
 
     @Test
-    fun a_plain_battle_royale_party_reads_duo_trio_and_squad_from_its_size() {
+    fun a_plain_battle_royale_party_reads_its_team_from_the_party_or_the_accepted_change() {
         val cases = listOf(
             Triple("duo", "Duo", 2),
             Triple("trio", "Trio", 3),
             Triple("squad", "Squad", 4)
         )
         for ((_, word, count) in cases) {
-            val state = party(mapOf("Default:PlaylistName_s" to "experience_br"), memberCount = count)
+            val matchmaking =
+                """{"MatchmakingInfo":{"islandSelection":{"island":"{\"LinkId\":\"experience_br\",\"MatchmakingSettingsV2\":{\"/Fortnite.com/BattleRoyale/Matchmaking:TeamSize\":\"$word\"}}"}}}"""
+            val state = party(
+                mapOf("Default:PlaylistName_s" to "experience_br"),
+                memberCount = count,
+                memberMeta = mapOf("Default:MatchmakingInfo_j" to matchmaking)
+            )
             val now = PartyNowReader.of(state, UsualMode(), SELF)
             assertEquals("Battle Royale", now.modeName)
             assertEquals(word, now.teamWord)
         }
+        val one = party(mapOf("Default:PlaylistName_s" to "experience_br"))
+        PartyTeamMemory.remember(one.party!!.id, "experience_br", "duo")
+        val kept = PartyNowReader.of(one, UsualMode(), SELF)
+        assertEquals("Battle Royale", kept.modeName)
+        assertEquals("Duo", kept.teamWord)
+        PartyTeamMemory.clear()
+        val unguessed = PartyNowReader.of(one, UsualMode(), SELF)
+        assertEquals("Battle Royale", unguessed.modeName)
+        assertEquals("", unguessed.teamWord)
+        assertNull(unguessed.teamKey)
     }
 
     @Test
@@ -189,9 +211,9 @@ class FillSwitchAndModeSpeechTest {
         )
         val now = PartyNowReader.of(party(emptyMap()), saved, SELF)
         assertEquals("a saved mode stood in for the live party", "", now.modeName)
-        // The team size comes from the party itself, never from the saved mode.
-        assertEquals("Solo", now.teamWord)
-        assertEquals("solo", now.teamKey)
+        // With no team field, the team is not guessed from the party size or the saved mode.
+        assertEquals("", now.teamWord)
+        assertNull(now.teamKey)
         assertNull("a saved fill stood in for the live party", now.fill)
 
         val none = PartyNowReader.of(null, saved, SELF)

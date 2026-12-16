@@ -138,7 +138,7 @@ class ConnectTokenTest {
             fail("expected a LockerException")
         } catch (e: LockerException) {
             assertEquals(403, e.status)
-            assertEquals("Epic refused the locker token. Please sign in again.", e.speakable)
+            assertEquals("Epic refused the locker token. A new sign-in will not help.", e.speakable)
         }
     }
 

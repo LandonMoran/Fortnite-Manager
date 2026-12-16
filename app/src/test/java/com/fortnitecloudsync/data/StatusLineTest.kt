@@ -49,6 +49,7 @@ class StatusLineTest {
 
     @Before
     fun rememberTheNames() {
+        PartyTeamMemory.clear()
         rememberModeNamesFixture()
     }
 
@@ -147,7 +148,30 @@ class StatusLineTest {
     }
 
     @Test
-    fun battle_royale_takes_the_team_size_from_the_party() {
+    fun battle_royale_reads_the_team_from_the_party_team_field() {
+        val matchmaking =
+            """{"MatchmakingInfo":{"islandSelection":{"island":"{\"LinkId\":\"experience_br\",\"MatchmakingSettingsV2\":{\"/Fortnite.com/BattleRoyale/Matchmaking:TeamSize\":\"Duo\"}}"}}}"""
+        val state = party(
+            members = listOf(
+                member(
+                    ME,
+                    "Owner",
+                    "CAPTAIN",
+                    meta = mapOf("Default:MatchmakingInfo_j" to matchmaking)
+                ),
+                member(FRIEND, "Friend")
+            ),
+            leader = ME,
+            meta = mapOf(
+                "Default:PlaylistName_s" to "experience_br",
+                "Default:PreferredPrivacy_s" to "NoFill"
+            )
+        )
+        assertTrue(PartyStatusLine.text(state, ME, UsualMode()).startsWith("Mode, Battle Royale Duos. No fill."))
+    }
+
+    @Test
+    fun battle_royale_does_not_guess_the_team_from_the_party_size() {
         val state = party(
             members = listOf(member(ME, "Owner", "CAPTAIN"), member(FRIEND, "Friend")),
             leader = ME,
@@ -156,7 +180,9 @@ class StatusLineTest {
                 "Default:PreferredPrivacy_s" to "NoFill"
             )
         )
-        assertTrue(PartyStatusLine.text(state, ME, UsualMode()).startsWith("Mode, Battle Royale Duos. No fill."))
+        val line = PartyStatusLine.text(state, ME, UsualMode())
+        assertTrue(line, line.startsWith("Mode, Battle Royale. No fill."))
+        assertFalse("the party size was used as the team: $line", line.contains("Duos"))
     }
 
     @Test

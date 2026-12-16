@@ -71,6 +71,19 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
+/** One session's identity, checked before a late action speaks or writes state. */
+internal class SessionGuard(
+    private val gen: Long,
+    private val account: String?,
+    private val generation: () -> Long,
+    private val currentAccount: suspend () -> String?
+) {
+    fun generationCurrent(): Boolean = gen == generation()
+
+    suspend fun current(): Boolean =
+        gen == generation() && (account == null || currentAccount() == account)
+}
+
 /** The fields every part uses, and the small helpers: speech, the log and the status line. */
 abstract class MainViewModelFields(application: Application) : AndroidViewModel(application) {
 
@@ -123,6 +136,14 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
     /** Bumped on sign-out, so a read that finishes later cannot write the old account back. */
     @Volatile
     internal var sessionGeneration = 0L
+
+    internal fun sessionGuard(gen: Long = sessionGeneration, account: String? = null): SessionGuard =
+        SessionGuard(
+            gen = gen,
+            account = account,
+            generation = { sessionGeneration },
+            currentAccount = { withContext(Dispatchers.IO) { Session.accountId() } }
+        )
     internal fun appVersion(app: Application): String = runCatching {
         app.packageManager.getPackageInfo(app.packageName, 0).versionName
     }.getOrNull().orEmpty().ifBlank { "unknown" }

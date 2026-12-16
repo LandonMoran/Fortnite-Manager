@@ -21,6 +21,10 @@ object SpritesText {
     /** Epic refused the Sprite token itself. */
     const val TOKEN_REFUSED = "Epic did not accept the Sprite token. It will try again."
 
+    /** The service refused the action itself; a new sign-in cannot fix it. */
+    const val ACTION_REFUSED =
+        "The Sprites service refused the action. A new sign-in will not help."
+
     /** The token call answered, but it carried no token. */
     const val NO_TOKEN = "Epic sent no Sprite token. It will try again."
 
@@ -35,13 +39,15 @@ object SpritesText {
 
     /** One true sentence for a refused token call, by its status. */
     fun refused(status: Int?): String = when (status) {
-        401, 403, 400 -> TOKEN_REFUSED
+        401, 400 -> TOKEN_REFUSED
+        403 -> ACTION_REFUSED
         else -> FAILED
     }
 
     /** One true sentence for a refused inventory call, by its status. */
     fun refusedInventory(status: Int?): String = when (status) {
-        401, 403 -> TOKEN_REFUSED
+        401 -> TOKEN_REFUSED
+        403 -> ACTION_REFUSED
         else -> SERVICE_UNANSWERED
     }
 

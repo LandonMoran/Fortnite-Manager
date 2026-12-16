@@ -223,8 +223,8 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
     // The rest of the party actions -------------------------------------------------
 
     fun leaveParty() {
-        runPartyAction {
-            val api = partyApi() ?: return@runPartyAction
+        runPartyAction { guard ->
+            val api = partyApi(guard) ?: return@runPartyAction
             val partyId = _state.value.partyId
             if (partyId.isBlank()) {
                 speak("You are not in a party.")
@@ -232,12 +232,15 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
             }
             try {
                 withContext(Dispatchers.IO) { KickPartyMember(api).leave(partyId) }
+                if (!guard.current()) return@runPartyAction
                 partyChanges.reset()
                 speak("You left the party.")
                 refreshPartyInternal()
             } catch (e: PartyException) {
+                if (!guard.current()) return@runPartyAction
                 speak(e.speakable)
             } catch (e: Exception) {
+                if (!guard.current()) return@runPartyAction
                 speak("You did not leave the party. Check your connection, then try again.")
             }
         }
