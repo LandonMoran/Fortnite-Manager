@@ -384,9 +384,15 @@ private fun SettingsFilePicker(
                     contentDescription = SettingsEditorWords.PICKER_HINT
                 }
             )
-            if (rows.isEmpty()) {
+            // A note with no rows is the failure message; a note with rows is the
+            // cached-list warning, which must not hide the list or the Try again action.
+            if (rows.isEmpty() || state.settingsPickerNote.isNotBlank()) {
                 Text(
-                    text = state.settingsPickerNote.ifBlank { SettingsEditorWords.NOT_FOUND_ANY },
+                    text = if (rows.isEmpty()) {
+                        state.settingsPickerNote.ifBlank { SettingsEditorWords.NOT_FOUND_ANY }
+                    } else {
+                        state.settingsPickerNote
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -400,7 +406,8 @@ private fun SettingsFilePicker(
                             contentDescription = "Try again. Read the settings file list again."
                         }
                 ) { Text("Try again") }
-            } else {
+            }
+            if (rows.isNotEmpty()) {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()

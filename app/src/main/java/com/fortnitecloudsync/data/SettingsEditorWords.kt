@@ -16,11 +16,11 @@ package com.fortnitecloudsync.data
  */
 object SettingsEditorWords {
 
-    /** Said before the files are listed: one file for each platform is expected. */
+    /** Said before the files are listed: he hears the list and then chooses one. */
     const val LOOKING_FOR_ANY =
         "Looking in your Epic cloud storage for your Fortnite settings files. Fortnite writes " +
-            "one file for each platform it has run on, and the editor opens the newest one it " +
-            "can read."
+            "one file for each platform it has run on. The editor lists every settings file " +
+            "it finds and waits for you to choose one."
 
     /** No settings file is there at all. */
     const val NOT_FOUND_ANY =
@@ -49,6 +49,11 @@ object SettingsEditorWords {
     const val LIST_FAILED =
         "Your Epic cloud storage could not be read, so no settings file is listed and nothing " +
             "was opened. Try again."
+
+    /** The fresh read failed, so the picker lists the last good list and still lets him choose. */
+    const val CACHED_LIST_NOTE =
+        "Your Epic cloud storage could not be read just now, so this is the list from your " +
+            "last check. Choose a file to edit, or try again."
 
     /** A name that is not in the list he was shown. */
     const val NOT_IN_LIST =

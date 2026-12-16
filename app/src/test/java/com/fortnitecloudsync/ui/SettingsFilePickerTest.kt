@@ -72,14 +72,46 @@ class SettingsFilePickerTest {
 
     @Test
     fun the_list_is_shown_before_anything_is_opened() {
-        val open = editorCode()
-            .substringAfter("fun openSettingsEditor(")
-            .substringBefore("fun chooseSettingsFile(")
+        val open = openCode()
         assertTrue("the picker is not opened", open.contains("settingsPickerOpen = true"))
         assertTrue("the files are not listed", open.contains("settingsFileChoices = settingsFiles"))
         assertFalse("a file is downloaded before he picks one", open.contains("downloadFile("))
         assertFalse("the editor is opened before he picks one", open.contains("openFortniteSettings("))
         assertTrue("a failed list is not said", open.contains("SettingsEditorWords.LIST_FAILED"))
+    }
+
+    @Test
+    fun a_failed_fresh_read_keeps_the_cached_settings_list_and_try_again() {
+        val open = openCode()
+        assertTrue(
+            "the cached files from Home are not used",
+            open.contains("_state.value.cloudFiles")
+        )
+        assertTrue(
+            "the cached files are not filtered as settings files",
+            open.contains("settingsFilesForPicker(_state.value.cloudFiles)")
+        )
+        assertTrue("the cached list is not put in the picker", open.contains("settingsFileChoices = cachedFiles"))
+        assertTrue("the cached list note is missing", open.contains("SettingsEditorWords.CACHED_LIST_NOTE"))
+        assertTrue("the cached list failure is spoken", open.contains("speak(com.fortnitecloudsync.data.SettingsEditorWords.CACHED_LIST_NOTE)"))
+        assertTrue("the failure reason is not logged", open.contains("failure?.message"))
+        assertTrue("the picker is not kept open", open.contains("settingsPickerOpen = true"))
+        assertFalse("a file is downloaded from a cached list by itself", open.contains("downloadFile("))
+        assertFalse("a file is opened from a cached list by itself", open.contains("openFortniteSettings("))
+    }
+
+    @Test
+    fun the_picker_shows_a_cached_list_note_and_try_again_with_the_rows() {
+        val picker = File("src/main/java/com/fortnitecloudsync/ui/SettingsScreen.kt")
+            .readText()
+            .substringAfter("private fun SettingsFilePicker(")
+            .substringBefore("internal fun settingsSaveName(")
+        assertTrue(
+            "a non-empty list hides the note",
+            picker.contains("rows.isEmpty() || state.settingsPickerNote.isNotBlank()")
+        )
+        assertTrue("the rows are missing", picker.contains("if (rows.isNotEmpty())"))
+        assertTrue("Try again is missing", picker.contains("onClick = onRetryFiles"))
     }
 
     @Test
@@ -123,6 +155,10 @@ class SettingsFilePickerTest {
     private fun flowCode(): String = File(
         "src/main/java/com/fortnitecloudsync/data/SettingsSaveFlow.kt"
     ).readText()
+
+    private fun openCode(): String = editorCode()
+        .substringAfter("fun openSettingsEditor(")
+        .substringBefore("fun chooseSettingsFile(")
 
     private fun pickCode(): String = editorCode()
         .substringAfter("fun chooseSettingsFile(")
