@@ -166,7 +166,7 @@ class MainActivity : ComponentActivity() {
                         // The saved sign-in is proved before any signed-in screen opens.
                         // A saved token that Epic rejects is cleared, and the one
                         // sentence that says what to do is kept for the sign-in screen.
-                        val check = rememberSessionCheck(state.isAuthenticated)
+                        val check = rememberSessionCheck(state.isAuthenticated, state.sessionProof)
                         var sessionSentence by remember { mutableStateOf<String?>(null) }
                         LaunchedEffect(check.proof) {
                             when (check.proof) {

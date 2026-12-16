@@ -123,7 +123,8 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
             if (_state.value.isLoading || _state.value.savedSignInChecking) return
             _state.value = _state.value.copy(
                 signInError = null,
-                savedSignInChecking = true
+                savedSignInChecking = true,
+                sessionProof = null
             )
             checkSavedSignIn()
         }
@@ -177,7 +178,8 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                         isLoading = false,
                         signInLine = signInLine,
                         savedSignInRetry = false,
-                        savedSignInChecking = false
+                        savedSignInChecking = false,
+                        sessionProof = proof
                     )
                     log("Signed in with the saved Epic sign-in.")
                     refreshFilesInternal()
