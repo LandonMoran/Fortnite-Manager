@@ -30,10 +30,25 @@ TYPES = {
     "AthenaPickaxe",
     "AthenaGlider",
     "AthenaDance",
+    # Sprays, emojis, emoticons and toys sit in the emote slots of the profile
+    # under AthenaDance, but the public catalogue files them under their own
+    # type. Keep them so an emote row never says the name is not known.
+    "AthenaSpray",
+    "AthenaEmoji",
+    "AthenaEmoticon",
+    "AthenaToy",
     "AthenaItemWrap",
     "AthenaSkyDiveContrail",
     "CosmeticShoes",
     "AthenaSparksAura",
+}
+
+# The profile template prefix for a catalogue type whose slot id uses another.
+ALIASES = {
+    "AthenaSpray": "AthenaDance",
+    "AthenaEmoji": "AthenaDance",
+    "AthenaEmoticon": "AthenaDance",
+    "AthenaToy": "AthenaDance",
 }
 
 HEADER = """# Named cosmetics for the Locker tab, from the public catalogue at
@@ -54,7 +69,8 @@ def rows_from_catalogue() -> dict:
         name = (item.get("name") or "").strip()
         if not name or name.lower() in ("null", "none", "tbd"):
             continue
-        rows[f"{backend}:{item['id']}".lower()] = name
+        prefix = ALIASES.get(backend, backend)
+        rows[f"{prefix}:{item['id']}".lower()] = name
     return rows
 
 
