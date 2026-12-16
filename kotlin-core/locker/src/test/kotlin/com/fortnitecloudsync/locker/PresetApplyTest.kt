@@ -93,6 +93,31 @@ class PresetApplyTest {
     }
 
     @Test
+    fun a_preset_over_a_prefixed_live_slot_writes_one_slot_and_the_read_back_succeeds() {
+        // The live group names every slot "CosmeticLoadoutSlotTemplate:LoadoutSlot_…"
+        // while the preset carries the short name. Both name one slot.
+        val prefixed = FULL_GROUP.replace(
+            "\"slotTemplate\":\"LoadoutSlot_",
+            "\"slotTemplate\":\"CosmeticLoadoutSlotTemplate:LoadoutSlot_"
+        )
+        val afterWrite = prefixed.replace("AthenaCharacter:character_old", "AthenaCharacter:character_skye")
+        val transport = Queue(
+            PartyResponse(200, prefixed),
+            PartyResponse(200, "{}"),
+            PartyResponse(200, afterWrite)
+        )
+
+        val group = service(transport).applyPreset(skinOnlyPreset())
+
+        val body = transport.writes().single().body.orEmpty()
+        assertEquals(7, Regex("\"slotTemplate\":").findAll(body).count())
+        assertTrue(body.contains(slot("CosmeticLoadoutSlotTemplate:LoadoutSlot_Character", "AthenaCharacter:character_skye")))
+        assertFalse("a second short slot was written beside the live one", body.contains("\"slotTemplate\":\"LoadoutSlot_Character\""))
+        assertTrue(body.contains(slot("CosmeticLoadoutSlotTemplate:LoadoutSlot_Backpack", "AthenaBackpack:backpack_old")))
+        assertEquals("AthenaCharacter:character_skye", group.equipped(LockerSlots.byKey("skin")!!, 0))
+    }
+
+    @Test
     fun a_preset_slot_the_group_does_not_hold_is_added_and_nothing_is_dropped() {
         val transport = Queue(
             PartyResponse(200, """{"loadouts":{"CosmeticLoadout:LoadoutSchema_Emotes":{"loadoutSlots":[
