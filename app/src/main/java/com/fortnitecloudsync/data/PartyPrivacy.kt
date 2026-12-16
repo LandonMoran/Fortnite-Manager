@@ -73,7 +73,7 @@ class PartyPrivacy(
     private val tokenProvider: () -> String?,
     private val accountIdProvider: () -> String?,
     private val transport: EpicTransport = HttpUrlConnectionTransport(),
-    /** A fresh Epic token for one retry after a 401 or 403. */
+    /** A fresh Epic token for one retry after a 401. */
     private val renewToken: () -> String? = { Session.freshEpicToken() }
 ) {
 
@@ -161,7 +161,7 @@ class PartyPrivacy(
         while (true) {
             try {
                 val user = transport.send(userPartyRequest(accountId, token))
-                if (user.status == 401 || user.status == 403) {
+                if (user.status == 401) {
                     val fresh = if (!renewed) renewToken()?.takeIf { it.isNotBlank() && it != token } else null
                     if (fresh != null) {
                         token = fresh
@@ -179,7 +179,7 @@ class PartyPrivacy(
                 val partyId = partyIdIn(user.body)
                     ?: return Result.failure(IllegalStateException("You are not in a party right now."))
                 val party = transport.send(partyRequest(partyId, token))
-                if (party.status == 401 || party.status == 403) {
+                if (party.status == 401) {
                     val fresh = if (!renewed) renewToken()?.takeIf { it.isNotBlank() && it != token } else null
                     if (fresh != null) {
                         token = fresh
@@ -251,7 +251,7 @@ class PartyPrivacy(
             val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
             return PrivacyReport(false, "The party privacy did not change. The request failed: $reason", reason)
         }
-        if (response.status == 401 || response.status == 403) {
+        if (response.status == 401) {
             val fresh = renewToken()?.takeIf { it.isNotBlank() && it != activeToken }
             if (fresh != null) {
                 activeToken = fresh
@@ -275,7 +275,7 @@ class PartyPrivacy(
         // A write is not a result: read the party again and compare.
         val after = try {
             var party = transport.send(partyRequest(before.partyId, activeToken))
-            if ((party.status == 401 || party.status == 403) && !renewed) {
+            if (party.status == 401 && !renewed) {
                 val fresh = renewToken()?.takeIf { it.isNotBlank() && it != activeToken }
                 if (fresh != null) {
                     activeToken = fresh

@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.eosparties
 
+import com.fortnitecloud.http.Redactor
 import com.fortnitecloud.http.TokenRepair
 import java.util.UUID
 
@@ -60,7 +61,7 @@ class EosPartyApi(
             call = { attempt -> send(attempt, method, path, body, operation) },
             onRenewed = { first ->
                 log(
-                    "Party call: $operation ($method $path) was refused " +
+                    "Party call: $operation (${Redactor.redactUrl("$method $path")}) was refused " +
                         "(HTTP ${first.status})" + epicCode(first) +
                         ". Trying once more with a fresh party token."
                 )
@@ -68,7 +69,7 @@ class EosPartyApi(
         )
         if (response.refused) {
             log(
-                "Party call: $operation ($method $path) failed " +
+                "Party call: $operation (${Redactor.redactUrl("$method $path")}) failed " +
                     "(HTTP ${response.status})" + epicCode(response) + "."
             )
         }

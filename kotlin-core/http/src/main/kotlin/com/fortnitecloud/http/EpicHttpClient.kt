@@ -90,9 +90,11 @@ class EpicHttpClient internal constructor(
     /**
      * Sends one request.
      *
-     * A dropped call or a 5xx is tried once more, never in a loop. A 401 with
-     * [authRepair] renews the token once, rebuilds the same request and sends it
-     * once more. Any other failure is one [HttpFailure] sentence with the cause.
+     * A dropped read or a 5xx to GET or HEAD is tried once more, never in a
+     * loop. A write (POST, PATCH, PUT, DELETE) is never sent twice: it may
+     * already have taken effect on Epic's side. A 401 with [authRepair] renews
+     * the token once, rebuilds the same request and sends it once more. Any
+     * other failure is one [HttpFailure] sentence with the cause.
      */
     fun send(spec: HttpRequestSpec, authRepair: AuthRepair? = null): HttpResponseSpec {
         val first = execute(spec)
@@ -110,12 +112,14 @@ class EpicHttpClient internal constructor(
     }
 
     private fun execute(spec: HttpRequestSpec): HttpResponseSpec {
+        val safeToRetry = spec.method.equals("GET", ignoreCase = true) ||
+            spec.method.equals("HEAD", ignoreCase = true)
         var attempt = 0
         while (true) {
             val call = buildClient(spec).newCall(buildRequest(spec))
             try {
                 val response = call.execute()
-                if (response.code in 500..599 && attempt == 0) {
+                if (safeToRetry && response.code in 500..599 && attempt == 0) {
                     val code = response.code
                     response.close()
                     attempt += 1
@@ -126,7 +130,7 @@ class EpicHttpClient internal constructor(
             } catch (failure: HttpFailure) {
                 throw failure
             } catch (error: IOException) {
-                if (attempt == 0) {
+                if (safeToRetry && attempt == 0) {
                     attempt += 1
                     HttpLog.warn("${spec.method} ${Redactor.redactUrl(spec.url)} failed (${causeText(error)}). Trying once more.")
                     continue

@@ -33,7 +33,7 @@ class ChatKey(
     private val now: () -> Instant = Instant::now,
     private val newCorrelationId: () -> String = { UUID.randomUUID().toString() },
     private val userAgent: String = EpicUserAgent.VALUE,
-    /** A fresh Epic token for one retry after a 401 or 403. */
+    /** A fresh Epic token for one retry after a 401. */
     private val renewToken: () -> String? = { null }
 ) {
 
@@ -50,7 +50,7 @@ class ChatKey(
         val startToken = epicAccessToken()
             ?: throw ChatException(null, "You are not signed in, so I cannot set up chat.")
         var response = register(startToken, body)
-        if (response.status == 401 || response.status == 403) {
+        if (response.status == 401) {
             val fresh = renewToken()?.takeIf { it.isNotBlank() && it != startToken }
             if (fresh != null) response = register(fresh, body)
         }

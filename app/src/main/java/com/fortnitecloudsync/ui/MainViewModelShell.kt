@@ -440,7 +440,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                         try {
                             ModeSearch(DiscoveryTransport(), token, account).search(query)
                         } catch (error: com.fortnitecloud.discovery.DiscoveryHttpException) {
-                            if (error.response.status != 401 && error.response.status != 403) throw error
+                            if (error.response.status != 401) throw error
                             val fresh = Session.freshEpicToken()
                             if (fresh.isNullOrBlank() || fresh == token) throw error
                             ModeSearch(DiscoveryTransport(), fresh, account).search(query)

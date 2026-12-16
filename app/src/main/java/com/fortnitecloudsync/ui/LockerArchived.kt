@@ -141,7 +141,7 @@ internal class LockerArchived(
                     try {
                         AthenaProfile(access.connection, { bearer }, account).unarchive(usable)
                     } catch (e: LockerException) {
-                        if (e.status != 401 && e.status != 403) throw e
+                        if (e.status != 401) throw e
                         val renewed = access.renew(Session.freshEpicToken()) ?: throw e
                         AthenaProfile(access.connection, { renewed }, account).unarchive(usable)
                     }

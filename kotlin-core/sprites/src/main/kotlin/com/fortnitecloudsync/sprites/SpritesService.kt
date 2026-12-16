@@ -132,9 +132,7 @@ class SpritesService(
      */
     private fun readInventory(accountId: String, epicAccessToken: String): SpriteInventory {
         var response = read(accountId, token.valid(epicAccessToken))
-        if ((response.status == 401 || response.status == 403) &&
-            !SpriteCall.isAgentRefusal(response.status, response.body)
-        ) {
+        if (response.status == 401) {
             // The saved token is dead. One fresh mint, then one more read.
             token.clear()
             response = read(accountId, token.valid(epicAccessToken))

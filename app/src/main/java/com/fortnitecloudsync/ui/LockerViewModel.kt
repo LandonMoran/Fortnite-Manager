@@ -366,7 +366,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                     try {
                         AthenaProfile(access.bigConnection, { bearer }, account).items()
                     } catch (e: LockerException) {
-                        if (e.status != 401 && e.status != 403) throw e
+                        if (e.status != 401) throw e
                         val renewed = access.renew(Session.freshEpicToken()) ?: throw e
                         AthenaProfile(access.bigConnection, { renewed }, account).items()
                     }

@@ -57,7 +57,7 @@ internal class LockerAccess(private val say: (String) -> Unit) {
 
     /**
      * Drop the saved locker token and make one from a fresh Epic token, after
-     * a 401 or 403 refusal. Null means nothing can be retried.
+     * a 401 refusal. Null means nothing can be retried.
      */
     fun renew(epic: String?): String? {
         connect.clear()

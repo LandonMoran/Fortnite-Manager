@@ -61,7 +61,8 @@ class Audit3Batch3Test {
     fun party_reads_and_live_search_retry_once_with_a_fresh_token() {
         val read = core("eosparties/src/main/kotlin/com/fortnitecloudsync/eosparties/LegacyPartyRead.kt")
         assertTrue("no renewal hook", read.contains("private val renewToken: (() -> String?)? = null"))
-        assertTrue("no 401/403 retry check", read.contains("response.status == 401 || response.status == 403"))
+        assertTrue("no 401-only retry check", read.contains("response.status == 401"))
+        assertFalse("a 403 must not be retried", read.contains("response.status == 403"))
         assertTrue("the retry does not use a fresh token", read.contains("fresh != token"))
         assertTrue("the retry does not resend once", read.contains("response = send(url, token)"))
 
@@ -71,7 +72,8 @@ class Audit3Batch3Test {
         val shell = source("ui/MainViewModelShell.kt")
         assertTrue("a shell party read site has no renewal", shell.split("LegacyPartyRead(").size == shell.split("renewToken = { Session.freshEpicToken() }").size)
         val search = shell.substringAfter("fun searchLive()").substringBefore("// The Mode screen's live list")
-        assertTrue("live search does not retry on 401", search.contains("error.response.status != 401 && error.response.status != 403"))
+        assertTrue("live search does not retry only on 401", search.contains("error.response.status != 401"))
+        assertFalse("live search retries on 403", search.contains("error.response.status != 403"))
         assertTrue("live search does not get a fresh token", search.contains("val fresh = Session.freshEpicToken()"))
         assertTrue("live search does not send again", search.contains("ModeSearch(DiscoveryTransport(), fresh, account).search(query)"))
 
