@@ -1,5 +1,10 @@
 name: Apply audit 7 bundle
-on: workflow_dispatch
+on:
+  push:
+    branches: [fix/audit7]
+    paths:
+      - '.github/workflows/apply-audit7.yml'
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
