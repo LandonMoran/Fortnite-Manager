@@ -16,7 +16,19 @@ class CloudCallException(
     val failure: EpicCloudFailure? = null,
 ) : Exception(message)
 
-class CloudStorageRepository(private val auth: AuthRepository) {
+class CloudStorageRepository(
+    private val auth: AuthRepository,
+    private val listFilesCall: (String, String, Boolean) -> ListFilesResult =
+        { token, account, filter -> AppBackend.listFiles(token, account, filter) },
+    private val downloadFileCall: (String, String, String) -> ByteArray =
+        { token, account, filename -> AppBackend.downloadFile(token, account, filename) },
+    private val uploadFileCall: (String, String, String, ByteArray) -> String =
+        { token, account, filename, data -> AppBackend.uploadFile(token, account, filename, data) },
+    private val deleteFileCall: (String, String, String) -> String =
+        { token, account, filename -> AppBackend.deleteFile(token, account, filename) },
+    private val logDebug: (String) -> Unit = { message -> Log.d(TAG, message) },
+    private val logError: (String) -> Unit = { message -> Log.e(TAG, message) },
+) {
 
     companion object {
         private const val TAG = "CloudStorageRepo"
@@ -53,12 +65,20 @@ class CloudStorageRepository(private val auth: AuthRepository) {
      * the old wording sent him to check his connection when the token was the
      * problem, so nothing he could do would mend it.
      */
-    private fun failureText(e: Exception): String {
+    /** Removes the account id, token and bearer values before text reaches a log screen. */
+    private fun safe(text: String, account: String?, secretToken: String?): String =
+        SettingsSaveLog.redact(
+            text,
+            listOfNotNull(account, secretToken).filter { it.isNotBlank() },
+        )
+
+    private fun failureText(e: Exception, account: String?, secretToken: String?): String {
         val message = e.message.orEmpty()
         if (message.contains("401") || message.contains("403")) {
             return "Epic refused your saved sign-in. Sign in again, then try once more."
         }
-        val cause = e.message?.trim().orEmpty().ifEmpty { e.javaClass.simpleName }
+        val raw = e.message?.trim().orEmpty().ifEmpty { e.javaClass.simpleName }
+        val cause = safe(raw, account, secretToken)
         return if (cause.endsWith(".")) {
             "The cloud call did not finish: $cause"
         } else {
@@ -76,10 +96,14 @@ class CloudStorageRepository(private val auth: AuthRepository) {
         path: String,
         source: String,
         e: Exception,
+        account: String? = null,
+        secretToken: String? = null,
     ): EpicCloudFailure {
-        if (e is CloudCallException) return e.failure ?: localFailure(method, path, source, e.message)
-        if (e is CloudOperationException) return e.failure ?: localFailure(method, path, source, e.message)
-        return localFailure(method, path, source, e.message ?: e.javaClass.simpleName)
+        val detail = e.message ?: e.javaClass.simpleName
+        val clean = safe(detail, account, secretToken)
+        if (e is CloudCallException) return e.failure ?: localFailure(method, path, source, clean)
+        if (e is CloudOperationException) return e.failure ?: localFailure(method, path, source, clean)
+        return localFailure(method, path, source, clean)
     }
 
     suspend fun listFiles(filterRestricted: Boolean = true): Result<Pair<List<CloudFile>, Int>> =
@@ -98,8 +122,9 @@ class CloudStorageRepository(private val auth: AuthRepository) {
                 )
             }
             try {
-                val result = AppBackend.listFiles(token, account, filterRestricted)
-                Log.d(TAG, result.message)
+                val result = listFilesCall(token, account, filterRestricted)
+                val message = safe(result.message.ifBlank { "Failed to list files" }, account, token)
+                logDebug(message)
                 if (result.success) {
                     Result.success(result.files to result.filteredCount)
                 } else {
@@ -107,21 +132,22 @@ class CloudStorageRepository(private val auth: AuthRepository) {
                         "GET",
                         LISTING_PATH,
                         "CloudStorageRepository.listFiles -> AppBackend.listFiles",
-                        result.message,
+                        message,
                     )
-                    Result.failure(
-                        CloudCallException(result.message.ifBlank { "Failed to list files" }, failure)
-                    )
+                    Result.failure(CloudCallException(message, failure))
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Exception during listFiles", e)
+                logError("Exception during listFiles: ${e.javaClass.simpleName}")
                 val failure = failureFrom(
                     "GET",
                     LISTING_PATH,
                     "CloudStorageRepository.listFiles -> AppBackend.listFiles",
                     e,
+                    account,
+                    token,
                 )
-                Result.failure(CloudCallException(e.message ?: failureText(e), failure))
+                val message = safe(e.message ?: failureText(e, account, token), account, token)
+                Result.failure(CloudCallException(message, failure))
             }
         }
 
@@ -137,10 +163,10 @@ class CloudStorageRepository(private val auth: AuthRepository) {
             )
         }
         try {
-            Result.success(AppBackend.downloadFile(token, account, filename))
+            Result.success(downloadFileCall(token, account, filename))
         } catch (e: Exception) {
-            Log.e(TAG, "Download exception", e)
-            Result.failure(Exception(failureText(e)))
+            logError("Download exception: ${e.javaClass.simpleName}")
+            Result.failure(Exception(failureText(e, account, token)))
         }
     }
 
@@ -170,24 +196,30 @@ class CloudStorageRepository(private val auth: AuthRepository) {
                 return@withContext Result.failure(CloudCallException(message, failure))
             }
             try {
-                Result.success(AppBackend.uploadFile(token, account, filename, data))
+                Result.success(uploadFileCall(token, account, filename, data))
             } catch (e: CloudOperationException) {
                 val failure = failureFrom(
                     "PUT",
                     filePath(filename),
                     "FortniteCloudStorage.uploadFileFromBytes -> CloudHttpClient.put",
                     e,
+                    account,
+                    token,
                 )
-                Result.failure(CloudCallException(e.message ?: failureText(e), failure))
+                val message = safe(e.message ?: failureText(e, account, token), account, token)
+                Result.failure(CloudCallException(message, failure))
             } catch (e: Exception) {
-                Log.e(TAG, "Upload exception", e)
+                logError("Upload exception: ${e.javaClass.simpleName}")
                 val failure = failureFrom(
                     "PUT",
                     filePath(filename),
                     "CloudStorageRepository.uploadFile -> AppBackend.uploadFile -> CloudBridge.uploadFileBytes",
                     e,
+                    account,
+                    token,
                 )
-                Result.failure(CloudCallException(e.message ?: failureText(e), failure))
+                val message = safe(e.message ?: failureText(e, account, token), account, token)
+                Result.failure(CloudCallException(message, failure))
             }
         }
 
@@ -203,10 +235,10 @@ class CloudStorageRepository(private val auth: AuthRepository) {
             )
         }
         try {
-            Result.success(AppBackend.deleteFile(token, account, filename))
+            Result.success(deleteFileCall(token, account, filename))
         } catch (e: Exception) {
-            Log.e(TAG, "Delete exception", e)
-            Result.failure(Exception(failureText(e)))
+            logError("Delete exception: ${e.javaClass.simpleName}")
+            Result.failure(Exception(failureText(e, account, token)))
         }
     }
 

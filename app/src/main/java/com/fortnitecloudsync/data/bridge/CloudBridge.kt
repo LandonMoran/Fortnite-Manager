@@ -2,6 +2,7 @@ package com.fortnitecloudsync.data.bridge
 
 import com.fortnitecloud.cloudsync.EpicGamesAuth
 import com.fortnitecloud.cloudsync.FortniteCloudStorage
+import com.fortnitecloudsync.data.Session
 
 /**
  * The cloud-storage half of `fortnite_cloud_sync_backend.py`, now answered by `cloudsync`.
@@ -16,12 +17,17 @@ import com.fortnitecloud.cloudsync.FortniteCloudStorage
  */
 object CloudBridge {
 
-    /** The same storage the Python module held, with the session the app already has. */
+    /**
+     * The same storage the Python module held, with the session the app already has.
+     *
+     * A 401 gets one fresh token from the saved sign-in through [Session.freshEpicToken],
+     * so a stale token is renewed without a browser or a new code.
+     */
     private fun storage(accessToken: String, accountId: String): FortniteCloudStorage {
         val auth = EpicGamesAuth()
         auth.accessToken = accessToken
         auth.accountId = accountId
-        return FortniteCloudStorage(auth)
+        return FortniteCloudStorage(auth, renewToken = { Session.freshEpicToken() })
     }
 
     /** `list_files_json`: the same keys, in the same order, as Python writes them. */

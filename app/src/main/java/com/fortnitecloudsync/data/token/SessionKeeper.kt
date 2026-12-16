@@ -451,11 +451,15 @@ class SessionKeeper(
      * caller retries its call one time; nothing here loops.
      */
     /**
+     * Renew the saved sign-in now, even before its saved date has passed. A service
+     * refused the token, so the cached token is not returned without a renewal.
+     */
+    fun renewNow(): Boolean = freshEpicToken() != null
+
+    /**
      * A fresh Epic `eg1` token now, for a service that refused the saved one.
      * The device key renews it first, so no browser and no code are needed.
      */
-    fun renewNow(): Boolean = epicToken() != null
-
     fun freshEpicToken(): String? = synchronized(partyLock) {
         val saved = store.read() ?: return null
         store.write(saved.copy(epicExpiresAtMs = 0L))
@@ -594,7 +598,7 @@ class SessionKeeper(
         /** A party failure is forgotten after this long, so a later call tries again. */
         const val PARTY_RETRY_AFTER_MS = 10_000L
 
-        /** A failed renewal is tried again after this long. It never asks for a sign-in. */
+        /** A failed renewal is tried again after this long. It never asks for a new login. */
         const val RENEW_RETRY_AFTER_MS = 5_000L
 
         /** Said once, the first time the saved key is used. */

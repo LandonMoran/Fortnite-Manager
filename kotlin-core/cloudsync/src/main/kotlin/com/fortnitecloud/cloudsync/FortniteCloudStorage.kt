@@ -56,6 +56,11 @@ class FortniteCloudStorage(
     val auth: EpicGamesAuth,
     baseUrl: String = FORTNITE_BASE_URL,
     private val http: CloudHttpClient = CloudHttpClient(),
+    /** Renews the saved Epic sign-in once after a 401. Null keeps the lone-call behaviour. */
+    private val renewToken: (() -> String?)? = null,
+    /** The short pause before one retry of a read whose connection failed. */
+    private val retryDelayMillis: Long = READ_RETRY_PAUSE_MILLIS,
+    private val pause: (Long) -> Unit = { millis -> Thread.sleep(millis) },
 ) {
     var baseUrl: String = baseUrl
     val restrictedFiles: MutableSet<String> = RESTRICTED_FILES.toMutableSet()
@@ -77,6 +82,65 @@ class FortniteCloudStorage(
         return true
     }
 
+    private fun authHeaders(token: String): LinkedHashMap<String, String> =
+        linkedMapOf("Authorization" to "bearer $token")
+
+    private fun uploadHeaders(token: String): LinkedHashMap<String, String> = linkedMapOf(
+        "Authorization" to "bearer $token",
+        "Content-Type" to "application/octet-stream",
+    )
+
+    /** One renewal after a 401. The same token, or no callback, means no retry. */
+    private fun freshTokenAfter401(oldToken: String): String? {
+        val fresh = runCatching { renewToken?.invoke() }.getOrNull()
+            ?.takeIf { it.isNotBlank() && it != oldToken } ?: return null
+        auth.accessToken = fresh
+        return fresh
+    }
+
+    /**
+     * A read with at most one retry: a 401 gets a fresh Epic token, and a transient
+     * connection or timeout failure gets one more try after a short pause. A 403
+     * and every other refusal are final. The endpoint, method and headers stay the
+     * same; only the bearer token can change.
+     */
+    private fun getRead(url: String, initialToken: String): CloudHttpResponse {
+        var token = initialToken
+        var retried = false
+        while (true) {
+            try {
+                val response = http.get(url, authHeaders(token))
+                if (response.status == 401 && !retried) {
+                    val fresh = freshTokenAfter401(token)
+                    if (fresh != null) {
+                        token = fresh
+                        retried = true
+                        continue
+                    }
+                }
+                return response
+            } catch (exc: CloudConnectionError) {
+                if (exc.transient && !retried) {
+                    retried = true
+                    if (retryDelayMillis > 0) runCatching { pause(retryDelayMillis) }
+                    continue
+                }
+                throw exc
+            }
+        }
+    }
+
+    /** One request with at most one retry after a 401, with a fresh bearer token. */
+    private fun sendWithTokenRenewal(
+        initialToken: String,
+        send: (String) -> CloudHttpResponse,
+    ): CloudHttpResponse {
+        val first = send(initialToken)
+        if (first.status != 401) return first
+        val fresh = freshTokenAfter401(initialToken) ?: return first
+        return send(fresh)
+    }
+
     /** `list_files_data`: the same four answers, including the filtered-file count. */
     fun listFilesData(filterRestricted: Boolean = true): ListFilesResult {
         val token = auth.accessToken
@@ -86,10 +150,9 @@ class FortniteCloudStorage(
         }
 
         val url = "$baseUrl/fortnite/api/cloudstorage/user/$accountId"
-        val headers = linkedMapOf("Authorization" to "bearer $token")
 
         return try {
-            val response = http.get(url, headers)
+            val response = getRead(url, token)
             response.raiseForStatus()
             val data = JsonValue.parse(response.text)
 
@@ -251,10 +314,9 @@ class FortniteCloudStorage(
 
         val encodedFilename = PyCompat.quote(uniqueFilename)
         val url = "$baseUrl/fortnite/api/cloudstorage/user/$accountId/$encodedFilename"
-        val headers = linkedMapOf("Authorization" to "bearer $token")
 
         return try {
-            val response = http.get(url, headers)
+            val response = getRead(url, token)
             response.raiseForStatus()
             Triple(
                 true,
@@ -356,10 +418,6 @@ class FortniteCloudStorage(
 
         val encodedFilename = PyCompat.quote(uniqueFilename)
         val url = "$baseUrl/fortnite/api/cloudstorage/user/$accountId/$encodedFilename"
-        val headers = linkedMapOf(
-            "Authorization" to "bearer $token",
-            "Content-Type" to "application/octet-stream",
-        )
 
         return try {
             // Python ignores a failure of this list call: it gets an empty list back and still
@@ -367,7 +425,11 @@ class FortniteCloudStorage(
             val fileExists = listFilesData(false).files.any { entry ->
                 entry is Map<*, *> && JsonValue.stringOrNull(entry["uniqueFilename"]) == uniqueFilename
             }
-            val response = http.put(url, headers, fileData)
+            // The list call may have renewed the token; use the newest one for the PUT.
+            val putToken = auth.accessToken?.takeIf { it.isNotBlank() } ?: token
+            val response = sendWithTokenRenewal(putToken) { bearer ->
+                http.put(url, uploadHeaders(bearer), fileData)
+            }
             response.raiseForStatus()
 
             val action = if (fileExists) "Replaced" else "Uploaded"
@@ -419,10 +481,11 @@ class FortniteCloudStorage(
 
         val encodedFilename = PyCompat.quote(uniqueFilename)
         val url = "$baseUrl/fortnite/api/cloudstorage/user/$accountId/$encodedFilename"
-        val headers = linkedMapOf("Authorization" to "bearer $token")
 
         return try {
-            val response = http.delete(url, headers)
+            val response = sendWithTokenRenewal(token) { bearer ->
+                http.delete(url, authHeaders(bearer))
+            }
             response.raiseForStatus()
             true to "Deleted $uniqueFilename\nStatus: ${response.status}"
         } catch (exc: CloudRequestException) {
@@ -441,6 +504,9 @@ class CloudOperationException(
     /** The HTTP failure details, when the failure came from Epic's answer. */
     val failure: EpicCloudFailure? = null,
 ) : RuntimeException(message)
+
+/** The short pause before the one retry of a failed cloud read. */
+const val READ_RETRY_PAUSE_MILLIS: Long = 300L
 
 val RESTRICTED_FILES: Set<String> = setOf("ClientSettingsSwitch.Sav")
 
