@@ -296,6 +296,13 @@ class EpicHttpClient internal constructor(
         /** The same cap the cloud client uses, in bytes. */
         const val MAX_REPLY_BYTES: Int = com.fortnitecloud.http.MAX_REPLY_BYTES
 
+        /**
+         * A client with its own timeout policy, for one big read that needs a
+         * longer wait than the shared client gives. Every other call stays on
+         * [shared].
+         */
+        fun withPolicy(policy: TimeoutPolicy): EpicHttpClient = EpicHttpClient(policy)
+
         /** Tests make their own client with short timeouts. Production uses [shared]. */
         internal fun forTest(
             policy: TimeoutPolicy,

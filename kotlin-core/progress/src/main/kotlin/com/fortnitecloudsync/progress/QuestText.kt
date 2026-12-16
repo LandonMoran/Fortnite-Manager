@@ -66,6 +66,8 @@ class QuestTextApi(
     private val userAgent: String = EpicUserAgent.VALUE,
     /** One line per failed read, with the status and Epic's own code. */
     private val log: (String) -> Unit = {},
+    /** The reason a read failed, for the copy log only. */
+    private val logDetail: (String) -> Unit = {},
     /**
      * The transport for the whole list: the one call that asks for gzip and
      * waits longer than the rest. It is a separate transport because the shared
@@ -91,6 +93,10 @@ class QuestTextApi(
     private var listFailed = false
     /** When the list last failed. 0 before the first failure. */
     private var listFailedAt = 0L
+    /** The words are not asked for again before this time after a 429. */
+    private var rateLimitedUntil = 0L
+    /** The last reason one quest read failed, so the same reason is logged once. */
+    private var lastSingleFailure = ""
 
     /** The saved words are read once, on first use. */
     private var storeRead = false
@@ -112,6 +118,14 @@ class QuestTextApi(
         loadSaved()
         return savedKeys.contains(key(templateId))
     }
+
+    /** Read the saved words now, so a caller on the main thread never touches the file. */
+    fun preload() {
+        loadSaved()
+    }
+
+    /** True while the service asked the app to wait before the next quest read. */
+    fun isRateLimited(): Boolean = clock() < rateLimitedUntil
 
     /** Read the saved words once, and only once. */
     private fun loadSaved() {
@@ -139,6 +153,8 @@ class QuestTextApi(
         listFailed = false
         listFailedAt = 0L
         failed.clear()
+        rateLimitedUntil = 0L
+        lastSingleFailure = ""
     }
 
     /**
@@ -153,8 +169,11 @@ class QuestTextApi(
         if (listLoaded) return true
         if (listFailed) {
             if (clock() - listFailedAt < listRetryMs) return false
-            // The wait is over. Clear the memo and make one new try.
+            // The wait is over. Clear the memo and make one new try, and let
+            // the fallback try the quests it failed before as well.
             listFailed = false
+            failed.clear()
+            lastSingleFailure = ""
         }
         val response = try {
             listTransport.send(
@@ -169,6 +188,7 @@ class QuestTextApi(
             )
         } catch (e: Exception) {
             log("Quest text: the list did not answer.")
+            logDetail("Quest text: the list read failed: ${causeOf(e)}")
             markListFailed()
             return false
         }
@@ -176,16 +196,29 @@ class QuestTextApi(
             val code = PartyException.epicErrorCode(response.body)
             val codePart = if (code.isNullOrBlank()) "" else " [$code]"
             log("Quest text: the list failed (HTTP ${response.status})$codePart.")
+            val retryAfter = response.header("Retry-After")
+            logDetail(
+                "Quest text: the list read failed: HTTP ${response.status}" +
+                    (codePart.ifBlank { "" }) +
+                    (if (retryAfter.isNullOrBlank()) "" else " Retry-After $retryAfter")
+            )
             markListFailed()
             return false
         }
         val parsed = parseAll(response.body) ?: run {
             log("Quest text: the list answer carried no quests.")
+            logDetail(
+                "Quest text: the list answer was not the expected shape " +
+                    "(${response.body.length} characters)."
+            )
             markListFailed()
             return false
         }
         cache.putAll(parsed)
         savedKeys.clear()
+        failed.clear()
+        rateLimitedUntil = 0L
+        lastSingleFailure = ""
         listLoaded = true
         // Kept on the phone, so the next start has real rows at once.
         runCatching { store.write(cache) }
@@ -207,6 +240,7 @@ class QuestTextApi(
      */
     fun fetchMissing(templateIds: List<String>): Int {
         loadSaved()
+        lastSingleFailure = ""
         val wanted = LinkedHashMap<String, String>()
         for (id in templateIds) {
             val key = key(id)
@@ -216,19 +250,33 @@ class QuestTextApi(
         if (wanted.isEmpty()) return 0
         val size = batchSize.coerceAtLeast(1)
         var read = 0
+        var waited = false
         var first = true
         for (batch in wanted.values.chunked(size)) {
+            if (isRateLimited()) {
+                waited = true
+                break
+            }
             if (!first && batchPauseMs > 0) runCatching { Thread.sleep(batchPauseMs) }
             first = false
             for (id in batch) {
+                if (isRateLimited()) {
+                    waited = true
+                    break
+                }
                 if (fetch(id) != null) read += 1
             }
+            if (waited) break
         }
         if (read > 0) {
             savedKeys.clear()
             runCatching { store.write(cache) }
         }
-        log("Quest text: $read of ${wanted.size} quests were read one at a time.")
+        if (waited) {
+            log("Quest text: the service asked to wait, so $read of ${wanted.size} quests were read one at a time.")
+        } else {
+            log("Quest text: $read of ${wanted.size} quests were read one at a time.")
+        }
         return read
     }
 
@@ -244,6 +292,7 @@ class QuestTextApi(
         val key = key(templateId)
         cache[key]?.let { return it }
         if (key in failed) return null
+        if (isRateLimited()) return null
         val response = try {
             transport.send(
                 PartyRequest(
@@ -258,18 +307,44 @@ class QuestTextApi(
             )
         } catch (e: Exception) {
             failed.add(key)
+            noteSingleFailure(causeOf(e))
+            return null
+        }
+        if (response.status == 429) {
+            val wait = retryAfterMs(response.header("Retry-After"))
+            rateLimitedUntil = maxOf(rateLimitedUntil, clock() + wait)
+            // Not marked failed: the quest is tried again once the wait is over.
+            noteSingleFailure("HTTP 429; waiting ${wait / 1000} seconds")
             return null
         }
         if (!response.isSuccess) {
             failed.add(key)
+            noteSingleFailure("HTTP ${response.status}")
             return null
         }
         val text = parse(response.body) ?: run {
             failed.add(key)
+            noteSingleFailure("the answer carried no quest words")
             return null
         }
         cache[key] = text
         return text
+    }
+
+    /** One copy-log line per distinct single-quest failure, never one per quest. */
+    private fun noteSingleFailure(reason: String) {
+        if (reason == lastSingleFailure) return
+        lastSingleFailure = reason
+        logDetail("Quest text: a quest read failed: $reason")
+    }
+
+    private fun causeOf(e: Exception): String =
+        e.message?.trim()?.takeIf { it.isNotEmpty() } ?: e.javaClass.simpleName
+
+    private fun retryAfterMs(value: String?): Long {
+        val seconds = value?.trim()?.toLongOrNull()
+        val wait = if (seconds != null && seconds > 0L) seconds * 1000L else DEFAULT_RATE_LIMIT_MS
+        return wait.coerceIn(1_000L, MAX_RATE_LIMIT_MS)
     }
 
     companion object {
@@ -280,6 +355,19 @@ class QuestTextApi(
 
         /** Two minutes: long enough not to crowd the service, short enough to recover. */
         const val DEFAULT_LIST_RETRY_MS = 120_000L
+
+        /**
+         * A short wait between fallback batches. The service's reply header
+         * allows 240 requests in one minute, so 20 requests and a five-second
+         * wait keep the fallback under that limit.
+         */
+        const val DEFAULT_BATCH_PAUSE_MS = 5_000L
+
+        /** How long a plain 429 asks the app to wait when no Retry-After is given. */
+        const val DEFAULT_RATE_LIMIT_MS = 60_000L
+
+        /** A bad Retry-After header cannot stop the app for longer than this. */
+        const val MAX_RATE_LIMIT_MS = 300_000L
 
         /** `Quest:quest_s44_bp_br_c1_04` and `quest_s44_bp_br_c1_04` are one key. */
         fun key(templateId: String): String =
