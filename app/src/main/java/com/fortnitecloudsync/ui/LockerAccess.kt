@@ -55,6 +55,16 @@ internal class LockerAccess(private val say: (String) -> Unit) {
         }
     }
 
+    /**
+     * Drop the saved locker token and make one from a fresh Epic token, after
+     * a 401 or 403 refusal. Null means nothing can be retried.
+     */
+    fun renew(epic: String?): String? {
+        connect.clear()
+        if (epic.isNullOrBlank()) return null
+        return runCatching { connect.validToken(epic) }.getOrNull()
+    }
+
     fun api(account: String, bearer: String): LockerApi {
         // One holder for this API object: a renewal updates the token that every
         // later call reads, so the old bearer is never sent again.
