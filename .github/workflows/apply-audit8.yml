@@ -1,10 +1,14 @@
 name: Apply audit 8 fixes
 on:
+  push:
+    branches:
+      - fix/audit8
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   apply:
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
