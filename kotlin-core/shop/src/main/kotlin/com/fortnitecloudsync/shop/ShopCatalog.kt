@@ -86,6 +86,15 @@ class ShopCatalog(val storefronts: List<ShopStorefront>) {
             .flatMap { it.offers }
             .distinctBy { it.offerId }
 
+    /** Every item id the named offer granted, for taking them out of owned ids. */
+    fun grantedIds(offerId: String): List<String> {
+        if (offerId.isBlank()) return emptyList()
+        return (daily + featured)
+            .firstOrNull { it.offerId.equals(offerId, ignoreCase = true) }
+            ?.itemIds
+            .orEmpty()
+    }
+
     companion object {
         const val DAILY_STOREFRONT = "BRDailyStorefront"
         const val FEATURED_STOREFRONT = "BRSFeatured"

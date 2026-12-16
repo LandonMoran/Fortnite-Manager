@@ -236,11 +236,14 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             invites = emptyList(),
             joinRequests = emptyList(),
             joinability = null,
+            invitePermission = null,
             partyFill = null,
             isLeader = false,
             // No body of party facts is left to read, so no leader was named.
             leaderKnown = false,
             partyId = "",
+            // Old conversation and invite state must not stand after a failed read.
+            chatConversationId = "",
             partyFailure = null,
             // The old line describes the old party. It is not the current party
             // any more, so the top of every screen stops saying it.
@@ -316,6 +319,12 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             }.getOrNull()
         } ?: return
         partyState = state
+        val privacy = withContext(Dispatchers.IO) {
+            runCatching {
+                PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()
+            }.getOrNull()
+        }
+        invitePermission = privacy?.invitePermission
         val changes = partyChanges.observe(PartyChanges.snapshot(state, account))
         val facts = PartyScreenFacts.of(state, account, usual, settings.wording)
         StatusCache.save(getApplication(), facts.statusLine, usual)
@@ -324,6 +333,9 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             partyMembers = facts.members,
             invites = state.invites,
             joinRequests = state.joinRequests,
+            joinability = privacy?.joinability,
+            invitePermission = privacy?.invitePermission,
+            partyFill = privacy?.fill,
             selfAccountId = account,
             partyId = state.party?.id.orEmpty(),
             isLeader = facts.isLeader,
@@ -332,6 +344,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             partyFailure = null,
             chatConversationId = state.party?.chatConversationId.orEmpty()
         )
+        onPartyRead(state, account)
         if (settings.announceJoinLeave) sayPartyChanges(changes)
     }
 
@@ -457,8 +470,17 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         launchWithLoading {
             val api = partyApi() ?: return@launchWithLoading
             try {
-                withContext(Dispatchers.IO) { RequestToJoinParty(api).decline(request.requesterId) }
-                speak("You declined the request to join your party. That request is gone.")
+                val response = withContext(Dispatchers.IO) {
+                    RequestToJoinParty(api).decline(request.requesterId)
+                }
+                // A 404 means the request was already gone. It was not declined.
+                speak(
+                    if (response.status == 404) {
+                        "That request was already gone. Nothing was declined."
+                    } else {
+                        "You declined the request to join your party. That request is gone."
+                    }
+                )
                 refreshPartyInternal()
             } catch (e: PartyException) {
                 speak(e.speakable)

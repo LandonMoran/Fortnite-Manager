@@ -61,6 +61,7 @@ import com.fortnitecloudsync.partysocial.ChatMessage
 import com.fortnitecloudsync.partysocial.EpicChat
 import com.fortnitecloudsync.partysocial.Whisper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,104 +94,151 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
 
     fun getAuthorizationUrl(): String = authRepository.getAuthorizationUrl()
 
+    /** The running exchange job, kept so Leave can stop waiting. */
+    private var signInJob: Job? = null
+    private var signInAttempt = 0
+
+    /** The user left Epic's page: stop waiting and ignore any late answer. */
+    fun cancelSignIn() {
+        signInAttempt = 0
+        Session.cancelSignInAttempt()
+        signInJob?.cancel()
+        signInJob = null
+        _state.value = _state.value.copy(isLoading = false, signInError = null)
+    }
+
     fun authenticate(input: String) {
+        val attempt = Session.beginSignInAttempt()
+        signInAttempt = attempt
         _state.value = _state.value.copy(signInError = null)
-        launchWithLoading {
-            val code = try {
-                authRepository.extractCode(input)
-            } catch (e: Exception) {
-                log("The sign-in step could not be read: ${e.message ?: "unknown error"}")
-                _state.value = _state.value.copy(
-                    signInError = "The sign-in step could not be read. Sign in to Epic again."
-                )
-                return@launchWithLoading
-            }
-            if (code.isNullOrBlank()) {
-                log("Epic's page gave no sign-in code.")
-                _state.value = _state.value.copy(
-                    signInError = "Epic's page gave no sign-in code. Sign in to Epic again."
-                )
-                return@launchWithLoading
-            }
-
-            log("Epic's sign-in code arrived. It has ${code.length} characters.")
-            log("Sending the sign-in code to Epic now.")
-
-            // The exchange is one blocking call, and a coroutine timeout cannot stop a
-            // blocked call. Give it its own thread and a hard limit, so the screen always
-            // gets an answer instead of waiting on a request that never returns.
-            val startedAt = EpicTime.nowMillis()
-            val exchange = withContext(Dispatchers.IO) { exchangeOnOwnThread(code) }
-            val seconds = "%.1f".format((EpicTime.nowMillis() - startedAt) / 1000.0)
-
-            // The request writes each step to a file, so a request that stops says where.
-            exchange.steps.forEach { step -> log("Epic step: $step") }
-
-            val result = exchange.result
-            if (result == null) {
-                val stoppedAt = exchange.steps.lastOrNull()
-                log("Epic did not answer in ${EXCHANGE_LIMIT_MS / 1000} seconds.")
-                if (stoppedAt != null) log("The request stopped at: $stoppedAt")
-                log("Check your connection, then sign in to Epic again.")
-                _state.value = _state.value.copy(
-                    signInError = if (stoppedAt == null) {
-                        "Epic did not answer. Check your connection, then sign in to Epic again."
-                    } else {
-                        "Epic did not answer. The request stopped at: $stoppedAt. " +
-                            "Check your connection, then sign in to Epic again."
-                    }
-                )
-                return@launchWithLoading
-            }
-
-            log("Epic answered in $seconds s")
-
-            result
-                .onSuccess { message ->
-                    log(message)
-                    // Every store and keystore read is blocking work. Keep it off the
-                    // UI thread, so the sign-in screen stays responsive while it runs.
-                    val details = withContext(Dispatchers.IO) {
-                        // The token is saved. Say which state the store is really in, so
-                        // the Settings line never claims more than the store holds.
-                        val line = when {
-                            !Session.isReady() -> SignInWords.NOT_READY
-                            // The key is made inside the save, so a stored key here means
-                            // this sign-in is the last one he will ever do on this phone.
-                            Session.hasDeviceKey() -> SignInWords.SIGNED_IN_NO_ASK
-                            else -> SignInWords.SIGNED_IN
-                        }
-                        SignInDetails(
-                            line = line,
-                            label = accountLabel(),
-                            keyLine = Session.takeDeviceKeySentence(),
-                            accountId = Session.accountId().orEmpty()
+        signInJob?.cancel()
+        signInJob = viewModelScope.launch {
+            _state.value = _state.value.copy(isLoading = true)
+            try {
+                if (signInAttempt != attempt || !Session.isSignInAttemptActive(attempt)) return@launch
+                val code = try {
+                    authRepository.extractCode(input)
+                } catch (e: Exception) {
+                    log("The sign-in step could not be read: ${e.message ?: "unknown error"}")
+                    if (signInAttempt == attempt && Session.isSignInAttemptActive(attempt)) {
+                        _state.value = _state.value.copy(
+                            signInError = "The sign-in step could not be read. Sign in to Epic again."
                         )
                     }
-                    val signInLine = details.line
-                    val label = details.label
-                    val keyLine = details.keyLine
-                    log("Sign-in state: $signInLine")
-                    _state.value = _state.value.copy(
-                        isAuthenticated = true,
-                        accountId = details.accountId,
-                        accountLabel = label,
-                        signInLine = signInLine
-                    )
-                    // One plain sentence when the device key could not be made.
-                    if (keyLine != null) speak(keyLine)
-                    refreshFilesInternal()
-                    refreshPartyInternal()
+                    return@launch
                 }
-                .onFailure { e ->
-                    // Epic's own message decides the words: a refusal is not a
-                    // connection problem, and only a refusal needs a new code.
-                    val message = e.message.orEmpty()
-                    val sentence = SignInWords.exchangeFailed(message)
-                    log("The sign-in exchange failed: $message")
-                    log(sentence)
-                    _state.value = _state.value.copy(signInError = sentence)
+                if (code.isNullOrBlank()) {
+                    log("Epic's page gave no sign-in code.")
+                    if (signInAttempt == attempt && Session.isSignInAttemptActive(attempt)) {
+                        _state.value = _state.value.copy(
+                            signInError = "Epic's page gave no sign-in code. Sign in to Epic again."
+                        )
+                    }
+                    return@launch
                 }
+
+                log("Epic's sign-in code arrived. It has ${code.length} characters.")
+                log("Sending the sign-in code to Epic now.")
+
+                // The exchange is one blocking call, and a coroutine timeout cannot stop a
+                // blocked call. Give it its own thread and a hard limit, so the screen always
+                // gets an answer instead of waiting on a request that never returns.
+                val startedAt = EpicTime.nowMillis()
+                val exchange = withContext(Dispatchers.IO) { exchangeOnOwnThread(code, attempt) }
+                if (signInAttempt != attempt || !Session.isSignInAttemptActive(attempt)) return@launch
+                val seconds = "%.1f".format((EpicTime.nowMillis() - startedAt) / 1000.0)
+
+                // The request writes each step to a file, so a request that stops says where.
+                exchange.steps.forEach { step -> log("Epic step: $step") }
+
+                val result = exchange.result
+                if (result == null) {
+                    val stoppedAt = exchange.steps.lastOrNull()
+                    log("Epic did not answer in ${EXCHANGE_LIMIT_MS / 1000} seconds.")
+                    if (stoppedAt != null) log("The request stopped at: $stoppedAt")
+                    log("Check your connection, then sign in to Epic again.")
+                    if (signInAttempt == attempt && Session.isSignInAttemptActive(attempt)) {
+                        _state.value = _state.value.copy(
+                            signInError = if (stoppedAt == null) {
+                                "Epic did not answer. Check your connection, then sign in to Epic again."
+                            } else {
+                                "Epic did not answer. The request stopped at: $stoppedAt. " +
+                                    "Check your connection, then sign in to Epic again."
+                            }
+                        )
+                    }
+                    return@launch
+                }
+
+                log("Epic answered in $seconds s")
+
+                result
+                    .onSuccess { message ->
+                        log(message)
+                        // Every store and keystore read is blocking work. Keep it off the
+                        // UI thread, so the sign-in screen stays responsive while it runs.
+                        val details = withContext(Dispatchers.IO) {
+                            // The token is saved. Say which state the store is really in, so
+                            // the Settings line never claims more than the store holds.
+                            val line = when {
+                                !Session.isReady() -> SignInWords.NOT_READY
+                                // The key is made inside the save, so a stored key here means
+                                // this sign-in is the last one he will ever do on this phone.
+                                Session.hasDeviceKey() -> SignInWords.SIGNED_IN_NO_ASK
+                                else -> SignInWords.SIGNED_IN
+                            }
+                            SignInDetails(
+                                line = line,
+                                label = accountLabel(),
+                                keyLine = Session.takeDeviceKeySentence(),
+                                accountId = Session.accountId().orEmpty()
+                            )
+                        }
+                        if (signInAttempt == attempt && Session.isSignInAttemptActive(attempt)) {
+                            val signInLine = details.line
+                            if (signInLine == SignInWords.NOT_READY) {
+                                // No store was built, so no signed-in screen may open and no
+                                // spinner may run for ever. The sign-in screen says why.
+                                log("Sign-in state: $signInLine")
+                                _state.value = _state.value.copy(
+                                    isAuthenticated = false,
+                                    isLoading = false,
+                                    signInLine = signInLine,
+                                    signInError = signInLine
+                                )
+                            } else {
+                                val label = details.label
+                                val keyLine = details.keyLine
+                                log("Sign-in state: $signInLine")
+                                _state.value = _state.value.copy(
+                                    isAuthenticated = true,
+                                    accountId = details.accountId,
+                                    accountLabel = label,
+                                    signInLine = signInLine
+                                )
+                                // One plain sentence when the device key could not be made.
+                                if (keyLine != null) speak(keyLine)
+                                refreshFilesInternal()
+                                refreshPartyInternal()
+                            }
+                        }
+                    }
+                    .onFailure { e ->
+                        // Epic's own message decides the words: a refusal is not a
+                        // connection problem, and only a refusal needs a new code.
+                        if (signInAttempt == attempt && Session.isSignInAttemptActive(attempt)) {
+                            val message = e.message.orEmpty()
+                            val sentence = SignInWords.exchangeFailed(message)
+                            log("The sign-in exchange failed: $message")
+                            log(sentence)
+                            _state.value = _state.value.copy(signInError = sentence)
+                        }
+                    }
+            } finally {
+                if (signInAttempt == attempt) {
+                    _state.value = _state.value.copy(isLoading = false)
+                }
+            }
         }
     }
 
@@ -198,14 +246,16 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
      * The request writes its steps to a file, which this reads while the request runs; a
      * second call into the request would block too. A null result means it did not answer in
      * time. */
-    internal fun exchangeOnOwnThread(code: String): ExchangeAnswer {
+    internal fun exchangeOnOwnThread(code: String, attempt: Int? = null): ExchangeAnswer {
         val answer = AtomicReference<Result<String>?>(null)
         val done = CountDownLatch(1)
         runCatching { AppBackend.setSignInTracePath(traceFile.absolutePath) }
         val worker = Thread({
+            if (attempt != null) Session.bindSignInAttempt(attempt)
             try {
                 answer.set(authRepository.exchangeCodeNow(code))
             } finally {
+                if (attempt != null) Session.clearBoundSignInAttempt()
                 done.countDown()
             }
         }, "epic-token")

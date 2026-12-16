@@ -185,6 +185,10 @@ internal object LockerWords {
     /** Said when the list on screen came from the cache. */
     const val FROM_CACHE = "Showing your locker from the last read."
 
+    /** Said when a preset row from the cache is tapped before the presets load. */
+    const val PRESET_FROM_CACHE =
+        "That preset came from the last read. Refresh the locker before equipping it."
+
     /** Said when a page did not arrive. The rows already read stay on screen. */
     const val PAGE_FAILED = CatalogRead.PAGE_FAILED
 
@@ -217,10 +221,12 @@ internal object LockerWords {
 internal fun presetSpeech(groups: List<PresetGroup>): String {
     if (groups.isEmpty()) return PresetWords.countLine(emptyList())
     val said = mutableListOf(PresetWords.countLine(groups))
+    var position = 0
     for (group in groups) {
         said += PresetWords.groupLine(group)
         for (preset in group.presets) {
-            said += preset.shownName + "."
+            said += preset.shownNameAt(position) + "."
+            position += 1
         }
     }
     return said.joinToString(" ")
@@ -274,13 +280,17 @@ internal fun lockerStyleChoices(
 internal fun lockerKeptVariants(
     group: LockerGroup,
     kind: LockerSlotKind,
+    templateId: String,
     row: Int,
     channel: String
-): List<LockerVariant> =
-    group.slotsFor(kind)
-        .firstOrNull { it.slotTemplate == kind.slotTemplate(row) }
-        ?.customizations.orEmpty()
-        .filter { it.channelTag != channel }
+): List<LockerVariant> {
+    val slot = group.slotsFor(kind)
+        .firstOrNull { LockerGroup.sameSlot(it.slotTemplate, kind.slotTemplate(row)) }
+    // Only the item already worn keeps its other style channels. A different
+    // item is not wearing the worn item's styles, so it starts with none.
+    if (slot == null || !slot.equippedItemId.equals(templateId, ignoreCase = true)) return emptyList()
+    return slot.customizations.filter { it.channelTag != channel }
+}
 
 /** The style tag now on one channel of the equipped item, or null. */
 internal fun lockerCurrentStyle(
@@ -290,7 +300,8 @@ internal fun lockerCurrentStyle(
     row: Int,
     channel: String
 ): String? {
-    val slot = group.slotsFor(kind).firstOrNull { it.slotTemplate == kind.slotTemplate(row) }
+    val slot = group.slotsFor(kind)
+        .firstOrNull { LockerGroup.sameSlot(it.slotTemplate, kind.slotTemplate(row)) }
     if (slot == null || !slot.equippedItemId.equals(templateId, ignoreCase = true)) return null
     return slot.customizations.firstOrNull { it.channelTag == channel }?.variantTag
 }

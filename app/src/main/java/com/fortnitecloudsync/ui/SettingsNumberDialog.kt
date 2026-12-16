@@ -158,22 +158,25 @@ internal fun NumberSettingDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                TextButton(
-                    onClick = {
-                        onApply(setting.id, "default")
-                        onDismiss()
-                    },
-                    modifier = Modifier.semantics {
-                        contentDescription =
-                            "Use the game default. This setting returns to the value Fortnite shipped."
-                    }
-                ) { Text("Use the game default") }
+                if (setting.gameDefault != null) {
+                    TextButton(
+                        onClick = {
+                            onApply(setting.id, "default")
+                            onDismiss()
+                        },
+                        modifier = Modifier.semantics {
+                            contentDescription =
+                                "Use the game default. This setting returns to the value Fortnite shipped."
+                        }
+                    ) { Text("Use the game default") }
+                }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    onApply(setting.id, text.trim().ifBlank { "default" })
+                    val fallback = if (setting.gameDefault != null) "default" else ""
+                    onApply(setting.id, text.trim().ifBlank { fallback })
                     onDismiss()
                 },
                 modifier = Modifier.semantics {

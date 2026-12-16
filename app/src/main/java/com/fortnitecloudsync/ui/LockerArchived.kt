@@ -110,11 +110,10 @@ internal class LockerArchived(
                 say("You are not signed in to Epic, so nothing was unarchived.")
                 return@launch
             }
+            // access.token() already said the real token failure, so do not add a
+            // false "not signed in" line on top of it.
             val bearer = withContext(Dispatchers.IO) { access.token() }
-            if (bearer == null) {
-                say("You are not signed in to Epic, so nothing was unarchived.")
-                return@launch
-            }
+            if (bearer == null) return@launch
             try {
                 withContext(Dispatchers.IO) {
                     AthenaProfile(access.connection, { bearer }, account).unarchive(usable)

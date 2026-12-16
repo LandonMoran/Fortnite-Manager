@@ -78,7 +78,9 @@ class Friends(
         // Only a summary that carries the `friends` key is an answer. A 200
         // without that key is not "you have no friends": it is a reply this app
         // could not read, so the list route is tried instead.
-        if (root != null && root.containsKey("friends")) return named(friendsIn(root["friends"]))
+        if (root != null && Json.listOrNull(root["friends"]) != null) {
+            return named(friendsIn(root["friends"]))
+        }
         val list = readFriendList()
         // Neither route gave a list. An unreadable answer is a failed read, never
         // an empty one: the tab says the read failed instead of `no friends`.
@@ -251,8 +253,13 @@ class Friends(
         } catch (e: Exception) {
             null
         }
+        if (list == null) {
+            lastReadFailed = true
+            log("Friends: $READING_REQUESTS failed. The answer was not a list.")
+            throw PartyException.fromMessage(READING_REQUESTS, response.status, READ_FAILED)
+        }
 
-        return list.orEmpty().mapNotNull { item ->
+        val mapped = list.mapNotNull { item ->
             val record = Json.mapOrNull(item) ?: return@mapNotNull null
             val id = Json.text(record["accountId"]).orEmpty()
             if (id.isBlank()) return@mapNotNull null
@@ -261,6 +268,23 @@ class Friends(
                 ?: Json.text(record["alias"])
                 ?: ""
             FriendRequest(id, name)
+        }
+        return namedRequests(mapped)
+    }
+
+    /** Resolve missing request names through the same account lookup as friends. */
+    private fun namedRequests(list: List<FriendRequest>): List<FriendRequest> {
+        val missing = list.filter { it.displayName.isBlank() }.map { it.accountId }.distinct()
+        if (missing.isEmpty()) return list
+        val names = namesFor(missing)
+        if (names.isEmpty()) return list
+        return list.map { request ->
+            val found = names[request.accountId]
+            if (request.displayName.isBlank() && !found.isNullOrBlank()) {
+                request.copy(displayName = found)
+            } else {
+                request
+            }
         }
     }
 

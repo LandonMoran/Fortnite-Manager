@@ -121,8 +121,11 @@ data class PurchaseHistory(
             for ((_, raw) in items) {
                 val item = Json.mapOrNull(raw) ?: continue
                 if (Json.text(item["templateId"]) != CURRENCY_ITEM) continue
+                // A currency item without a readable quantity makes the balance
+                // unreadable, never zero.
+                val quantity = ShopNumbers.int(item["quantity"]) ?: return null
                 found = true
-                total += ShopNumbers.int(item["quantity"]) ?: 0
+                total += quantity
             }
             return if (found) total else null
         }
@@ -176,7 +179,12 @@ class ShopService(private val api: ShopApi) {
         val response = api.request(
             "POST", api.mcpUrl(ShopApi.QUERY_PROFILE), "{}", "reading your purchases"
         )
-        return PurchaseHistory.parse(response.body)
+        // A 200 whose body is not a profile is a failed read, not an empty history.
+        return PurchaseHistory.parseOrNull(response.body)
+            ?: throw ShopException.fromMessage(
+                null,
+                "Your purchase history could not be read. Refresh the shop."
+            )
     }
 
     /** Buy one offer, for the price the shop named. */
@@ -212,13 +220,19 @@ class ShopService(private val api: ShopApi) {
 
     /** Refund one purchase, with the body Epic documents for it. */
     fun refund(purchase: ShopPurchase) {
-        write(
-            url = api.mcpUrl(ShopApi.REFUND),
-            body = refundBody(purchase.purchaseId),
-            operation = "refunding that purchase",
-            itemName = purchase.name,
-            refund = true
-        )
+        try {
+            write(
+                url = api.mcpUrl(ShopApi.REFUND),
+                body = refundBody(purchase.purchaseId),
+                operation = "refunding that purchase",
+                itemName = purchase.name,
+                refund = true
+            )
+        } catch (e: ShopOutcomeUnknown) {
+            // The refund may have arrived. Read the purchases now, so the
+            // sentence never claims a read that was not tried.
+            throw e.withHistory(readHistoryQuietly())
+        }
     }
 
     /**

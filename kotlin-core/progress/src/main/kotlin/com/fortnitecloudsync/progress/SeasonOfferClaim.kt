@@ -105,7 +105,7 @@ object ClaimText {
     fun label(name: String, reward: PassReward, stars: Int?): String {
         val price = reward.cost
         return when {
-            reward.isFree -> "Claim $name, ${freeReward()}."
+            reward.freeForPlayer -> "Claim $name, ${freeReward()}."
             // A row whose cost is not known says so, and never prints a number.
             !reward.costKnown || price == null ->
                 "$name. The cost is not known, so it cannot be claimed."

@@ -83,9 +83,15 @@ object ChangeVoice {
             kept.isBlank() -> "Nothing held; $lost did not."
             else -> "$kept held, but $lost did not."
         }
-        return sentence(
-            "$head The party says ${state.modeName}, ${state.teamWord}" + fillPart(state.fill)
-        )
+        val modeParts = listOf(state.modeName.trim(), state.teamWord.trim())
+            .filter { it.isNotBlank() }
+        val what = if (modeParts.isEmpty()) {
+            "the party does not name a mode"
+        } else {
+            modeParts.joinToString(", ")
+        }
+        val fillText = if (state.teamWord.isBlank()) "" else fillPart(state.fill)
+        return sentence("$head The party says $what$fillText")
     }
 
     /** The party could not be read back after a change. */

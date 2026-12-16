@@ -110,6 +110,16 @@ fun SettingsScreen(
                 onDismiss = { editing = null }
             )
 
+            "text" -> if (isNumericTextSetting(setting)) {
+                NumberSettingDialog(
+                    setting = setting,
+                    onApply = onApply,
+                    onDismiss = { editing = null }
+                )
+            } else {
+                TextSettingDialog(setting = setting, onDismiss = { editing = null })
+            }
+
             else -> TextSettingDialog(setting = setting, onDismiss = { editing = null })
         }
     }
@@ -153,7 +163,7 @@ fun SettingsScreen(
             TopAppBar(
                 title = { Text("Fortnite settings. Your game's own settings.") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, enabled = !state.isLoading) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back"

@@ -25,6 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,6 +48,21 @@ import com.fortnitecloudsync.data.TeamSize
 internal fun ModeTab(state: AppState, actions: ShellActions) {
     // One read when the screen opens. The Refresh button does the next one.
     LaunchedEffect(Unit) { actions.loadModes() }
+    val trimmedQuery = state.searchQuery.trim()
+    var searchInFlightFor by remember { mutableStateOf<String?>(null) }
+    var searchFinishedFor by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.searchBusy, trimmedQuery) {
+        if (state.searchBusy) {
+            searchInFlightFor = trimmedQuery
+        } else if (searchInFlightFor == trimmedQuery && trimmedQuery.isNotEmpty()) {
+            searchFinishedFor = trimmedQuery
+            searchInFlightFor = null
+        }
+    }
+    val searchFinished = trimmedQuery.isNotEmpty() &&
+        searchFinishedFor == trimmedQuery &&
+        !state.searchBusy &&
+        state.notice != SEARCH_NOT_AVAILABLE
     Column(modifier = Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = state.searchQuery,
@@ -99,7 +118,7 @@ internal fun ModeTab(state: AppState, actions: ShellActions) {
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (shown.isEmpty() && !state.searchBusy) {
+                if (shown.isEmpty() && searchFinished) {
                     item {
                         Text(
                             "No game mode matches \"${state.searchQuery}\". " +

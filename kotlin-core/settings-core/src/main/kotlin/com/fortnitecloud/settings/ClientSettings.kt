@@ -600,6 +600,9 @@ fun parseFileRecovering(data: ByteArray): RecoveredFile {
         header.take(4)
         val tag = header.u32()
         val version = header.u32()
+        if (version != CLOUD_VERSION) {
+            throw SettingsFileError("The settings file is a version this app does not know, so it was not opened.")
+        }
         val size = header.u32()
         val raw = try {
             inflate(data.copyOfRange(16, data.size))
@@ -628,6 +631,9 @@ fun parseFile(data: ByteArray): SettingsFile {
         header.take(4)
         val tag = header.u32()
         val version = header.u32()
+        if (version != CLOUD_VERSION) {
+            throw SettingsFileError("The settings file is a version this app does not know, so it was not opened.")
+        }
         val size = header.u32()
         val raw = try {
             inflate(data.copyOfRange(16, data.size))

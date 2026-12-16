@@ -48,6 +48,8 @@ data class SessionCheck(val proof: SignInProof? = null) {
             // Epic could not be asked. Nothing was cleared, so the words say the
             // sign-in is kept and the check can be tried again.
             SignInProof.UNREACHABLE -> SignInWords.NOT_CHECKED
+            // The store never opened. Saying "checking" for ever hides the real fault.
+            SignInProof.NO_SIGN_IN -> if (!Session.isReady()) SignInWords.NOT_READY else null
             else -> null
         }
 

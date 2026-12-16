@@ -136,7 +136,10 @@ class EpicChat(
                 )
             )
             response = api.call("POST", path, request)
-            if (response.isSuccess) return
+            if (response.isSuccess) {
+                forgetConversation(conversationId)
+                return
+            }
             // The flag has to match the conversation's. Try the other value once.
             if (response.status == 409 && response.body.contains("is_reportable_mismatch")) {
                 reportable = !reportable
@@ -149,6 +152,15 @@ class EpicChat(
 
     fun sendDirect(friendId: String, text: String) {
         send(directConversationId(friendId), listOf(friendId), text)
+    }
+
+    /** A sent message makes the read cache for that conversation stale at once. */
+    private fun forgetConversation(conversationId: String) {
+        val stale = cache.keys.filter { key ->
+            key.contains("/conversations/$conversationId/") ||
+                key == "/users/$selfAccountId/conversations"
+        }
+        stale.forEach { cache.remove(it) }
     }
 
     private fun read(path: String): Map<String, Any?> {

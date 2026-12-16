@@ -263,6 +263,7 @@ fun ShellScreen(
         when {
             pending.step == ChangeStep.FILL -> FillDialog(
                 mode = pending.spoken,
+                current = state.partyFill,
                 onPick = actions.chooseFill,
                 onDismiss = actions.cancelChange
             )

@@ -85,7 +85,7 @@ object SettingsEditorWords {
             "open the editor again."
 
     const val OPEN_DOWNLOAD_FAILED =
-        "ClientSettings.sav could not be downloaded, so the editor did not open and nothing " +
+        "The settings file could not be downloaded, so the editor did not open and nothing " +
             "was changed. Check your connection, then try again."
 
     const val OPEN_FAILED =
@@ -153,6 +153,10 @@ object SettingsEditorWords {
     const val NO_BACKUP =
         "There is no settings backup yet. A backup of the file you replace is kept before " +
             "every save."
+
+    /** The newest backup could not be read, so its name is unknown. */
+    const val BACKUP_READ_FAILED =
+        "Your newest settings backup could not be read, so its name is not known."
 
     /** Where his newest backup is. The name holds the time and the hash, never his account. */
     fun backupAt(name: String): String =

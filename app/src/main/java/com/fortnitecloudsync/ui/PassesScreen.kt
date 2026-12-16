@@ -329,7 +329,7 @@ private fun RewardRow(reward: RewardRowLine, actions: PassesActions) {
                     )
                 }
             }
-            if (!reward.claimed && reward.canClaim) {
+            if (!reward.claimed && reward.canClaim && (reward.isFree || reward.costKnown)) {
                 // The button says its action and its target, for example
                 // "Claim Sprite Falls, free reward."
                 Button(

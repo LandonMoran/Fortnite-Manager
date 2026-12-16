@@ -17,6 +17,7 @@ package com.fortnitecloudsync.data.bridge
 import com.fortnitecloud.settings.SettingsCatalog
 import com.fortnitecloud.settings.SettingsView
 import com.fortnitecloud.settings.SettingsValueError
+import com.fortnitecloud.settings.buildBytes
 import com.fortnitecloud.settings.parseFileRecovering
 import com.fortnitecloud.settings.stoppedAtSentence
 import com.fortnitecloudsync.data.SettingsEditorWords
@@ -173,7 +174,7 @@ object SettingsBridge {
         val state = session ?: throw IllegalStateException("Open your Fortnite settings first.")
         if (state.partial) throw IllegalStateException(SettingsEditorWords.PARTIAL_SAVE_REFUSED)
         try {
-            return state.draft.toBytes()
+            return state.draft.buildBytes()
         } catch (error: Exception) {
             throw IllegalStateException("Could not build the settings file: ${error.message}")
         }

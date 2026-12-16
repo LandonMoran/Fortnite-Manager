@@ -109,14 +109,6 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             progress = fresh
-            val listRead = withContext(Dispatchers.IO) { text.fetchAll() }
-            if (!listRead) {
-                // The list failed, so the quests he owns are asked for one small
-                // batch at a time. The parse runs off the main thread too.
-                withContext(Dispatchers.IO) {
-                    text.fetchMissing(fresh.orderedQuests().map { it.templateId })
-                }
-            }
             // The raw numbers are a detail line: they go to the copy log, never
             // to the drawn and spoken status list.
             StatusLog.detail(LevelXp.logLine(fresh.bookLevel, fresh.bookXp, fresh.seasonNumber))
@@ -131,8 +123,22 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                 accountLevelText = fresh.accountLevel?.let { ProgressText.accountLevel(it) }.orEmpty(),
                 seasonText = fresh.seasonNumber?.let { ProgressText.season(it) }.orEmpty(),
                 winsText = fresh.seasonWins?.let { ProgressText.wins(it) }.orEmpty(),
-                quests = lines(fresh)
+                quests = lines(fresh),
+                notice = ""
             )
+            // The level and XP are on screen now. The quest words are read after
+            // them, so a slow text call never holds up the numbers.
+            viewModelScope.launch {
+                val listRead = withContext(Dispatchers.IO) { text.fetchAll() }
+                if (!listRead) {
+                    // The list failed, so the quests he owns are asked for one small
+                    // batch at a time. The parse runs off the main thread too.
+                    withContext(Dispatchers.IO) {
+                        text.fetchMissing(fresh.orderedQuests().map { it.templateId })
+                    }
+                }
+                _state.value = _state.value.copy(quests = lines(fresh))
+            }
         }
     }
 

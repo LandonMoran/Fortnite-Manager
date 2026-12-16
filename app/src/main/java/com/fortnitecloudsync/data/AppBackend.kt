@@ -32,10 +32,11 @@ object AppBackend {
         if (!folder.isDirectory) folder.mkdirs()
         for (name in listOf("client_settings_schema_4230.json", "client_settings_defaults.json")) {
             val target = File(folder, name)
-            if (target.isFile && target.length() > 0) continue
-            context.assets.open("settings-data/$name").use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
-            }
+            val fresh = context.assets.open("settings-data/$name").use { it.readBytes() }
+            if (target.isFile && target.length() == fresh.size.toLong() &&
+                target.readBytes().contentEquals(fresh)
+            ) continue
+            target.writeBytes(fresh)
         }
         SettingsBridge.configure(folder)
         // The locker keeps a copy of the group before each write, so a failed

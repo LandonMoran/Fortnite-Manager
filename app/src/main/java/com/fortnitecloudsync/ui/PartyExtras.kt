@@ -128,8 +128,15 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
             _state.value = _state.value.copy(busy = false)
-            result.onSuccess {
-                speak("You asked to join ${friendName(friend)}'s party.")
+            result.onSuccess { response ->
+                val name = friendName(friend)
+                speak(
+                    if (response.status == 409) {
+                        "You already asked to join $name."
+                    } else {
+                        "You asked to join $name's party."
+                    }
+                )
             }
             result.onFailure { error ->
                 speak(joinSentence(error, friendName(friend)))
@@ -142,9 +149,16 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         if (_state.value.busy) return
         _state.value = _state.value.copy(busy = true, notice = "")
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
+            var result = withContext(Dispatchers.IO) {
                 runCatching {
                     Friends(transport, { Session.epicToken() }, accountId()).requests()
+                }
+            }
+            if (result.isFailure && (result.exceptionOrNull() as? PartyException)?.status == 401) {
+                result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        Friends(transport, { Session.freshEpicToken() }, accountId()).requests()
+                    }
                 }
             }
             _state.value = _state.value.copy(busy = false, requestsRead = true)
@@ -201,6 +215,20 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
             }
             result.onFailure { error ->
                 speak(friendSentence(error, accept))
+            }
+            if (result.isSuccess && accept) {
+                var list = withContext(Dispatchers.IO) { readList { Session.epicToken() } }
+                if (list == null) {
+                    list = withContext(Dispatchers.IO) { readList { Session.freshEpicToken() } }
+                }
+                if (list != null) {
+                    _state.value = _state.value.copy(
+                        failed = false,
+                        loaded = true,
+                        all = list,
+                        found = filtered(list, _state.value.query)
+                    )
+                }
             }
         }
     }

@@ -92,6 +92,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             // The list is read every time: a file the game wrote since the last open must
             // be in it, and a list that cannot be read must say so instead of guessing.
             val listed = cloudRepository.listFiles(filterRestricted = true)
+            if (_state.value.settingsPane != SettingsPane.FORTNITE) return@launchWithLoading
             val all = listed.getOrNull()?.first
             if (all == null) {
                 val failure = listed.exceptionOrNull()
@@ -300,8 +301,8 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             speak(
                 com.fortnitecloudsync.data.SettingsEditorWords.change(
                     name = after?.label ?: before?.label.orEmpty(),
-                    was = before?.value.orEmpty(),
-                    now = after?.value.orEmpty()
+                    was = spokenSettingValue(before, before?.value),
+                    now = spokenSettingValue(after, after?.value)
                 )
             )
             if (delta.ms > 120.0) {
@@ -335,6 +336,8 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     }
 
     fun closeSettingsEditor(afterSave: Boolean = false) {
+        // Back must not close the editor while a save is still running.
+        if (!afterSave && _state.value.settingsLoaded && _state.value.isLoading) return
         // Changes that were never saved must be named, unless this close follows a
         // proved save: then there is nothing to warn him about.
         if (!afterSave && _state.value.settingsLoaded && _state.value.settingsChanges.isNotEmpty()) {
@@ -453,7 +456,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 withContext(Dispatchers.IO) { store.latest() }
             } catch (e: Exception) {
                 log("The newest settings backup could not be read: ${e.message ?: "unknown error"}")
-                speak(com.fortnitecloudsync.data.SettingsEditorWords.backupAt("none"))
+                speak(com.fortnitecloudsync.data.SettingsEditorWords.BACKUP_READ_FAILED)
                 return@launch
             }
             if (latest == null) {
@@ -464,5 +467,14 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             speak(com.fortnitecloudsync.data.SettingsEditorWords.backupAt(latest.name))
             log("The newest settings backup is at: ${latest.absolutePath}")
         }
+    }
+
+    /** The label the picker shows for a value, so TalkBack never hears a raw id. */
+    private fun spokenSettingValue(setting: FortniteSetting?, value: String?): String {
+        val text = value.orEmpty()
+        if (setting != null && setting.kind == "choice") {
+            setting.choices.firstOrNull { it.value == text }?.label?.let { return it }
+        }
+        return text
     }
 }
