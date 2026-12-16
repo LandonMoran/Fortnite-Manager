@@ -1,0 +1,22 @@
+name: Apply audit 7 bundle
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/audit7
+      - name: Apply bundle
+        run: |
+          set -euo pipefail
+          cat .audit7-bundle/chunk-* | base64 -d > /tmp/audit7.tar.xz
+          tar xJf /tmp/audit7.tar.xz -C .
+          rm -rf .audit7-bundle .audit7-test.txt .github/workflows/apply-audit7.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Fix all audit 7 findings"
+          git push origin HEAD:fix/audit7
