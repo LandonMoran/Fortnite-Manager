@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.fortnitecloudsync.data.BattleRoyale
 import com.fortnitecloudsync.data.BattleRoyaleMode
+import com.fortnitecloudsync.data.BattleRoyaleModes
 import com.fortnitecloudsync.data.BattleRoyalePair
 import com.fortnitecloudsync.data.ModeFeed
 import com.fortnitecloudsync.data.ModeList
@@ -43,13 +45,14 @@ import com.fortnitecloudsync.data.ModeNav
 import com.fortnitecloudsync.data.ModeRow
 import com.fortnitecloudsync.data.ModeStep
 import com.fortnitecloudsync.data.RankedChoice
+import kotlinx.coroutines.delay
 
 /**
  * The Mode screen's list: the live Battle Royale family from the links API.
  *
  * The list nests like Fortnite's own screen: the Battle Royale entry, then the
- * game, then Reload's live map only, then Build and Zero Build, then the team
- * sizes. One Ranked switch sits above the team sizes for the whole mode, only
+ * game, then Build and Zero Build, then the team sizes. Reload's live map is
+ * named in the heading. One Ranked switch sits above the team sizes for the whole mode, only
  * where the live links answer a ranked code for that game and play type. Every
  * step draws one Back row, and the phone's back gesture goes up one step too, so
  * a screen reader never gets stuck.
@@ -67,6 +70,25 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
     val rankedOn = remember(rankedTick, nav.game, mode) {
         mode != null && RankedChoice.isOn(nav.game, mode)
     }
+    // Reload's live map and its time left move with the clock. One tick while a
+    // Reload step is open redraws the heading and the team rows, so neither
+    // stays on the last slot. A tap also resolves the live map again.
+    var reloadTick by remember { mutableStateOf(0) }
+    val watchingReload = nav.game == BattleRoyale.GAME_RELOAD &&
+        (nav.step == ModeStep.TYPES || nav.step == ModeStep.TEAMS)
+    LaunchedEffect(watchingReload) {
+        if (!watchingReload) return@LaunchedEffect
+        while (true) {
+            val live = BattleRoyaleModes.liveReload()
+            val waitMs = minOf(
+                live?.remainingSeconds?.coerceAtLeast(1)?.times(1000L) ?: 30_000L,
+                30_000L
+            )
+            delay(waitMs)
+            reloadTick++
+        }
+    }
+    val heading = remember(nav, reloadTick) { BattleRoyale.heading(nav) }
     BackHandler(enabled = nav.canGoBack) { saved = nav.back().encode() }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -112,7 +134,6 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
             if (nav.step != ModeStep.ROOT) {
                 // One heading for the step he is on, so he hears where he is before
                 // the rows. The top of the tab needs none: the entry says it.
-                val heading = BattleRoyale.heading(nav)
                 item(key = "step-heading") {
                     Text(
                         heading,

@@ -46,10 +46,13 @@ object PartyStatusLine {
     // No other fill key is read, so the line never repeats a key the game ignores.
     private val fillKeys = listOf("Default:PreferredPrivacy_s")
 
-    // The member matchmaking record that carries the live playlist code.
-    private val matchmakingKeys = listOf(
-        "Default:MatchmakingData2_j",
-        "Default:MatchmakingData1_j"
+    // The member matchmaking records that can carry an island selection, with
+    // the wrapper names each record uses. The newest real selection across all
+    // three wins; no one key has a fixed priority.
+    private val matchmakingKeys = linkedMapOf(
+        "Default:MatchmakingInfo_j" to listOf("MatchmakingInfo"),
+        "Default:MatchmakingData1_j" to listOf("MatchmakingData1", "MatchmakingData2"),
+        "Default:MatchmakingData2_j" to listOf("MatchmakingData2", "MatchmakingData1")
     )
 
     /** The line for a party state, or for no party. */
@@ -154,27 +157,63 @@ object PartyStatusLine {
         value(party.meta, playlistKeys)?.let { return it }
         agreed(party.members.map { value(it.meta, playlistKeys) })?.let { return it }
         // The live party record carries the mode in the member's matchmaking
-        // record, proved live on 2026-12-15: `Default:MatchmakingData2_j` holds
-        // `islandSelection.island`, a JSON string whose `LinkId` is the playlist
-        // code (a live Battle Royale Zero Build solo code). The island is read as
-        // JSON text inside JSON text, so each layer is parsed before the next.
+        // records, proved live on 2026-12-15: `Default:MatchmakingData1_j`,
+        // `Default:MatchmakingData2_j` and `Default:MatchmakingInfo_j` each
+        // hold `islandSelection.island`, a JSON string whose `LinkId` is the
+        // playlist code. The island is read as JSON text inside JSON text, so
+        // each layer is parsed before the next.
         return agreed(party.members.map { nestedPlaylist(it.meta) })
     }
 
-    /** The playlist code inside one member's matchmaking record, or null. */
+    /**
+     * The newest real island selection in one member's matchmaking records.
+     *
+     * All three keys are read together. A real selection is a LinkId that is
+     * not blank and does not start with `experience_`. When the records name one
+     * code, that code is used. When they name different codes, the one with the
+     * newest timestamp wins only when it is a single clear winner; a tie, a
+     * conflict where a record has no timestamp, or no timestamp at all is not
+     * guessed, so null is returned.
+     */
     private fun nestedPlaylist(meta: Map<String, Any?>): String? {
-        for (key in matchmakingKeys) {
+        val choices = mutableListOf<IslandChoice>()
+        for ((key, containers) in matchmakingKeys) {
             val outer = objectOf(meta[key]) ?: continue
-            val data = objectOf(outer["MatchmakingData2"])
-                ?: objectOf(outer["MatchmakingData1"])
-                ?: continue
-            val selection = objectOf(data["islandSelection"]) ?: continue
+            val selection = selectionOf(outer, containers) ?: continue
             val island = objectOf(selection["island"]) ?: continue
             val link = Json.text(island["LinkId"])?.trim().orEmpty()
-            if (link.isNotEmpty() && !link.startsWith("experience_")) return link
+            if (link.isEmpty() || link.startsWith("experience_", ignoreCase = true)) continue
+            val timestamp = timestampOf(selection["timestamp"]) ?: timestampOf(island["timestamp"])
+            choices += IslandChoice(link, timestamp)
         }
-        return null
+        if (choices.isEmpty()) return null
+        val codes = choices.map { it.code.lowercase(Locale.US) }.distinct()
+        if (codes.size == 1) return choices.first().code
+        // Different codes: a missing timestamp means the newest cannot be known.
+        if (choices.any { it.timestamp == null }) return null
+        val newest = choices.mapNotNull { it.timestamp }.maxOrNull() ?: return null
+        val top = choices.filter { it.timestamp == newest }
+        if (top.map { it.code.lowercase(Locale.US) }.distinct().size != 1) return null
+        return top.first().code
     }
+
+    /** The island selection inside one matchmaking record, trying its wrappers. */
+    private fun selectionOf(outer: Map<String, Any?>, containers: List<String>): Map<String, Any?>? {
+        for (name in containers) {
+            val container = objectOf(outer[name]) ?: continue
+            objectOf(container["islandSelection"])?.let { return it }
+        }
+        return objectOf(outer["islandSelection"])
+    }
+
+    /** A timestamp in seconds, from a number or a numeric string. */
+    private fun timestampOf(raw: Any?): Long? = when (raw) {
+        is Number -> raw.toLong()
+        is String -> raw.trim().toLongOrNull() ?: raw.trim().toDoubleOrNull()?.toLong()
+        else -> null
+    }
+
+    private data class IslandChoice(val code: String, val timestamp: Long?)
 
     /** A meta value that is a JSON object, or a string holding one. */
     private fun objectOf(raw: Any?): Map<String, Any?>? {
@@ -244,6 +283,20 @@ object PartyStatusLine {
         val name = ModeNames.title(code) ?: return null
         // The code no longer carries the team size, so the party size gives it.
         return name to null
+    }
+
+    /** The team size a link code ends with: `solo`, `duo`, `trio`, `squad` or `stack`. */
+    fun teamFromCode(code: String?): String? {
+        val lower = code?.trim()?.lowercase(Locale.US).orEmpty()
+        if (lower.isEmpty()) return null
+        return when {
+            lower.endsWith("sixstack") || lower.endsWith("stack") -> "stack"
+            lower.endsWith("solo") -> "solo"
+            lower.endsWith("duos") || lower.endsWith("duo") -> "duo"
+            lower.endsWith("trios") || lower.endsWith("trio") -> "trio"
+            lower.endsWith("squads") || lower.endsWith("squad") -> "squad"
+            else -> null
+        }
     }
 
     /** The spoken team size for a party of [size] players. */

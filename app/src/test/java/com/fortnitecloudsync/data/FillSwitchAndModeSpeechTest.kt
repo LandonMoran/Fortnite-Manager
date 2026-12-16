@@ -107,6 +107,17 @@ class FillSwitchAndModeSpeechTest {
     }
 
     @Test
+    fun a_change_reads_the_team_size_from_the_party_code() {
+        val duo = party(mapOf("Default:PlaylistName_s" to "playlist_nobuildbr_duo"))
+        val now = PartyNowReader.of(duo, UsualMode(), SELF)
+        assertEquals("Zero Build", now.modeName)
+        assertEquals("Duo", now.teamWord)
+
+        val squad = party(mapOf("Default:PlaylistName_s" to "playlist_nobuildbr_squad"))
+        assertEquals("Squad", PartyNowReader.of(squad, UsualMode(), SELF).teamWord)
+    }
+
+    @Test
     fun a_party_that_names_no_mode_is_not_given_his_saved_one() {
         val saved = UsualMode(
             code = "playlist_nobuildbr_squad",

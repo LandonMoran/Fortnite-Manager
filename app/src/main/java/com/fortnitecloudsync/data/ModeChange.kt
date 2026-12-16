@@ -105,7 +105,8 @@ class ModeChange(
         } else {
             missed += "mode"
         }
-        if (after.teamWord.equals(request.teamKey, ignoreCase = true)) {
+        val afterTeam = PartyStatusLine.teamFromCode(after.teamWord) ?: after.teamWord
+        if (afterTeam.equals(request.teamKey, ignoreCase = true)) {
             held += "team size"
         } else {
             missed += "team size"

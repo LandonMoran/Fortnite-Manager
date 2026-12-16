@@ -37,8 +37,9 @@ private fun br(mnemonic: String, title: String, tag: String, experience: String 
         experience = experience
     )
 
-// 8:59 PM in his clock, when Springfield is the live Reload map.
+// 8:59 PM and 9:01 PM in his clock: Springfield, then Squid Grounds.
 private const val AT_8_59_PM = 1_797_303_540L
+private const val AT_9_01_PM = 1_797_303_660L
 private val CHICAGO: ZoneId = ZoneId.of("America/Chicago")
 
 /** One Reload map, with the 12 codes that start it. */
@@ -140,6 +141,7 @@ class ModeBattleRoyaleTest {
         BattleRoyaleModes.reset()
         BattleRoyaleModes.zone = ZoneId.systemDefault()
         BattleRoyaleModes.clock = { System.currentTimeMillis() / 1000 }
+        ModeNames.reset()
     }
 
     private fun games() = ModeNav().openBattleRoyale()
@@ -279,12 +281,15 @@ class ModeBattleRoyaleTest {
         val reload = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)!!
 
         assertEquals("Solo", solo.label)
-        assertEquals("Solo. Choose this to start it.", solo.spoken)
-        assertEquals("Squad. Choose this to start it.", squad.spoken)
-        assertFalse("a Reload row names no map", reload.spoken.contains("Springfield"))
+        assertEquals("Battle Royale, Zero Build, Solo. Choose this to start it.", solo.spoken)
+        assertEquals("Battle Royale, Build, Squad. Choose this to start it.", squad.spoken)
+        assertEquals(
+            "Reload, Springfield, Zero Build, Solo. Choose this to start it.",
+            reload.spoken
+        )
         assertEquals("Reload, Springfield, Zero Build, Solo", reload.title)
         assertEquals(
-            "Trio. Choose this to start it.",
+            "Battle Royale, Zero Build, Trio. Choose this to start it.",
             trio.spoken
         )
         assertEquals("Reload. Choose this game.", BattleRoyale.gameSpoken("Reload"))
@@ -297,6 +302,52 @@ class ModeBattleRoyaleTest {
         ))
         assertEquals("Battle Royale", BattleRoyale.heading(games().openGame(BattleRoyale.GAME_BR)))
         assertEquals("Battle Royale, Reload and Blitz Royale", BattleRoyale.heading(games()))
+    }
+
+    @Test
+    fun a_reload_row_from_the_last_slot_sends_the_live_map_code() {
+        val before = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)!!
+        assertEquals("playlist_springfieldnobuildsolo", before.code)
+        BattleRoyaleModes.clock = { AT_9_01_PM }
+
+        val pick = BattleRoyale.pick(before)
+        assertEquals("playlist_squidgroundsnobuildsolo", pick.pair.code)
+        assertEquals("Squid Grounds", pick.pair.map)
+        assertEquals("Reload, Squid Grounds, Zero Build, Solo", pick.pair.title)
+
+        // With Ranked on, the stale row still resolves to the live map's twin.
+        RankedChoice.set(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, true)
+        val ranked = BattleRoyale.pick(before)
+        assertEquals("playlist_habanero_nobuild_squidgrounds_solo", ranked.pair.code)
+        assertTrue(ranked.pair.ranked)
+    }
+
+    @Test
+    fun every_game_names_its_own_mode_and_a_saved_reload_code_follows_the_live_slot() {
+        val brBuild = BattleRoyale.pair(BattleRoyale.GAME_BR, BattleRoyaleMode.BUILD, TeamSize.SOLO)!!
+        val brZero = BattleRoyale.pair(BattleRoyale.GAME_BR, BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)!!
+        val reloadBuild = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.BUILD, TeamSize.SOLO)!!
+        val reloadZero = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)!!
+        val blitz = BattleRoyale.pair(BattleRoyale.GAME_BLITZ, BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)!!
+
+        assertEquals("Battle Royale", brBuild.modeName)
+        assertEquals("Zero Build", brZero.modeName)
+        assertEquals("Reload", reloadBuild.modeName)
+        assertEquals("Reload", reloadZero.modeName)
+        assertEquals("Blitz Royale", blitz.modeName)
+
+        ModeNames.remember(BattleRoyale.rows)
+        assertEquals(reloadBuild.code, BattleRoyale.currentReloadCode("playlist_springfieldsolo"))
+        assertNull(BattleRoyale.currentReloadCode(brBuild.code))
+        BattleRoyaleModes.clock = { AT_9_01_PM }
+        assertEquals("playlist_squidgroundssolo", BattleRoyale.currentReloadCode("playlist_springfieldsolo"))
+    }
+
+    @Test
+    fun a_party_code_spelled_with_other_capitals_still_gets_its_name() {
+        val reload = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)!!
+        ModeNames.remember(listOf(reload))
+        assertEquals("Reload", ModeNames.title(reload.code.uppercase()))
     }
 
     @Test
@@ -354,7 +405,8 @@ class ModeBattleRoyaleTest {
         assertFalse(BattleRoyale.rankedAvailable(BattleRoyale.GAME_BLITZ, BattleRoyaleMode.BUILD))
         for (row in blitz) {
             assertNull("no Blitz row has a ranked twin", BattleRoyale.rankedTwin(row))
-            assertEquals("Squad. Choose this to start it.".replace("Squad", row.label), row.spoken)
+            assertEquals("${row.title}. Choose this to start it.", row.spoken)
+            assertTrue("a Blitz row names its game", row.spoken.startsWith("Blitz Royale,"))
             assertEquals(row.code, BattleRoyale.forSwitch(row, true).code)
             assertEquals(row.code, BattleRoyale.pick(row).pair.code)
             assertNull(BattleRoyale.pick(row).sentence)
