@@ -196,6 +196,8 @@ data class AppState(
     val savedSignInChecking: Boolean = false,
     /** The first launch proof, kept so the gate does not prove the sign-in again. */
     val sessionProof: SignInProof? = null,
+    /** True while sign-out is clearing the saved tokens and backups on disk. */
+    val signingOut: Boolean = false,
     val cloudFiles: List<CloudFile> = emptyList(),
     val statusMessages: List<String> = emptyList(),
     val settingsLoaded: Boolean = false,

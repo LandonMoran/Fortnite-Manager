@@ -25,6 +25,38 @@ data class UsualMode(
 }
 
 /**
+ * The team size a successful change accepted for one party and playlist code.
+ *
+ * A code with no team suffix (such as `experience_br`) cannot name the team by
+ * itself, and a one-player party after a switch to Duo is not Solo. The accepted
+ * team is kept for that party and code until another change replaces it.
+ */
+object PartyTeamMemory {
+    private data class Accepted(val partyId: String, val code: String?, val teamKey: String)
+
+    @Volatile
+    private var last: Accepted? = null
+
+    fun remember(partyId: String, code: String?, teamKey: String) {
+        val id = partyId.trim()
+        val key = teamKey.trim().lowercase(Locale.US)
+        if (id.isEmpty() || key.isEmpty()) return
+        last = Accepted(id, code?.trim()?.lowercase(Locale.US), key)
+    }
+
+    fun teamFor(partyId: String, code: String?): String? {
+        val entry = last ?: return null
+        if (entry.partyId != partyId.trim()) return null
+        if (entry.code != code?.trim()?.lowercase(Locale.US)) return null
+        return entry.teamKey
+    }
+
+    fun clear() {
+        last = null
+    }
+}
+
+/**
  * The one spoken line every screen starts with.
  *
  * It is built from the live party record: the mode name, the team size, the fill
@@ -74,8 +106,9 @@ object PartyStatusLine {
         // that names no known playlist says so, instead of a remembered mode.
         // A party record with no member record says no size, so it also says no
         // team size: the size it would take one from was never read.
-        val teamWord = code?.let { teamFromCode(it) }
-            ?: if (named != null && size != null) teamFromSize(size) else ""
+        // Never guess the team from the party size: a code with no team suffix
+        // takes the team from the accepted change or the party's own TeamSize field.
+        val teamWord = teamFor(party, code).orEmpty()
         // Fill comes from the live party and from nowhere else. A party that does
         // not say is said as not known, never as a saved value.
         val fill = fillSetting(party, selfAccountId)
@@ -285,6 +318,46 @@ object PartyStatusLine {
         val name = ModeNames.title(code) ?: return null
         // The code no longer carries the team size, so the party size gives it.
         return name to null
+    }
+
+    /**
+     * The team size for a party: the code suffix, then the team a successful
+     * change accepted, then the party's own TeamSize field. Null when none names one.
+     */
+    fun teamFor(party: PartyInfo, code: String?): String? {
+        teamFromCode(code)?.let { return it }
+        PartyTeamMemory.teamFor(party.id, code)?.let { return it }
+        teamFromPartyField(party)?.let { return it }
+        return null
+    }
+
+    /** The TeamSize field inside the party's own matchmaking record, when it names one. */
+    fun teamFromPartyField(party: PartyInfo): String? =
+        party.members.mapNotNull { nestedTeam(it.meta) }.distinct().singleOrNull()
+
+    private fun nestedTeam(meta: Map<String, Any?>): String? {
+        val choices = mutableListOf<String>()
+        for ((key, containers) in matchmakingKeys) {
+            val outer = objectOf(meta[key]) ?: continue
+            val selection = selectionOf(outer, containers) ?: continue
+            val island = objectOf(selection["island"]) ?: continue
+            val settings = objectOf(island["MatchmakingSettingsV2"])
+                ?: objectOf(island["MatchmakingSettingsV1"])
+                ?: continue
+            val raw = Json.text(settings["/Fortnite.com/BattleRoyale/Matchmaking:TeamSize"])
+                ?.trim().orEmpty()
+            teamFieldWord(raw)?.let { choices += it }
+        }
+        return choices.distinct().singleOrNull()
+    }
+
+    private fun teamFieldWord(raw: String): String? = when (raw.lowercase(Locale.US)) {
+        "solo", "solos" -> "solo"
+        "duo", "duos" -> "duo"
+        "trio", "trios" -> "trio"
+        "squad", "squads" -> "squad"
+        "sixstack", "six stack", "stack" -> "stack"
+        else -> null
     }
 
     /** The team size a link code ends with: `solo`, `duo`, `trio`, `squad` or `stack`. */

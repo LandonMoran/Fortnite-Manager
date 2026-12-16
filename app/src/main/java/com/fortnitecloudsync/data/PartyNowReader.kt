@@ -11,8 +11,9 @@ import com.fortnitecloudsync.eosparties.PartyState
  * that too. A saved mode is only ever called saved, and it is never spoken as the
  * party he is in now.
  *
- * The team size comes from the link code when the code names one, and from the
- * party size when it does not (plain Battle Royale).
+ * The team size comes from the link code when the code names one, from the team
+ * a successful change accepted, or from the party's own TeamSize field. It is
+ * never guessed from the party size.
  */
 object PartyNowReader {
 
@@ -30,13 +31,9 @@ object PartyNowReader {
         val named = code?.let { PartyStatusLine.describe(it) }
         val fill = party?.let { PartyStatusLine.fillSetting(it, accountId) }
         // The team size comes from the code when the code names one, then from
-        // the party size. An unknown mode name never drops the team size.
-        val codeKey = PartyStatusLine.teamFromCode(code) ?: named?.second
+        // the accepted team or the party's own TeamSize field. Never from size.
+        val codeKey = party?.let { PartyStatusLine.teamFor(it, code) } ?: named?.second
         val key = codeKey
-            ?: party?.memberIds?.size?.takeIf { it > 0 }
-                ?.let { PartyStatusLine.teamFromSize(it) }
-            ?: party?.let { PartyStatusLine.partySize(it) }
-                ?.let { PartyStatusLine.teamFromSize(it) }
         val team = key?.let { TeamSize.byKey(it) }?.let { BattleRoyale.teamWord(it) }.orEmpty()
         return PartyNow(
             modeName = named?.first.orEmpty(),
@@ -47,8 +44,7 @@ object PartyNowReader {
                 null -> null
             },
             joinability = joinability,
-            teamKey = key,
-            teamFromPartySize = codeKey == null && key != null
+            teamKey = key
         )
     }
 }

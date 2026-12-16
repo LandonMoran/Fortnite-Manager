@@ -20,6 +20,7 @@ import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.PartyChanges
 import com.fortnitecloudsync.data.PartyPrivacy
 import com.fortnitecloudsync.data.PartyStatusLine
+import com.fortnitecloudsync.data.PartyTeamMemory
 import com.fortnitecloudsync.data.PresenceController
 import com.fortnitecloudsync.data.ResultDetail
 import com.fortnitecloudsync.data.DataStoreAppSettingsStore
@@ -341,6 +342,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         chat = null
         partyReadOnce = false
         partyChanges.reset()
+        PartyTeamMemory.clear()
         stopPartyWatch()
         PresenceController.reset()
         val version = _state.value.appVersion
@@ -349,17 +351,21 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
             usualMode = usual,
             statusLine = PartyStatusLine.noParty(usual, settings.wording),
             appSettings = settings,
-            signInLine = SignInWords.NOT_SIGNED_IN
+            signInLine = SignInWords.NOT_SIGNED_IN,
+            signingOut = true
         )
         // Guard the backend session-clear. Every other call into the backend is wrapped
         // in error handling; logout was the lone exception, so any throwable from
         // clearSession() propagated uncaught on the main thread and crashed the entire
         // app. The session is already gone from the UI's perspective, so a cleanup
         // failure is non-fatal. The clear writes the encrypted stores, so it runs off
-        // the UI thread.
+        // the UI thread. The token clear and the backup clear are separate, so one
+        // failure can never skip the other.
         viewModelScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { authRepository.clearSession() }
+            }.onFailure { e -> log("The sign-in cleanup did not finish: ${e.message}") }
+            runCatching {
                 withContext(Dispatchers.IO) {
                     // Backups belong to the account that signed out, not the next one.
                     val folder = File(
@@ -368,7 +374,8 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                     )
                     com.fortnitecloudsync.data.SettingsBackupStore(folder).clear()
                 }
-            }.onFailure { e -> log("The sign-in cleanup did not finish: ${e.message}") }
+            }.onFailure { e -> log("The settings backups could not be cleared: ${e.message}") }
+            _state.value = _state.value.copy(signingOut = false)
         }
         // Nothing is kept running for a sign-in that is gone.
         LinkService.stop(getApplication())

@@ -63,6 +63,10 @@ class PartyLinkService : Service() {
     /** True once the one notification has been raised. */
     private var inForeground = false
 
+    /** True once the service is stopping, so a late read cannot post a notice again. */
+    @Volatile
+    private var stopped = false
+
     /** The sentence the one notification carries now. */
     private var noticeWord: String? = null
 
@@ -70,6 +74,7 @@ class PartyLinkService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        stopped = false
         createChannel(this)
         session = PartyLinkSession(
             read = { readLink() },
@@ -137,6 +142,7 @@ class PartyLinkService : Service() {
     }
 
     override fun onDestroy() {
+        stopped = true
         session.stop()
         scope.cancel()
         // The notice never outlives the service that raised it.
@@ -281,6 +287,7 @@ class PartyLinkService : Service() {
             // No notice was raised, so there is none to remove before the stop.
             stopSelf()
         } else {
+            stopped = false
             inForeground = true
             noticeWord = word
             // A new link clears the old timeout notice, which is no longer true.
@@ -298,6 +305,8 @@ class PartyLinkService : Service() {
      * shade, so the notice goes first and `stopSelf` comes last.
      */
     private fun stopAndClear() {
+        stopped = true
+        session.stop()
         val cancelled = runCatching {
             (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
                 ?.cancel(NOTIFICATION_ID)
@@ -323,6 +332,9 @@ class PartyLinkService : Service() {
      * the line about it is already in the log.
      */
     private fun showNotice(text: String) {
+        // A stopped service must never post a notice again, even when a read that
+        // was already in flight returns after stopAndClear().
+        if (stopped || !inForeground) return
         // The same notice is re-posted only when its words change, so the shade is
         // never given a second notice for one link state.
         if (text == noticeWord) return

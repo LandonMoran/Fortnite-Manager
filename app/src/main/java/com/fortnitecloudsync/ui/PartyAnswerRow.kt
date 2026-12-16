@@ -32,15 +32,8 @@ internal fun AnswerRow(
     onDecline: () -> Unit,
     enabled: Boolean = true
 ) {
-    val rowLabel = if (acceptLabel.startsWith("Join", ignoreCase = true)) {
-        "Invitation"
-    } else {
-        "Join request"
-    }
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = rowLabel },
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {

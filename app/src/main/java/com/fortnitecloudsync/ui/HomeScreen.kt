@@ -148,6 +148,7 @@ internal fun HomeTab(
         item {
             OutlinedButton(
                 onClick = actions.refreshParty,
+                enabled = !state.partyBusy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)

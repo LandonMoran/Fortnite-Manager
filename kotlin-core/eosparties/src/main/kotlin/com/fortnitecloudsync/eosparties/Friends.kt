@@ -73,8 +73,11 @@ class Friends(
     fun all(): List<Friend> {
         lastReadFailed = false
         lastReadStatus = null
+        // Resolve the token once for the whole operation, so a forcing provider
+        // (freshEpicToken) is not called a second time for the name lookup.
+        val token = accessToken()
         val root = try {
-            readSummary()
+            readSummary(token)
         } catch (e: PartyException) {
             lastReadStatus = e.status
             val statusPart = if (e.status == null) "no answer" else "HTTP ${e.status}"
@@ -85,13 +88,13 @@ class Friends(
         // without that key is not "you have no friends": it is a reply this app
         // could not read, so the list route is tried instead.
         if (root != null && Json.listOrNull(root["friends"]) != null) {
-            return named(friendsIn(root["friends"]))
+            return named(friendsIn(root["friends"]), token)
         }
-        val list = readFriendList()
+        val list = readFriendList(token)
         // Neither route gave a list. An unreadable answer is a failed read, never
         // an empty one: the tab says the read failed instead of `no friends`.
         if (list == null) lastReadFailed = true
-        return named(list.orEmpty())
+        return named(list.orEmpty(), token)
     }
 
     /**
@@ -102,10 +105,10 @@ class Friends(
      * service in one call per batch of ids. A name read that fails leaves the row
      * as it was: a made-up name is worse than no name.
      */
-    private fun named(list: List<Friend>): List<Friend> {
+    private fun named(list: List<Friend>, token: String?): List<Friend> {
         val missing = list.filter { it.displayName.isBlank() }.map { it.accountId }.distinct()
         if (missing.isEmpty()) return list
-        val names = namesFor(missing)
+        val names = namesFor(missing, token)
         if (names.isEmpty()) return list
         return list.map { friend ->
             val found = names[friend.accountId]
@@ -119,8 +122,7 @@ class Friends(
      * A batch that does not answer is skipped and logged once: the friend is still
      * listed, with no name, and the next read tries again.
      */
-    private fun namesFor(ids: List<String>): Map<String, String> {
-        val token = accessToken()
+    private fun namesFor(ids: List<String>, token: String?): Map<String, String> {
         if (token.isNullOrBlank()) return emptyMap()
         val names = mutableMapOf<String, String>()
         for (batch in ids.chunked(NAME_BATCH)) {
@@ -155,14 +157,14 @@ class Friends(
     }
 
     /** The list route: a bare list, with presence when Epic sends it. */
-    private fun readFriendList(): List<Friend>? {
-        val token = tokenOrThrow(READING)
+    private fun readFriendList(token: String?): List<Friend>? {
+        val bearer = tokenOrThrow(READING, token)
         val response = try {
             transport.send(
                 PartyRequest(
                     method = "GET",
                     url = friendsListUrl(),
-                    headers = headers(token),
+                    headers = headers(bearer),
                     body = null
                 )
             )
@@ -183,6 +185,8 @@ class Friends(
             // A 200 whose body is not a list is a failed read, not a list with no
             // friends in it. The caller says the read failed and tries again.
             lastReadFailed = true
+            // This fallback answered 200, so any 401 from the summary is stale.
+            lastReadStatus = null
             log("Friends: $READING failed. The answer was not a list.")
             return null
         }
@@ -276,14 +280,14 @@ class Friends(
                 ?: ""
             FriendRequest(id, name)
         }
-        return namedRequests(mapped)
+        return namedRequests(mapped, token)
     }
 
     /** Resolve missing request names through the same account lookup as friends. */
-    private fun namedRequests(list: List<FriendRequest>): List<FriendRequest> {
+    private fun namedRequests(list: List<FriendRequest>, token: String?): List<FriendRequest> {
         val missing = list.filter { it.displayName.isBlank() }.map { it.accountId }.distinct()
         if (missing.isEmpty()) return list
-        val names = namesFor(missing)
+        val names = namesFor(missing, token)
         if (names.isEmpty()) return list
         return list.map { request ->
             val found = names[request.accountId]
@@ -310,15 +314,15 @@ class Friends(
         answer(request.accountId, "DELETE", DECLINING)
 
     /** One read of the friends summary, or null when the body is not an object. */
-    private fun readSummary(): Map<String, Any?>? {
-        val token = tokenOrThrow(READING)
+    private fun readSummary(token: String?): Map<String, Any?>? {
+        val bearer = tokenOrThrow(READING, token)
 
         val response = try {
             transport.send(
                 PartyRequest(
                     method = "GET",
                     url = summaryUrl(),
-                    headers = headers(token),
+                    headers = headers(bearer),
                     body = null
                 )
             )
@@ -375,8 +379,7 @@ class Friends(
         throw PartyException.fromResponse(operation, response, sentence(response.status))
     }
 
-    private fun tokenOrThrow(operation: String): String {
-        val token = accessToken()
+    private fun tokenOrThrow(operation: String, token: String? = accessToken()): String {
         if (token.isNullOrBlank()) {
             throw PartyException.fromMessage(
                 operation = operation,
@@ -423,7 +426,8 @@ class Friends(
      */
     private fun sentence(status: Int): String = when (status) {
         400 -> "Epic did not accept the friend request. Check the name and try again."
-        401, 403 -> "Epic refused the friend request. Sign in again."
+        401 -> "Epic refused the friend request. Sign in again."
+        403 -> "Epic refused the friend request. A new sign-in will not help."
         404 -> "That friend request is gone. Read your friend requests again."
         409 -> "You are already friends with that player."
         429 -> "Epic is busy. Try again in a moment."

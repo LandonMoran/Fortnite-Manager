@@ -159,9 +159,25 @@ class SettingsSaveFlow {
                     "FortniteCloudStorage.uploadFileFromBytes -> CloudHttpClient.put",
                 detail = error?.message ?: "the upload failed",
             )
+            val detail = failure.detail.orEmpty()
+            // A refusal with an HTTP status, or a check that stopped the upload before
+            // it was sent, proves Epic's copy did not change. A failure with no status
+            // (timeout, dropped reply, bridge exception) may have reached Epic after the
+            // request left, so it is unconfirmed and never "nothing was saved".
+            val provenNotSent = failure.status != null ||
+                detail.contains("Authentication required", ignoreCase = true) ||
+                detail.contains("restricted", ignoreCase = true)
+            val sentSha1 = SettingsSaveGuard.sha1(bytes)
             return SettingsSaveOutcome(
                 saved = false,
-                sentence = failureSentence(failure),
+                sentence = if (provenNotSent) {
+                    failureSentence(failure)
+                } else {
+                    SettingsEditorWords.UPLOAD_UNCONFIRMED
+                },
+                bytes = if (provenNotSent) null else bytes,
+                uploaded = !provenNotSent,
+                sentSha1 = if (provenNotSent) null else sentSha1,
                 logLines = listOf(
                     SettingsSaveLog.line(
                         step = "step 2: PUT the edited file once",

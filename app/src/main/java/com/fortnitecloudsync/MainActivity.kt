@@ -37,6 +37,7 @@ import com.fortnitecloudsync.data.ModeNameCache
 import com.fortnitecloudsync.data.ModeNames
 import com.fortnitecloudsync.data.OwnedSpritesActions
 import com.fortnitecloudsync.data.PassesActions
+import com.fortnitecloudsync.data.PlayMode
 import com.fortnitecloudsync.data.ProgressActions
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.SessionLog
@@ -218,7 +219,12 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        if (showWebLogin && !state.isAuthenticated) {
+                        if (state.signingOut) {
+                            // Do not show the login screen until the saved tokens and
+                            // backups are cleared on disk, so a quick relaunch cannot
+                            // restore the old account.
+                            SessionCheckScreen(sentence = "Signing out.")
+                        } else if (showWebLogin && !state.isAuthenticated) {
                             // The sign-in page stays on screen while the code is exchanged, so
                             // the progress and any failure are visible. It goes away by itself
                             // once the state says the account is signed in.
@@ -286,11 +292,31 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 if (!settingsSaving) viewModel.closeSettingsEditor()
                             }
+                            // The Sprites tab exists only where Sprites exist. A failed
+                            // party read is not proof that the mode has no Sprites, so
+                            // keep the last known mode until a read names another one.
+                            val liveMode = ShellTabs.modeOf(state.partyPlaylist, state.statusLine)
+                            var lastKnownMode by remember { mutableStateOf(liveMode) }
+                            LaunchedEffect(liveMode, state.partyLoaded, state.partyFailure) {
+                                if (liveMode != PlayMode.OTHER || state.partyLoaded) {
+                                    lastKnownMode = liveMode
+                                }
+                            }
+                            val playMode = if (!state.partyLoaded && state.partyFailure != null) {
+                                lastKnownMode
+                            } else {
+                                liveMode
+                            }
+                            // If the mode no longer has Sprites while Sprites is open,
+                            // move to Home so the tab bar always has a selected tab.
+                            LaunchedEffect(playMode, state.shell.tab) {
+                                if (state.shell.tab == ShellTab.SPRITES && !playMode.hasSprites) {
+                                    viewModel.selectTab(ShellTab.HOME)
+                                }
+                            }
                             ShellScreen(
                                 state = state,
-                                // The Sprites tab exists only where Sprites exist: the
-                                // mode comes from the live party, never from a saved one.
-                                playMode = ShellTabs.modeOf(state.partyPlaylist, state.statusLine),
+                                playMode = playMode,
                                 actions = shellActions(viewModel, this@MainActivity) {
                                     addHomeScreenShortcut()
                                 },

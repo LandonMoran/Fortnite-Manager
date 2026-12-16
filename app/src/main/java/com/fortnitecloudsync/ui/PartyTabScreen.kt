@@ -126,6 +126,7 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
                 }
                 OutlinedButton(
                     onClick = actions.refreshParty,
+                    enabled = !state.partyBusy,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .semantics { contentDescription = "Refresh the party and read it again" }

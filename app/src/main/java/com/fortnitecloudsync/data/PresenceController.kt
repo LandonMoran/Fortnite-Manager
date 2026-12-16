@@ -54,8 +54,11 @@ object PresenceWords {
     fun failed(reason: String?, detail: String? = null): String {
         val why = reason?.trim().orEmpty()
         // A refused presence token is named plainly, not hidden behind the number.
-        if (why == "401" || why == "403") {
-            return "Epic refused the presence token with HTTP $why. Sign in again to read your match."
+        if (why == "401") {
+            return "Epic refused the presence token with HTTP 401. Sign in again to read your match."
+        }
+        if (why == "403") {
+            return "Epic refused the presence token with HTTP 403. A new sign-in will not help."
         }
         if (why.isNotEmpty()) return "The presence read failed. Epic's answer was " + why + "."
         val what = detail?.trim().orEmpty()

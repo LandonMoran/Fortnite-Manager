@@ -116,7 +116,8 @@ class ConnectToken(
 
     private fun failure(response: PartyResponse): LockerException {
         val sentence = when (response.status) {
-            401, 403 -> "Epic refused the locker token. Please sign in again."
+            401 -> "Epic refused the locker token. Please sign in again."
+            403 -> "Epic refused the locker token. A new sign-in will not help."
             429 -> "Epic is busy with the locker token. Wait a moment and try again."
             in 500..599 -> "Epic had a problem with the locker token. Try again in a moment."
             else -> "Epic refused the locker token. It sent code ${response.status}."

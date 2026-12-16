@@ -30,15 +30,24 @@ object AppBackend {
         Session.configure(context)
         val folder = File(context.filesDir, "settings-data")
         if (!folder.isDirectory) folder.mkdirs()
-        for (name in listOf("client_settings_schema_4230.json", "client_settings_defaults.json")) {
-            val target = File(folder, name)
-            val fresh = context.assets.open("settings-data/$name").use { it.readBytes() }
-            if (target.isFile && target.length() == fresh.size.toLong() &&
-                target.readBytes().contentEquals(fresh)
-            ) continue
-            target.writeBytes(fresh)
-        }
+        // Point the catalogue at the folder before the copy, so a failed copy
+        // never leaves the desktop default path in place.
         SettingsBridge.configure(folder)
+        try {
+            for (name in listOf("client_settings_schema_4230.json", "client_settings_defaults.json")) {
+                val target = File(folder, name)
+                val fresh = context.assets.open("settings-data/$name").use { it.readBytes() }
+                if (target.isFile && target.length() == fresh.size.toLong() &&
+                    target.readBytes().contentEquals(fresh)
+                ) continue
+                target.writeBytes(fresh)
+            }
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The settings data could not be copied.",
+                e.message ?: e::class.java.simpleName
+            )
+        }
         // The locker keeps a copy of the group before each write, so a failed
         // write never loses the slots he did not touch.
         LockerBackup.writer = { json ->

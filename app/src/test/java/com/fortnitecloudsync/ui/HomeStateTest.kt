@@ -1,8 +1,10 @@
 package com.fortnitecloudsync.ui
 
 import com.fortnitecloudsync.data.Fill
+import com.fortnitecloudsync.data.PartyTeamMemory
 import com.fortnitecloudsync.data.rememberModeNamesFixture
 import com.fortnitecloudsync.eosparties.PartyInfo
+import com.fortnitecloudsync.eosparties.PartyMember
 import com.fortnitecloudsync.eosparties.PartyState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,20 +26,38 @@ class HomeStateTest {
 
     @Before
     fun rememberTheNames() {
+        PartyTeamMemory.clear()
         rememberModeNamesFixture()
     }
 
-    private fun party(code: String?, fill: String?, members: Int = 3): PartyState {
+    private fun party(
+        code: String?,
+        fill: String?,
+        members: Int = 3,
+        teamField: String? = null
+    ): PartyState {
         val meta = LinkedHashMap<String, Any?>()
         if (code != null) meta["Default:PlaylistName_s"] = code
         if (fill != null) meta["Default:PreferredPrivacy_s"] = fill
+        val memberList = if (teamField == null) emptyList() else listOf(
+            PartyMember(
+                accountId = "player0",
+                displayName = "Player",
+                connections = emptyList(),
+                role = "CAPTAIN",
+                meta = mapOf(
+                    "Default:MatchmakingInfo_j" to
+                        """{"MatchmakingInfo":{"islandSelection":{"island":"{\"LinkId\":\"experience_br\",\"MatchmakingSettingsV2\":{\"/Fortnite.com/BattleRoyale/Matchmaking:TeamSize\":\"$teamField\"}}"}}}"""
+                )
+            )
+        )
         return PartyState(
             party = PartyInfo(
                 id = "party-id-1234",
                 leaderId = ME,
                 memberIds = List(members) { "player$it" },
                 chatConversationId = "chat-1",
-                members = emptyList(),
+                members = memberList,
                 meta = meta
             ),
             invites = emptyList(),
@@ -105,11 +125,21 @@ class HomeStateTest {
     }
 
     @Test
-    fun plain_battle_royale_takes_its_team_size_from_the_party_size() {
-        val facts = PartyFactsReader.of(party("experience_br", "Fill", members = 4), ME)
+    fun plain_battle_royale_reads_its_team_from_the_party_team_field() {
+        val facts = PartyFactsReader.of(
+            party("experience_br", "Fill", members = 4, teamField = "Squad"),
+            ME
+        )
         assertEquals("Battle Royale", facts?.playlist)
         assertEquals("Squads", facts?.team)
         assertEquals(Fill.ON, facts?.fill)
+    }
+
+    @Test
+    fun plain_battle_royale_does_not_take_its_team_from_the_party_size() {
+        val facts = PartyFactsReader.of(party("experience_br", "Fill", members = 4), ME)
+        assertEquals("Battle Royale", facts?.playlist)
+        assertEquals("", facts?.team)
     }
 
     @Test
