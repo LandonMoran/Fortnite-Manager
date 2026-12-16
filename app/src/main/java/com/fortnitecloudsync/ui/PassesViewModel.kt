@@ -247,10 +247,11 @@ class PassesViewModel(
                 }
                 profileReadFailed = false
                 progress = athena
-                publish(kind, season, athena)
-
-                if (season == null) {
-                    speak(CATALOGUE_FAILED)
+                if (kind == chosen) {
+                    publish(kind, season, athena)
+                    if (season == null) {
+                        speak(CATALOGUE_FAILED)
+                    }
                 }
                 readQuests(athena, initial = !completeBaseline)
             } catch (e: CancellationException) {
@@ -275,7 +276,7 @@ class PassesViewModel(
         // After a refused profile read there is no pass to show until Refresh works.
         if (profileReadFailed) return
         publish(kind, catalogues[kind], progress)
-        if (catalogues.containsKey(kind)) return
+        if (catalogues[kind] != null) return
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
             try {
@@ -294,9 +295,9 @@ class PassesViewModel(
 
     /** Read one catalogue once for the session, and keep the answer. */
     private suspend fun catalogueOf(kind: SeasonPassKind): SeasonPass? {
-        if (catalogues.containsKey(kind)) return catalogues[kind]
+        catalogues[kind]?.let { return it }
         val loaded = withContext(Dispatchers.IO) { payload.pass(kind) }
-        catalogues[kind] = loaded
+        if (loaded != null) catalogues[kind] = loaded
         return loaded
     }
 
@@ -341,7 +342,8 @@ class PassesViewModel(
             rewardsNotice = if (marked == null) PassesText.rewardsUnavailable(kind) else "",
             rewardGroups = marked?.let { groups(it, held, kind) }.orEmpty(),
             rewardsLine = marked?.let { rewardsCount(it.rewardCount) }.orEmpty(),
-            poolLine = if (athena != null && held != null) SeasonXpText.POOL else ""
+            poolLine = if (athena != null && held != null) SeasonXpText.POOL else "",
+            notice = ""
         )
     }
 
@@ -404,9 +406,6 @@ class PassesViewModel(
             completeBaseline = true
         }
         publishQuests()
-        if (textFailed) {
-            _state.value = _state.value.copy(questNotice = TEXT_FAILED)
-        }
         // This read was the section's opening read. The watch now waits its minute.
         if (watchOpen) startQuestWatch()
     }
@@ -451,6 +450,7 @@ class PassesViewModel(
             questFilter = filter.spoken,
             questFilterLine = QuestFilters.resultLine(filter, shown),
             questAgeText = QuestFilters.ageText(now, lastQuestReadAt),
+            questNotice = if (textFailed) TEXT_FAILED else "",
             questsBusy = false
         )
     }

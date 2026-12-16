@@ -31,28 +31,39 @@ internal fun AnswerRow(
     onAccept: () -> Unit,
     onDecline: () -> Unit
 ) {
+    val rowLabel = if (acceptLabel.startsWith("Join", ignoreCase = true)) {
+        "Invitation"
+    } else {
+        "Join request"
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { contentDescription = spoken },
+            .semantics { contentDescription = rowLabel },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { contentDescription = spoken }
+            )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onAccept,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .semantics { contentDescription = "$acceptLabel. $spoken" }
+                        .semantics { contentDescription = acceptLabel }
                 ) { Text(acceptLabel) }
                 OutlinedButton(
                     onClick = onDecline,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .semantics { contentDescription = "$declineLabel. $spoken" }
+                        .semantics { contentDescription = declineLabel }
                 ) { Text(declineLabel) }
             }
         }

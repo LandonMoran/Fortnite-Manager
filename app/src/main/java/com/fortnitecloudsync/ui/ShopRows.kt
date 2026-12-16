@@ -240,8 +240,7 @@ internal fun BuyConfirmDialog(state: ShopUiState, actions: ShopActions) {
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .semantics {
-                        contentDescription = "Buy ${state.openName} for " +
-                            "${state.openPriceText}. $question"
+                        contentDescription = "Confirm buy"
                     }
             ) { Text("Buy ${state.openName} for ${state.openPriceText}") }
         },

@@ -123,7 +123,9 @@ class LockerService(private val api: LockerApi) {
         val current = loadedGroup(accountHasItems)
         // A second tap on the item he already wears keeps the styles he chose on
         // it. Equipping is not a way to undo a style.
-        val held = current.slotsFor(kind).firstOrNull { it.slotTemplate == kind.slotTemplate(row) }
+        val held = current.slotsFor(kind).firstOrNull {
+            LockerGroup.sameSlot(it.slotTemplate, kind.slotTemplate(row))
+        }
         val variants = if (held?.equippedItemId == templateId) held.customizations else emptyList()
         return writeOne(current, kind, row, templateId, variants)
     }

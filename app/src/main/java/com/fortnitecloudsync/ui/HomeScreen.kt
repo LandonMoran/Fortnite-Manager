@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fortnitecloudsync.data.ConnectionLine
+import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.HomeLines
 import com.fortnitecloudsync.data.ProgressActions
 import com.fortnitecloudsync.data.ProgressUiState
@@ -74,7 +75,7 @@ internal fun HomeTab(
         partyRead = partyRead,
         inParty = inParty,
         partyCount = if (partyRead) state.partyMembers.size else null,
-        leader = if (partyRead) state.isLeader else null,
+        leader = if (partyRead && state.leaderKnown) state.isLeader else null,
         ageText = progress.ageText
     )
 
@@ -104,6 +105,16 @@ internal fun HomeTab(
                     .fillMaxWidth()
                     .semantics { contentDescription = line }
             )
+        }
+
+        if (state.partyId.isNotBlank()) {
+            item {
+                FillSwitchRow(
+                    fill = state.partyFill,
+                    onChecked = { on -> actions.fill(if (on) Fill.ON else Fill.OFF) },
+                    enabled = state.partyLoaded && !state.partyBusy
+                )
+            }
         }
 
         item { Notice(state.notice) }

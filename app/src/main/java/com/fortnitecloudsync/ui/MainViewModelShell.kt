@@ -94,6 +94,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
+/** Said when a live search could not be made, so no matches are claimed. */
+internal const val SEARCH_NOT_AVAILABLE = "Live search is not available. Showing your modes."
+
 /** The tab bar and the Mode tab: the switch, the search, the switch question. */
 abstract class MainViewModelShell(application: Application) : MainViewModelAppSettings(application) {
 
@@ -229,6 +232,12 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     speak("That team size is not in the app's list. Nothing was sent.")
                     return@launchWithLoading
                 }
+                // A search row carries its own link title (for example "Squad"),
+                // while the party record names the mode (for example "Battle
+                // Royale"). Read back against the canonical mode name for the
+                // target's playlist code.
+                val modeName = target.code?.trim()?.takeIf { it.isNotEmpty() }
+                    ?.let { ModeNames.title(it) } ?: target.name
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
                 var now = PartyNowReader.of(
                     partyState, usual, account.orEmpty(), _state.value.joinability
@@ -280,14 +289,14 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                             .set(joinability, invite ?: InvitePermission.ANY_MEMBER)
                     },
                     readBack = {
-                        readBackNow(target.name, team.key, pending.fill, privacy)
+                        readBackNow(modeName, target.code, team.key, pending.fill, privacy)
                     }
                 )
                 val outcome = withContext(Dispatchers.IO) {
                     runner.run(
                         ChangeRequest(
                             modeKey = target.code.orEmpty(),
-                            modeName = target.name,
+                            modeName = modeName,
                             teamKey = team.key,
                             fill = chosenFill,
                             privacy = privacy
@@ -325,6 +334,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
      */
     private fun readBackNow(
         modeName: String,
+        modeCode: String?,
         teamKey: String,
         fill: Fill?,
         privacy: Joinability?
@@ -347,9 +357,17 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             val privacyState = runCatching {
                 PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()
             }.getOrNull()
-            val now = PartyNowReader.of(state, usual, account, privacyState?.joinability)
+            val rawNow = PartyNowReader.of(state, usual, account, privacyState?.joinability)
+            val partyCode = state.party?.let { PartyStatusLine.playlistCode(it, account) }
+            val codeMatches = !modeCode.isNullOrBlank() &&
+                partyCode?.equals(modeCode, ignoreCase = true) == true
+            val now = if (codeMatches && !rawNow.modeName.equals(modeName, ignoreCase = true)) {
+                rawNow.copy(modeName = modeName)
+            } else {
+                rawNow
+            }
             last = now
-            val matches = now.modeName.equals(modeName, ignoreCase = true) &&
+            val matches = (now.modeName.equals(modeName, ignoreCase = true) || codeMatches) &&
                 now.teamWord.equals(teamKey, ignoreCase = true) &&
                 (fill == null || now.fill == fill) &&
                 (privacy == null || now.joinability == privacy)
@@ -415,9 +433,13 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             val live = attempt
             if (live == null) {
                 _state.value = _state.value.copy(searchBusy = false)
-                speak("Live search is not available. Showing your modes.")
+                speak(SEARCH_NOT_AVAILABLE)
             } else {
-                _state.value = _state.value.copy(searchResults = live, searchBusy = false)
+                _state.value = _state.value.copy(
+                    searchResults = live,
+                    searchBusy = false,
+                    notice = if (_state.value.notice == SEARCH_NOT_AVAILABLE) "" else _state.value.notice
+                )
             }
         }
     }

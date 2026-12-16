@@ -174,20 +174,29 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             // own, so the loadout above it is still shown and used.
             val freshPresets = withContext(Dispatchers.IO) { runCatching { service.presetGroups() } }
             val newGroup = freshGroup.getOrThrow()
-            val groups = freshPresets.getOrElse { emptyList() }
+            // A failed preset read keeps the cached presets instead of replacing
+            // them with an empty list.
+            val groups = if (freshPresets.isSuccess) freshPresets.getOrThrow() else presetGroups
             val newSlots = withContext(Dispatchers.IO) { lockerSlotLines(newGroup) }
-            val newPresets = groups.flatMap { it.presets }
-            val newPresetLines = withContext(Dispatchers.IO) { lockerPresetLines(newPresets) }
+            val newPresets = if (freshPresets.isSuccess) groups.flatMap { it.presets } else presets
+            val newPresetLines = if (freshPresets.isSuccess) {
+                withContext(Dispatchers.IO) { lockerPresetLines(newPresets) }
+            } else {
+                _state.value.presets
+            }
             val changed = newSlots != _state.value.slots || newPresetLines != _state.value.presets
             group = newGroup
-            presets = newPresets
-            presetGroups = groups
+            if (freshPresets.isSuccess) {
+                presets = newPresets
+                presetGroups = groups
+            }
             _state.value = _state.value.copy(
                 loaded = true,
                 busy = false,
                 slots = newSlots,
                 presets = newPresetLines
             )
+            refreshOpenSlot()
             writeCache(account)
             if (freshPresets.isSuccess) {
                 // An automatic read says nothing when nothing changed.
@@ -214,7 +223,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
      * refuses an empty loadout read: it would wipe his saved loadout.
      */
     private fun accountHasItems(): Boolean =
-        cosmetics?.isNotEmpty() == true || profile?.isNotEmpty() == true
+        cosmetics?.isNotEmpty() == true ||
+            profile?.isNotEmpty() == true ||
+            cachedItemIds.isNotEmpty()
 
     /** Epic's status from a failure, or null when no answer arrived. */
     private fun statusOf(failure: Throwable?): Int? =
@@ -273,6 +284,16 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun equippedName(kind: LockerSlotKind, row: Int): String =
         lockerEquippedName(group, kind, row)
+
+    /** Rebuild the open slot from the live group when that group arrives. */
+    private fun refreshOpenSlot() {
+        val kind = openKind() ?: return
+        val row = _state.value.row
+        _state.value = _state.value.copy(
+            openEquipped = equippedName(kind, row),
+            rows = lockerRowLabels(kind, group)
+        )
+    }
 
     /** Read the owned items and the profile, then show this slot's list. */
     private fun ensureSlotItems(kind: LockerSlotKind?, force: Boolean = false) {
@@ -468,7 +489,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val kind = openKind() ?: return
         val templateId = _state.value.stylesFor ?: return
         val row = _state.value.row
-        val kept = lockerKeptVariants(group, kind, row, channel)
+        val kept = lockerKeptVariants(group, kind, templateId, row, channel)
         val variants = kept + LockerVariant(channel, tag)
         viewModelScope.launch {
             val account = withContext(Dispatchers.IO) { access.accountId() } ?: return@launch
@@ -509,8 +530,13 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Put one saved preset's whole slot list back. */
     fun usePreset(index: Int) {
-        val preset = presets.getOrNull(index) ?: return
-        val name = preset.shownName
+        val preset = presets.getOrNull(index)
+        if (preset == null) {
+            // A cached preset row has no slot data yet, so say why it did nothing.
+            if (_state.value.presets.any { it.index == index }) speak(LockerWords.PRESET_FROM_CACHE)
+            return
+        }
+        val name = preset.shownNameAt(index)
         viewModelScope.launch {
             val account = withContext(Dispatchers.IO) { access.accountId() } ?: return@launch
             speak("Equipping the preset $name now.")
@@ -531,9 +557,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 writeCache(account)
                 speak("Equipped the preset $name. Every item in it is on your character now.")
             } catch (e: LockerException) {
-                // A preset the code refuses is not one he can use: it is taken off
-                // the list, so a second tap cannot fail again the same way.
-                dropPreset(index)
+                // Drop a preset only when it is unusable or Epic says it is gone.
+                // A network failure or a save that was not kept is temporary, so
+                // the preset stays on the list.
+                if (presetGone(e)) dropPreset(index)
                 speak(e.speakable)
             } catch (e: Exception) {
                 SessionLog.add(
@@ -547,6 +574,12 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** The preset list as it was last read, group by group. */
     fun lastPresetSpeech(): String = presetSpeech(presetGroups)
+
+    /** True when the preset itself is unusable or Epic confirmed it is gone. */
+    private fun presetGone(e: LockerException): Boolean =
+        e.status == 404 ||
+            e.speakable == LockerService.PRESET_EMPTY ||
+            e.speakable == LockerService.PRESET_UNKNOWN_TYPE
 
     /**
      * Take one preset off the list after the service or the code refused it.

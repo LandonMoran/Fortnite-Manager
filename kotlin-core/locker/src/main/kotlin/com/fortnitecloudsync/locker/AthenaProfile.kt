@@ -66,11 +66,14 @@ class AthenaProfile(
      */
     fun items(): Map<String, ProfileItem> {
         val response = call("POST", queryUrl(), "{}", "reading your items", readTransport)
-        val root = runCatching { Json.mapOrNull(Json.parse(response.body)) }.getOrNull() ?: return emptyMap()
-        val changes = Json.listOrNull(root["profileChanges"]).orEmpty()
+        val root = runCatching { Json.mapOrNull(Json.parse(response.body)) }.getOrNull()
+            ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+        val changes = Json.listOrNull(root["profileChanges"])
+            ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
         val profile = changes.mapNotNull { Json.mapOrNull(it)?.let { change -> Json.mapOrNull(change["profile"]) } }
-            .firstOrNull()
-        val items = profile?.let { Json.mapOrNull(it["items"]) } ?: return emptyMap()
+            .firstOrNull() ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+        val items = Json.mapOrNull(profile["items"])
+            ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
 
         val out = LinkedHashMap<String, ProfileItem>()
         for ((key, raw) in items) {
@@ -153,6 +156,10 @@ class AthenaProfile(
 
     companion object {
         const val DEFAULT_BASE_URL = "https://fortnite-public-service-prod11.ol.epicgames.com"
+
+        /** Said when a 200 profile reply is not a readable profile. */
+        const val PROFILE_UNREADABLE =
+            "Your items could not be read. Check your connection, then refresh the locker."
 
         /** `true`, `1`, `"1"` and `"true"` all mean the item is archived. */
         fun archived(value: Any?): Boolean = when (value) {

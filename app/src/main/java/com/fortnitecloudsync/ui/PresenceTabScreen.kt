@@ -75,6 +75,8 @@ internal fun PresenceTab(state: PresenceUiState) {
                     contentDescription = when {
                         state.failure != null -> "Players left. $line"
                         state.sentence != null -> "Players left. $line"
+                        state.busy -> "Players left. Reading players left."
+                        !state.checked -> "Players left. No reading yet."
                         else -> "Players left. No number from Epic for this match."
                     }
                 }

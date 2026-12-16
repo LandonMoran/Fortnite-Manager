@@ -89,7 +89,7 @@ class LockerGroup(
          * The live group sends "CosmeticLoadoutSlotTemplate:LoadoutSlot_Character"
          * and the app writes "LoadoutSlot_Character"; both name one slot.
          */
-        internal fun sameSlot(a: String, b: String): Boolean {
+        fun sameSlot(a: String, b: String): Boolean {
             val aa = a.trim().lowercase(java.util.Locale.US)
             val bb = b.trim().lowercase(java.util.Locale.US)
             if (aa.isEmpty() || bb.isEmpty()) return false

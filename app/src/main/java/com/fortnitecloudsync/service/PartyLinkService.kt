@@ -152,6 +152,8 @@ class PartyLinkService : Service() {
         }
         inForeground = false
         noticeWord = null
+        PartyLink.clear()
+        ConnectionLine.notConnected()
         SessionLog.add("Connection service stopped.")
         super.onDestroy()
     }
@@ -302,6 +304,8 @@ class PartyLinkService : Service() {
         }
         inForeground = false
         noticeWord = null
+        PartyLink.clear()
+        ConnectionLine.notConnected()
         stopSelf()
     }
 

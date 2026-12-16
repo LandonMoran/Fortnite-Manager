@@ -16,7 +16,8 @@ object ModeNames {
     /** Keep every name of one links read, so the party line can name its code. */
     @Synchronized
     fun remember(pairs: List<BattleRoyalePair>) {
-        names.clear()
+        // Keep earlier names too: a saved Reload code from an old map is still
+        // recognised as Reload after a refresh omits its mapping.
         for (pair in pairs) {
             if (pair.code.isNotBlank()) names[pair.code] = modeName(pair)
         }

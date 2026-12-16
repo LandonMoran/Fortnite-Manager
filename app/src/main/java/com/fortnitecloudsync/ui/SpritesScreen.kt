@@ -109,7 +109,11 @@ fun SpritesTab(state: OwnedSpritesUiState, actions: OwnedSpritesActions) {
                         }
                 )
                 OutlinedButton(
-                    onClick = actions.refresh,
+                    onClick = {
+                        actions.refresh()
+                        // A failed season catalogue is read again on Refresh.
+                        SpriteCatalogController.load()
+                    },
                     enabled = !state.busy,
                     modifier = Modifier
                         .heightIn(min = 48.dp)

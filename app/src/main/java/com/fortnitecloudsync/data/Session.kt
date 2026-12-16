@@ -21,6 +21,41 @@ object Session {
     /** One launch token for the process, so its short life is reused. */
     private var launcher: LaunchToken? = null
 
+    /** The web sign-in number, so a late exchange after Leave is ignored. */
+    private var attemptSeq = 0
+    @Volatile private var activeAttempt = 0
+    @Volatile private var cancelledAttempt = 0
+    private val boundAttempt = ThreadLocal<Int>()
+
+    /** Start one sign-in exchange and return its number. */
+    fun beginSignInAttempt(): Int {
+        val next = synchronized(this) {
+            attemptSeq += 1
+            attemptSeq
+        }
+        activeAttempt = next
+        return next
+    }
+
+    /** True while this exchange is still the open one and was not left. */
+    fun isSignInAttemptActive(attempt: Int): Boolean =
+        activeAttempt == attempt && cancelledAttempt < attempt
+
+    /** The user left Epic's sign-in page, so a late result must be ignored. */
+    fun cancelSignInAttempt() {
+        val current = activeAttempt
+        if (current > cancelledAttempt) cancelledAttempt = current
+    }
+
+    /** Tie this worker thread to one sign-in attempt, so a late save is refused. */
+    fun bindSignInAttempt(attempt: Int) {
+        boundAttempt.set(attempt)
+    }
+
+    fun clearBoundSignInAttempt() {
+        boundAttempt.remove()
+    }
+
     fun configure(context: Context) {
         if (keeper == null) {
             // A party-token failure writes one line to the log CopyLog copies.
@@ -77,13 +112,23 @@ object Session {
         expiresInSeconds: Long,
         refreshExpiresInSeconds: Long
     ) {
-        keeper?.saveSignIn(
+        val current = keeper ?: return
+        // A late exchange after the user left Epic's sign-in page must not save a sign-in.
+        val bound = boundAttempt.get()
+        if (bound != null) {
+            if (!isSignInAttemptActive(bound)) return
+        } else if (activeAttempt > 0 && !isSignInAttemptActive(activeAttempt)) {
+            return
+        }
+        current.saveSignIn(
             accessToken = accessToken,
             refreshToken = refreshToken,
             accountId = accountId,
             expiresInSeconds = expiresInSeconds,
             refreshExpiresInSeconds = refreshExpiresInSeconds
         )
+        // A new sign-in has its own launch token; the old one belonged to the old account.
+        launcher?.forget()
         EpicSession.set(accessToken, accountId)
     }
 

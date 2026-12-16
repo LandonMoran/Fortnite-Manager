@@ -381,7 +381,11 @@ private fun ItemRow(item: LockerItemLine, actions: LockerActions) {
             // merged, so the Equip and Change style buttons stay their own controls.
             .clickable { actions.openItem(item.templateId) }
             .semantics {
-                contentDescription = spoken + ". Choose to hear this item and open its styles."
+                contentDescription = spoken + if (item.hasStyles) {
+                    ". Choose to hear this item and open its styles."
+                } else {
+                    ". Choose to hear this item."
+                }
             },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)

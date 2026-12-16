@@ -259,8 +259,10 @@ object PresenceController {
                 checked = true,
                 playersLeft = null,
                 sentence = null,
+                mode = null,
                 inMatch = false,
-                countdown = null
+                countdown = null,
+                failure = null
             )
             return
         }
@@ -287,7 +289,9 @@ object PresenceController {
                     checked = true,
                     playersLeft = null,
                     sentence = null,
+                    mode = null,
                     inMatch = false,
+                    countdown = null,
                     failure = PresenceWords.failed(result.reason, result.detail)
                 )
                 return
@@ -347,7 +351,9 @@ object PresenceController {
                 checked = true,
                 playersLeft = null,
                 sentence = null,
+                mode = null,
                 inMatch = false,
+                countdown = null,
                 failure = PresenceWords.failed(e.message ?: e.javaClass.simpleName)
             )
         }

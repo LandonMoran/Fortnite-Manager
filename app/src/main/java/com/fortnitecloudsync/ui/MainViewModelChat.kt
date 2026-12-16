@@ -116,14 +116,14 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
         _state.value = _state.value.copy(chatText = text)
     }
 
-    internal fun openChat(target: ChatTarget, partyChat: Boolean) {
+    internal fun openChat(target: ChatTarget, partyChat: Boolean, clearDraft: Boolean = true) {
         val tools = chatTools() ?: return
         val self = Session.accountId().orEmpty()
         _state.value = _state.value.copy(
             chatTarget = target,
             chatTitle = target.title,
             chatMessages = emptyList(),
-            chatText = "",
+            chatText = if (clearDraft) "" else _state.value.chatText,
             chatBusy = true
         )
         viewModelScope.launch {
@@ -149,7 +149,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                     Triple(id, messages, unread)
                 }
             }
-            if (_state.value.chatTarget?.title != target.title) return@launch
+            if (_state.value.chatTarget != target) return@launch
             loaded.onSuccess { (id, messages, unread) ->
                 _state.value = _state.value.copy(
                     chatTarget = target.copy(conversationId = id.ifBlank { target.conversationId }),
@@ -188,14 +188,18 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
     fun sendChat() {
         val state = _state.value
         val target = state.chatTarget
-        val text = state.chatText.trim()
+        val draft = state.chatText
+        val text = draft.trim()
+        val self = Session.accountId().orEmpty()
+        val partyRecipients = state.partyMembers.map { it.accountId }
+            .filterNot { self.isNotBlank() && it == self }
         // A message with nowhere to go is never sent, so "Message sent." is never
         // said for it. The screen says what stopped it instead.
         val refusal = chatSendRefusal(
             target = target,
             text = text,
             partyConversationId = target?.conversationId ?: state.chatConversationId,
-            partyRecipients = state.partyMembers.map { it.accountId }
+            partyRecipients = partyRecipients
         )
         if (refusal != null || target == null) {
             speak(refusal ?: "No chat is open, so the message was not sent.")
@@ -205,7 +209,6 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             speak("You are not signed in, so the message was not sent.")
             return
         }
-        val self = Session.accountId().orEmpty()
         _state.value = _state.value.copy(chatBusy = true)
         viewModelScope.launch {
             val sent = withContext(Dispatchers.IO) {
@@ -215,6 +218,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                         val id = target.conversationId ?: _state.value.chatConversationId
                         if (id.isBlank()) throw ChatException(null, "There is no party chat yet.")
                         val recipients = _state.value.partyMembers.map { it.accountId }
+                            .filterNot { self.isNotBlank() && it == self }
                         // A message with no recipient is not sent, and "Message
                         // sent." is never said for it.
                         chatRecipientRefusal(recipients)?.let { throw ChatException(null, it) }
@@ -239,11 +243,15 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                 }
             }
             if (sent.isSuccess) {
-                _state.value = _state.value.copy(chatBusy = false, chatText = "")
+                val stillDraft = _state.value.chatText == draft
+                _state.value = _state.value.copy(
+                    chatBusy = false,
+                    chatText = if (stillDraft) "" else _state.value.chatText
+                )
                 speak("Message sent.")
                 val current = _state.value.chatTarget
                 if (current != null) {
-                    openChat(current, partyChat = current.friendId == null)
+                    openChat(current, partyChat = current.friendId == null, clearDraft = false)
                 }
             } else {
                 _state.value = _state.value.copy(chatBusy = false)

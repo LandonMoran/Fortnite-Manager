@@ -74,7 +74,8 @@ object PartyStatusLine {
         // that names no known playlist says so, instead of a remembered mode.
         // A party record with no member record says no size, so it also says no
         // team size: the size it would take one from was never read.
-        val teamWord = named?.second ?: if (named != null && size != null) teamFromSize(size) else ""
+        val teamWord = code?.let { teamFromCode(it) }
+            ?: if (named != null && size != null) teamFromSize(size) else ""
         // Fill comes from the live party and from nowhere else. A party that does
         // not say is said as not known, never as a saved value.
         val fill = fillSetting(party, selfAccountId)
@@ -124,6 +125,7 @@ object PartyStatusLine {
         "duo" -> "Duos"
         "trio" -> "Trios"
         "squad" -> "Squads"
+        "stack", "sixstack" -> "Six Stack"
         else -> null
     }
 

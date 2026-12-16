@@ -250,7 +250,7 @@ internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActio
         )
         val line = when {
             state.chatTarget != null -> "Chat open with ${state.chatTitle}. ${state.chatMessages.size} messages."
-            state.chatConversationId.isNotBlank() || state.partyId.isNotBlank() ->
+            state.chatConversationId.isNotBlank() ->
                 "Party chat is ready." + unreadPhrase(state.chatUnread)
             else -> "No chat is open. Join a party to use party chat."
         }
@@ -266,7 +266,7 @@ internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActio
         item {
             OutlinedButton(
                 onClick = actions.openPartyChat,
-                enabled = state.chatConversationId.isNotBlank() || state.partyId.isNotBlank(),
+                enabled = state.chatConversationId.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)

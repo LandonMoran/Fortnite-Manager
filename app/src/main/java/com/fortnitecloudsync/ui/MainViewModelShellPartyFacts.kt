@@ -37,8 +37,13 @@ object PartyFactsReader {
         val party = state?.party ?: return null
         val code = PartyStatusLine.playlistCode(party, accountId) ?: return null
         val named = PartyStatusLine.describe(code) ?: return null
-        val team = named.second?.let { PartyWords.teamWord(it) }
-            ?: PartyWords.teamWord(fromSize(party.memberIds.size))
+        val team = PartyStatusLine.teamFromCode(code)?.let {
+            if (it.equals("stack", ignoreCase = true) || it.equals("sixstack", ignoreCase = true)) {
+                "Six Stack"
+            } else {
+                PartyWords.teamWord(it)
+            }
+        } ?: PartyWords.teamWord(fromSize(party.memberIds.size))
         return LivePartyFacts(
             playlist = named.first,
             team = team,

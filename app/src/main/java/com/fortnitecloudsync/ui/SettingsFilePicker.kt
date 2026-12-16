@@ -3,7 +3,7 @@ package com.fortnitecloudsync.ui
 import com.fortnitecloudsync.data.SettingsEditorWords
 import com.fortnitecloudsync.data.model.CloudFile
 import java.time.Instant
-import java.time.ZoneOffset
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -45,7 +45,7 @@ internal fun settingsFileRowLine(file: CloudFile, lastUsed: String?): String {
         file.length.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
     )
     val written = writtenAt(file.lastModified)?.let { millis ->
-        "Written on " + DATE.format(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC))
+        "Written on " + DATE.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
     } ?: "Written at a time Epic did not say"
     val last = if (file.uniqueFilename.equals(lastUsed?.trim(), ignoreCase = true)) {
         " The file you used last."

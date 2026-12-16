@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.service
 
 import com.fortnitecloudsync.data.AppSettingsStore
+import com.fortnitecloudsync.data.ConnectionLine
 
 /** What the switch does to the service. The app passes the real service. */
 interface LinkControl {
@@ -23,7 +24,13 @@ class PartyLinkSwitch(
     /** Save the choice, start or stop the service, and answer the sentence. */
     fun set(on: Boolean): String {
         store.write(store.read().copy(partyLinkOn = on))
-        if (on) control.start() else control.stop()
+        if (on) {
+            control.start()
+        } else {
+            control.stop()
+            ConnectionLine.notConnected()
+            PartyLink.clear()
+        }
         return if (on) ON else OFF
     }
 

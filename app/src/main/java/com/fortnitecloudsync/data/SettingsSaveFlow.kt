@@ -100,9 +100,14 @@ class SettingsSaveFlow {
                 source = "SettingsSaveFlow.run step 2 -> AppBackend.buildFortniteSettingsFile",
                 detail = e.message ?: "the settings file was not built",
             )
+            val sentence = if (e.message == SettingsEditorWords.PARTIAL_SAVE_REFUSED) {
+                SettingsEditorWords.PARTIAL_SAVE_REFUSED
+            } else {
+                SettingsEditorWords.BUILD_FAILED
+            }
             return SettingsSaveOutcome(
                 saved = false,
-                sentence = SettingsEditorWords.BUILD_FAILED,
+                sentence = sentence,
                 logLines = listOf(
                     SettingsSaveLog.line(
                         step = "step 2: build the edited file",

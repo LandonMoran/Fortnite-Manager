@@ -183,7 +183,11 @@ class SessionKeeper(
                 },
                 easAccessToken = null,
                 easRefreshToken = null,
-                easExpiresAtMs = 0L
+                easExpiresAtMs = 0L,
+                androidAccessToken = null,
+                androidRefreshToken = null,
+                androidExpiresAtMs = 0L,
+                androidRefreshExpiresAtMs = 0L
             )
         )
         party.forget()
@@ -294,14 +298,21 @@ class SessionKeeper(
                 // thrown away, the saved key gets one turn: a refused check can
                 // mean only that the token was stale, and the key can mint another.
                 log("Launch check: Epic refused the saved token with HTTP $status.")
-                if (renewWithSavedKey()) {
-                    log("Launch check: the saved key answered with a new token.")
-                    SignInProof.WORKING
-                } else {
-                    if (abandoned.get()) return SignInProof.UNREACHABLE
-                    log("Launch check: the saved key did not answer. The sign-in is cleared.")
-                    signOut()
-                    SignInProof.REJECTED
+                when (renewWithSavedKey()) {
+                    KeyRenewal.RENEWED -> {
+                        log("Launch check: the saved key answered with a new token.")
+                        SignInProof.WORKING
+                    }
+                    KeyRenewal.REFUSED -> {
+                        if (abandoned.get()) return SignInProof.UNREACHABLE
+                        log("Launch check: Epic refused the saved key. The sign-in is cleared.")
+                        signOut()
+                        SignInProof.REJECTED
+                    }
+                    KeyRenewal.UNREACHABLE -> {
+                        log("Launch check: the saved key did not answer. The sign-in is kept.")
+                        SignInProof.UNREACHABLE
+                    }
                 }
             }
             else -> SignInProof.UNREACHABLE
@@ -322,22 +333,29 @@ class SessionKeeper(
      * key did not answer; the caller then clears the sign-in, because Epic has
      * refused it twice.
      */
-    private fun renewWithSavedKey(): Boolean = synchronized(renewLock) {
+    private fun renewWithSavedKey(): KeyRenewal = synchronized(renewLock) {
         val account = store.read()?.accountId
         if (account == null || !device.hasKey(account)) {
             log("Launch check: this phone holds no saved key, so no key was tried.")
-            return@synchronized false
+            return@synchronized KeyRenewal.REFUSED
         }
         keyTried = true
         val renewed = device.renew(account)
         if (renewed == null) {
+            if (device.refused) {
+                log("Launch check: the saved key was tried and Epic refused it.")
+                return@synchronized KeyRenewal.REFUSED
+            }
             log("Launch check: the saved key was tried and did not answer.")
-            return@synchronized false
+            return@synchronized KeyRenewal.UNREACHABLE
         }
         renewalFailed = false
         lastFailure = null
-        true
+        KeyRenewal.RENEWED
     }
+
+    /** How one saved-key renewal at launch ended. */
+    private enum class KeyRenewal { RENEWED, REFUSED, UNREACHABLE }
 
     private fun epicTokenLocked(): String? {
         val saved = store.read()
@@ -513,16 +531,21 @@ class SessionKeeper(
 
     /** Forget everything, the device key too. The next sign-in writes a fresh key. */
     fun signOut() {
-        store.write(SavedTokens())
-        device.clear()
-        device.reset()
-        party.forget()
-        renewalFailed = false
-        keyTried = false
-        partyFailed = false
-        partyFailedAtMs = 0L
-        partyFailure = null
-        lastFailure = null
+        // Wait for any renewal that is already in flight, then clear the store. A
+        // renewal that started before sign-out can no longer write the old tokens
+        // back after it.
+        synchronized(renewLock) {
+            store.write(SavedTokens())
+            device.clear()
+            device.reset()
+            party.forget()
+            renewalFailed = false
+            keyTried = false
+            partyFailed = false
+            partyFailedAtMs = 0L
+            partyFailure = null
+            lastFailure = null
+        }
     }
 
     /** Nothing is saved, so nothing has ended. Say nothing. */

@@ -188,7 +188,8 @@ class DataStoreAppSettingsStore(context: Context) : AppSettingsStore {
     }
 
     override fun write(settings: AppSettings) {
-        SettingsDataStore.writeFile(context, PREFS, settings.toMap())
+        val storedKeys = settings.toMap().filterKeys { settings.isStored(it) }
+        SettingsDataStore.writeFile(context, PREFS, storedKeys)
     }
 
     private companion object {

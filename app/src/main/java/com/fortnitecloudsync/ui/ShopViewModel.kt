@@ -124,7 +124,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 ownedRead = false
                 ownedNoticeSaid = false
                 showCatalog()
-                _state.value = _state.value.copy(loaded = true, busy = false, loadFailed = false)
+                _state.value = _state.value.copy(loaded = true, busy = false, loadFailed = false, notice = "")
                 readOwned(account)
                 // The balance and the purchase counts come from the same read.
                 readHistory(account)
@@ -156,6 +156,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 ownedIds = items.map { it.templateId.lowercase(Locale.US) }.toSet()
                 ownedRead = true
+                _state.value = _state.value.copy(notice = "")
                 showCatalog()
             } catch (e: LockerException) {
                 // The shop still works, but the own marks did not arrive, and a
@@ -287,7 +288,8 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             balanceText = balanceText,
             returnTickets = history.returnTickets,
             purchases = purchases,
-            refunding = if (refundGone) null else refunding
+            refunding = if (refundGone) null else refunding,
+            notice = ""
         )
         if (refundGone) speak(ShopWording.STALE_REFUND)
         // The balance is said once each time it arrives or changes.
@@ -462,10 +464,18 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 withContext(Dispatchers.IO) { service.refund(purchase) }
                 speak(purchase.refundedSentence)
-                ownedIds = ownedIds - purchase.itemType.lowercase(Locale.US)
+                val removed = (catalog.grantedIds(purchase.offerId) +
+                    purchase.itemType.lowercase(Locale.US))
+                    .filter { it.isNotBlank() }
+                    .toSet()
+                ownedIds = ownedIds - removed
                 showCatalog()
                 readHistory(account)
             } catch (e: ShopOutcomeUnknown) {
+                e.history?.let { fresh ->
+                    history = fresh
+                    showHistory()
+                }
                 speak(e.speakable)
             } catch (e: ShopException) {
                 speak(e.speakable)

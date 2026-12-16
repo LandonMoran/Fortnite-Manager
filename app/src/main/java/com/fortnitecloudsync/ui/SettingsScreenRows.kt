@@ -52,7 +52,8 @@ internal fun SettingRow(
     // Only a choice or a number opens a control that changes the value. Any other
     // kind opens a dialog that only shows the text, so its row must not promise a
     // change it cannot make.
-    val editable = setting.kind == "choice" || setting.kind == "number"
+    val editable = setting.kind == "choice" || setting.kind == "number" ||
+        isNumericTextSetting(setting)
     val spoken = settingSentence(
         label = setting.label,
         value = valueText,
@@ -140,3 +141,7 @@ internal fun settingSentence(
  * name. He is already in the tab, so the screen is never said here.
  */
 internal fun settingsTabName(name: String): String = name
+
+/** The controller look and turn speeds arrive as text rows but their apply methods take a number. */
+internal fun isNumericTextSetting(setting: FortniteSetting): Boolean =
+    setting.kind == "text" && (setting.id.startsWith("look/") || setting.id.startsWith("turn/"))

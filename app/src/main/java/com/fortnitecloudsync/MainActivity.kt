@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fortnitecloudsync.data.AppBackend
 import com.fortnitecloudsync.data.CrashTrace
+import com.fortnitecloudsync.data.DataStoreAppSettingsStore
 import com.fortnitecloudsync.data.LockerActions
 import com.fortnitecloudsync.data.ModeNameCache
 import com.fortnitecloudsync.data.ModeNames
@@ -105,8 +106,11 @@ class MainActivity : ComponentActivity() {
                             val prepared = withContext(Dispatchers.IO) {
                                 prepareStartup(applicationContext)
                             }
-                            safeModeLaunch = prepared
-                            safeMode = prepared
+                            // Rotation recreates the Activity after the one-shot marker was
+                            // consumed. Keep the safe launch for this whole process.
+                            val safe = safeModeLaunch || prepared
+                            safeModeLaunch = safe
+                            safeMode = safe
                             ready = true
                         }
                         LaunchedEffect(ready) {
@@ -178,8 +182,8 @@ class MainActivity : ComponentActivity() {
                         // The link lives in a foreground service, so the party,
                         // presence and chat link stays up when he moves away from the
                         // app. It starts with a working sign-in and stops on sign-out.
-                        LaunchedEffect(state.isAuthenticated) {
-                            if (state.isAuthenticated) {
+                        LaunchedEffect(state.isAuthenticated, state.appSettings.partyLinkOn) {
+                            if (state.isAuthenticated && state.appSettings.partyLinkOn) {
                                 LinkService.requestNotifications(this@MainActivity) { permission ->
                                     notificationPermission.launch(permission)
                                 }
@@ -199,6 +203,7 @@ class MainActivity : ComponentActivity() {
                                 onCodeCaptured = { captured -> viewModel.authenticate(captured) },
                                 // Leaving is always allowed, and it starts the next try clean.
                                 onCancel = {
+                                    viewModel.cancelSignIn()
                                     viewModel.clearSignInError()
                                     val reset = runCatching { AppBackend.resetSignIn() }
                                     reset.onFailure { error ->
@@ -238,7 +243,12 @@ class MainActivity : ComponentActivity() {
                                     viewModel.switchUsualMode()
                                 }
                             }
-                            BackHandler(enabled = state.settingsLoaded || state.settingsPickerOpen) {
+                            // Back must not close the editor while a settings save is running.
+                            val settingsSaving = state.settingsLoaded && state.isLoading
+                            BackHandler(
+                                enabled = (state.settingsLoaded || state.settingsPickerOpen) &&
+                                    !settingsSaving
+                            ) {
                                 viewModel.closeSettingsEditor()
                             }
                             ShellScreen(
@@ -329,18 +339,32 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Session.retryParty()
-        LinkService.resumeOffMain(this)
+        // Resume only when the party link is on. Read the saved switch off the main
+        // thread, so a launch with the switch off asks no permission and starts nothing.
+        val appContext = applicationContext
+        Thread({
+            val on = runCatching {
+                kotlinx.coroutines.runBlocking { SettingsDataStore.preload(appContext) }
+                DataStoreAppSettingsStore(appContext).read().partyLinkOn
+            }.getOrDefault(false)
+            if (on) LinkService.resumeOffMain(appContext)
+        }, "party-link-resume-check").apply { isDaemon = true }.start()
     }
 
     /** All the blocking start-up work, run on an IO coroutine. */
     private suspend fun prepareStartup(app: Context): Boolean {
-        try {
-            CrashTrace.showOnNextLaunch(app)
-        } catch (e: Exception) {
-            SessionLog.add(
-                "The saved crash trace could not be shown.",
-                e.message ?: e::class.java.simpleName
-            )
+        // Show the saved crash trace once per process. Rotation creates a new
+        // Activity, and the old trace must not be added to the log again.
+        if (!crashTraceShown) {
+            crashTraceShown = true
+            try {
+                CrashTrace.showOnNextLaunch(app)
+            } catch (e: Exception) {
+                SessionLog.add(
+                    "The saved crash trace could not be shown.",
+                    e.message ?: e::class.java.simpleName
+                )
+            }
         }
         try {
             SettingsDataStore.preload(app)
@@ -490,5 +514,9 @@ class MainActivity : ComponentActivity() {
         /** True when this process already started in safe mode. */
         @Volatile
         private var safeModeLaunch = false
+
+        /** True once this process has added the saved crash trace to the log. */
+        @Volatile
+        private var crashTraceShown = false
     }
 }

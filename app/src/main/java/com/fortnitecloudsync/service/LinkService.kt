@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import com.fortnitecloudsync.data.ConnectionLine
+import com.fortnitecloudsync.data.DataStoreAppSettingsStore
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.SessionLog
 import com.fortnitecloudsync.data.SettingsDataStore
@@ -41,6 +42,7 @@ object LinkService {
      */
     fun start(context: Context): Boolean {
         if (!Session.hasSignIn()) return false
+        if (!partyLinkEnabled(context)) return false
         return send(context, Intent(context, PartyLinkService::class.java), "start")
     }
 
@@ -51,7 +53,7 @@ object LinkService {
     fun startOffMain(context: Context) {
         val app = context.applicationContext
         Thread({
-            if (Session.hasSignIn()) {
+            if (Session.hasSignIn() && partyLinkEnabled(app)) {
                 send(app, Intent(app, PartyLinkService::class.java), "start")
             }
         }, "party-link-start").apply { isDaemon = true }.start()
@@ -61,7 +63,7 @@ object LinkService {
     fun resumeOffMain(context: Context) {
         val app = context.applicationContext
         Thread({
-            if (Session.hasSignIn()) {
+            if (Session.hasSignIn() && partyLinkEnabled(app)) {
                 val intent = Intent(app, PartyLinkService::class.java)
                     .setAction(PartyLinkService.ACTION_RESUME)
                 send(app, intent, "resume")
@@ -75,9 +77,16 @@ object LinkService {
      */
     fun resume(context: Context): Boolean {
         if (!Session.hasSignIn()) return false
+        if (!partyLinkEnabled(context)) return false
         val intent = Intent(context, PartyLinkService::class.java)
             .setAction(PartyLinkService.ACTION_RESUME)
         return send(context, intent, "resume")
+    }
+
+    /** True when the party link switch in Settings is on. */
+    private fun partyLinkEnabled(context: Context): Boolean {
+        val app = context.applicationContext
+        return DataStoreAppSettingsStore(app).read().partyLinkOn
     }
 
     private fun send(context: Context, intent: Intent, what: String): Boolean {
@@ -100,6 +109,8 @@ object LinkService {
     /** Stop it cleanly. Signing out calls this, so nothing is left running. */
     fun stop(context: Context) {
         runCatching { context.stopService(Intent(context, PartyLinkService::class.java)) }
+        ConnectionLine.notConnected()
+        PartyLink.clear()
     }
 
     /** True when Android already lets the app ignore battery optimisation. */
