@@ -83,7 +83,7 @@ class CrashSweepSourceTest {
         )
         assertTrue(
             "the locker cache is written on the main thread again",
-            viewModel.contains("viewModelScope.launch(Dispatchers.IO) {\n            cache.write(account, value)")
+            viewModel.contains("viewModelScope.launch(Dispatchers.IO) {\n            if (gen != generation) return@launch\n            cache.write(account, value)")
         )
         assertTrue("the cache read failure is silent", cache.contains("The locker cache could not be read."))
         assertTrue("the cache write failure is silent", cache.contains("The locker cache could not be saved."))

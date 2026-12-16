@@ -117,6 +117,11 @@ class DeviceKeyRenewalTest {
             .toByteArray(Charsets.UTF_8)
     )
 
+    private fun awaitTrue(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 3_000
+        while (!condition() && System.currentTimeMillis() < deadline) Thread.sleep(10)
+    }
+
     @Test
     fun the_first_sign_in_creates_one_key_and_keeps_it_off_the_log() {
         val epic = KeyAnsweringEpic(200 to EXCHANGE_OK, 200 to ANDROID_OK, 200 to CREATED)
@@ -125,6 +130,7 @@ class DeviceKeyRenewalTest {
             refreshToken = "rt-login",
             accountId = ACCOUNT
         )
+        awaitTrue { epic.requests.size >= 3 && keys.read() != null }
 
         val request = epic.requests[2]
         assertEquals(3, epic.requests.size)
