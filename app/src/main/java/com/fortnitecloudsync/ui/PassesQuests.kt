@@ -46,6 +46,7 @@ import com.fortnitecloudsync.progress.QuestFilter
 internal fun LazyListScope.questsSection(state: PassesUiState, actions: PassesActions) {
     val hasData = state.questGroups.isNotEmpty() ||
         state.questFilterLine.isNotBlank() ||
+        state.questNotice.isNotBlank() ||
         state.questsBusy
     if (!hasData) return
 

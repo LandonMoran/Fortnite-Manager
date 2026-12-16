@@ -68,7 +68,7 @@ class PassesFailedReadTest {
         assertEquals("", after.questLine)
         assertEquals("", after.questFilterLine)
         assertEquals("", after.questAgeText)
-        assertEquals("", after.questNotice)
+        assertEquals(PassesViewModel.QUEST_READ_FAILED, after.questNotice)
     }
 
     @Test
