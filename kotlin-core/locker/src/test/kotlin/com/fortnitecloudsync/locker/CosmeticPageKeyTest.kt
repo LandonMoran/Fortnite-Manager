@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.locker
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
 import org.junit.Test
 
 /**
@@ -35,5 +36,24 @@ class CosmeticPageKeyTest {
 
         assertEquals(0, page.items.size)
         assertEquals(null, page.nextToken)
+    }
+
+    @Test
+    fun anUnreadablePageIsAFailureNotAnEmptyLocker() {
+        val bodies = listOf(
+            "<html>captive portal</html>",
+            "[]",
+            "{\"error\":\"not a locker page\"}",
+            "{\"cosmeticItems\":null}",
+            "{\"items\":\"not a list\"}"
+        )
+        for (body in bodies) {
+            try {
+                LockerCatalog.parsePage(body)
+                fail("unreadable body was accepted: $body")
+            } catch (e: LockerException) {
+                assertEquals(LockerCatalog.PAGE_UNREADABLE, e.speakable)
+            }
+        }
     }
 }

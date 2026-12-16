@@ -86,7 +86,7 @@ fun ShopTab(state: ShopUiState, actions: ShopActions) {
             RefundDialog(
                 purchase,
                 actions,
-                enabled = !state.buying && !state.refundingBusy
+                enabled = !state.buying && !state.refundingBusy && !state.purchasesBusy
             )
         }
     }
@@ -283,7 +283,7 @@ private fun EntryScreen(state: ShopUiState, actions: ShopActions) {
             Button(
                 onClick = actions.buy,
                 enabled = !state.openOwned && state.openPrice != null &&
-                    !state.buying && !state.refundingBusy,
+                    !state.buying && !state.refundingBusy && !state.purchasesBusy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)

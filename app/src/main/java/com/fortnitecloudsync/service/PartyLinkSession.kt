@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.service
 
 import com.fortnitecloudsync.data.ConnectionLine
+import com.fortnitecloudsync.data.PartyStatusLine
 import com.fortnitecloudsync.data.SessionLog
 import com.fortnitecloudsync.eosparties.PartyState
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +50,9 @@ object LinkNotice {
     /** The notice for a real answer, or no party when the answer named none. */
     fun text(state: PartyState?): String {
         val party = state?.party ?: return NOT_IN_PARTY
-        val count = party.memberIds.size
+        // The same union count the status line uses, so the shade never says a
+        // different party size from the screen.
+        val count = PartyStatusLine.partySize(party) ?: 0
         return if (count <= 0) NOT_IN_PARTY else inParty(count)
     }
 }

@@ -141,7 +141,7 @@ fun SettingsScreen(
                         showSaveDialog = false
                         onSave()
                     },
-                    enabled = !state.isLoading,
+                    enabled = !state.settingsBusy,
                     modifier = Modifier.semantics {
                         contentDescription =
                             "Save these settings to Epic. The file is uploaded to your Epic account."
@@ -164,7 +164,7 @@ fun SettingsScreen(
             TopAppBar(
                 title = { Text("Fortnite settings. Your game's own settings.") },
                 navigationIcon = {
-                    IconButton(onClick = onBack, enabled = !state.isLoading) {
+                    IconButton(onClick = onBack, enabled = !state.settingsBusy) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back"
@@ -178,7 +178,7 @@ fun SettingsScreen(
                     actionIconContentColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 actions = {
-                    if (state.isLoading) {
+                    if (state.settingsBusy) {
                         CircularProgressIndicator(
                             modifier = Modifier
                                 .size(24.dp)
@@ -207,7 +207,7 @@ fun SettingsScreen(
                     // squeeze each other on a phone.
                     TextButton(
                         onClick = onSayBackup,
-                        enabled = !state.isLoading,
+                        enabled = !state.settingsBusy,
                         modifier = Modifier.semantics {
                             contentDescription = "Say where your newest settings backup is. " +
                                 "The last 10 are kept."
@@ -220,22 +220,22 @@ fun SettingsScreen(
                     ) {
                         TextButton(
                             onClick = onDiscard,
-                            enabled = state.settingsChanges.isNotEmpty() && !state.isLoading,
+                            enabled = state.settingsChanges.isNotEmpty() && !state.settingsBusy,
                             modifier = Modifier.semantics {
                                 contentDescription = settingsDiscardName(
                                     changes = state.settingsChanges.isNotEmpty(),
-                                    loading = state.isLoading
+                                    loading = state.settingsBusy
                                 )
                             }
                         ) { Text("Discard all changes") }
                         Spacer(Modifier.weight(1f))
                         Button(
                             onClick = { showSaveDialog = true },
-                            enabled = state.settingsChanges.isNotEmpty() && !state.isLoading,
+                            enabled = state.settingsChanges.isNotEmpty() && !state.settingsBusy,
                             modifier = Modifier.semantics {
                                 contentDescription = settingsSaveName(
                                     changes = state.settingsChanges.isNotEmpty(),
-                                    loading = state.isLoading
+                                    loading = state.settingsBusy
                                 )
                             }
                         ) { Text("Save these settings to Epic") }
@@ -307,7 +307,7 @@ fun SettingsScreen(
                             }) { _, setting ->
                                 SettingRow(
                                     setting = setting,
-                                    enabled = !state.isLoading
+                                    enabled = !state.settingsBusy
                                 ) { editing = setting }
                             }
                         }
@@ -333,7 +333,7 @@ fun SettingsScreen(
                     ) { _, result ->
                         SettingRow(
                             setting = result.second,
-                            enabled = !state.isLoading
+                            enabled = !state.settingsBusy
                         ) { editing = result.second }
                     }
                 }
@@ -371,7 +371,7 @@ private fun SettingsFilePicker(
             TopAppBar(
                 title = { Text("Choose a settings file") },
                 navigationIcon = {
-                    IconButton(onClick = onBack, enabled = !state.isLoading) {
+                    IconButton(onClick = onBack, enabled = !state.settingsBusy) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back"
@@ -415,7 +415,7 @@ private fun SettingsFilePicker(
                 )
                 Button(
                     onClick = onRetryFiles,
-                    enabled = !state.isLoading,
+                    enabled = !state.settingsBusy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
@@ -434,7 +434,7 @@ private fun SettingsFilePicker(
                     itemsIndexed(rows, key = { index, row -> "file-$index-" + row.name }) { _, row ->
                         Surface(
                             onClick = { onPickFile(row.name) },
-                            enabled = !state.isLoading,
+                            enabled = !state.settingsBusy,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()

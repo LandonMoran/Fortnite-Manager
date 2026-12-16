@@ -74,6 +74,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     private var loading = false
     private var rebuildSeq = 0L
     private var generation = 0L
+    // A style screen opened before a row, slot or other style change is stale.
+    private var styleOpenSeq = 0L
+    // Bumped by every write, so a read that overlapped a write is dropped.
+    private var writeEpoch = 0L
     private val jobs = mutableListOf<Job>()
 
     private fun track(job: Job) {
@@ -117,6 +121,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         archived.reset()
         loading = false
         rebuildSeq += 1
+        styleOpenSeq += 1
+        writeEpoch += 1
         group = LockerGroup.EMPTY
         presets = emptyList()
         presetGroups = emptyList()
@@ -169,7 +175,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     fun refresh() = readSlots(quiet = false)
 
     private fun readSlots(quiet: Boolean) {
-        if (_state.value.busy || loading) return
+        if (_state.value.busy || loading || _state.value.writeBusy) return
+        val writeAtStart = writeEpoch
         _state.value = _state.value.copy(busy = true)
         if (!quiet) speak(LockerWords.SLOTS_STARTED)
         launchTracked { gen ->
@@ -189,6 +196,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             val service = LockerService(access.api(account, bearer))
             val freshGroup = withContext(Dispatchers.IO) { runCatching { service.group() } }
             if (gen != generation) return@launchTracked
+            if (writeAtStart != writeEpoch) {
+                _state.value = _state.value.copy(busy = false)
+                return@launchTracked
+            }
             val failed = freshGroup.exceptionOrNull()
             if (freshGroup.isFailure) {
                 // The rows from before stay: a failed refresh never empties the tab.
@@ -203,6 +214,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             // own, so the loadout above it is still shown and used.
             val freshPresets = withContext(Dispatchers.IO) { runCatching { service.presetGroups() } }
             if (gen != generation) return@launchTracked
+            if (writeAtStart != writeEpoch) {
+                _state.value = _state.value.copy(busy = false)
+                return@launchTracked
+            }
             val newGroup = freshGroup.getOrThrow()
             // A failed preset read keeps the cached presets instead of replacing
             // them with an empty list.
@@ -215,6 +230,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 _state.value.presets
             }
             if (gen != generation) return@launchTracked
+            if (writeAtStart != writeEpoch) {
+                _state.value = _state.value.copy(busy = false)
+                return@launchTracked
+            }
             val changed = newSlots != _state.value.slots || newPresetLines != _state.value.presets
             group = newGroup
             if (freshPresets.isSuccess) {
@@ -266,6 +285,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openSlot(key: String) {
         val kind = LockerSlots.byKey(key) ?: return
+        styleOpenSeq += 1
         _state.value = _state.value.copy(
             openKey = kind.key,
             openLabel = kind.label,
@@ -285,6 +305,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun closeSlot() {
+        styleOpenSeq += 1
         _state.value = _state.value.copy(
             openKey = null,
             openLabel = "",
@@ -302,6 +323,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         // empty range throws, and that error closed the app.
         if (kind.rows == 0) return
         val chosen = row.coerceIn(0, kind.rows - 1)
+        styleOpenSeq += 1
         _state.value = _state.value.copy(row = chosen, openEquipped = equippedName(kind, chosen))
         rebuildItems()
     }
@@ -476,6 +498,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         // rows while the write runs, so the result only updates the same screen.
         val slotKey = _state.value.openKey
         val stylesFor = _state.value.stylesFor
+        writeEpoch += 1
         _state.value = _state.value.copy(writeBusy = true)
         launchTracked { gen ->
             try {
@@ -535,9 +558,16 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     fun openItem(templateId: String) {
         openKind() ?: return
         val record = profile?.itemFor(templateId)
+        val slotKey = _state.value.openKey
+        val row = _state.value.row
+        val openToken = styleOpenSeq
         launchTracked { gen ->
             val tap = withContext(Dispatchers.IO) { itemTap(templateId, record) }
             if (gen != generation) return@launchTracked
+            val current = _state.value
+            if (current.openKey != slotKey || current.row != row || openToken != styleOpenSeq) {
+                return@launchTracked
+            }
             speak(tap.sentence)
             if (tap.openStyles) openStyles(templateId)
         }
@@ -547,6 +577,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val kind = openKind() ?: return
         val record = profile?.itemFor(templateId)
         val row = _state.value.row
+        val slotKey = _state.value.openKey
+        val openToken = ++styleOpenSeq
         val groupNow = group
         launchTracked { gen ->
             val computed = withContext(Dispatchers.IO) {
@@ -557,6 +589,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 name to choices
             }
             if (gen != generation) return@launchTracked
+            val current = _state.value
+            if (openToken != styleOpenSeq || current.openKey != slotKey || current.row != row) {
+                return@launchTracked
+            }
             val name = computed.first
             val choices = computed.second
             if (choices.isEmpty()) {
@@ -574,7 +610,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun closeStyles() {
-        _state.value = _state.value.copy(stylesFor = null, styles = emptyList())
+        styleOpenSeq += 1
+        _state.value = _state.value.copy(stylesFor = null, stylesForName = "", styles = emptyList())
     }
 
     /** Pick one style tag. The other channels on the item are kept. */
@@ -587,6 +624,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val stylesFor = _state.value.stylesFor
         val kept = lockerKeptVariants(group, kind, templateId, row, channel)
         val variants = kept + LockerVariant(channel, tag)
+        writeEpoch += 1
         _state.value = _state.value.copy(writeBusy = true)
         launchTracked { gen ->
             try {
@@ -670,6 +708,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (_state.value.writeBusy) return
         val name = preset.shownNameAt(index)
+        writeEpoch += 1
         _state.value = _state.value.copy(writeBusy = true)
         launchTracked { gen ->
             try {
@@ -702,7 +741,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 // Drop a preset only when it is unusable or Epic says it is gone.
                 // A network failure or a save that was not kept is temporary, so
                 // the preset stays on the list.
-                if (presetGone(e)) dropPreset(index)
+                if (presetGone(e)) dropPreset(preset)
                 speak(e.speakable)
             } catch (e: Exception) {
                 if (gen != generation) return@launchTracked
@@ -732,7 +771,11 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
      * The spoken groups are rebuilt with the rows, so a refused preset is not said
      * again when the list is asked for.
      */
-    private fun dropPreset(index: Int) {
+    private fun dropPreset(preset: LockerPreset) {
+        // Find the preset itself, not its old list place: a refresh can reorder rows.
+        val index = presets.indexOfFirst { it === preset }
+            .let { at -> if (at >= 0) at else presets.indexOfFirst { it == preset } }
+        if (index < 0) return
         val before = PresetList(presets = presets, groups = presetGroups)
         val after = presetListWithout(before, index)
         if (after === before) return

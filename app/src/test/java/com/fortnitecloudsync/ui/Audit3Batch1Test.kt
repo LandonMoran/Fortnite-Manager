@@ -35,9 +35,9 @@ class Audit3Batch1Test {
             .substringBefore("internal fun settingsSaveName(")
         assertTrue(
             "the picker Back button is not disabled while loading",
-            picker.contains("IconButton(onClick = onBack, enabled = !state.isLoading)")
+            picker.contains("IconButton(onClick = onBack, enabled = !state.settingsBusy)")
         )
-        assertTrue("the picker rows are enabled while loading", picker.contains("enabled = !state.isLoading"))
+        assertTrue("the picker rows are enabled while loading", picker.contains("enabled = !state.settingsBusy"))
 
         val vm = source("ui/MainViewModelFortniteSettings.kt")
         val pick = vm.substringAfter("fun chooseSettingsFile(").substringBefore("fun rememberLastSettingsFile(")

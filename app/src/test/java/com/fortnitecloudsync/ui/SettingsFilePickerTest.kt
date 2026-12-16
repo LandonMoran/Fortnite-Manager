@@ -119,7 +119,7 @@ class SettingsFilePickerTest {
         val beforeOpen = pickCode().substringBefore("baseSettingsBytes = bytes")
         assertTrue("the refusal does not name the file", beforeOpen.contains("was not opened."))
         assertTrue("the refusal is not said", beforeOpen.contains("SettingsEditorWords.WRONG_FILE"))
-        assertTrue("the refusal does not stop", beforeOpen.contains("return@launchWithLoading"))
+        assertTrue("the refusal does not stop", beforeOpen.contains("return@launchWithSettingsBusy"))
         assertFalse("the editor is marked open", beforeOpen.contains("settingsLoaded = true"))
         assertFalse("the list is closed", beforeOpen.contains("settingsPickerOpen = false"))
     }

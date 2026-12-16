@@ -53,7 +53,7 @@ internal fun LazyListScope.partyMembersSection(
 ) {
     item {
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        val line = playersHeading(state.partyMembers.size, state.partyLoaded)
+        val line = playersHeading(state.partyPlayerCount ?: state.partyMembers.size, state.partyLoaded)
         Text(
             line,
             style = MaterialTheme.typography.titleSmall,

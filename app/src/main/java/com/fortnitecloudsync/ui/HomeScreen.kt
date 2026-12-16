@@ -67,7 +67,7 @@ internal fun HomeTab(
     val connection by ConnectionLine.line.collectAsStateWithLifecycle()
     val top = rememberTabTop()
     val partyRead = state.partyLoaded
-    val inParty = state.partyMembers.isNotEmpty()
+    val inParty = (state.partyPlayerCount ?: 0) > 0
     val lines = HomeLines.all(
         levelText = progress.levelText,
         xpText = progress.xpText,
@@ -75,7 +75,7 @@ internal fun HomeTab(
         connectionLine = connection,
         partyRead = partyRead,
         inParty = inParty,
-        partyCount = if (partyRead) state.partyMembers.size else null,
+        partyCount = if (partyRead) (state.partyPlayerCount ?: 0) else null,
         leader = if (partyRead && state.leaderKnown) state.isLeader else null,
         ageText = progress.ageText
     )
@@ -123,7 +123,7 @@ internal fun HomeTab(
         item {
             Button(
                 onClick = actions.openMode,
-                enabled = !state.isLoading,
+                enabled = !state.settingsBusy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)

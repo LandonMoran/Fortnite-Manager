@@ -139,6 +139,9 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
     /** Counts the loading blocks that are still running, so one finally never clears another. */
     private var activeLoads = 0
 
+    /** The same count for the settings editor alone, so a party read never locks it. */
+    private var activeSettingsLoads = 0
+
     /** Bumped on sign-out, so a read that finishes later cannot write the old account back. */
     @Volatile
     internal var sessionGeneration = 0L
@@ -179,6 +182,22 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
                 activeLoads = (activeLoads - 1).coerceAtLeast(0)
                 if (activeLoads == 0) {
                     _state.value = _state.value.copy(isLoading = false)
+                }
+            }
+        }
+    }
+
+    /** A settings-only load: it sets [AppState.settingsBusy], never the global isLoading. */
+    internal fun launchWithSettingsBusy(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            activeSettingsLoads += 1
+            _state.value = _state.value.copy(settingsBusy = true)
+            try {
+                block()
+            } finally {
+                activeSettingsLoads = (activeSettingsLoads - 1).coerceAtLeast(0)
+                if (activeSettingsLoads == 0) {
+                    _state.value = _state.value.copy(settingsBusy = false)
                 }
             }
         }

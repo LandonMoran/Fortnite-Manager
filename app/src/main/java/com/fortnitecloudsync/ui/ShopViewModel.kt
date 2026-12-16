@@ -68,6 +68,10 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     private var ownedNoticeSaid = false
     private var noticeSeq = 0L
     private var generation = 0L
+    /** True after a buy or refund confirmation, so the balance never replaces it. */
+    private var skipBalanceSpeech = false
+    /** Bumped for each history read, so a reply from an older read is ignored. */
+    private var historyRequest = 0L
     private val jobs = mutableListOf<Job>()
 
     private fun track(job: Job) {
@@ -113,6 +117,8 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         }
         guard.cancel()
         connect.clear()
+        historyRequest += 1
+        skipBalanceSpeech = false
         catalog = ShopCatalog.EMPTY
         history = PurchaseHistory.EMPTY
         ownedIds = emptySet()
@@ -298,12 +304,16 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun readHistory(account: String) {
-        if (_state.value.purchasesBusy) return
+        // A newer read replaces an older one. This is what lets the read after a
+        // buy or refund win, even when an earlier history read is still in flight.
+        val request = ++historyRequest
         _state.value = _state.value.copy(purchasesBusy = true)
         launchTracked { gen ->
+            if (gen != generation || request != historyRequest) return@launchTracked
             val token = withContext(Dispatchers.IO) { epicToken(gen) }
-            if (gen != generation) return@launchTracked
+            if (gen != generation || request != historyRequest) return@launchTracked
             if (token == null) {
+                skipBalanceSpeech = false
                 _state.value = _state.value.copy(purchasesBusy = false)
                 return@launchTracked
             }
@@ -311,14 +321,14 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 val fresh = withContext(Dispatchers.IO) {
                     ShopService(ShopApi(transport, { token }, account)).history()
                 }
-                if (gen != generation) return@launchTracked
+                if (gen != generation || request != historyRequest) return@launchTracked
                 history = fresh
                 showHistory()
             } catch (e: ShopException) {
-                if (gen != generation) return@launchTracked
+                if (gen != generation || request != historyRequest) return@launchTracked
                 historyFailed(e.speakable)
             } catch (e: Exception) {
-                if (gen != generation) return@launchTracked
+                if (gen != generation || request != historyRequest) return@launchTracked
                 historyFailed(
                     "Your purchase history could not be read. Check your connection, " +
                         "then refresh the shop."
@@ -335,6 +345,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
      * refunded, and the screen said the old refund count as if it were now.
      */
     private fun historyFailed(sentence: String) {
+        skipBalanceSpeech = false
         history = PurchaseHistory.EMPTY
         _state.value = _state.value.afterHistoryFailure()
         speak(sentence)
@@ -363,9 +374,13 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             purchases = purchases,
             refunding = if (refundGone) null else refunding
         )
+        // A buy or refund confirmation owns the one notice slot for this read,
+        // so its balance sentence must not replace the confirmation.
+        val skipBalance = skipBalanceSpeech
+        skipBalanceSpeech = false
         if (refundGone) speak(ShopWording.STALE_REFUND)
         // The balance is said once each time it arrives or changes.
-        else if (changed) speak(balanceText)
+        else if (changed && !skipBalance) speak(balanceText)
     }
 
     // One entry ---------------------------------------------------------------
@@ -409,7 +424,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     /** First press. It says the item and the price, and sends nothing. */
     fun buy() {
-        if (_state.value.buying || _state.value.refundingBusy) return
+        if (_state.value.buying || _state.value.refundingBusy || _state.value.purchasesBusy) return
         val openId = _state.value.openOfferId
         if (openId == null) {
             speak(ShopWording.NO_OPEN_OFFER)
@@ -445,7 +460,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Second press. This is the only place a buy goes out. */
     fun confirmBuy() {
-        if (_state.value.buying || _state.value.refundingBusy) return
+        if (_state.value.buying || _state.value.refundingBusy || _state.value.purchasesBusy) return
         val confirmed = guard.confirm()
         if (confirmed == null) {
             // The question expired or was cancelled. Nothing is sent.
@@ -487,14 +502,19 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                         openItemKinds = emptyList()
                     )
                     speak(result.sentence)
+                    skipBalanceSpeech = true
                     readHistory(account)
                 } catch (e: ShopOutcomeUnknown) {
                     if (gen != generation) return@launchTracked
                     // The call may have arrived. The service read the purchases after
                     // it, so show that read, then say that the buy is not known.
-                    e.history?.let { fresh ->
-                        history = fresh
+                    historyRequest += 1
+                    val freshHistory = e.history
+                    if (freshHistory != null) {
+                        history = freshHistory
                         showHistory()
+                    } else if (_state.value.purchasesBusy) {
+                        _state.value = _state.value.copy(purchasesBusy = false)
                     }
                     speak(e.speakable)
                 } catch (e: ShopException) {
@@ -518,7 +538,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     /** One question before the refund goes. */
     fun askRefund(purchaseId: String) {
-        if (_state.value.buying || _state.value.refundingBusy) return
+        if (_state.value.buying || _state.value.refundingBusy || _state.value.purchasesBusy) return
         val purchase = history.purchases.firstOrNull { it.purchaseId == purchaseId }
         if (purchase == null) {
             speak("That purchase is not in the history I read, so nothing was refunded. Refresh the shop.")
@@ -534,7 +554,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun confirmRefund() {
-        if (_state.value.refundingBusy || _state.value.buying) return
+        if (_state.value.refundingBusy || _state.value.buying || _state.value.purchasesBusy) return
         val purchaseId = _state.value.refunding
         if (purchaseId == null) {
             speak("The refund question is closed, so nothing was refunded. Choose Refund again if you want it.")
@@ -574,6 +594,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                     history = history.removed(purchase.purchaseId)
                     showHistory()
                     speak(purchase.refundedSentence)
+                    skipBalanceSpeech = true
                     val removed = (catalog.grantedIds(purchase.offerId) +
                         purchase.itemType.lowercase(Locale.US))
                         .filter { it.isNotBlank() }
@@ -583,9 +604,13 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                     readHistory(account)
                 } catch (e: ShopOutcomeUnknown) {
                     if (gen != generation) return@launchTracked
-                    e.history?.let { fresh ->
-                        history = fresh
+                    historyRequest += 1
+                    val freshHistory = e.history
+                    if (freshHistory != null) {
+                        history = freshHistory
                         showHistory()
+                    } else if (_state.value.purchasesBusy) {
+                        _state.value = _state.value.copy(purchasesBusy = false)
                     }
                     speak(e.speakable)
                 } catch (e: ShopException) {

@@ -49,24 +49,10 @@ internal fun ModeTab(state: AppState, actions: ShellActions) {
     // One read when the screen opens. The Refresh button does the next one.
     LaunchedEffect(Unit) { actions.loadModes() }
     val trimmedQuery = state.searchQuery.trim()
-    var searchInFlightFor by remember { mutableStateOf<String?>(null) }
-    var searchFinishedFor by remember { mutableStateOf<String?>(null) }
-    // A query change clears the old "finished" answer, so editing away and back
-    // never says no mode matches while the new search has not run yet.
-    LaunchedEffect(trimmedQuery) {
-        searchFinishedFor = null
-        searchInFlightFor = null
-    }
-    LaunchedEffect(state.searchBusy, trimmedQuery) {
-        if (state.searchBusy) {
-            searchInFlightFor = trimmedQuery
-        } else if (searchInFlightFor == trimmedQuery && trimmedQuery.isNotEmpty()) {
-            searchFinishedFor = trimmedQuery
-            searchInFlightFor = null
-        }
-    }
+    // The finished query lives in AppState, so a rotation keeps the "No game mode"
+    // line and the answer a query change clears is cleared in one place.
     val searchFinished = trimmedQuery.isNotEmpty() &&
-        searchFinishedFor == trimmedQuery &&
+        state.searchFinishedFor == trimmedQuery &&
         !state.searchBusy &&
         state.notice != SEARCH_NOT_AVAILABLE
     Column(modifier = Modifier.fillMaxSize()) {

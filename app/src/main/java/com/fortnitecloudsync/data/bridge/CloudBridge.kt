@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data.bridge
 
+import com.fortnitecloud.cloudsync.CloudOperationException
 import com.fortnitecloud.cloudsync.EpicGamesAuth
 import com.fortnitecloud.cloudsync.FortniteCloudStorage
 import com.fortnitecloudsync.data.Session
@@ -65,11 +66,11 @@ object CloudBridge {
         data: ByteArray,
     ): String = storage(accessToken, accountId).uploadFileFromBytes(uniqueFilename, data)
 
-    /** `delete_file`: the message Python returned, or an exception with its message. */
+    /** `delete_file`: the message Python returned, or an exception with its message and details. */
     fun deleteFile(accessToken: String, accountId: String, uniqueFilename: String): String {
-        val (success, message) = storage(accessToken, accountId).deleteFile(uniqueFilename)
-        if (!success) throw CloudOperationFailed(message)
-        return message
+        val outcome = storage(accessToken, accountId).deleteFileOutcome(uniqueFilename)
+        if (!outcome.success) throw CloudOperationException(outcome.message, outcome.failure)
+        return outcome.message
     }
 
     /** What the Python module raised: a `RuntimeError` carrying the message. */

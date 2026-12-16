@@ -136,9 +136,7 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
             starterLine = answer.starterLine.orEmpty(),
             totalCount = answer.sprites.size,
             groupCount = groups.size,
-            levelCap = answer.levelCap,
-            notice = "",
-            noticeId = _state.value.noticeId
+            levelCap = answer.levelCap
         )
     }
 }

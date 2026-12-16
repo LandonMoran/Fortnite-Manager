@@ -449,14 +449,19 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
      * the rows arrive only when he asks Fortnite for them.
      */
     fun searchModes(query: String) {
-        _state.value = _state.value.copy(searchResults = emptyList(), searchBusy = false, searchQuery = query)
+        _state.value = _state.value.copy(
+            searchResults = emptyList(),
+            searchBusy = false,
+            searchQuery = query,
+            searchFinishedFor = null
+        )
     }
 
     /** Ask Epic for live matches by name, with their player counts. Typing stays offline. */
     fun searchLive() {
         val query = _state.value.searchQuery.trim()
         if (query.isBlank()) return
-        _state.value = _state.value.copy(searchBusy = true)
+        _state.value = _state.value.copy(searchBusy = true, searchFinishedFor = null)
         viewModelScope.launch {
             val attempt = withContext(Dispatchers.IO) {
                 val account = Session.accountId()
@@ -479,12 +484,13 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             if (_state.value.searchQuery.trim() != query) return@launch
             val live = attempt
             if (live == null) {
-                _state.value = _state.value.copy(searchBusy = false)
+                _state.value = _state.value.copy(searchBusy = false, searchFinishedFor = null)
                 speak(SEARCH_NOT_AVAILABLE)
             } else {
                 _state.value = _state.value.copy(
                     searchResults = live,
                     searchBusy = false,
+                    searchFinishedFor = query,
                     notice = if (_state.value.notice == SEARCH_NOT_AVAILABLE) "" else _state.value.notice
                 )
             }

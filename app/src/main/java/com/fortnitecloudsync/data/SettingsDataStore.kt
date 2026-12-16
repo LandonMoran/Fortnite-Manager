@@ -95,6 +95,10 @@ object SettingsDataStore {
     private var writeBatches = 0L
     private var failWritesForTest = 0
 
+    /** True only after one full read succeeded, so a partial map never replaces the backup. */
+    @Volatile
+    private var loadSucceeded = false
+
     private fun key(file: String, name: String) = "$file.$name"
 
     private fun resetLocked() {
@@ -117,6 +121,7 @@ object SettingsDataStore {
         writeWaiters.clear()
         writeBatches = 0L
         failWritesForTest = 0
+        loadSucceeded = false
     }
 
     private fun backupFile(context: Context): File =
@@ -341,9 +346,11 @@ object SettingsDataStore {
                 )
                 cache = applyPending(emptyMap(), pending)
                 persistedCache = emptyMap()
+                loadSucceeded = false
             } else {
                 cache = applyPending(stored, pending)
                 persistedCache = stored
+                loadSucceeded = true
                 val backup = backupFile(app)
                 if (!backup.isFile || backup.length() == 0L) backupSnapshot = cache
             }
@@ -408,7 +415,9 @@ object SettingsDataStore {
                     writeWaiters.removeAll(done.toSet())
                     done
                 }
-                writeBackup(app, persistedCache)
+                // Do not replace a good full backup with a few keys when the last
+                // load failed and the cache does not hold the full saved map.
+                if (loadSucceeded) writeBackup(app, persistedCache)
                 doneWaiters.forEach { it.second.complete(true) }
                 if (attempts > 0) {
                     // A write that failed once and then arrived is reported once.

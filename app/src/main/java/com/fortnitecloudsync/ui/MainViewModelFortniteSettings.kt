@@ -83,15 +83,15 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     fun openSettingsEditor() {
         val gen = sessionGeneration
         val pick = settingsPickRequest
-        launchWithLoading {
+        launchWithSettingsBusy {
             val authed = withContext(Dispatchers.IO) { authRepository.isAuthenticated }
-            if (gen != sessionGeneration) return@launchWithLoading
-            if (pick != settingsPickRequest) return@launchWithLoading
+            if (gen != sessionGeneration) return@launchWithSettingsBusy
+            if (pick != settingsPickRequest) return@launchWithSettingsBusy
             if (!authed) {
                 // A silent failure is a dead end for a blind player: say it.
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.OPEN_NOT_SIGNED_IN)
                 log("Not signed in to Epic. Sign in to Epic, then open the editor again.")
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             speak(com.fortnitecloudsync.data.SettingsEditorWords.LOOKING_FOR_ANY)
             // The list is read every time: a file the game wrote since the last open must
@@ -99,9 +99,9 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             val listed = withContext(Dispatchers.IO) {
                 cloudRepository.listFiles(filterRestricted = true)
             }
-            if (gen != sessionGeneration) return@launchWithLoading
-            if (pick != settingsPickRequest) return@launchWithLoading
-            if (_state.value.settingsPane != SettingsPane.FORTNITE) return@launchWithLoading
+            if (gen != sessionGeneration) return@launchWithSettingsBusy
+            if (pick != settingsPickRequest) return@launchWithSettingsBusy
+            if (_state.value.settingsPane != SettingsPane.FORTNITE) return@launchWithSettingsBusy
             val all = listed.getOrNull()?.first
             if (all == null) {
                 val failure = listed.exceptionOrNull()
@@ -126,7 +126,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                         settingsFileName = ""
                     )
                     speak(com.fortnitecloudsync.data.SettingsEditorWords.CACHED_LIST_NOTE)
-                    return@launchWithLoading
+                    return@launchWithSettingsBusy
                 }
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.LIST_FAILED)
                 _state.value = _state.value.copy(
@@ -134,7 +134,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                     settingsFileChoices = emptyList(),
                     settingsPickerNote = com.fortnitecloudsync.data.SettingsEditorWords.LIST_FAILED
                 )
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             val settingsFiles = settingsFilesForPicker(all) {
                 cloudRepository.isFileAllowed(it)
@@ -154,7 +154,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             )
             if (settingsFiles.isEmpty()) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.NOT_FOUND_ANY)
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             speak(com.fortnitecloudsync.data.SettingsEditorWords.chooseOne(settingsFiles.size))
         }
@@ -169,21 +169,21 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     fun chooseSettingsFile(fileName: String) {
         settingsPickRequest += 1
         val request = settingsPickRequest
-        launchWithLoading {
-            if (request != settingsPickRequest) return@launchWithLoading
+        launchWithSettingsBusy {
+            if (request != settingsPickRequest) return@launchWithSettingsBusy
             if (!isSettingsFileName(fileName)) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.ONLY_THIS_FILE)
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             val file = _state.value.settingsFileChoices
                 .firstOrNull { it.uniqueFilename.equals(fileName, ignoreCase = true) }
             if (file == null) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.NOT_IN_LIST)
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             log("Downloading ${file.uniqueFilename} to edit.")
             val download = cloudRepository.downloadFile(file.uniqueFilename)
-            if (request != settingsPickRequest) return@launchWithLoading
+            if (request != settingsPickRequest) return@launchWithSettingsBusy
             val bytes = download.getOrNull()
             if (bytes == null) {
                 speak(
@@ -191,21 +191,21 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                         com.fortnitecloudsync.data.SettingsEditorWords.OPEN_DOWNLOAD_FAILED
                 )
                 log("${file.uniqueFilename} could not be downloaded: ${download.exceptionOrNull()?.message}")
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             val size = cloudRepository.formatSize(bytes.size.toLong())
             val result = try {
                 withContext(Dispatchers.IO) { AppBackend.openFortniteSettings(bytes) }
             } catch (e: Exception) {
-                if (request != settingsPickRequest) return@launchWithLoading
+                if (request != settingsPickRequest) return@launchWithSettingsBusy
                 speak(
                     "${file.uniqueFilename} was not opened. " +
                         com.fortnitecloudsync.data.SettingsEditorWords.OPEN_FAILED
                 )
                 log("The settings editor could not open the file: ${e.message ?: "unknown error"}")
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
-            if (request != settingsPickRequest) return@launchWithLoading
+            if (request != settingsPickRequest) return@launchWithSettingsBusy
             if (!result.ok) {
                 // A bad header or an unknown version stops here. A partial file is
                 // never written back over a good one. Missing app data is its own
@@ -220,7 +220,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 speak("${file.uniqueFilename} was not opened. $failure")
                 val reason = result.error
                 if (!reason.isNullOrBlank()) log("The reader said: $reason")
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             baseSettingsBytes = bytes
             // The hash of the file as it was loaded. The save refuses when Epic's copy has a
@@ -268,8 +268,8 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     /** Change one setting in the draft. Nothing is uploaded until saveSettings(). */
     fun applySetting(settingId: String, value: String) {
         // A save or load is running: ignore a late tap, so its change cannot miss the saved bytes.
-        if (_state.value.isLoading) return
-        launchWithLoading {
+        if (_state.value.settingsBusy) return
+        launchWithSettingsBusy {
             // The old value, read before the change, so the sentence can hold both.
             val before = _state.value.settingsTabs
                 .flatMap { tab -> tab.groups }
@@ -280,12 +280,12 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             } catch (e: Exception) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.NOT_CHANGED)
                 log("That setting did not change: ${e.message ?: "unknown error"}")
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             if (!delta.ok) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.NOT_CHANGED)
                 log(delta.error ?: "That setting did not change. Choose the value again.")
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             // The backend sends back only the settings that changed, so replace those rows
             // and leave the rest of the list (and the screen) alone.
@@ -341,18 +341,18 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     }
 
     fun discardSettings() {
-        launchWithLoading {
+        launchWithSettingsBusy {
             val result = try {
                 withContext(Dispatchers.IO) { AppBackend.discardFortniteSettings() }
             } catch (e: Exception) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.DISCARD_FAILED)
                 log("Your changes were not discarded: ${e.message ?: "unknown error"}")
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             if (!result.ok) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.DISCARD_FAILED)
                 log(result.error ?: "Your changes were not discarded. Try again.")
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             val hadUnconfirmedUpload = settingsSaveUnconfirmed
             settingsSaveUnconfirmed = false
@@ -391,7 +391,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
 
     fun closeSettingsEditor(afterSave: Boolean = false): Boolean {
         // Back must not close the editor while a save is still running.
-        if (!afterSave && _state.value.settingsLoaded && _state.value.isLoading) return false
+        if (!afterSave && _state.value.settingsLoaded && _state.value.settingsBusy) return false
         // A file download in flight belongs to the closed editor and must not open later.
         settingsPickRequest += 1
         // Changes that were never saved must be named, unless this close follows a
@@ -437,7 +437,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
      * Nothing is written on this phone except the backup.
      */
     fun saveSettings(context: Context) {
-        if (_state.value.isLoading) return
+        if (_state.value.settingsBusy) return
         if (_state.value.settingsChanges.isEmpty()) {
             speak(com.fortnitecloudsync.data.SettingsEditorWords.NOTHING_TO_SAVE)
             log("No changes to save.")
@@ -445,7 +445,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
         }
         speak(com.fortnitecloudsync.data.SettingsEditorWords.beforeSave())
         val gen = sessionGeneration
-        launchWithLoading {
+        launchWithSettingsBusy {
             val fileName = _state.value.settingsFileName.ifBlank { SETTINGS_FILE_NAME_VALUE }
             // The game must be closed: while it runs, it writes its own copy back.
             val running = com.fortnitecloudsync.data.FortniteRunning.isRunning()
@@ -455,7 +455,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             if (running) {
                 speak(com.fortnitecloudsync.data.SettingsSaveGuard.FORTNITE_RUNNING)
                 log("The save was refused: Fortnite is running.")
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             val base = baseSettingsBytes
             val outcome = com.fortnitecloudsync.data.SettingsSaveFlow().run(
@@ -497,7 +497,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                     ).filter { it.isNotBlank() }
                 },
             )
-            if (gen != sessionGeneration) return@launchWithLoading
+            if (gen != sessionGeneration) return@launchWithSettingsBusy
             // Every failed step writes its call, file, status, body prefix and location to
             // the log screen, with no token, account id or device key.
             outcome.logLines.forEach { line -> log(line) }
@@ -511,10 +511,10 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                     outcome.bytes?.let { baseSettingsBytes = it }
                     settingsSaveUnconfirmed = true
                 }
-                return@launchWithLoading
+                return@launchWithSettingsBusy
             }
             settingsSaveUnconfirmed = false
-            val bytes = outcome.bytes ?: return@launchWithLoading
+            val bytes = outcome.bytes ?: return@launchWithSettingsBusy
             // The game's own copy, so it does not download the old file again. On Android
             // that folder does not exist, and then this does nothing and says nothing.
             withContext(Dispatchers.IO) {

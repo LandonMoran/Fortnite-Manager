@@ -54,9 +54,9 @@ object CloudSyncBackend {
         CLOUD.uploadFileFromBytes(uniqueFilename, fileData)
 
     fun deleteFile(uniqueFilename: String): String {
-        val (success, message) = CLOUD.deleteFile(uniqueFilename)
-        if (!success) throw CloudOperationException(message)
-        return message
+        val outcome = CLOUD.deleteFileOutcome(uniqueFilename)
+        if (!outcome.success) throw CloudOperationException(outcome.message, outcome.failure)
+        return outcome.message
     }
 
     fun formatSize(bytesCount: Long): String = CLOUD.formatSize(bytesCount)

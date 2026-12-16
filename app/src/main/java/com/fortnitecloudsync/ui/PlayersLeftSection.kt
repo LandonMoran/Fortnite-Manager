@@ -67,7 +67,13 @@ internal fun PlayersLeftSection() {
             )
         } else {
             Text(
-                PartySpeechTruth.playersLeftNote(state.inMatch, numberRead = false, failure = state.failure),
+                PartySpeechTruth.playersLeftNote(
+                    inMatch = state.inMatch,
+                    numberRead = false,
+                    failure = state.failure,
+                    checked = state.checked,
+                    busy = state.busy
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 4.dp)

@@ -93,9 +93,18 @@ object PartySpeechTruth {
         if (inMatch) "Players left in your match" else "Players left"
 
     /** The same rule for the line under the heading. */
-    fun playersLeftNote(inMatch: Boolean, numberRead: Boolean, failure: String? = null): String = when {
+    fun playersLeftNote(
+        inMatch: Boolean,
+        numberRead: Boolean,
+        failure: String? = null,
+        checked: Boolean = true,
+        busy: Boolean = false
+    ): String = when {
+        // A read in flight or not made yet is not a fact about a match.
+        busy -> "Reading players left."
         // A failed presence read is said as failed, never as "not in a match".
         failure != null -> failure
+        !checked -> "No reading yet."
         numberRead -> ""
         inMatch -> "Players left. No number from Epic for this match."
         else -> "Players left. Not in a match."

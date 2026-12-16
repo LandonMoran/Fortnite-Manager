@@ -91,7 +91,7 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
      * Returns false when it is busy and must stay open.
      */
     protected open fun closeHiddenSettingsEditor(): Boolean {
-        if (_state.value.isLoading &&
+        if (_state.value.settingsBusy &&
             (_state.value.settingsLoaded || _state.value.settingsPickerOpen)
         ) return false
         if (_state.value.settingsLoaded) {
@@ -104,7 +104,7 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
     /** Home's mode button opens the live mode list at once, on the Settings tab. */
     fun openMode() {
         // A save or file load owns the editor until it finishes.
-        if (_state.value.isLoading &&
+        if (_state.value.settingsBusy &&
             (_state.value.settingsLoaded || _state.value.settingsPickerOpen)
         ) {
             speak(SettingsEditorWords.WAIT_FOR_EDITOR)

@@ -51,8 +51,11 @@ object SignInWords {
     /** Epic answered with a body this app could not read. */
     const val UNREADABLE = "Epic sent an answer the app could not read. Try again."
 
-    /** Epic was asked for a profile and said no. */
+    /** Epic was asked for a profile and said no (401). */
     const val PROFILE_REFUSED = REFUSED
+
+    /** Epic refused the profile request itself (403). A new sign-in will not help. */
+    const val PROFILE_FORBIDDEN = "Epic refused the profile request. A new sign-in will not help."
 
     /** Epic was asked for a profile and did not answer. */
     const val PROFILE_NO_ANSWER = "Epic did not answer. Check your connection, then refresh again."
@@ -112,7 +115,12 @@ object SignInWords {
             "Try signing in again."
 
     /** The one sentence for a profile read that gave nothing back. */
-    fun profileFailure(refused: Boolean, unreadable: Boolean): String = when {
+    fun profileFailure(
+        refused: Boolean,
+        unreadable: Boolean,
+        forbidden: Boolean = false
+    ): String = when {
+        forbidden -> PROFILE_FORBIDDEN
         refused -> PROFILE_REFUSED
         unreadable -> UNREADABLE
         else -> PROFILE_NO_ANSWER

@@ -63,6 +63,49 @@ class CloudFailureDetailsTest {
     }
 
     @Test
+    fun `a refused download keeps its status and error code`() {
+        val body = """{"errorCode":"errors.com.epicgames.common.authentication_failed","errorMessage":"No"}"""
+        StubServer(listOf(ScriptStep.Respond(response(401, body)))).use { server ->
+            val thrown = try {
+                storage(server).downloadFileToBytes("ClientSettings.Sav")
+                null
+            } catch (e: CloudOperationException) {
+                e
+            }
+            server.awaitRequests(1)
+            assertNotNull(thrown, "a 401 download did not fail")
+            val failure = thrown!!.failure
+            assertNotNull(failure, "the 401 download has no details")
+            assertEquals(401, failure!!.status)
+            assertEquals("errors.com.epicgames.common.authentication_failed", failure.errorCode)
+            assertEquals(body, failure.body)
+            assertEquals("GET", failure.method)
+            assertTrue(failure.path.contains("/fortnite/api/cloudstorage/user/{account}/ClientSettings.Sav"))
+            assertTrue(!failure.path.contains("account-1234"), "the account id is in the failure path")
+            assertTrue(thrown.message.orEmpty().contains("Download failed"))
+        }
+    }
+
+    @Test
+    fun `a refused delete keeps its status and error code`() {
+        val body = """{"errorCode":"errors.com.epicgames.common.missing_permission","errorMessage":"No"}"""
+        StubServer(listOf(ScriptStep.Respond(response(403, body)))).use { server ->
+            val outcome = storage(server).deleteFileOutcome("ClientSettings.Sav")
+            server.awaitRequests(1)
+            assertTrue(!outcome.success)
+            val failure = outcome.failure
+            assertNotNull(failure, "the 403 delete has no details")
+            assertEquals(403, failure!!.status)
+            assertEquals("errors.com.epicgames.common.missing_permission", failure.errorCode)
+            assertEquals(body, failure.body)
+            assertEquals("DELETE", failure.method)
+            assertTrue(failure.path.contains("/fortnite/api/cloudstorage/user/{account}/ClientSettings.Sav"))
+            assertTrue(!failure.path.contains("account-1234"), "the account id is in the failure path")
+            assertTrue(outcome.message.contains("Deletion failed"))
+        }
+    }
+
+    @Test
     fun `a failed listing keeps its status and error code`() {
         val body = """{"errorCode":"errors.com.epicgames.common.authentication_failed","errorMessage":"No"}"""
         StubServer(listOf(ScriptStep.Respond(response(401, body)))).use { server ->

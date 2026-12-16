@@ -73,6 +73,17 @@ class SignInWordsTest {
     }
 
     @Test
+    fun a_profile_403_is_not_a_sign_in_problem() {
+        val sentence = SignInWords.profileFailure(
+            refused = false,
+            unreadable = false,
+            forbidden = true
+        )
+        assertEquals(SignInWords.PROFILE_FORBIDDEN, sentence)
+        assertEquals(false, sentence.contains("Sign in again"))
+    }
+
+    @Test
     fun the_three_settings_lines_are_short_and_plain() {
         assertEquals("Signed in.", SignInWords.SIGNED_IN)
         assertEquals("Not signed in.", SignInWords.NOT_SIGNED_IN)

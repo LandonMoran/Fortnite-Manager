@@ -171,6 +171,39 @@ class AthenaProfile(
     }
 }
 
-/** The profile item one slot holds, found by its template id. */
-fun Map<String, ProfileItem>.itemFor(templateId: String): ProfileItem? =
-    values.firstOrNull { it.templateId == templateId }
+/** Every profile record for one template id. Each record has its own guid. */
+fun Map<String, ProfileItem>.itemsFor(templateId: String): List<ProfileItem> =
+    values.filter { it.templateId == templateId }
+
+/**
+ * The one row for a template id, folded from every record that carries it.
+ *
+ * One template id can have more than one profile record, each with its own guid.
+ * The row is archived when any record is archived, and its styles are the union
+ * of every record's owned styles. The guid of the first record is kept for
+ * callers that need one id; unarchive sends every archived guid.
+ */
+fun Map<String, ProfileItem>.itemFor(templateId: String): ProfileItem? {
+    val records = itemsFor(templateId)
+    if (records.isEmpty()) return null
+    if (records.size == 1) return records.single()
+    val merged = LinkedHashMap<String, ProfileVariant>()
+    for (record in records) {
+        for (variant in record.variants) {
+            val kept = merged[variant.channel]
+            merged[variant.channel] = if (kept == null) {
+                variant
+            } else {
+                ProfileVariant(
+                    channel = variant.channel,
+                    active = kept.active.ifBlank { variant.active },
+                    owned = (kept.owned + variant.owned).distinct()
+                )
+            }
+        }
+    }
+    return records.first().copy(
+        archived = records.any { it.archived },
+        variants = merged.values.toList()
+    )
+}

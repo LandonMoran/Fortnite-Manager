@@ -82,12 +82,24 @@ object SettingsCatalog {
         if (path == defaultsPath && cached != null) return cached
         val loaded = try {
             plain(JsonParser.parseString(Files.readString(path))) as Map<String, Any?>
-        } catch (e: Exception) {
+        } catch (e: java.nio.file.NoSuchFileException) {
+            // A missing file is not cached, so the next call reads it once it is there.
             return emptyMap()
         }
+        // A corrupt file throws, so the editor reports the app data is not ready
+        // instead of opening with silently missing defaults.
         defaultsCache = loaded
         defaultsPath = path
         return loaded
+    }
+
+    /** True only when both app data files exist and parse as JSON objects. */
+    fun validateData(): Boolean = try {
+        val schema = loadSchema()
+        val defaults = loadDefaults()
+        schema.isNotEmpty() && defaults.isNotEmpty()
+    } catch (e: Exception) {
+        false
     }
 
     /** The game's default for a setting, or null when it isn't known. */

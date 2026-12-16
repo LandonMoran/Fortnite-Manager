@@ -148,7 +148,7 @@ private fun LockerRoot(state: LockerUiState, actions: LockerActions) {
                 )
                 OutlinedButton(
                     onClick = actions.refresh,
-                    enabled = !state.busy,
+                    enabled = !state.busy && !state.writeBusy,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .semantics { contentDescription = "Refresh your locker and its slots" }

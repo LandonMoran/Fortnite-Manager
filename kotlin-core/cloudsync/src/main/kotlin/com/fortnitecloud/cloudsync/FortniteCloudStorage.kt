@@ -293,22 +293,47 @@ class FortniteCloudStorage(
 
     /** `download_file_to_bytes` on top of the same private download the Python module has. */
     fun downloadFileToBytes(uniqueFilename: String): ByteArray {
-        val (success, message, data) = downloadFileBytes(uniqueFilename)
-        if (!success) throw CloudOperationException(message)
-        return data
+        val outcome = downloadFileBytes(uniqueFilename)
+        if (!outcome.success) throw CloudOperationException(outcome.message, outcome.failure)
+        return outcome.data
     }
 
-    private fun downloadFileBytes(uniqueFilename: String): Triple<Boolean, String, ByteArray> {
+    /** One download answer, with the HTTP failure details kept for a 401 or 403 sentence. */
+    private data class DownloadOutcome(
+        val success: Boolean,
+        val message: String,
+        val data: ByteArray,
+        val failure: EpicCloudFailure? = null,
+    )
+
+    private fun downloadFileBytes(uniqueFilename: String): DownloadOutcome {
         val token = auth.accessToken
         val accountId = auth.accountId
         if (token.isNullOrEmpty() || accountId.isNullOrEmpty()) {
-            return Triple(false, "Authentication required", ByteArray(0))
+            return DownloadOutcome(
+                false,
+                "Authentication required",
+                ByteArray(0),
+                EpicCloudFailure(
+                    method = "GET",
+                    path = "/fortnite/api/cloudstorage/user/{account}",
+                    source = "FortniteCloudStorage.downloadFileBytes -> auth check",
+                    detail = "Authentication required",
+                ),
+            )
         }
         if (!isFileAllowed(uniqueFilename)) {
-            return Triple(
+            val message = "File $uniqueFilename is restricted and cannot be downloaded"
+            return DownloadOutcome(
                 false,
-                "File $uniqueFilename is restricted and cannot be downloaded",
+                message,
                 ByteArray(0),
+                EpicCloudFailure(
+                    method = "GET",
+                    path = "/fortnite/api/cloudstorage/user/{account}",
+                    source = "FortniteCloudStorage.downloadFileBytes -> restricted file check",
+                    detail = message,
+                ),
             )
         }
 
@@ -318,13 +343,23 @@ class FortniteCloudStorage(
         return try {
             val response = getRead(url, token)
             response.raiseForStatus()
-            Triple(
+            DownloadOutcome(
                 true,
                 "Downloaded $uniqueFilename (${formatSize(response.body.size.toLong())})",
                 response.body,
             )
         } catch (exc: CloudRequestException) {
-            Triple(false, "Download failed: ${exc.message}", ByteArray(0))
+            DownloadOutcome(
+                false,
+                "Download failed: ${exc.message}",
+                ByteArray(0),
+                cloudFailure(
+                    "GET",
+                    "/fortnite/api/cloudstorage/user/{account}/$encodedFilename",
+                    "FortniteCloudStorage.downloadFileBytes -> CloudHttpClient.get",
+                    exc,
+                ),
+            )
         }
     }
 
@@ -335,8 +370,10 @@ class FortniteCloudStorage(
      * every byte is written, so a failed save never leaves a short file where the old one was.
      */
     fun downloadFile(uniqueFilename: String, localPath: String): Pair<Boolean, String> {
-        val (success, message, data) = downloadFileBytes(uniqueFilename)
-        if (!success) return false to message
+        val outcome = downloadFileBytes(uniqueFilename)
+        if (!outcome.success) return false to outcome.message
+        val message = outcome.message
+        val data = outcome.data
         val target = Path.of(localPath)
         val folder = target.toAbsolutePath().parent ?: Path.of(".")
         val temporary = try {
@@ -470,13 +507,38 @@ class FortniteCloudStorage(
     }
 
     fun deleteFile(uniqueFilename: String): Pair<Boolean, String> {
+        val outcome = deleteFileOutcome(uniqueFilename)
+        return outcome.success to outcome.message
+    }
+
+    /** Delete with the HTTP failure details kept, so a 401 or 403 is said as such. */
+    fun deleteFileOutcome(uniqueFilename: String): CloudOperationOutcome {
         val token = auth.accessToken
         val accountId = auth.accountId
         if (token.isNullOrEmpty() || accountId.isNullOrEmpty()) {
-            return false to "Authentication required"
+            return CloudOperationOutcome(
+                false,
+                "Authentication required",
+                EpicCloudFailure(
+                    method = "DELETE",
+                    path = "/fortnite/api/cloudstorage/user/{account}",
+                    source = "FortniteCloudStorage.deleteFileOutcome -> auth check",
+                    detail = "Authentication required",
+                ),
+            )
         }
         if (!isFileAllowed(uniqueFilename)) {
-            return false to "File $uniqueFilename is restricted and cannot be deleted"
+            val message = "File $uniqueFilename is restricted and cannot be deleted"
+            return CloudOperationOutcome(
+                false,
+                message,
+                EpicCloudFailure(
+                    method = "DELETE",
+                    path = "/fortnite/api/cloudstorage/user/{account}",
+                    source = "FortniteCloudStorage.deleteFileOutcome -> restricted file check",
+                    detail = message,
+                ),
+            )
         }
 
         val encodedFilename = PyCompat.quote(uniqueFilename)
@@ -487,16 +549,32 @@ class FortniteCloudStorage(
                 http.delete(url, authHeaders(bearer))
             }
             response.raiseForStatus()
-            true to "Deleted $uniqueFilename\nStatus: ${response.status}"
+            CloudOperationOutcome(true, "Deleted $uniqueFilename\nStatus: ${response.status}")
         } catch (exc: CloudRequestException) {
             var errorMessage = "Deletion failed: ${exc.message}"
             if (exc is CloudHttpStatusException) {
                 errorMessage += "\nStatus: ${exc.response.status}\nResponse: ${exc.response.text}"
             }
-            false to errorMessage
+            CloudOperationOutcome(
+                false,
+                errorMessage,
+                cloudFailure(
+                    "DELETE",
+                    "/fortnite/api/cloudstorage/user/{account}/$encodedFilename",
+                    "FortniteCloudStorage.deleteFileOutcome -> CloudHttpClient.delete",
+                    exc,
+                ),
+            )
         }
     }
 }
+
+/** The answer of one cloud write, with the HTTP failure details when Epic refused it. */
+data class CloudOperationOutcome(
+    val success: Boolean,
+    val message: String,
+    val failure: EpicCloudFailure? = null,
+)
 
 /** Python's `RuntimeError` from `download_file_to_bytes`, `upload_file_from_bytes`, `delete_file`. */
 class CloudOperationException(

@@ -80,4 +80,48 @@ class CloudStorageRepositoryTest {
         assertFalse("the account id reached the message: $message", message.contains(account))
         assertFalse("the token reached the message: $message", message.contains(token))
     }
+
+    @Test
+    fun a_refused_download_says_the_sign_in_was_refused() = runBlocking {
+        val failure = EpicCloudFailure(
+            method = "GET",
+            path = "/fortnite/api/cloudstorage/user/{account}/$fileName",
+            status = 401,
+            source = "FortniteCloudStorage.downloadFileBytes -> CloudHttpClient.get",
+        )
+        val repository = CloudStorageRepository(
+            auth = auth(),
+            downloadFileCall = { _, _, _ -> throw CloudOperationException("Download failed", failure) },
+            logDebug = {},
+            logError = {},
+        )
+
+        val message = repository.downloadFile(fileName).exceptionOrNull()?.message.orEmpty()
+
+        assertTrue("a 401 download must say the sign-in was refused: $message",
+            message.contains("Sign in again"))
+        assertFalse("the account id reached the message: $message", message.contains(account))
+    }
+
+    @Test
+    fun a_refused_delete_says_a_new_sign_in_will_not_help() = runBlocking {
+        val failure = EpicCloudFailure(
+            method = "DELETE",
+            path = "/fortnite/api/cloudstorage/user/{account}/$fileName",
+            status = 403,
+            source = "FortniteCloudStorage.deleteFileOutcome -> CloudHttpClient.delete",
+        )
+        val repository = CloudStorageRepository(
+            auth = auth(),
+            deleteFileCall = { _, _, _ -> throw CloudOperationException("Deletion failed", failure) },
+            logDebug = {},
+            logError = {},
+        )
+
+        val message = repository.deleteFile(fileName).exceptionOrNull()?.message.orEmpty()
+
+        assertTrue("a 403 delete must say a new sign-in will not help: $message",
+            message.contains("A new sign-in will not help"))
+        assertFalse("the account id reached the message: $message", message.contains(account))
+    }
 }

@@ -231,7 +231,14 @@ class SessionKeeper(
                 val saved = store.read() ?: return@synchronized
                 if (saved.accountId != accountId) return@synchronized
                 if (device.hasKey(accountId)) return@synchronized
-                device.ensure(accessToken, accountId)
+                val expectedRefresh = saved.epicRefreshToken
+                device.ensure(accessToken, accountId, expectedRefresh)
+                // The sign-in may have ended while the key was being made. A key
+                // left for an account with no live sign-in is removed again.
+                val live = synchronized(tokenStoreLock) { store.read() }
+                val sameAccount = live?.accountId == accountId &&
+                    !live.epicRefreshToken.isNullOrBlank()
+                if (!sameAccount) device.clearFor(accountId)
             }
         }, "device-key-create")
         worker.isDaemon = true
@@ -653,20 +660,31 @@ class SessionKeeper(
         }
     }
 
-    /** Forget everything, the device key too. The next sign-in writes a fresh key. */
-    fun signOut() {
+    /**
+     * Forget everything, the device key too. The next sign-in writes a fresh key.
+     *
+     * Returns true only when the token store confirmed the clear, so the UI never
+     * says "Signed out" while the old tokens are still on disk.
+     */
+    fun signOut(): Boolean {
         // Clear the persisted tokens first, without waiting on a network mint or
         // renewal. A sign-out must be on disk before the UI says it finished, even
         // when a renewal is stuck on the network. A late renewal cannot write the
         // old tokens back: every renewal checks the saved account and refresh token
         // before it writes, and the cleared store holds neither.
-        try {
-            synchronized(tokenStoreLock) { store.write(SavedTokens()) }
+        val cleared = try {
+            synchronized(tokenStoreLock) {
+                store.write(SavedTokens())
+                val check = store.read()
+                check == null ||
+                    (check.accountId.isNullOrBlank() && check.epicRefreshToken.isNullOrBlank())
+            }
         } catch (e: Exception) {
             // A store that cannot write must not skip the rest of the sign-out:
             // the key, the party token and the in-memory state still go.
             log("Sign-out could not clear the saved tokens: " +
                 (e.message ?: e::class.java.simpleName))
+            false
         }
         device.clear()
         device.reset()
@@ -677,6 +695,7 @@ class SessionKeeper(
         partyFailedAtMs = 0L
         partyFailure = null
         lastFailure = null
+        return cleared
     }
 
     /** Nothing is saved, so nothing has ended. Say nothing. */

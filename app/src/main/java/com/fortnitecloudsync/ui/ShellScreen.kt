@@ -229,7 +229,7 @@ fun ShellScreen(
                 presence = presence,
                 locker = locker,
                 shop = shop,
-                partyPlayers = if (state.partyLoaded) state.partyMembers.size else null,
+                partyPlayers = if (state.partyLoaded) (state.partyPlayerCount ?: 0) else null,
                 // A leader the record did not name is said as not known, never as
                 // "you are not the leader".
                 isLeader = if (state.partyLoaded && state.leaderKnown) state.isLeader else null,
@@ -259,11 +259,11 @@ fun ShellScreen(
     LaunchedEffect(state.noticeId) {
         if (state.notice.isNotBlank()) view.announceForAccessibility(state.notice)
     }
-    // The countdown, said once per threshold, on any tab.
+    // The countdown, said once per countdown id, on any tab.
     LaunchedEffect(presence.countdownId) {
         val line = presence.countdown
         if (presence.countdownId > 0L && !line.isNullOrBlank()) {
-            CountdownAnnouncer.announce(context, line)
+            CountdownAnnouncer.announce(context, line, presence.countdownId)
         }
     }
 

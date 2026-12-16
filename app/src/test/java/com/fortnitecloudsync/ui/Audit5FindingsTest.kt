@@ -88,7 +88,7 @@ class Audit5FindingsTest {
         val settings = source("ui/MainViewModelFortniteSettings.kt")
         val open = settings.substringAfter("fun openSettingsEditor()").substringBefore("fun chooseSettingsFile")
         assertTrue(open.contains("val gen = sessionGeneration"))
-        assertTrue(open.contains("if (gen != sessionGeneration) return@launchWithLoading"))
+        assertTrue(open.contains("if (gen != sessionGeneration) return@launchWithSettingsBusy"))
     }
 
     @Test

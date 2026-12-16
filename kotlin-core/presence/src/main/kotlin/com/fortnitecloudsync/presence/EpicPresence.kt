@@ -67,7 +67,8 @@ class PresenceException(
     companion object {
         fun refusal(status: Int, operation: String, errorCode: String? = null): PresenceException {
             val sentence = when (status) {
-                401, 403 -> "Epic refused $operation. Please sign in again."
+                401 -> "Epic refused $operation. Please sign in again."
+                403 -> "Epic refused $operation. Your account does not have permission for it."
                 404 -> "Epic has no presence for that account."
                 405 -> "Epic does not offer $operation at this address."
                 429 -> "Epic is busy. Wait a moment and try again."

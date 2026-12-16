@@ -177,7 +177,7 @@ internal fun LazyListScope.purchasesSection(state: ShopUiState, actions: ShopAct
         PurchaseRow(
             purchase,
             actions,
-            refundEnabled = !state.buying && !state.refundingBusy
+            refundEnabled = !state.buying && !state.refundingBusy && !state.purchasesBusy
         )
     }
 }
@@ -246,7 +246,7 @@ internal fun BuyConfirmDialog(state: ShopUiState, actions: ShopActions) {
         confirmButton = {
             Button(
                 onClick = actions.confirmBuy,
-                enabled = !state.buying,
+                enabled = !state.buying && !state.purchasesBusy,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .semantics {

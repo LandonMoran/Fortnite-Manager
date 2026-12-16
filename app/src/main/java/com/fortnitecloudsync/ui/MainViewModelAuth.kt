@@ -62,8 +62,10 @@ import com.fortnitecloudsync.partysocial.ChatKeyStore
 import com.fortnitecloudsync.partysocial.ChatMessage
 import com.fortnitecloudsync.partysocial.EpicChat
 import com.fortnitecloudsync.partysocial.Whisper
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,6 +81,9 @@ import java.util.concurrent.atomic.AtomicReference
 // The token request is one blocking call, so the app runs it on its own thread and waits
 // at most this long. Epic normally answers in under a second.
 private const val EXCHANGE_LIMIT_MS = 30_000L
+
+/** Survives the ViewModel and Back, so a sign-out clear finishes after the screen goes. */
+private val signOutScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 /** How the token request ended: its result, and the steps it reported before it ended. */
 internal data class ExchangeAnswer(val result: Result<String>?, val steps: List<String>)
@@ -327,11 +332,21 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
     }
 
     fun logout() {
-        // Reset the UI first so the user always lands back on the login screen —
+        val app = getApplication<Application>()
+        // Write the pending marker before the UI changes. If the process stops
+        // during the clear, the next launch finishes the clear before any proof.
+        if (!Session.markSignOutPending(app)) {
+            log("The sign-out marker could not be written.")
+        }
+        // Reset the UI first so the user always lands back on the signing-out screen —
         // the transition must never depend on the backend call below.
         sessionGeneration += 1
         CountdownAnnouncer.reset()
-        closeSettingsEditor()
+        if (!closeSettingsEditor()) {
+            // A save still held the editor open. Sign-out ends the draft anyway.
+            runCatching { AppBackend.closeFortniteSettings() }
+                .onFailure { e -> log("The settings editor did not close cleanly: ${e.message}") }
+        }
         // The last account's party, invite and chat objects must not survive
         // a sign-out. The next sign-in builds fresh ones for its account.
         partyState = PartyState.NONE
@@ -357,25 +372,39 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         // Guard the backend session-clear. Every other call into the backend is wrapped
         // in error handling; logout was the lone exception, so any throwable from
         // clearSession() propagated uncaught on the main thread and crashed the entire
-        // app. The session is already gone from the UI's perspective, so a cleanup
-        // failure is non-fatal. The clear writes the encrypted stores, so it runs off
-        // the UI thread. The token clear and the backup clear are separate, so one
-        // failure can never skip the other.
-        viewModelScope.launch {
-            runCatching {
+        // app. The clear runs in an application scope, not viewModelScope: Back or a
+        // finished Activity cancels viewModelScope and would leave the old tokens on
+        // disk. The token clear and the backup clear are separate, so one failure can
+        // never skip the other.
+        signOutScope.launch {
+            val cleared = runCatching {
                 withContext(Dispatchers.IO) { authRepository.clearSession() }
-            }.onFailure { e -> log("The sign-in cleanup did not finish: ${e.message}") }
+            }.getOrElse { e ->
+                log("The sign-in cleanup did not finish: ${e.message}")
+                false
+            }
             runCatching {
                 withContext(Dispatchers.IO) {
                     // Backups belong to the account that signed out, not the next one.
                     val folder = File(
-                        getApplication<Application>().filesDir,
+                        app.filesDir,
                         com.fortnitecloudsync.data.SettingsBackupStore.FOLDER
                     )
                     com.fortnitecloudsync.data.SettingsBackupStore(folder).clear()
                 }
             }.onFailure { e -> log("The settings backups could not be cleared: ${e.message}") }
-            _state.value = _state.value.copy(signingOut = false)
+            if (cleared) {
+                _state.value = _state.value.copy(signingOut = false, signInError = null)
+            } else {
+                // The saved tokens are still on disk. The marker makes the next launch
+                // finish the clear, and this sentence says why the login screen is back.
+                val sentence = SIGN_OUT_NOT_FINISHED
+                log(sentence)
+                _state.value = _state.value.copy(
+                    signingOut = false,
+                    signInError = sentence
+                )
+            }
         }
         // Nothing is kept running for a sign-in that is gone.
         LinkService.stop(getApplication())
@@ -383,6 +412,11 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         SessionLog.clear()
         SessionLog.add("Signed out.")
         log("Signed out. Not signed in yet.")
+    }
+
+    companion object {
+        const val SIGN_OUT_NOT_FINISHED =
+            "Sign-out did not finish. The saved sign-in is still on this phone. Close the app and open it again."
     }
 
 }

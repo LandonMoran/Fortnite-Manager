@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,12 +122,12 @@ fun WebLoginScreen(
     signInError: String? = null,
     onRetry: () -> Unit = {}
 ) {
-    var loading by remember { mutableStateOf(true) }
-    var captured by remember { mutableStateOf(false) }
-    var finishing by remember { mutableStateOf(false) }
+    var loading by rememberSaveable { mutableStateOf(true) }
+    var captured by rememberSaveable { mutableStateOf(false) }
+    var finishing by rememberSaveable { mutableStateOf(false) }
     var banner by remember { mutableStateOf<String?>(null) }
-    var showRetry by remember { mutableStateOf(false) }
-    var loginUrl by remember { mutableStateOf("") }
+    var showRetry by rememberSaveable { mutableStateOf(false) }
+    var loginUrl by rememberSaveable { mutableStateOf("") }
     // The short sign-in steps log. It is copied from this screen, so a failure is reported
     // without leaving it. It never holds a sign-in code.
     val steps = remember { mutableStateListOf<String>() }
@@ -370,6 +371,12 @@ fun WebLoginScreen(
     }
 
     LaunchedEffect(Unit) {
+        // A recreated screen loads the page it already started, so a rotation
+        // never throws away the WebView page or restarts the sign-in backend.
+        if (loginUrl.isNotBlank()) {
+            webView.loadUrl(loginUrl)
+            return@LaunchedEffect
+        }
         step("Sign-in opened. Epic's page is loading.")
         val urls = try {
             withContext(Dispatchers.IO) { AppBackend.signInStart() }

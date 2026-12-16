@@ -123,7 +123,11 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
             if (fresh == null) {
                 _state.value = _state.value.copy(busy = false)
                 // A refusal is Epic's answer, so it is never called a connection problem.
-                speak(SignInWords.profileFailure(refused = answer.refused, unreadable = answer.unreadable))
+                speak(SignInWords.profileFailure(
+                    refused = answer.refused,
+                    unreadable = answer.unreadable,
+                    forbidden = answer.forbidden
+                ))
                 return@launch
             }
             progress = fresh
@@ -131,6 +135,12 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
             // to the drawn and spoken status list.
             StatusLog.detail(LevelXp.logLine(fresh.bookLevel, fresh.bookXp, fresh.seasonNumber))
             readAt = EpicTime.nowMillis()
+            // The saved quest words are read and parsed off the UI thread.
+            val questLines = withContext(Dispatchers.IO) {
+                text.preload()
+                lines(fresh)
+            }
+            if (gen != generation) return@launch
             _state.value = _state.value.copy(
                 loaded = true,
                 busy = false,
@@ -141,8 +151,7 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                 accountLevelText = fresh.accountLevel?.let { ProgressText.accountLevel(it) }.orEmpty(),
                 seasonText = fresh.seasonNumber?.let { ProgressText.season(it) }.orEmpty(),
                 winsText = fresh.seasonWins?.let { ProgressText.wins(it) }.orEmpty(),
-                quests = lines(fresh),
-                notice = ""
+                quests = questLines
             )
             // The level and XP are on screen now. The quest words are read after
             // them, so a slow text call never holds up the numbers.
@@ -158,7 +167,12 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 if (gen != generation) return@launch
-                _state.value = _state.value.copy(quests = lines(fresh))
+                val rows = withContext(Dispatchers.IO) {
+                    text.preload()
+                    lines(fresh)
+                }
+                if (gen != generation) return@launch
+                _state.value = _state.value.copy(quests = rows)
             }
         }
     }
@@ -199,7 +213,12 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
             if (known) return@launch
             withContext(Dispatchers.IO) { text.fetch(templateId) }
             if (gen != generation) return@launch
-            _state.value = _state.value.copy(quests = lines(source))
+            val rows = withContext(Dispatchers.IO) {
+                text.preload()
+                lines(source)
+            }
+            if (gen != generation) return@launch
+            _state.value = _state.value.copy(quests = rows)
         }
     }
 
@@ -211,12 +230,20 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
             speak("That quest is not in your profile. Refresh your quests.")
             return
         }
-        val words = text.cached(templateId)
-        val description = words?.description.orEmpty().ifBlank {
-            "No description came from Epic for this quest."
+        val gen = generation
+        viewModelScope.launch {
+            // The saved quest words are read off the UI thread.
+            val words = withContext(Dispatchers.IO) {
+                text.preload()
+                text.cached(templateId)
+            }
+            if (gen != generation) return@launch
+            val description = words?.description.orEmpty().ifBlank {
+                "No description came from Epic for this quest."
+            }
+            val expiry = quest?.expiry.orEmpty().ifBlank { row?.expiry.orEmpty() }
+            speak(if (expiry.isBlank()) description else "$description Expires $expiry.")
         }
-        val expiry = quest?.expiry.orEmpty().ifBlank { row?.expiry.orEmpty() }
-        speak(if (expiry.isBlank()) description else "$description Expires $expiry.")
     }
 
     /**
