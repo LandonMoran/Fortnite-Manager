@@ -81,7 +81,11 @@ class CloudHttpResponse(
 open class CloudRequestException(message: String) : Exception(message)
 
 /** A connect, send or receive failure. The text cannot match requests' text exactly. */
-class CloudConnectionError(message: String) : CloudRequestException(message)
+class CloudConnectionError(
+    message: String,
+    /** True for a connect, read or closed-socket failure that one later try can mend. */
+    val transient: Boolean = true,
+) : CloudRequestException(message)
 
 /** `requests.exceptions.HTTPError` from `raise_for_status`. */
 class CloudHttpStatusException(val response: CloudHttpResponse) : CloudRequestException(
@@ -182,9 +186,9 @@ class CloudHttpClient(
         val uri = try {
             URI(url)
         } catch (exc: Exception) {
-            throw CloudConnectionError("Invalid URL $url: $exc")
+            throw CloudConnectionError("Invalid URL $url: $exc", transient = false)
         }
-        val host = uri.host ?: throw CloudConnectionError("Invalid URL $url: no host")
+        val host = uri.host ?: throw CloudConnectionError("Invalid URL $url: no host", transient = false)
         val https = uri.scheme.equals("https", ignoreCase = true)
         val port = effectivePort(uri)
         val target = buildString {
@@ -337,7 +341,10 @@ class CloudHttpClient(
             val status = parseStatus(statusLine)
             readHeaders(input)
             if (status !in 200..299) {
-                throw CloudConnectionError("The proxy refused the connection with HTTP $status.")
+                throw CloudConnectionError(
+                    "The proxy refused the connection with HTTP $status.",
+                    transient = false,
+                )
             }
             return maybeTls(raw, host, port, https)
         } catch (exc: Exception) {
@@ -369,10 +376,10 @@ class CloudHttpClient(
     private fun parseStatus(line: String): Int {
         val parts = line.trim().split(' ', limit = 3)
         if (parts.size < 2 || !parts[0].startsWith("HTTP/")) {
-            throw CloudConnectionError("Bad status line: $line")
+            throw CloudConnectionError("Bad status line: $line", transient = false)
         }
         return parts[1].toIntOrNull()
-            ?: throw CloudConnectionError("Bad status line: $line")
+            ?: throw CloudConnectionError("Bad status line: $line", transient = false)
     }
 
     private fun readLine(input: InputStream): String? {
@@ -390,7 +397,9 @@ class CloudHttpClient(
             }
             out.write(value)
             previous = value
-            if (out.size() > 64 * 1024) throw CloudConnectionError("Response line too long")
+            if (out.size() > 64 * 1024) {
+                throw CloudConnectionError("Response line too long", transient = false)
+            }
         }
         return String(out.toByteArray(), Charsets.ISO_8859_1)
     }
@@ -431,8 +440,8 @@ class CloudHttpClient(
         }?.second
         if (lengthText != null) {
             val length = lengthText.toLongOrNull()
-                ?: throw CloudConnectionError("Bad Content-Length: $lengthText")
-            if (length > limit.toLong()) throw CloudConnectionError(REPLY_TOO_LARGE)
+                ?: throw CloudConnectionError("Bad Content-Length: $lengthText", transient = false)
+            if (length > limit.toLong()) throw CloudConnectionError(REPLY_TOO_LARGE, transient = false)
             return readExactly(input, length)
         }
         return readLimited(input, limit)
@@ -445,7 +454,7 @@ class CloudHttpClient(
             val read = input.read(buffer)
             if (read == -1) break
             if (out.size().toLong() + read > limit.toLong()) {
-                throw CloudConnectionError(REPLY_TOO_LARGE)
+                throw CloudConnectionError(REPLY_TOO_LARGE, transient = false)
             }
             out.write(buffer, 0, read)
         }
@@ -454,7 +463,7 @@ class CloudHttpClient(
 
     private fun readExactly(input: InputStream, length: Long): ByteArray {
         if (length == 0L) return ByteArray(0)
-        if (length > Int.MAX_VALUE) throw CloudConnectionError(REPLY_TOO_LARGE)
+        if (length > Int.MAX_VALUE) throw CloudConnectionError(REPLY_TOO_LARGE, transient = false)
         val buffer = ByteArray(length.toInt())
         var offset = 0
         while (offset < buffer.size) {
@@ -473,7 +482,7 @@ class CloudHttpClient(
             val sizeLine = readLine(input) ?: throw CloudConnectionError("Closed in a chunk")
             val sizeText = sizeLine.substringBefore(';').trim()
             val size = sizeText.toLongOrNull(16)
-                ?: throw CloudConnectionError("Bad chunk size: $sizeLine")
+                ?: throw CloudConnectionError("Bad chunk size: $sizeLine", transient = false)
             if (size == 0L) {
                 while (true) {
                     val trailer = readLine(input) ?: break
@@ -482,7 +491,7 @@ class CloudHttpClient(
                 return out.toByteArray()
             }
             if (out.size().toLong() + size > limit.toLong()) {
-                throw CloudConnectionError(REPLY_TOO_LARGE)
+                throw CloudConnectionError(REPLY_TOO_LARGE, transient = false)
             }
             out.write(readExactly(input, size))
             readLine(input)
