@@ -136,7 +136,7 @@ fun LoginScreen(
                         contentDescription = if (savedSignInChecking) {
                             "Checking your saved sign-in."
                         } else {
-                            "Try the saved sign-in check again."
+                            "Try the saved Epic sign-in check again."
                         }
                     }
             ) {
