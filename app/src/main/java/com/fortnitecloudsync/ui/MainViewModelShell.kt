@@ -235,14 +235,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 )
                 // A solo target has no fill, so the state line does not speak one.
                 if (!pending.hasFillStep) now = now.copy(fill = null)
-                // A team change always carries Fill. His answer wins, then the live
-                // party, then the value he chose to save. Without one, nothing is
-                // sent: a party PATCH with no fill would reset the setting.
-                val chosenFill = if (pending.hasFillStep) {
-                    FillForChange.of(pending.fill, _state.value.partyFill, usual.fill)
-                } else {
-                    null
-                }
+                // A change always carries Fill, solo included. His answer wins, then
+                // the live party, then the value he chose to save. Without one, only
+                // a change with a fill step is refused: a party PATCH with no fill
+                // would reset the setting.
+                val chosenFill = FillForChange.of(pending.fill, _state.value.partyFill, usual.fill)
                 if (pending.hasFillStep) {
                     if (chosenFill == null) {
                         speak(FillForChange.MISSING)
