@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.72] - 2026-12-15
+
+Crash and hang sweep: startup and saved data are safer after an update, and the next crash leaves a trace.
+
+- **No main-thread disk work.** Saved settings load in memory before the first screen and save on a background queue. Unchanged writes are skipped. Locker cache and tap work also moved off the main thread.
+- **Damaged settings recover.** A damaged saved file is restored from the last good copy, or reset to defaults, with one plain log line instead of crashing every launch until data is cleared.
+- **Update path hardened.** Old settings migrate with missing values kept, wrong-type token or key values read as absent, and a damaged backup line no longer throws away good data.
+- **Crash trace.** An uncaught error is saved locally with secrets removed and shown in the Log screen on the next launch. Nothing is uploaded.
+- **Safer start and lists.** The start guard does not loop, and duplicate list keys, row bounds and force unwraps were fixed across affected screens.
+
 ## [1.0.71] - 2026-12-15
 
 Party mode reads from the real live party, and Reload goes straight to the play types.
