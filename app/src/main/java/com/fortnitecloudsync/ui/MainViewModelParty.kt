@@ -530,7 +530,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         launchWithLoading {
             try {
                 val account = Session.accountId() ?: return@launchWithLoading
-                val invite = invitePermission ?: readInvitePermission(account)
+                // Always read the other permission fresh: a cached value may be stale.
+                val invite = readInvitePermission(account)
                 if (invite == null) {
                     speak(PartyPrivacy.INVITE_NOT_READ)
                     return@launchWithLoading
@@ -555,7 +556,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         launchWithLoading {
             try {
                 val account = Session.accountId() ?: return@launchWithLoading
-                val join = _state.value.joinability ?: readJoinability(account)
+                // Always read the other permission fresh: a cached value may be stale.
+                val join = readJoinability(account)
                 if (join == null) {
                     speak(PartyPrivacy.JOIN_NOT_READ)
                     return@launchWithLoading

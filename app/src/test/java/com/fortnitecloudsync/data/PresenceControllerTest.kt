@@ -48,6 +48,22 @@ class PresenceControllerTest {
     }
 
     @Test
+    fun clearing_the_presence_cache_drops_the_old_token() {
+        var made = 0
+        val cache = PresenceAuthCache {
+            made += 1
+            PresenceAuth(NoCallTransport())
+        }
+
+        val first = cache.of(accountOne, "epic-token")
+        cache.clear()
+        val afterClear = cache.of(accountOne, "epic-token")
+
+        assertEquals(2, made)
+        assertFalse(afterClear === first)
+    }
+
+    @Test
     fun another_account_gets_its_own_presence_token() {
         var made = 0
         val cache = PresenceAuthCache {

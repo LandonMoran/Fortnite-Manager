@@ -20,6 +20,7 @@ import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.PartyChanges
 import com.fortnitecloudsync.data.PartyPrivacy
 import com.fortnitecloudsync.data.PartyStatusLine
+import com.fortnitecloudsync.data.PresenceController
 import com.fortnitecloudsync.data.ResultDetail
 import com.fortnitecloudsync.data.DataStoreAppSettingsStore
 import com.fortnitecloudsync.data.Session
@@ -173,8 +174,9 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                 log("Epic answered in $seconds s")
 
                 result
-                    .onSuccess { message ->
-                        log(message)
+                    .onSuccess {
+                        // Never log Epic's raw message: it names the account id.
+                        log("Sign-in successful.")
                         // Every store and keystore read is blocking work. Keep it off the
                         // UI thread, so the sign-in screen stays responsive while it runs.
                         val details = withContext(Dispatchers.IO) {
@@ -321,6 +323,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         partyReadOnce = false
         partyChanges.reset()
         stopPartyWatch()
+        PresenceController.reset()
         val version = _state.value.appVersion
         _state.value = AppState(
             appVersion = version,
@@ -343,6 +346,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         // Nothing is kept running for a sign-in that is gone.
         LinkService.stop(getApplication())
         PartyLink.clear()
+        SessionLog.clear()
         SessionLog.add("Signed out.")
         log("Signed out. Not signed in yet.")
     }

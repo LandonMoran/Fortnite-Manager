@@ -364,7 +364,7 @@ private fun SettingsFilePicker(
             TopAppBar(
                 title = { Text("Choose a settings file") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, enabled = !state.isLoading) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back"
@@ -427,6 +427,7 @@ private fun SettingsFilePicker(
                     itemsIndexed(rows, key = { index, row -> "file-$index-" + row.name }) { _, row ->
                         Surface(
                             onClick = { onPickFile(row.name) },
+                            enabled = !state.isLoading,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()

@@ -5,6 +5,7 @@ import com.fortnitecloudsync.data.ShopPart
 import com.fortnitecloudsync.data.ShopUiState
 import com.fortnitecloudsync.data.ShopView
 import com.fortnitecloudsync.data.ShopWording
+import com.fortnitecloudsync.data.afterCatalogFailure
 import com.fortnitecloudsync.shop.ShopOffer
 import com.fortnitecloudsync.shop.ShopPrice
 import org.junit.Assert.assertEquals
@@ -136,6 +137,31 @@ class ShopTapTest {
         assertEquals("Item shop. ${ShopWording.READ_FAILED}", failed)
         assertFalse("a failed read is not 0 offers", failed.contains("0 offers"))
         assertFalse("a failed read is not 'not read yet'", failed.contains("Not read yet"))
+    }
+
+    @Test
+    fun a_failed_shop_refresh_clears_old_offers_and_the_open_offer() {
+        val stale = ShopUiState(
+            loaded = true,
+            daily = listOf(ShopLine("daily-1", "Peely", "1,200 V-Bucks", 1200, false)),
+            featured = listOf(ShopLine("featured-1", "Fishstick", "1,500 V-Bucks", 1500, false)),
+            lines = listOf(ShopLine("daily-1", "Peely", "1,200 V-Bucks", 1200, false)),
+            openOfferId = "daily-1",
+            openName = "Peely",
+            openPrice = 1200,
+            openPriceText = "1,200 V-Bucks",
+            askingBuy = true
+        )
+
+        val cleared = stale.afterCatalogFailure()
+
+        assertTrue(cleared.daily.isEmpty())
+        assertTrue(cleared.featured.isEmpty())
+        assertTrue(cleared.lines.isEmpty())
+        assertNull(cleared.openOfferId)
+        assertFalse(cleared.loaded)
+        assertTrue(cleared.loadFailed)
+        assertFalse(cleared.askingBuy)
     }
 
     @Test

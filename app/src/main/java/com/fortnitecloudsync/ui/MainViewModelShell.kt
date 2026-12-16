@@ -256,11 +256,10 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     }
                     now = now.copy(fill = chosenFill)
                 }
-                // A privacy write carries the invite permission. It is never
-                // guessed: when the app has not read it, one read is made first,
-                // and an unknown value sends nothing.
+                // A privacy write always carries a fresh invite permission: the
+                // cached value may be stale, and an unknown value sends nothing.
                 val invite = if (privacy != null) {
-                    invitePermission ?: readInvitePermission(account.orEmpty())
+                    readInvitePermission(account.orEmpty())
                 } else {
                     null
                 }

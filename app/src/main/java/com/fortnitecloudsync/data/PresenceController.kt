@@ -96,6 +96,13 @@ internal class PresenceAuthCache(private val make: () -> PresenceAuth) {
         key = wanted
         return fresh
     }
+
+    /** Sign-out or account change: forget the token and its key. */
+    @Synchronized
+    fun clear() {
+        key = null
+        auth = null
+    }
 }
 
 /**
@@ -170,6 +177,7 @@ object PresenceController {
     private val lastChangeAt = AtomicLong(0L)
     private val countdownIds = AtomicLong(0L)
     private val countdown = CountdownSpeech()
+    private val generation = AtomicLong(0L)
 
     @Volatile
     private var polling = false
@@ -201,6 +209,16 @@ object PresenceController {
         // The stopped loop's token is dead, even if the loop is mid-sleep, so a
         // start right after this one can never leave two loops reading.
         gate.stop()
+    }
+
+    /** Sign-out or account change: stop polling and forget every read and countdown. */
+    fun reset() {
+        generation.incrementAndGet()
+        stopPolling()
+        lastChangeAt.set(0L)
+        countdown.reset()
+        authCache.clear()
+        _state.value = PresenceUiState()
     }
 
     /** One read now, for the Refresh control. It says so while it runs. */
@@ -251,8 +269,10 @@ object PresenceController {
     }
 
     private fun readNow() {
+        val gen = generation.get()
         val account = Session.accountId()
         val epic = Session.epicToken()
+        fun current(): Boolean = generation.get() == gen && Session.accountId() == account
         if (account.isNullOrBlank() || epic.isNullOrBlank()) {
             _state.value = _state.value.copy(
                 busy = false,
@@ -278,6 +298,7 @@ object PresenceController {
                 repairPresenceToken = { presenceAuth.repair(epic) }
             )
             val result = reader.read()
+            if (!current()) return
             val now = EpicTime.nowMillis()
             // No record at all is a failed read. That is said as a failure, never
             // as `Not in a match`: a match was not read at all. The note is a log
@@ -346,6 +367,7 @@ object PresenceController {
         } catch (e: Exception) {
             // No number, and no guess. The reason is Epic's own when it gave one.
             StatusLog.detail("presence check failed: " + (e.message ?: e.javaClass.simpleName))
+            if (!current()) return
             _state.value = _state.value.copy(
                 busy = false,
                 checked = true,

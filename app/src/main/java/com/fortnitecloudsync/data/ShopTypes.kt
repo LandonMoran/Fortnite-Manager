@@ -110,6 +110,23 @@ fun ShopUiState.afterHistoryFailure(): ShopUiState = copy(
     refunding = null
 )
 
+/** The state after a failed catalog read: every old offer and open entry are gone. */
+fun ShopUiState.afterCatalogFailure(): ShopUiState = copy(
+    loaded = false,
+    busy = false,
+    loadFailed = true,
+    daily = emptyList(),
+    featured = emptyList(),
+    lines = emptyList(),
+    openOfferId = null,
+    openName = "",
+    openPrice = null,
+    openPriceText = "",
+    openOwned = false,
+    openItemKinds = emptyList(),
+    askingBuy = false
+)
+
 /** Every shop action the screen can take. The screen only draws and calls these. */
 data class ShopActions(
     val load: () -> Unit = {},

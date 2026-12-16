@@ -80,6 +80,13 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     val state: StateFlow<PartyExtrasState> = _state.asStateFlow()
 
     private val transport = UrlConnectionTransport()
+    private var generation = 0L
+
+    /** Sign-out or account change: forget the last account's friends and requests. */
+    fun reset() {
+        generation += 1
+        _state.value = PartyExtrasState()
+    }
 
     private fun speak(sentence: String) {
         _state.value = _state.value.copy(notice = sentence)
@@ -147,6 +154,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     /** Read the friend requests from the route that lists them. */
     fun loadRequests() {
         if (_state.value.busy) return
+        val gen = generation
         _state.value = _state.value.copy(busy = true, notice = "")
         viewModelScope.launch {
             var result = withContext(Dispatchers.IO) {
@@ -154,13 +162,14 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                     Friends(transport, { Session.epicToken() }, accountId()).requests()
                 }
             }
-            if (result.isFailure && (result.exceptionOrNull() as? PartyException)?.status == 401) {
+            if (result.isFailure && (result.exceptionOrNull() as? PartyException)?.status in setOf(401, 403)) {
                 result = withContext(Dispatchers.IO) {
                     runCatching {
                         Friends(transport, { Session.freshEpicToken() }, accountId()).requests()
                     }
                 }
             }
+            if (gen != generation) return@launch
             _state.value = _state.value.copy(busy = false, requestsRead = true)
             result.onSuccess { requests ->
                 _state.value = _state.value.copy(requests = requests)
@@ -187,9 +196,10 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun respond(request: FriendRequest, accept: Boolean) {
         if (_state.value.busy) return
+        val gen = generation
         _state.value = _state.value.copy(busy = true, notice = "")
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
+            var result = withContext(Dispatchers.IO) {
                 runCatching {
                     val operation =
                         if (accept) "accepting the friend request" else "declining the friend request"
@@ -204,6 +214,24 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                     if (accept) friends.accept(request) else friends.decline(request)
                 }
             }
+            if (result.isFailure && (result.exceptionOrNull() as? PartyException)?.status in setOf(401, 403)) {
+                result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val operation =
+                            if (accept) "accepting the friend request" else "declining the friend request"
+                        val fresh = Session.freshEpicToken()
+                            ?: throw PartyException.fromMessage(
+                                operation,
+                                null,
+                                Session.lastFailureSentence()
+                                    ?: "Not signed in to Epic. Sign in to Epic first."
+                            )
+                        val friends = Friends(transport, { fresh }, accountId())
+                        if (accept) friends.accept(request) else friends.decline(request)
+                    }
+                }
+            }
+            if (gen != generation) return@launch
             _state.value = _state.value.copy(busy = false)
             result.onSuccess {
                 _state.value = _state.value.copy(
@@ -221,7 +249,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 if (list == null) {
                     list = withContext(Dispatchers.IO) { readList { Session.freshEpicToken() } }
                 }
-                if (list != null) {
+                if (list != null && gen == generation) {
                     _state.value = _state.value.copy(
                         failed = false,
                         loaded = true,
@@ -263,17 +291,25 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     /** Read the whole list once, when the window opens. */
     fun openList() {
         if (_state.value.busy) return
+        val gen = generation
         _state.value = _state.value.copy(busy = true, notice = "")
         viewModelScope.launch {
             var list = withContext(Dispatchers.IO) { readList { Session.epicToken() } }
             if (list == null) {
                 list = withContext(Dispatchers.IO) { readList { Session.freshEpicToken() } }
             }
+            if (gen != generation) return@launch
             if (list == null) {
-                // A failed read is not an empty list. The list he last saw stays on
-                // the window, and the window says the read failed, because he is
-                // blind and this sentence is what he hears.
-                _state.value = _state.value.copy(busy = false, searched = true, failed = true)
+                // A failed read is never an empty list or the last account's list:
+                // nothing can be tapped, and the window says the read failed.
+                _state.value = _state.value.copy(
+                    busy = false,
+                    searched = true,
+                    failed = true,
+                    loaded = false,
+                    all = emptyList(),
+                    found = emptyList()
+                )
                 speak(Friends.READ_FAILED)
                 return@launch
             }

@@ -77,6 +77,9 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
         com.fortnitecloud.settings.SettingsLog.sink = { line -> log(line) }
     }
 
+    /** Bumped when a file pick starts, closes, or is replaced, so stale loads are dropped. */
+    private var settingsPickRequest = 0
+
     // Fortnite's own settings, edited outside the game -----------------------------------------
 
     /** List the account's settings files and let him pick one. Nothing is opened yet. */
@@ -158,7 +161,10 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
      * can pick another. The save writes back to the file opened here.
      */
     fun chooseSettingsFile(fileName: String) {
+        settingsPickRequest += 1
+        val request = settingsPickRequest
         launchWithLoading {
+            if (request != settingsPickRequest) return@launchWithLoading
             if (!isSettingsFileName(fileName)) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.ONLY_THIS_FILE)
                 return@launchWithLoading
@@ -171,6 +177,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             }
             log("Downloading ${file.uniqueFilename} to edit.")
             val download = cloudRepository.downloadFile(file.uniqueFilename)
+            if (request != settingsPickRequest) return@launchWithLoading
             val bytes = download.getOrNull()
             if (bytes == null) {
                 speak(
@@ -184,6 +191,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             val result = try {
                 withContext(Dispatchers.IO) { AppBackend.openFortniteSettings(bytes) }
             } catch (e: Exception) {
+                if (request != settingsPickRequest) return@launchWithLoading
                 speak(
                     "${file.uniqueFilename} was not opened. " +
                         com.fortnitecloudsync.data.SettingsEditorWords.OPEN_FAILED
@@ -191,6 +199,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 log("The settings editor could not open the file: ${e.message ?: "unknown error"}")
                 return@launchWithLoading
             }
+            if (request != settingsPickRequest) return@launchWithLoading
             if (!result.ok) {
                 // A bad header or an unknown version stops here. A partial file is
                 // never written back over a good one.
@@ -338,6 +347,8 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     fun closeSettingsEditor(afterSave: Boolean = false) {
         // Back must not close the editor while a save is still running.
         if (!afterSave && _state.value.settingsLoaded && _state.value.isLoading) return
+        // A file download in flight belongs to the closed editor and must not open later.
+        settingsPickRequest += 1
         // Changes that were never saved must be named, unless this close follows a
         // proved save: then there is nothing to warn him about.
         if (!afterSave && _state.value.settingsLoaded && _state.value.settingsChanges.isNotEmpty()) {
