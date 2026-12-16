@@ -292,7 +292,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                             .set(joinability, invite ?: InvitePermission.ANY_MEMBER)
                     },
                     readBack = {
-                        readBackNow(modeName, target.code, team.key, pending.fill, privacy)
+                        readBackNow(modeName, target.code, team.key, pending.fill, privacy) {
+                            gen != sessionGeneration
+                        }
                     }
                 )
                 val outcome = withContext(Dispatchers.IO) {
@@ -304,7 +306,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                             fill = chosenFill,
                             privacy = privacy
                         ),
-                        now
+                        now,
+                        abort = { gen != sessionGeneration }
                     )
                 }
                 if (gen != sessionGeneration) return@launchWithLoading
@@ -341,14 +344,17 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         modeCode: String?,
         teamKey: String,
         fill: Fill?,
-        privacy: Joinability?
+        privacy: Joinability?,
+        aborted: () -> Boolean = { false }
     ): PartyNow? {
         // Runs on the worker thread inside ModeChange.run, so the token read here
         // is off the UI thread.
+        if (aborted()) return null
         val account = Session.accountId() ?: return null
         val token = Session.launchToken() ?: return null
         var last: PartyNow? = null
         repeat(4) { attempt ->
+            if (aborted()) return null
             val state = runCatching {
                 LegacyPartyRead(
                     transport = UrlConnectionTransport(),
@@ -358,19 +364,33 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     renewToken = { Session.freshEpicToken() }
                 ).state()
             }.getOrNull() ?: return@repeat
+            if (aborted()) return null
             partyState = state
             val privacyState = runCatching {
                 PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()
             }.getOrNull()
+            if (aborted()) return null
             val rawNow = PartyNowReader.of(state, usual, account, privacyState?.joinability)
             val partyCode = state.party?.let { PartyStatusLine.playlistCode(it, account) }
             val codeMatches = !modeCode.isNullOrBlank() &&
                 partyCode?.equals(modeCode, ignoreCase = true) == true
-            val now = if (codeMatches && !rawNow.modeName.equals(modeName, ignoreCase = true)) {
-                rawNow.copy(modeName = modeName)
-            } else {
-                rawNow
-            }
+            // A non-family code has no team-size suffix, so the party size is not
+            // the team size: accept the team key that was requested when the code matches.
+            val acceptRequestedTeam = codeMatches && PartyStatusLine.teamFromCode(partyCode) == null
+            val now = rawNow.copy(
+                modeName = if (codeMatches && !rawNow.modeName.equals(modeName, ignoreCase = true)) {
+                    modeName
+                } else {
+                    rawNow.modeName
+                },
+                teamKey = if (acceptRequestedTeam) teamKey else rawNow.teamKey,
+                teamWord = if (acceptRequestedTeam) {
+                    TeamSize.byKey(teamKey)?.let { BattleRoyale.teamWord(it) } ?: rawNow.teamWord
+                } else {
+                    rawNow.teamWord
+                },
+                teamFromPartySize = if (acceptRequestedTeam) false else rawNow.teamFromPartySize
+            )
             last = now
             val backTeam = now.teamKey
                 ?: PartyStatusLine.teamFromCode(now.teamWord)
@@ -383,9 +403,12 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 (fill == null || now.fill == fill) &&
                 (privacy == null || now.joinability == privacy)
             if (matches) return now
-            if (attempt < 3) Thread.sleep(900)
+            if (attempt < 3) {
+                Thread.sleep(900)
+                if (aborted()) return null
+            }
         }
-        return last
+        return if (aborted()) null else last
     }
 
     /** A short buzz, so he feels that the switch worked. */
@@ -578,7 +601,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 if (!report.ok) return@launchWithLoading
                 // The proof is the party record, not the reply: the code has to be
                 // the one the party carries now.
-                val held = withContext(Dispatchers.IO) { readPartyCodeNow(account, chosen.code) }
+                val held = withContext(Dispatchers.IO) {
+                    readPartyCodeNow(account, chosen.code) { gen != sessionGeneration }
+                }
                 if (gen != sessionGeneration) return@launchWithLoading
                 when {
                     held == null -> speak(BattleRoyale.NOT_READ)
@@ -610,7 +635,12 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
      * the reads continue until the sent code is held. Null means no read answered
      * a party at all, which is said as not read.
      */
-    private fun readPartyCodeNow(account: String?, expected: String): String? {
+    private fun readPartyCodeNow(
+        account: String?,
+        expected: String,
+        aborted: () -> Boolean = { false }
+    ): String? {
+        if (aborted()) return null
         val token = Session.launchToken() ?: return null
         val reader = LegacyPartyRead(
             transport = UrlConnectionTransport(),
@@ -621,8 +651,10 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         )
         var last: String? = null
         repeat(4) { attempt ->
+            if (aborted()) return null
             val state = runCatching { reader.state() }.getOrNull()
             if (state != null) {
+                if (aborted()) return null
                 partyState = state
                 val code = state.party?.let {
                     PartyStatusLine.playlistCode(it, account.orEmpty())
@@ -630,9 +662,12 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 last = code
                 if (code != null && code.equals(expected, ignoreCase = true)) return code
             }
-            if (attempt < 3) Thread.sleep(900)
+            if (attempt < 3) {
+                Thread.sleep(900)
+                if (aborted()) return null
+            }
         }
-        return last
+        return if (aborted()) null else last
     }
 
     /** Says which kind of target it is, then starts that target's own steps. */

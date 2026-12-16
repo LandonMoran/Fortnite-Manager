@@ -31,8 +31,8 @@ object PartyNowReader {
         val fill = party?.let { PartyStatusLine.fillSetting(it, accountId) }
         // The team size comes from the code when the code names one, then from
         // the party size. An unknown mode name never drops the team size.
-        val key = PartyStatusLine.teamFromCode(code)
-            ?: named?.second
+        val codeKey = PartyStatusLine.teamFromCode(code) ?: named?.second
+        val key = codeKey
             ?: party?.memberIds?.size?.takeIf { it > 0 }
                 ?.let { PartyStatusLine.teamFromSize(it) }
             ?: party?.let { PartyStatusLine.partySize(it) }
@@ -47,7 +47,8 @@ object PartyNowReader {
                 null -> null
             },
             joinability = joinability,
-            teamKey = key
+            teamKey = key,
+            teamFromPartySize = codeKey == null && key != null
         )
     }
 }

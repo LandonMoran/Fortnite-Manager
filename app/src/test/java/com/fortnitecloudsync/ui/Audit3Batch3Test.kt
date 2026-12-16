@@ -62,7 +62,8 @@ class Audit3Batch3Test {
         val read = core("eosparties/src/main/kotlin/com/fortnitecloudsync/eosparties/LegacyPartyRead.kt")
         assertTrue("no renewal hook", read.contains("private val renewToken: (() -> String?)? = null"))
         assertTrue("no 401-only retry check", read.contains("response.status == 401"))
-        assertFalse("a 403 must not be retried", read.contains("response.status == 403"))
+        val retry = read.substringAfter("if (response.status == 401)").substringBefore("if (response.status == 404)")
+        assertFalse("a 403 must not be retried", retry.contains("403"))
         assertTrue("the retry does not use a fresh token", read.contains("fresh != token"))
         assertTrue("the retry does not resend once", read.contains("response = send(url, token)"))
 

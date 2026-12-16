@@ -244,6 +244,15 @@ object PresenceController {
             val account = Session.accountId()
             val epic = Session.epicToken()
             if (account.isNullOrBlank() || epic.isNullOrBlank()) {
+                // Show the failure sentence instead of an old match count while
+                // polling waits for a sign-in.
+                if (reading.compareAndSet(false, true)) {
+                    try {
+                        readNow()
+                    } finally {
+                        reading.set(false)
+                    }
+                }
                 sleep(NO_SESSION_MS)
                 continue
             }
