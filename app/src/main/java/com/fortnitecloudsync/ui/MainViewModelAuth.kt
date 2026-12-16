@@ -80,6 +80,14 @@ private const val EXCHANGE_LIMIT_MS = 30_000L
 /** How the token request ended: its result, and the steps it reported before it ended. */
 internal data class ExchangeAnswer(val result: Result<String>?, val steps: List<String>)
 
+/** The sign-in result the success path writes into the screen state. */
+private data class SignInDetails(
+    val line: String,
+    val label: String,
+    val keyLine: String?,
+    val accountId: String
+)
+
 /** Epic sign-in: the code, the token request and its hard time limit. */
 abstract class MainViewModelAuth(application: Application) : MainViewModelFortniteSettings(application) {
 
@@ -142,7 +150,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                     log(message)
                     // Every store and keystore read is blocking work. Keep it off the
                     // UI thread, so the sign-in screen stays responsive while it runs.
-                    val (signInLine, label, keyLine) = withContext(Dispatchers.IO) {
+                    val details = withContext(Dispatchers.IO) {
                         // The token is saved. Say which state the store is really in, so
                         // the Settings line never claims more than the store holds.
                         val line = when {
@@ -152,11 +160,20 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                             Session.hasDeviceKey() -> SignInWords.SIGNED_IN_NO_ASK
                             else -> SignInWords.SIGNED_IN
                         }
-                        Triple(line, accountLabel(), Session.takeDeviceKeySentence())
+                        SignInDetails(
+                            line = line,
+                            label = accountLabel(),
+                            keyLine = Session.takeDeviceKeySentence(),
+                            accountId = Session.accountId().orEmpty()
+                        )
                     }
+                    val signInLine = details.line
+                    val label = details.label
+                    val keyLine = details.keyLine
                     log("Sign-in state: $signInLine")
                     _state.value = _state.value.copy(
                         isAuthenticated = true,
+                        accountId = details.accountId,
                         accountLabel = label,
                         signInLine = signInLine
                     )
@@ -243,6 +260,17 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         // Reset the UI first so the user always lands back on the login screen —
         // the transition must never depend on the backend call below.
         closeSettingsEditor()
+        // The last account's party, invite and chat objects must not survive
+        // a sign-out. The next sign-in builds fresh ones for its account.
+        partyState = PartyState.NONE
+        invitePermission = null
+        lastMembers = emptyMap()
+        chatApi = null
+        chatKeys = null
+        chat = null
+        partyReadOnce = false
+        partyChanges.reset()
+        stopPartyWatch()
         val version = _state.value.appVersion
         _state.value = AppState(
             appVersion = version,
