@@ -75,15 +75,18 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
 
     internal class ChatTools(val chat: EpicChat, val api: ChatApi, val keys: ChatKey)
 
-    internal fun chatTools(): ChatTools? {
-        val account = Session.accountId() ?: return null
-        val api = chatApi ?: ChatApi(UrlConnectionTransport(), { Session.partyToken() })
-            .also { chatApi = it }
+    internal fun chatTools(account: String): ChatTools {
+        val api = chatApi ?: ChatApi(
+            UrlConnectionTransport(),
+            { Session.partyToken() },
+            renewToken = { Session.renewPartyToken() }
+        ).also { chatApi = it }
         val keys = chatKeys ?: ChatKey(
             transport = UrlConnectionTransport(),
             epicAccessToken = { Session.epicToken() },
             accountId = account,
-            store = chatStore
+            store = chatStore,
+            renewToken = { Session.freshEpicToken() }
         ).also { chatKeys = it }
         val chat = chat ?: EpicChat(api, keys, account).also { this.chat = it }
         return ChatTools(chat, api, keys)
@@ -122,8 +125,6 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
     }
 
     internal fun openChat(target: ChatTarget, partyChat: Boolean, clearDraft: Boolean = true) {
-        val tools = chatTools() ?: return
-        val self = Session.accountId().orEmpty()
         _state.value = _state.value.copy(
             chatTarget = target,
             chatTitle = target.title,
@@ -139,6 +140,9 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
+                    val self = Session.accountId()
+                        ?: throw ChatException(null, "You are not signed in, so I cannot read your messages.")
+                    val tools = chatTools(self)
                     // A friend he has never messaged has no conversation yet, and
                     // that is not a failure: the chat opens empty and the first
                     // message goes on the whisper route. The `null` answer is kept
@@ -148,7 +152,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                     if (id == null) {
                         // No conversation yet: a first whisper starts it when he sends.
                         // No record was read, so the unread count stays unknown.
-                        return@runCatching Triple("", emptyList<ChatMessage>(), null)
+                        return@runCatching Triple("", emptyList<ChatMessage>(), null) to self
                     }
                     val type = if (partyChat) "party" else "dm"
                     val messages = tools.chat.messages(id, type)
@@ -158,11 +162,12 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                         tools.chat.conversations()
                             .firstOrNull { it.id == id }?.unread
                     }.getOrNull()
-                    Triple(id, messages, unread)
+                    Triple(id, messages, unread) to self
                 }
             }
             if (_state.value.chatTarget != target) return@launch
-            loaded.onSuccess { (id, messages, unread) ->
+            loaded.onSuccess { (payload, self) ->
+                val (id, messages, unread) = payload
                 _state.value = _state.value.copy(
                     chatTarget = target.copy(conversationId = id.ifBlank { target.conversationId }),
                     chatMessages = chatLines(messages, self),
@@ -215,9 +220,10 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
         val target = state.chatTarget
         val draft = state.chatText
         val text = draft.trim()
-        val self = Session.accountId().orEmpty()
+        // The party account id is already in state, so no Keystore read is needed here.
+        val selfHint = state.selfAccountId
         val partyRecipients = state.partyMembers.map { it.accountId }
-            .filterNot { self.isNotBlank() && it == self }
+            .filterNot { selfHint.isNotBlank() && it == selfHint }
         // A message with nowhere to go is never sent, so "Message sent." is never
         // said for it. The screen says what stopped it instead.
         val refusal = chatSendRefusal(
@@ -238,14 +244,13 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             speak("Wait for the chat messages to load.")
             return
         }
-        val tools = chatTools() ?: run {
-            speak("You are not signed in, so the message was not sent.")
-            return
-        }
         _state.value = _state.value.copy(chatBusy = true)
         viewModelScope.launch {
             val sent = withContext(Dispatchers.IO) {
                 runCatching {
+                    val self = Session.accountId()
+                        ?: throw ChatException(null, "You are not signed in, so the message was not sent.")
+                    val tools = chatTools(self)
                     val friendId = target.friendId
                     if (friendId == null) {
                         val id = target.conversationId ?: _state.value.chatConversationId

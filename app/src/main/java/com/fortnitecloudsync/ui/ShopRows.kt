@@ -174,7 +174,11 @@ internal fun LazyListScope.purchasesSection(state: ShopUiState, actions: ShopAct
     itemsIndexed(state.purchases, key = { index, purchase ->
         "purchase-$index-" + purchase.purchaseId
     }) { _, purchase ->
-        PurchaseRow(purchase, actions)
+        PurchaseRow(
+            purchase,
+            actions,
+            refundEnabled = !state.buying && !state.refundingBusy
+        )
     }
 }
 
@@ -183,7 +187,11 @@ internal fun purchaseSentence(purchase: ShopPurchaseLine): String =
     "${purchase.name}. ${purchase.day}. ${purchase.totalText}."
 
 @Composable
-internal fun PurchaseRow(purchase: ShopPurchaseLine, actions: ShopActions) {
+internal fun PurchaseRow(
+    purchase: ShopPurchaseLine,
+    actions: ShopActions,
+    refundEnabled: Boolean = true
+) {
     val spoken = purchaseSentence(purchase)
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -201,6 +209,7 @@ internal fun PurchaseRow(purchase: ShopPurchaseLine, actions: ShopActions) {
             Spacer(Modifier.size(8.dp))
             OutlinedButton(
                 onClick = { actions.askRefund(purchase.purchaseId) },
+                enabled = refundEnabled,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .semantics {
@@ -237,6 +246,7 @@ internal fun BuyConfirmDialog(state: ShopUiState, actions: ShopActions) {
         confirmButton = {
             Button(
                 onClick = actions.confirmBuy,
+                enabled = !state.buying,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .semantics {
@@ -247,6 +257,7 @@ internal fun BuyConfirmDialog(state: ShopUiState, actions: ShopActions) {
         dismissButton = {
             TextButton(
                 onClick = actions.cancelBuy,
+                enabled = !state.buying,
                 modifier = Modifier.semantics { contentDescription = "Keep browsing. $question" }
             ) { Text("Keep browsing") }
         }
@@ -255,7 +266,11 @@ internal fun BuyConfirmDialog(state: ShopUiState, actions: ShopActions) {
 
 /** The one question a refund asks. */
 @Composable
-internal fun RefundDialog(purchase: ShopPurchaseLine, actions: ShopActions) {
+internal fun RefundDialog(
+    purchase: ShopPurchaseLine,
+    actions: ShopActions,
+    enabled: Boolean = true
+) {
     val question = refundQuestion(purchase.name, purchase.totalText)
     AlertDialog(
         onDismissRequest = actions.cancelRefund,
@@ -278,6 +293,7 @@ internal fun RefundDialog(purchase: ShopPurchaseLine, actions: ShopActions) {
         confirmButton = {
             Button(
                 onClick = actions.confirmRefund,
+                enabled = enabled,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .semantics { contentDescription = "Refund ${purchase.name}. $question" }
@@ -286,6 +302,7 @@ internal fun RefundDialog(purchase: ShopPurchaseLine, actions: ShopActions) {
         dismissButton = {
             TextButton(
                 onClick = actions.cancelRefund,
+                enabled = enabled,
                 modifier = Modifier.semantics {
                     contentDescription = "Keep ${purchase.name}. $question"
                 }
