@@ -473,7 +473,8 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 val token = withContext(Dispatchers.IO) { epicToken(gen) }
                 if (gen != generation) return@launchTracked
                 if (token == null) return@launchTracked
-                val service = ShopService(ShopApi(transport, { token }, account))\极易                try {
+                val service = ShopService(ShopApi(transport, { token }, account))
+                try {
                     val result = withContext(Dispatchers.IO) { service.purchase(confirmed) }
                     if (gen != generation) return@launchTracked
                     // The new items are owned now. Nothing is equipped here.

@@ -366,7 +366,7 @@ data class CatalogRead(
     /** True when a page failed, so the list he sees may be short. */
     val failed: Boolean get() = failedStatus != null
 
-    /** One sentence to say, or empty when every page was read. */
+    /** The one sentence to say, or empty when every page was read. */
     val notice: String get() = when {
         stoppedEarly -> PARTIAL
         failedStatus != null -> PAGE_FAILED
