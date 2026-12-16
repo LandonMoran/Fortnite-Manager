@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.data
 
+import java.util.Locale
+
 /**
  * The mode names the live links read gave, used by the party line.
  *
@@ -40,16 +42,25 @@ object ModeNames {
     fun held(): Map<String, String> = LinkedHashMap(names)
 
     /** The mode name for one pair: Battle Royale, Reload or Blitz Royale and its play type. */
-    private fun modeName(pair: BattleRoyalePair): String = when (pair.game) {
-        BattleRoyale.GAME_BLITZ -> "Blitz Royale"
-        BattleRoyale.GAME_RELOAD -> "Reload"
-        else -> if (pair.mode == BattleRoyaleMode.ZERO_BUILD) "Zero Build" else BattleRoyale.NAME
-    }
+    private fun modeName(pair: BattleRoyalePair): String = BattleRoyale.modeName(pair.game, pair.mode)
 
-    /** The name the live links read gave [code], or null when no read named it. */
+    /**
+     * The name the live links read gave [code], or null when no read named it.
+     *
+     * A party record can spell a link code with different capital letters than
+     * the links reply did, so the lookup ignores case.
+     */
     @Synchronized
-    fun title(code: String?): String? =
-        names[code?.trim().orEmpty()]?.takeIf { it.isNotBlank() }
+    fun title(code: String?): String? {
+        val key = code?.trim().orEmpty()
+        if (key.isEmpty()) return null
+        names[key]?.takeIf { it.isNotBlank() }?.let { return it }
+        val lower = key.lowercase(Locale.US)
+        return names.entries
+            .firstOrNull { it.key.lowercase(Locale.US) == lower }
+            ?.value
+            ?.takeIf { it.isNotBlank() }
+    }
 
     /** Forget every name. Tests call this; the app never needs to. */
     @Synchronized

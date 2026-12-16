@@ -29,9 +29,18 @@ object PartyNowReader {
         val code = party?.let { PartyStatusLine.playlistCode(it, accountId) }
         val named = code?.let { PartyStatusLine.describe(it) }
         val fill = party?.let { PartyStatusLine.fillSetting(it, accountId) }
+        // The team size comes from the code when the code ends with one, then
+        // from the party size. A party that names no mode names no team either.
+        val team = if (named == null) {
+            ""
+        } else {
+            val key = PartyStatusLine.teamFromCode(code)
+                ?: PartyStatusLine.partySize(party)?.let { PartyStatusLine.teamFromSize(it) }
+            key?.let { TeamSize.byKey(it) }?.let { BattleRoyale.teamWord(it) }.orEmpty()
+        }
         return PartyNow(
             modeName = named?.first.orEmpty(),
-            teamWord = named?.second.orEmpty(),
+            teamWord = team,
             fill = when (fill) {
                 true -> Fill.ON
                 false -> Fill.OFF

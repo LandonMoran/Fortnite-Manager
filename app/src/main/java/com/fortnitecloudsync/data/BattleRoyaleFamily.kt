@@ -36,15 +36,19 @@ data class BattleRoyalePair internal constructor(
     val ranked: Boolean = false
 ) {
 
-    /** The name the party record gives this mode: `Battle Royale` or `Zero Build`. */
-    val modeName: String get() = BattleRoyale.modeName(mode)
+    /** The name the party record gives this mode: `Battle Royale`, `Zero Build`, `Reload` or `Blitz Royale`. */
+    val modeName: String get() = BattleRoyale.modeName(game, mode)
 
     /** The word on the row: `Solo`, `Duo`, `Trio`, `Squad` or `Six Stack`. */
     val label: String get() = BattleRoyale.teamWord(team)
 
-    /** Said for one team row: only what the row is, then what a tap does. */
+    /**
+     * Said for one team row: its game, live map, play type and team size, then
+     * what a tap does. The row names its own game and mode so one Solo row can
+     * never sound like another.
+     */
     val spoken: String
-        get() = "$label. Choose this to start it."
+        get() = (title.ifBlank { label }) + ". Choose this to start it."
 }
 
 /**
@@ -209,7 +213,10 @@ object BattleRoyale {
 
     /** The pair a tap on a team row sends, and the sentence when Ranked is missing. */
     fun pick(row: BattleRoyalePair): RankedPick {
-        val normal = forSwitch(row, false)
+        // Reload's live map moves with the clock. A row captured before a slot
+        // change is resolved again here, so the tap sends the map that is live now.
+        val live = if (row.game == GAME_RELOAD) pair(row.game, row.mode, row.team) ?: row else row
+        val normal = forSwitch(live, false)
         if (!RankedChoice.isOn(normal.game, normal.mode)) return RankedPick(normal)
         val twin = rankedTwin(normal)
             ?: return RankedPick(
@@ -256,6 +263,36 @@ object BattleRoyale {
         BattleRoyaleMode.BUILD -> NAME
         BattleRoyaleMode.ZERO_BUILD -> "Zero Build"
         null -> NAME
+    }
+
+    /** The game's own mode name: `Battle Royale`, `Zero Build`, `Reload` or `Blitz Royale`. */
+    fun modeName(game: String, mode: BattleRoyaleMode?): String = when (game) {
+        GAME_BLITZ -> "Blitz Royale"
+        GAME_RELOAD -> "Reload"
+        else -> modeName(mode)
+    }
+
+    /**
+     * The live code for a Reload code saved earlier, or null when [code] is not
+     * a Reload code. A saved Reload code carries its old map's name, so it is
+     * mapped to the row for the same play type, team size and Ranked state on
+     * the map that is live now.
+     */
+    fun currentReloadCode(code: String?): String? {
+        val trimmed = code?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val known = pairOf(trimmed)
+        if (known != null && known.game != GAME_RELOAD) return null
+        if (known == null && ModeNames.title(trimmed) != "Reload") return null
+        val mode = if (trimmed.contains(BrPlaylist.NO_BUILD, ignoreCase = true)) {
+            BattleRoyaleMode.ZERO_BUILD
+        } else {
+            BattleRoyaleMode.BUILD
+        }
+        val team = PartyStatusLine.teamFromCode(trimmed)?.let { TeamSize.byKey(it) } ?: return null
+        val row = pair(GAME_RELOAD, mode, team) ?: return null
+        val ranked = trimmed.contains(BrPlaylist.HABANERO, ignoreCase = true)
+        return if (ranked) rankedTwin(row)?.code ?: row.code else row.code
     }
 
     /** The singular word for one team size: `Solo`, `Duo`, `Trio`, `Squad`, `Six Stack`. */

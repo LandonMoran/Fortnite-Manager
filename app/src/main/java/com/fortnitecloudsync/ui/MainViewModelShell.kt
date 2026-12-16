@@ -195,7 +195,18 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     /** A shortcut, a search result or a yes: switch with no questions. */
     internal fun launchSwitch(code: String, name: String, teamKey: String?) {
         val team = TeamSize.byKey(teamKey ?: usual.teamKey) ?: TeamSize.SOLO
-        val target = ChangeTarget(name = name, kind = TargetKind.PLAYLIST, code = code)
+        // A Reload code saved in an earlier slot names its old map. Send the
+        // live map's code for the same play type, team size and Ranked state.
+        val liveReload = BattleRoyale.currentReloadCode(code)
+        val target = ChangeTarget(
+            name = if (liveReload != null) {
+                BattleRoyale.modeName(BattleRoyale.GAME_RELOAD, null)
+            } else {
+                name
+            },
+            kind = TargetKind.PLAYLIST,
+            code = liveReload ?: code
+        )
         runChange(PendingChange(target, team.key), privacy = null)
     }
 
@@ -501,15 +512,18 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             speak(ChangeGate.LOADING)
             return
         }
-        val pick = BattleRoyale.pick(pair)
-        val chosen = pick.pair
         launchWithLoading {
             try {
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
-                if (pick.sentence != null) {
+                val pick = BattleRoyale.pick(pair)
+                val chosen = if (pick.sentence != null) {
                     speak(pick.sentence)
                     // Let the sentence be read before the launch starts.
                     delay(1_200)
+                    // Resolve again after the wait, in case Reload's slot changed.
+                    BattleRoyale.pick(pair).pair
+                } else {
+                    pick.pair
                 }
                 val report = withContext(Dispatchers.IO) {
                     ModeSwitch(
@@ -522,7 +536,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 if (!report.ok) return@launchWithLoading
                 // The proof is the party record, not the reply: the code has to be
                 // the one the party carries now.
-                val held = withContext(Dispatchers.IO) { readPartyCodeNow(account) }
+                val held = withContext(Dispatchers.IO) { readPartyCodeNow(account, chosen.code) }
                 when {
                     held == null -> speak(BattleRoyale.NOT_READ)
                     held.equals(chosen.code, ignoreCase = true) -> {
@@ -549,10 +563,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
      * The playlist code the party record carries now, read up to four times.
      *
      * The game writes its own record a moment after the launch link reaches it, so
-     * a first read that names no code is not a failure. Null means no read answered
+     * a first read that still holds the old code, or no code, is not a failure:
+     * the reads continue until the sent code is held. Null means no read answered
      * a party at all, which is said as not read.
      */
-    private fun readPartyCodeNow(account: String?): String? {
+    private fun readPartyCodeNow(account: String?, expected: String): String? {
         val token = Session.launchToken() ?: return null
         val reader = LegacyPartyRead(
             transport = UrlConnectionTransport(),
@@ -562,13 +577,15 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         )
         var last: String? = null
         repeat(4) { attempt ->
-            val state = runCatching { reader.state() }.getOrNull() ?: return last
-            partyState = state
-            val code = state.party?.let {
-                PartyStatusLine.playlistCode(it, account.orEmpty())
+            val state = runCatching { reader.state() }.getOrNull()
+            if (state != null) {
+                partyState = state
+                val code = state.party?.let {
+                    PartyStatusLine.playlistCode(it, account.orEmpty())
+                }
+                last = code
+                if (code != null && code.equals(expected, ignoreCase = true)) return code
             }
-            last = code
-            if (code != null) return code
             if (attempt < 3) Thread.sleep(900)
         }
         return last
