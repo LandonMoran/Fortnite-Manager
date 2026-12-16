@@ -333,16 +333,19 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             rebuildItems()
             return
         }
+        // One item read at a time, so a double tap cannot start two reads.
+        if (_state.value.itemsBusy) return
+        _state.value = _state.value.copy(itemsBusy = true, itemsFailed = false)
+        speak(LockerWords.ITEMS_STARTED)
         launchTracked { gen ->
             val account = withContext(Dispatchers.IO) { access.accountId() }
             if (gen != generation) return@launchTracked
             if (account == null) {
                 // A press that ends with no word is a dead end. Say why it stopped.
+                _state.value = _state.value.copy(itemsBusy = false)
                 speak(LockerWords.NOT_SIGNED_IN)
                 return@launchTracked
             }
-            _state.value = _state.value.copy(itemsBusy = true, itemsFailed = false)
-            speak(LockerWords.ITEMS_STARTED)
             val bearer = withContext(Dispatchers.IO) { access.token() }
             if (gen != generation) return@launchTracked
             if (bearer == null) {
@@ -467,8 +470,11 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     /** One tap equips the item. A cosmetic is not destructive, so it asks nothing. */
     fun equip(templateId: String) {
         val kind = openKind() ?: return
+        if (_state.value.writeBusy) return
         val row = _state.value.row
+        _state.value = _state.value.copy(writeBusy = true)
         launchTracked { gen ->
+            try {
             val account = withContext(Dispatchers.IO) { access.accountId() }
             if (gen != generation) return@launchTracked
             if (account == null) return@launchTracked
@@ -504,6 +510,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                     e.message ?: e::class.java.simpleName
                 )
                 speak("Could not equip $name. Check your connection, then try again.")
+            }
+            } finally {
+                if (gen == generation) _state.value = _state.value.copy(writeBusy = false)
             }
         }
     }
@@ -558,10 +567,13 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     fun chooseStyle(channel: String, tag: String) {
         val kind = openKind() ?: return
         val templateId = _state.value.stylesFor ?: return
+        if (_state.value.writeBusy) return
         val row = _state.value.row
         val kept = lockerKeptVariants(group, kind, templateId, row, channel)
         val variants = kept + LockerVariant(channel, tag)
+        _state.value = _state.value.copy(writeBusy = true)
         launchTracked { gen ->
+            try {
             val account = withContext(Dispatchers.IO) { access.accountId() }
             if (gen != generation) return@launchTracked
             if (account == null) return@launchTracked
@@ -580,12 +592,24 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 group = updated
                 val slots = withContext(Dispatchers.IO) { slotLines() }
                 if (gen != generation) return@launchTracked
+                val record = profile?.itemFor(templateId)
+                val rebuiltStyles = withContext(Dispatchers.IO) {
+                    val updatedGroup = group
+                    lockerStyleChoices(record) { ch ->
+                        lockerCurrentStyle(updatedGroup, kind, templateId, row, ch)
+                    }
+                }
+                if (gen != generation) return@launchTracked
                 _state.value = _state.value.copy(
                     slots = slots,
                     openEquipped = equippedName(kind, row),
                     rows = lockerRowLabels(kind, group),
-                    styles = _state.value.styles.map { choice ->
-                        choice.copy(selected = choice.channel == channel && choice.tag == tag)
+                    styles = if (rebuiltStyles.isNotEmpty()) rebuiltStyles else {
+                        _state.value.styles.map { choice ->
+                            choice.copy(
+                                selected = choice.channel == channel && choice.tag == tag
+                            )
+                        }
                     }
                 )
                 writeCache(account)
@@ -601,6 +625,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 speak("Could not change the style of $name. Check your connection, then try again.")
             }
+            } finally {
+                if (gen == generation) _state.value = _state.value.copy(writeBusy = false)
+            }
         }
     }
 
@@ -615,8 +642,11 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             if (_state.value.presets.any { it.index == index }) speak(LockerWords.PRESET_FROM_CACHE)
             return
         }
+        if (_state.value.writeBusy) return
         val name = preset.shownNameAt(index)
+        _state.value = _state.value.copy(writeBusy = true)
         launchTracked { gen ->
+            try {
             val account = withContext(Dispatchers.IO) { access.accountId() }
             if (gen != generation) return@launchTracked
             if (account == null) return@launchTracked
@@ -655,6 +685,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                     e.message ?: e::class.java.simpleName
                 )
                 speak("Could not equip the preset $name. Check your connection, then try again.")
+            }
+            } finally {
+                if (gen == generation) _state.value = _state.value.copy(writeBusy = false)
             }
         }
     }
