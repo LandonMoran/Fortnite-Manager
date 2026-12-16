@@ -232,6 +232,7 @@ private fun LockerRoot(state: LockerUiState, actions: LockerActions) {
                     }
                     OutlinedButton(
                         onClick = { actions.usePreset(preset.index) },
+                        enabled = !state.writeBusy,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .semantics { contentDescription = "Equip the saved preset ${preset.name}" }
@@ -326,6 +327,7 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
             item {
                 Button(
                     onClick = actions.tryAgain,
+                    enabled = !state.itemsBusy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
@@ -370,13 +372,13 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
             state.items,
             key = { position, item -> "item-$position-" + item.templateId.lowercase(java.util.Locale.US) }
         ) { _, item ->
-            ItemRow(item, actions)
+            ItemRow(item, actions, state.writeBusy)
         }
     }
 }
 
 @Composable
-private fun ItemRow(item: LockerItemLine, actions: LockerActions) {
+private fun ItemRow(item: LockerItemLine, actions: LockerActions, writeBusy: Boolean = false) {
     val spoken = item.name + if (item.archived) ", archived" else ""
     Card(
         modifier = Modifier
@@ -408,6 +410,7 @@ private fun ItemRow(item: LockerItemLine, actions: LockerActions) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { actions.equip(item.templateId) },
+                    enabled = !writeBusy,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .semantics { contentDescription = equipSentence(item.name) }
@@ -415,6 +418,7 @@ private fun ItemRow(item: LockerItemLine, actions: LockerActions) {
                 if (item.hasStyles) {
                     OutlinedButton(
                         onClick = { actions.openStyles(item.templateId) },
+                        enabled = !writeBusy,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .semantics { contentDescription = "Change the style of ${item.name}" }
@@ -472,11 +476,19 @@ private fun StyleSection(state: LockerUiState, actions: LockerActions) {
                 .heightIn(min = 56.dp)
                 .semantics { contentDescription = label }
             if (style.selected) {
-                Button(onClick = { actions.chooseStyle(style.channel, style.tag) }, modifier = modifier) {
+                Button(
+                    onClick = { actions.chooseStyle(style.channel, style.tag) },
+                    enabled = !state.writeBusy,
+                    modifier = modifier
+                ) {
                     Text(label)
                 }
             } else {
-                OutlinedButton(onClick = { actions.chooseStyle(style.channel, style.tag) }, modifier = modifier) {
+                OutlinedButton(
+                    onClick = { actions.chooseStyle(style.channel, style.tag) },
+                    enabled = !state.writeBusy,
+                    modifier = modifier
+                ) {
                     Text(label)
                 }
             }

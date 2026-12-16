@@ -171,6 +171,11 @@ private fun onOff(value: Boolean): String = if (value) "true" else "false"
 interface AppSettingsStore {
     fun read(): AppSettings
     fun write(settings: AppSettings)
+    /** Write and confirm persistence. Returns false when the write failed. */
+    suspend fun writeAndConfirm(settings: AppSettings): Boolean {
+        write(settings)
+        return true
+    }
 }
 
 /** The one place the app keeps its settings: Preferences DataStore, in private storage. */
@@ -190,6 +195,11 @@ class DataStoreAppSettingsStore(context: Context) : AppSettingsStore {
     override fun write(settings: AppSettings) {
         val storedKeys = settings.toMap().filterKeys { settings.isStored(it) }
         SettingsDataStore.writeFile(context, PREFS, storedKeys)
+    }
+
+    override suspend fun writeAndConfirm(settings: AppSettings): Boolean {
+        val storedKeys = settings.toMap().filterKeys { settings.isStored(it) }
+        return SettingsDataStore.writeFileAndConfirm(context, PREFS, storedKeys)
     }
 
     private companion object {

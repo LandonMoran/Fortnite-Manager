@@ -67,12 +67,21 @@ class SessionCheckState(val check: SessionCheck, val retry: () -> Unit) {
 
 /** Run the check once each time a sign-in is restored, and hold its answer. */
 @Composable
-fun rememberSessionCheck(active: Boolean): SessionCheckState {
-    var check by remember { mutableStateOf(SessionCheck()) }
+fun rememberSessionCheck(active: Boolean, initialProof: SignInProof? = null): SessionCheckState {
+    var check by remember { mutableStateOf(SessionCheck(initialProof)) }
     var attempt by remember { mutableStateOf(0) }
     LaunchedEffect(active, attempt) {
+        if (!active) {
+            check = SessionCheck()
+            return@LaunchedEffect
+        }
+        // The startup check already proved the sign-in: use that proof, do not
+        // call Epic a second time.
+        if (attempt == 0 && initialProof != null) {
+            check = SessionCheck(initialProof)
+            return@LaunchedEffect
+        }
         check = SessionCheck()
-        if (!active) return@LaunchedEffect
         val proof = withContext(Dispatchers.IO) { Session.proveSignIn() }
         check = SessionCheck(proof)
     }

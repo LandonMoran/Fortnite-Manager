@@ -194,6 +194,8 @@ data class AppState(
     val savedSignInRetry: Boolean = false,
     /** True while the saved sign-in check runs again after a tap. */
     val savedSignInChecking: Boolean = false,
+    /** The first launch proof, kept so the gate does not prove the sign-in again. */
+    val sessionProof: SignInProof? = null,
     val cloudFiles: List<CloudFile> = emptyList(),
     val statusMessages: List<String> = emptyList(),
     val settingsLoaded: Boolean = false,

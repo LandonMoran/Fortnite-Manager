@@ -54,6 +54,9 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
         batchPauseMs = QuestTextApi.DEFAULT_BATCH_PAUSE_MS
     )
     private var progress: AthenaProgress? = null
+    private var generation = 0
+    private var refreshJob: kotlinx.coroutines.Job? = null
+    private var questTextJob: kotlinx.coroutines.Job? = null
 
     /** When the numbers in [state] were read. 0 before the first read. */
     private var readAt = 0L
@@ -64,10 +67,12 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
         _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
     }
 
-    private fun token(): String? {
+    private fun token(gen: Int): String? {
         val epic = Session.epicToken()
         if (epic.isNullOrBlank()) {
-            speak(Session.lastFailureSentence() ?: "Not signed in. Sign in to read your progress.")
+            if (gen == generation) {
+                speak(Session.lastFailureSentence() ?: "Not signed in. Sign in to read your progress.")
+            }
             return null
         }
         return epic
@@ -75,6 +80,11 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
 
     /** Sign-out or account change: forget the last account's level, XP and quests. */
     fun reset() {
+        generation += 1
+        refreshJob?.cancel()
+        refreshJob = null
+        questTextJob?.cancel()
+        questTextJob = null
         progress = null
         readAt = 0L
         _state.value = ProgressUiState()
@@ -90,9 +100,12 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
             speak("Not signed in. Sign in to read your progress.")
             return
         }
+        val gen = generation
         _state.value = _state.value.copy(busy = true)
-        viewModelScope.launch {
-            val bearer = withContext(Dispatchers.IO) { token() }
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            val bearer = withContext(Dispatchers.IO) { token(gen) }
+            if (gen != generation) return@launch
             if (bearer == null) {
                 _state.value = _state.value.copy(busy = false)
                 return@launch
@@ -101,6 +114,7 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
             // so a list that failed once is tried again on this Refresh.
             text.retryFailed()
             val answer = withContext(Dispatchers.IO) { AthenaQuery.answer(transport, bearer, account) }
+            if (gen != generation) return@launch
             val fresh = answer.progress
             if (fresh == null) {
                 _state.value = _state.value.copy(busy = false)
@@ -128,8 +142,10 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
             )
             // The level and XP are on screen now. The quest words are read after
             // them, so a slow text call never holds up the numbers.
-            viewModelScope.launch {
+            questTextJob?.cancel()
+            questTextJob = viewModelScope.launch {
                 val listRead = withContext(Dispatchers.IO) { text.fetchAll() }
+                if (gen != generation) return@launch
                 if (!listRead) {
                     // The list failed, so the quests he owns are asked for one small
                     // batch at a time. The parse runs off the main thread too.
@@ -137,6 +153,7 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
                         text.fetchMissing(fresh.orderedQuests().map { it.templateId })
                     }
                 }
+                if (gen != generation) return@launch
                 _state.value = _state.value.copy(quests = lines(fresh))
             }
         }
@@ -168,12 +185,16 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
     /** Read the words for one row, once. */
     fun questText(templateId: String) {
         val source = progress ?: return
-        viewModelScope.launch {
+        val gen = generation
+        questTextJob?.cancel()
+        questTextJob = viewModelScope.launch {
             val known = withContext(Dispatchers.IO) {
                 text.cached(templateId) != null
             }
+            if (gen != generation) return@launch
             if (known) return@launch
             withContext(Dispatchers.IO) { text.fetch(templateId) }
+            if (gen != generation) return@launch
             _state.value = _state.value.copy(quests = lines(source))
         }
     }

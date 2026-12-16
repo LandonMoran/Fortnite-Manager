@@ -20,7 +20,7 @@ class ChatApi(
     private val newCorrelationId: () -> String = { UUID.randomUUID().toString() },
     // The same user agent as every other Epic call the app makes.
     private val userAgent: String = EpicUserAgent.VALUE,
-    /** A fresh party token for one retry after a 401 or 403. */
+    /** A fresh party token for one retry after a 401. A 403 is a refusal. */
     private val renewToken: () -> String? = { null }
 ) {
 
@@ -35,7 +35,7 @@ class ChatApi(
             throw ChatException(null, "You are not signed in, so I cannot read your messages.")
         }
         var response = send(method, url, body, startToken)
-        if (response.status == 401 || response.status == 403) {
+        if (response.status == 401) {
             val fresh = renewToken()?.takeIf { it.isNotBlank() && it != startToken }
             if (fresh != null) response = send(method, url, body, fresh)
         }

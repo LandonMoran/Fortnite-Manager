@@ -108,6 +108,7 @@ internal fun LazyListScope.partyMembersSection(
                                     onClick = {
                                         actions.promoteMember(member.accountId, member.name)
                                     },
+                                    enabled = !state.isLoading,
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .semantics {
@@ -119,6 +120,7 @@ internal fun LazyListScope.partyMembersSection(
                             if (canKick) {
                                 OutlinedButton(
                                     onClick = { onKick(member) },
+                                    enabled = !state.isLoading,
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .semantics {
@@ -162,7 +164,8 @@ internal fun LazyListScope.partyInvitesSection(state: AppState, actions: ShellAc
                 acceptLabel = "Join $name's party",
                 declineLabel = "Decline the invitation from $name",
                 onAccept = { actions.acceptInvite(invite) },
-                onDecline = { actions.declineInvite(invite) }
+                onDecline = { actions.declineInvite(invite) },
+                enabled = !state.isLoading
             )
         }
     }
@@ -195,7 +198,8 @@ internal fun LazyListScope.partyJoinRequestsSection(state: AppState, actions: Sh
                 acceptLabel = "Let $name join your party",
                 declineLabel = "Turn down $name's request to join",
                 onAccept = { actions.acceptRequest(request) },
-                onDecline = { actions.declineRequest(request) }
+                onDecline = { actions.declineRequest(request) },
+                enabled = !state.isLoading
             )
         }
     }

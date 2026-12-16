@@ -79,13 +79,18 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
 
     /** Bumped when a file pick starts, closes, or is replaced, so stale loads are dropped. */
     private var settingsPickRequest = 0
+    /** True after Epic took an upload whose read-back did not confirm the save. */
+    private var settingsSaveUnconfirmed = false
 
     // Fortnite's own settings, edited outside the game -----------------------------------------
 
     /** List the account's settings files and let him pick one. Nothing is opened yet. */
     fun openSettingsEditor() {
+        val gen = sessionGeneration
         launchWithLoading {
-            if (!authRepository.isAuthenticated) {
+            val authed = withContext(Dispatchers.IO) { authRepository.isAuthenticated }
+            if (gen != sessionGeneration) return@launchWithLoading
+            if (!authed) {
                 // A silent failure is a dead end for a blind player: say it.
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.OPEN_NOT_SIGNED_IN)
                 log("Not signed in to Epic. Sign in to Epic, then open the editor again.")
@@ -94,7 +99,10 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             speak(com.fortnitecloudsync.data.SettingsEditorWords.LOOKING_FOR_ANY)
             // The list is read every time: a file the game wrote since the last open must
             // be in it, and a list that cannot be read must say so instead of guessing.
-            val listed = cloudRepository.listFiles(filterRestricted = true)
+            val listed = withContext(Dispatchers.IO) {
+                cloudRepository.listFiles(filterRestricted = true)
+            }
+            if (gen != sessionGeneration) return@launchWithLoading
             if (_state.value.settingsPane != SettingsPane.FORTNITE) return@launchWithLoading
             val all = listed.getOrNull()?.first
             if (all == null) {
@@ -354,8 +362,15 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
         // Changes that were never saved must be named, unless this close follows a
         // proved save: then there is nothing to warn him about.
         if (!afterSave && _state.value.settingsLoaded && _state.value.settingsChanges.isNotEmpty()) {
-            speak(com.fortnitecloudsync.data.SettingsEditorWords.CLOSED_UNSAVED)
+            speak(
+                if (settingsSaveUnconfirmed) {
+                    com.fortnitecloudsync.data.SettingsEditorWords.CLOSED_UNCONFIRMED
+                } else {
+                    com.fortnitecloudsync.data.SettingsEditorWords.CLOSED_UNSAVED
+                }
+            )
         }
+        settingsSaveUnconfirmed = false
         if (_state.value.settingsLoaded) {
             runCatching { AppBackend.closeFortniteSettings() }
                 .onFailure { e -> log("The settings editor did not close cleanly: ${e.message}") }
@@ -390,6 +405,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             return
         }
         speak(com.fortnitecloudsync.data.SettingsEditorWords.beforeSave())
+        val gen = sessionGeneration
         launchWithLoading {
             val fileName = _state.value.settingsFileName.ifBlank { SETTINGS_FILE_NAME_VALUE }
             // The game must be closed: while it runs, it writes its own copy back.
@@ -428,22 +444,35 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                             log("Your previous settings are backed up at: ${it.absolutePath}")
                         }.onFailure { e ->
                             log("The backup was not written: ${e.message}")
+                            throw java.io.IOException("The backup was not written", e)
                         }
                     }
                 },
                 buildBytes = { withContext(Dispatchers.IO) { AppBackend.buildFortniteSettingsFile() } },
                 upload = { name, bytes -> cloudRepository.uploadFile(name, bytes) },
-                secrets = listOfNotNull(
-                    Session.accountId(),
-                    authRepository.accountId,
-                    authRepository.accessToken,
-                ).filter { it.isNotBlank() },
+                secrets = withContext(Dispatchers.IO) {
+                    listOfNotNull(
+                        Session.accountId(),
+                        authRepository.accountId,
+                        authRepository.accessToken,
+                    ).filter { it.isNotBlank() }
+                },
             )
+            if (gen != sessionGeneration) return@launchWithLoading
             // Every failed step writes its call, file, status, body prefix and location to
             // the log screen, with no token, account id or device key.
             outcome.logLines.forEach { line -> log(line) }
             speak(outcome.sentence)
-            if (!outcome.saved) return@launchWithLoading
+            if (!outcome.saved) {
+                if (outcome.uploaded) {
+                    // Epic may hold the new file. Keep the sent hash as the next base so a
+                    // retry is not refused, and remember the save is not confirmed.
+                    outcome.sentSha1?.let { baseSettingsSha1 = it }
+                    settingsSaveUnconfirmed = true
+                }
+                return@launchWithLoading
+            }
+            settingsSaveUnconfirmed = false
             val bytes = outcome.bytes ?: return@launchWithLoading
             // The game's own copy, so it does not download the old file again. On Android
             // that folder does not exist, and then this does nothing and says nothing.

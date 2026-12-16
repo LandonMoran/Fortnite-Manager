@@ -247,10 +247,15 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     private fun showCatalog() {
         val daily = ShopView.lines(catalog.daily, ownedIds)
         val featured = ShopView.lines(catalog.featured, ownedIds)
+        val openId = _state.value.openOfferId
+        val openOwned = openId?.let { id ->
+            ShopView.entry(catalog.daily + catalog.featured, id, ownedIds)?.owned
+        } ?: _state.value.openOwned
         _state.value = _state.value.copy(
             daily = daily,
             featured = featured,
-            lines = ShopView.rows(daily, featured, _state.value.part, _state.value.query)
+            lines = ShopView.rows(daily, featured, _state.value.part, _state.value.query),
+            openOwned = openOwned
         )
     }
 
@@ -450,6 +455,11 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             speak("The buy question is closed, so nothing was bought. Choose Buy again if you want it.")
             return
         }
+        if (confirmed.offer.owned(ownedIds)) {
+            _state.value = _state.value.copy(askingBuy = false, openOwned = true)
+            speak("You own ${confirmed.offer.name}, so the shop will not sell it to you again.")
+            return
+        }
         _state.value = _state.value.copy(askingBuy = false, buying = true)
         launchTracked { gen ->
             try {
@@ -533,11 +543,17 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val purchase = history.purchases.firstOrNull { it.purchaseId == purchaseId }
-        if (purchase == null) {
+        if (purchase == null || _state.value.purchases.none { it.purchaseId == purchaseId }) {
+            _state.value = _state.value.copy(refunding = null)
             speak("That purchase is not in the history I read, so nothing was refunded. Refresh the shop.")
             return
         }
-        _state.value = _state.value.copy(refunding = null, refundingBusy = true)
+        // Remove the row at once so a second refund cannot be sent while history reloads.
+        _state.value = _state.value.copy(
+            refunding = null,
+            refundingBusy = true,
+            purchases = _state.value.purchases.filterNot { it.purchaseId == purchaseId }
+        )
         launchTracked { gen ->
             try {
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
@@ -554,6 +570,8 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     withContext(Dispatchers.IO) { service.refund(purchase) }
                     if (gen != generation) return@launchTracked
+                    history = history.removed(purchase.purchaseId)
+                    showHistory()
                     speak(purchase.refundedSentence)
                     val removed = (catalog.grantedIds(purchase.offerId) +
                         purchase.itemType.lowercase(Locale.US))

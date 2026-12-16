@@ -335,7 +335,17 @@ object BattleRoyale {
         ModeStep.ROOT -> ""
         ModeStep.GAMES -> "Back to the mode list."
         ModeStep.TYPES -> "Back to the games."
-        ModeStep.TEAMS -> "Back to Build and Zero Build."
+        ModeStep.TEAMS -> when (nav.game) {
+            GAME_BLITZ -> "Back to Zero Build."
+            else -> {
+                val names = modesFor(nav.game).map { it.label }
+                    .ifEmpty { listOf("Build", "Zero Build") }
+                when (names.size) {
+                    1 -> "Back to ${names[0]}."
+                    else -> "Back to " + names.dropLast(1).joinToString(", ") + " and " + names.last() + "."
+                }
+            }
+        }
     }
 
     /**

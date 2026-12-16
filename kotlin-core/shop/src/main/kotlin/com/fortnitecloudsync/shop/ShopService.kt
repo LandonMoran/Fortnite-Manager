@@ -59,6 +59,10 @@ data class PurchaseHistory(
     /** Return Tickets, when the profile names them. */
     val returnTickets: Int?
 ) {
+    /** The same history without one refunded purchase. */
+    fun removed(purchaseId: String): PurchaseHistory =
+        copy(purchases = purchases.filterNot { it.purchaseId == purchaseId })
+
     /** The newest few purchases, for the Purchases screen. */
     fun latest(count: Int): List<ShopPurchase> = purchases
         .sortedByDescending { it.purchaseDate }

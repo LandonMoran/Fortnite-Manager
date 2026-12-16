@@ -173,29 +173,39 @@ class SessionKeeper(
         accountId: String,
         expiresInSeconds: Long = DEFAULT_ACCESS_SECONDS,
         refreshExpiresInSeconds: Long = 0L
-    ) {
-        val saved = store.read() ?: SavedTokens()
-        val nowMs = now()
-        store.write(
-            saved.copy(
-                accountId = accountId,
-                epicAccessToken = accessToken,
-                epicRefreshToken = refreshToken?.takeIf { it.isNotBlank() } ?: saved.epicRefreshToken,
-                epicExpiresAtMs = nowMs + seconds(expiresInSeconds, DEFAULT_ACCESS_SECONDS),
-                epicRefreshExpiresAtMs = if (refreshExpiresInSeconds > 0) {
-                    nowMs + refreshExpiresInSeconds * 1000L
-                } else {
-                    saved.epicRefreshExpiresAtMs
-                },
-                easAccessToken = null,
-                easRefreshToken = null,
-                easExpiresAtMs = 0L,
-                androidAccessToken = null,
-                androidRefreshToken = null,
-                androidExpiresAtMs = 0L,
-                androidRefreshExpiresAtMs = 0L
-            )
-        )
+    ): Boolean {
+        val written = try {
+            synchronized(tokenStoreLock) {
+                val saved = store.read() ?: SavedTokens()
+                val nowMs = now()
+                store.write(
+                    saved.copy(
+                        accountId = accountId,
+                        epicAccessToken = accessToken,
+                        epicRefreshToken = refreshToken?.takeIf { it.isNotBlank() } ?: saved.epicRefreshToken,
+                        epicExpiresAtMs = nowMs + seconds(expiresInSeconds, DEFAULT_ACCESS_SECONDS),
+                        epicRefreshExpiresAtMs = if (refreshExpiresInSeconds > 0) {
+                            nowMs + refreshExpiresInSeconds * 1000L
+                        } else {
+                            saved.epicRefreshExpiresAtMs
+                        },
+                        easAccessToken = null,
+                        easRefreshToken = null,
+                        easExpiresAtMs = 0L,
+                        androidAccessToken = null,
+                        androidRefreshToken = null,
+                        androidExpiresAtMs = 0L,
+                        androidRefreshExpiresAtMs = 0L
+                    )
+                )
+                val stored = store.read()
+                stored?.accountId == accountId && stored.epicAccessToken == accessToken
+            }
+        } catch (e: Exception) {
+            log("Sign-in could not be saved: " + (e.message ?: e::class.java.simpleName))
+            false
+        }
+        if (!written) return false
         party.forget()
         renewalFailed = false
         keyTried = false
@@ -205,6 +215,7 @@ class SessionKeeper(
         lastFailure = null
         // Key creation is slow network work, so it never holds the sign-in exchange.
         if (!device.hasKey(accountId)) createDeviceKeyInBackground(accessToken, accountId)
+        return true
     }
 
     /**
@@ -450,15 +461,18 @@ class SessionKeeper(
         // A store that cannot write must never close the app. The token in hand is
         // still good for this launch, and the next start renews again.
         runCatching {
-            store.write(
-                saved.copy(
-                    epicAccessToken = newAccess,
-                    epicRefreshToken = newRefresh,
-                    epicExpiresAtMs = nowMs + accessSeconds * 1000L,
-                    epicRefreshExpiresAtMs = refreshSeconds?.let { nowMs + it * 1000L }
-                        ?: saved.epicRefreshExpiresAtMs
+            synchronized(tokenStoreLock) {
+                val latest = store.read() ?: saved
+                store.write(
+                    latest.copy(
+                        epicAccessToken = newAccess,
+                        epicRefreshToken = newRefresh,
+                        epicExpiresAtMs = nowMs + accessSeconds * 1000L,
+                        epicRefreshExpiresAtMs = refreshSeconds?.let { nowMs + it * 1000L }
+                            ?: saved.epicRefreshExpiresAtMs
+                    )
                 )
-            )
+            }
         }.onFailure {
             log("Epic token: the renewed token could not be saved. This launch still uses it.")
         }
@@ -509,8 +523,10 @@ class SessionKeeper(
      * The device key renews it first, so no browser and no code are needed.
      */
     fun freshEpicToken(): String? = synchronized(partyLock) {
-        val saved = store.read() ?: return null
-        store.write(saved.copy(epicExpiresAtMs = 0L))
+        synchronized(tokenStoreLock) {
+            val saved = store.read() ?: return null
+            store.write(saved.copy(epicExpiresAtMs = 0L))
+        }
         epicToken()
     }
 
@@ -566,7 +582,7 @@ class SessionKeeper(
         // renewal, so the two can never deadlock.
         synchronized(partyLock) {
             synchronized(renewLock) {
-                store.write(SavedTokens())
+                synchronized(tokenStoreLock) { store.write(SavedTokens()) }
                 device.clear()
                 device.reset()
                 party.forget()

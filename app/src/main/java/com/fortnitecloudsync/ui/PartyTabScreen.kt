@@ -266,6 +266,7 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
             item {
                 OutlinedButton(
                     onClick = { leaveAsked = true },
+                    enabled = !state.isLoading,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)

@@ -189,7 +189,9 @@ class FillSwitchAndModeSpeechTest {
         )
         val now = PartyNowReader.of(party(emptyMap()), saved, SELF)
         assertEquals("a saved mode stood in for the live party", "", now.modeName)
-        assertEquals("", now.teamWord)
+        // The team size comes from the party itself, never from the saved mode.
+        assertEquals("Solo", now.teamWord)
+        assertEquals("solo", now.teamKey)
         assertNull("a saved fill stood in for the live party", now.fill)
 
         val none = PartyNowReader.of(null, saved, SELF)

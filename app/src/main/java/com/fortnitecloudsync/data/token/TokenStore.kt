@@ -16,6 +16,9 @@ package com.fortnitecloudsync.data.token
  * No token is ever written to the repository: the Android store is app-private
  * storage.
  */
+/** One shared lock for every read-modify-write of the token store. */
+internal val tokenStoreLock = Any()
+
 data class SavedTokens(
     val accountId: String? = null,
     val epicAccessToken: String? = null,

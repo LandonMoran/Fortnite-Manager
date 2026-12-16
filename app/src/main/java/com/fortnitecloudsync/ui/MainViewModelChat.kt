@@ -125,6 +125,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
     }
 
     internal fun openChat(target: ChatTarget, partyChat: Boolean, clearDraft: Boolean = true) {
+        val gen = sessionGeneration
         _state.value = _state.value.copy(
             chatTarget = target,
             chatTitle = target.title,
@@ -165,6 +166,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                     Triple(id, messages, unread) to self
                 }
             }
+            if (gen != sessionGeneration) return@launch
             if (_state.value.chatTarget != target) return@launch
             loaded.onSuccess { (payload, self) ->
                 val (id, messages, unread) = payload
@@ -217,6 +219,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
 
     fun sendChat() {
         val state = _state.value
+        if (state.chatBusy) return
         val target = state.chatTarget
         val draft = state.chatText
         val text = draft.trim()
@@ -244,6 +247,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             speak("Wait for the chat messages to load.")
             return
         }
+        val gen = sessionGeneration
         _state.value = _state.value.copy(chatBusy = true)
         viewModelScope.launch {
             val sent = withContext(Dispatchers.IO) {
@@ -280,6 +284,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                     }
                 }
             }
+            if (gen != sessionGeneration) return@launch
             if (sent.isSuccess) {
                 val stillDraft = _state.value.chatText == draft
                 _state.value = _state.value.copy(

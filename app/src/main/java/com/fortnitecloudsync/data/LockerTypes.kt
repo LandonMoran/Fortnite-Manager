@@ -51,6 +51,8 @@ data class LockerUiState(
     val itemsBusy: Boolean = false,
     /** True when the last item read stopped early, so the list may be short. */
     val itemsFailed: Boolean = false,
+    /** True while an equip, style change or preset write runs. */
+    val writeBusy: Boolean = false,
     /** How many items the last whole read found. Zero means no read yet. */
     val itemsCount: Int = 0,
     val archivedCount: Int = 0,

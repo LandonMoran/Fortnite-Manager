@@ -46,6 +46,7 @@ object ChangeVoice {
         "duo" -> "Duo"
         "trio" -> "Trio"
         "squad" -> "Squads"
+        "stack" -> "Six Stack"
         null, "" -> "a team size the party did not say"
         else -> teamKey.trim().replaceFirstChar { it.uppercase() }
     }

@@ -57,7 +57,7 @@ class LegacyPartyRead(
         val url = baseUrl.trimEnd('/') + "/user/" + selfAccountId
         var token = first
         var response = send(url, token)
-        if (response.status == 401 || response.status == 403) {
+        if (response.status == 401) {
             val renew = renewToken
             if (renew != null) {
                 val fresh = runCatching { renew() }.getOrNull()

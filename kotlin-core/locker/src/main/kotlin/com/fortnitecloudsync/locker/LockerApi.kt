@@ -187,7 +187,12 @@ class LockerCatalog(
             merge(items, page)
             val next = page.nextToken
             pages++
-            if (next.isNullOrBlank() || !seen.add(next)) break
+            if (next.isNullOrBlank()) break
+            if (!seen.add(next)) {
+                // The service repeated a page token, so the list is not whole.
+                stoppedEarly = true
+                break
+            }
             if (pages >= MAX_PAGES) {
                 // More pages are waiting, so this list is not his whole locker.
                 stoppedEarly = true
@@ -224,7 +229,12 @@ class LockerCatalog(
             merge(items, page)
             val next = page.nextToken
             pages++
-            if (next.isNullOrBlank() || !seen.add(next)) break
+            if (next.isNullOrBlank()) break
+            if (!seen.add(next)) {
+                // The service repeated a page token, so the list is not whole.
+                stoppedEarly = true
+                break
+            }
             if (pages >= MAX_PAGES) {
                 stoppedEarly = true
                 break

@@ -92,17 +92,19 @@ internal class PartyTokens(
     }
 
     private fun save(state: EasTokenState) {
-        val latest = store.read() ?: return
-        // A mint that finishes after sign-out has no sign-in left to write for.
-        if (latest.epicRefreshToken.isNullOrBlank() || latest.accountId.isNullOrBlank()) return
-        store.write(
-            latest.copy(
-                easAccessToken = state.accessToken,
-                easRefreshToken = state.refreshToken,
-                easExpiresAtMs = state.expiresAtMs,
-                accountId = state.accountId ?: latest.accountId
+        synchronized(tokenStoreLock) {
+            val latest = store.read() ?: return
+            // A mint that finishes after sign-out has no sign-in left to write for.
+            if (latest.epicRefreshToken.isNullOrBlank() || latest.accountId.isNullOrBlank()) return
+            store.write(
+                latest.copy(
+                    easAccessToken = state.accessToken,
+                    easRefreshToken = state.refreshToken,
+                    easExpiresAtMs = state.expiresAtMs,
+                    accountId = state.accountId ?: latest.accountId
+                )
             )
-        )
+        }
     }
 
     private companion object {
@@ -112,9 +114,11 @@ internal class PartyTokens(
 
     /** Forget the saved party tokens, so a spent code or a dead token cannot come back. */
     private fun clearSaved() {
-        val latest = store.read() ?: return
-        store.write(
-            latest.copy(easAccessToken = null, easRefreshToken = null, easExpiresAtMs = 0L)
-        )
+        synchronized(tokenStoreLock) {
+            val latest = store.read() ?: return
+            store.write(
+                latest.copy(easAccessToken = null, easRefreshToken = null, easExpiresAtMs = 0L)
+            )
+        }
     }
 }

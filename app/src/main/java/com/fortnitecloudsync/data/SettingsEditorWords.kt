@@ -108,6 +108,16 @@ object SettingsEditorWords {
         "The settings editor is closed. Your changes were not saved, and the file in your " +
             "Epic account is as it was."
 
+    /** The editor was closed after Epic took the upload but the read-back failed. */
+    const val CLOSED_UNCONFIRMED =
+        "The settings editor is closed. Epic took the upload, but the save is not confirmed. " +
+            "Open the editor again to check what Epic has."
+
+    /** The backup failed before the upload, so the save stopped. */
+    const val BACKUP_FAILED =
+        "Your previous settings could not be backed up, so nothing was saved and your Epic " +
+            "account was unchanged."
+
     /** A save he asked for could not even start. */
     const val NOTHING_TO_SAVE =
         "There is nothing to save, because no setting has changed yet."

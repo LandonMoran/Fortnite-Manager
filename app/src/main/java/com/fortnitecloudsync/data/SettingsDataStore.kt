@@ -15,8 +15,10 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -88,6 +90,7 @@ object SettingsDataStore {
     private var loadJob: Job? = null
     private var writeJob: Job? = null
     private val pending = ArrayList<PendingOp>()
+    private val writeWaiters = ArrayList<Pair<PendingOp, CompletableDeferred<Boolean>>>()
     private var generation = 0L
     private var writeBatches = 0L
     private var failWritesForTest = 0
@@ -110,6 +113,8 @@ object SettingsDataStore {
         storeScope = null
         storeDir = null
         pending.clear()
+        writeWaiters.forEach { it.second.complete(false) }
+        writeWaiters.clear()
         writeBatches = 0L
         failWritesForTest = 0
     }
@@ -396,15 +401,19 @@ object SettingsDataStore {
                 dataStore(app).edit { prefs ->
                     for (op in batch) applyOp(prefs, op)
                 }
-                synchronized(lock) {
+                val doneWaiters = synchronized(lock) {
                     writeBatches += 1
                     persistedCache = applyPending(persistedCache, batch)
+                    val done = writeWaiters.filter { w -> batch.any { it === w.first } }
+                    writeWaiters.removeAll(done.toSet())
+                    done
                 }
-                writeBackup(app, cache)
+                writeBackup(app, persistedCache)
+                doneWaiters.forEach { it.second.complete(true) }
                 if (attempts > 0) {
                     // A write that failed once and then arrived is reported once.
                     SessionLog.add(
-                        "Saved settings could not be saved.",
+                        "Saved settings recovered after a failed write.",
                         lastFailure?.message ?: lastFailure?.javaClass?.simpleName
                     )
                     attempts = 0
@@ -418,9 +427,13 @@ object SettingsDataStore {
                 if (attempts >= MAX_WRITE_ATTEMPTS) {
                     // The write gave up. Put the cache back to what is on disk
                     // and report the failure one time.
-                    synchronized(lock) {
+                    val failedWaiters = synchronized(lock) {
                         cache = applyPending(persistedCache, pending)
+                        val failed = writeWaiters.filter { w -> batch.any { it === w.first } }
+                        writeWaiters.removeAll(failed.toSet())
+                        failed
                     }
+                    failedWaiters.forEach { it.second.complete(false) }
                     SessionLog.add(
                         "Saved settings could not be saved. The last change was put back.",
                         e.message ?: e::class.java.simpleName
@@ -556,6 +569,42 @@ object SettingsDataStore {
             changed = true
         }
         if (changed) scheduleWrite()
+    }
+
+    /**
+     * Replace the values and wait for DataStore to confirm the write. Returns
+     * false when the write failed after every retry and the change was put back.
+     */
+    suspend fun writeFileAndConfirm(context: Context, file: String, values: Map<String, String>): Boolean {
+        preload(context)
+        val prefix = "$file."
+        var waiter: CompletableDeferred<Boolean>? = null
+        var op: PendingOp? = null
+        val ready = CompletableDeferred<Boolean>()
+        synchronized(lock) {
+            if (cacheReady) {
+                val old = LinkedHashMap<String, String>()
+                for ((name, value) in cache) {
+                    if (name.startsWith(prefix)) old[name.removePrefix(prefix)] = value
+                }
+                if (old == values) return true
+            }
+            val replace = PendingOp.ReplaceFile(prefix, LinkedHashMap(values))
+            val next = LinkedHashMap(cache)
+            applyOpToMap(next, replace)
+            cache = next
+            pending += replace
+            waiter = ready
+            writeWaiters += replace to ready
+            op = replace
+        }
+        scheduleWrite()
+        val result = withTimeoutOrNull(15_000L) { ready.await() }
+        if (result == null) {
+            synchronized(lock) { writeWaiters.removeAll { it.first === op } }
+            return false
+        }
+        return result
     }
 
     fun readString(context: Context, file: String, name: String): String? {

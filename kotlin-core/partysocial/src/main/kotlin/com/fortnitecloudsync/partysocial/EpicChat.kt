@@ -27,6 +27,7 @@ class EpicChat(
 
     private class Cached(val at: Long, val data: Map<String, Any?>)
 
+    private val lock = Any()
     private val cache = HashMap<String, Cached>()
     private val directConversationIds = HashMap<String, String>()
 
@@ -67,16 +68,20 @@ class EpicChat(
      * means a first whisper opens an empty chat instead of a failure sentence.
      */
     fun conversationIdOrNull(friendId: String): String? {
-        directConversationIds[friendId]?.let { return it }
-        if (friendId in noDirectConversation) return null
+        synchronized(lock) {
+            directConversationIds[friendId]?.let { return it }
+            if (friendId in noDirectConversation) return null
+        }
         val data = read("/users/$selfAccountId/conversations/dm/$friendId")
         val id = Json.text(data["conversationId"]).orEmpty()
-        if (id.isEmpty()) {
-            noDirectConversation.add(friendId)
-            return null
+        synchronized(lock) {
+            if (id.isEmpty()) {
+                noDirectConversation.add(friendId)
+                return null
+            }
+            noDirectConversation.remove(friendId)
+            directConversationIds[friendId] = id
         }
-        noDirectConversation.remove(friendId)
-        directConversationIds[friendId] = id
         return id
     }
 
@@ -86,8 +91,10 @@ class EpicChat(
      * the cached empty answer.
      */
     fun clearDirectConversationMiss(friendId: String) {
-        noDirectConversation.remove(friendId)
-        cache.remove("/users/$selfAccountId/conversations/dm/$friendId")
+        synchronized(lock) {
+            noDirectConversation.remove(friendId)
+            cache.remove("/users/$selfAccountId/conversations/dm/$friendId")
+        }
     }
 
     // Oldest first, as FA11y sorts them.
@@ -156,32 +163,36 @@ class EpicChat(
 
     /** A sent message makes the read cache for that conversation stale at once. */
     private fun forgetConversation(conversationId: String) {
-        val stale = cache.keys.filter { key ->
-            key.contains("/conversations/$conversationId/") ||
-                key == "/users/$selfAccountId/conversations"
+        synchronized(lock) {
+            val stale = cache.keys.filter { key ->
+                key.contains("/conversations/$conversationId/") ||
+                    key == "/users/$selfAccountId/conversations"
+            }
+            stale.forEach { cache.remove(it) }
         }
-        stale.forEach { cache.remove(it) }
     }
 
     private fun read(path: String): Map<String, Any?> {
-        val cached = cache[path]
-        if (cached != null && (now() - cached.at < READ_CACHE_MILLIS || now() < retryAt)) return cached.data
-        if (now() < retryAt) throw ChatException(null, RATE_LIMITED)
+        val (cached, parked) = synchronized(lock) { cache[path] to (now() < retryAt) }
+        if (cached != null && (now() - cached.at < READ_CACHE_MILLIS || parked)) return cached.data
+        if (parked) throw ChatException(null, RATE_LIMITED)
 
         val response = api.call("GET", path)
         if (response.status == 429) {
-            retryAt = now() + maxOf(1, waitSeconds(response)) * 1000
+            synchronized(lock) { retryAt = now() + maxOf(1, waitSeconds(response)) * 1000 }
             cached?.let { return it.data }
             throw ChatException(429, RATE_LIMITED)
         }
         if (!response.isSuccess) throw ChatException(response.status, "I could not load your messages.")
 
-        val data = try {
-            Json.mapOrNull(Json.parse(response.body)).orEmpty()
+        val parsed = try {
+            Json.mapOrNull(Json.parse(response.body))
         } catch (e: Exception) {
-            emptyMap()
+            null
         }
-        cache[path] = Cached(now(), data)
+        // A 2xx body that is not a JSON object is a failed read, not an empty chat.
+        val data = parsed ?: throw ChatException(null, "I could not load your messages.")
+        synchronized(lock) { cache[path] = Cached(now(), data) }
         return data
     }
 

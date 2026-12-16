@@ -9,6 +9,10 @@ data class SettingsSaveOutcome(
     val sentence: String,
     val logLines: List<String> = emptyList(),
     val bytes: ByteArray? = null,
+    /** True when the PUT was sent, even if the read-back did not confirm it. */
+    val uploaded: Boolean = false,
+    /** The SHA-1 of the uploaded bytes, so a retry can use it as the new base. */
+    val sentSha1: String? = null,
 )
 
 /**
@@ -118,7 +122,28 @@ class SettingsSaveFlow {
                 ),
             )
         }
-        beforeUpload()
+        val backupResult = runCatching { beforeUpload() }
+        if (backupResult.isFailure) {
+            val error = backupResult.exceptionOrNull()
+            val failure = EpicCloudFailure(
+                method = "",
+                path = "",
+                source = "SettingsSaveFlow.run step 2 -> beforeUpload backup",
+                detail = error?.message ?: "the backup was not written",
+            )
+            return SettingsSaveOutcome(
+                saved = false,
+                sentence = SettingsEditorWords.BACKUP_FAILED,
+                logLines = listOf(
+                    SettingsSaveLog.line(
+                        step = "step 2: back up the previous settings file",
+                        fileName = fileName,
+                        failure = failure,
+                        secrets = secrets,
+                    )
+                ),
+            )
+        }
         val uploadResult = try {
             upload(fileName, bytes)
         } catch (e: Exception) {
@@ -163,6 +188,9 @@ class SettingsSaveFlow {
                 saved = false,
                 // The PUT already succeeded, so this must never say nothing was saved.
                 sentence = SettingsEditorWords.READ_BACK_FAILED,
+                bytes = bytes,
+                uploaded = true,
+                sentSha1 = SettingsSaveGuard.sha1(bytes),
                 logLines = listOf(
                     SettingsSaveLog.line(
                         step = "step 3: read the file hash back",
@@ -189,6 +217,9 @@ class SettingsSaveFlow {
             return SettingsSaveOutcome(
                 saved = false,
                 sentence = SettingsSaveGuard.notProven(storedSha1),
+                bytes = bytes,
+                uploaded = true,
+                sentSha1 = sentSha1,
                 logLines = listOf(
                     SettingsSaveLog.line(
                         step = "step 3: compare Epic's hash with the bytes sent",

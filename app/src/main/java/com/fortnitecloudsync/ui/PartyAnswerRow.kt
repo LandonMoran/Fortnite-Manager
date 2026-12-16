@@ -29,7 +29,8 @@ internal fun AnswerRow(
     acceptLabel: String = "Accept the invitation",
     declineLabel: String = "Decline the invitation",
     onAccept: () -> Unit,
-    onDecline: () -> Unit
+    onDecline: () -> Unit,
+    enabled: Boolean = true
 ) {
     val rowLabel = if (acceptLabel.startsWith("Join", ignoreCase = true)) {
         "Invitation"
@@ -55,12 +56,14 @@ internal fun AnswerRow(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onAccept,
+                    enabled = enabled,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .semantics { contentDescription = acceptLabel }
                 ) { Text(acceptLabel) }
                 OutlinedButton(
                     onClick = onDecline,
+                    enabled = enabled,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .semantics { contentDescription = declineLabel }

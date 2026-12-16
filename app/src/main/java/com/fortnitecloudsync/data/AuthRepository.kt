@@ -51,14 +51,18 @@ class AuthRepository {
             val result = AppBackend.exchangeCodeLogin(code)
 
             if (result.success && result.accessToken != null && result.accountId != null) {
-                Session.saveSignIn(
+                val saved = Session.saveSignIn(
                     accessToken = result.accessToken,
                     refreshToken = result.refreshToken,
                     accountId = result.accountId,
                     expiresInSeconds = result.expiresInSeconds,
                     refreshExpiresInSeconds = result.refreshExpiresInSeconds
                 )
-                Result.success(result.message)
+                if (!saved) {
+                    Result.failure(Exception(SignInWords.SIGN_IN_NOT_SAVED))
+                } else {
+                    Result.success(result.message)
+                }
             } else {
                 Result.failure(
                     Exception(result.message.ifBlank { "Epic refused the sign-in code." })

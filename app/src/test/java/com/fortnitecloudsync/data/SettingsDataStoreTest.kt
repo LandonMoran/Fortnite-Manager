@@ -250,11 +250,27 @@ class SettingsDataStoreTest {
         assertTrue("the retry did not reach DataStore", SettingsDataStore.writeCountForTest() >= 1L)
         assertTrue(
             "the failed write was not logged",
-            SessionLog.all().any { it.contains("Saved settings could not be saved.") }
+            SessionLog.all().any { it.contains("Saved settings recovered after a failed write.") }
         )
         SettingsDataStore.resetForTest()
         runBlocking { SettingsDataStore.preload(app) }
         assertEquals("friendly", SettingsDataStore.readString(app, "app-settings", "wording"))
+    }
+
+    @Test
+    fun a_confirmed_write_reports_failure_and_restores_the_cache() {
+        runBlocking { SettingsDataStore.preload(app) }
+        val before = SettingsDataStore.readString(app, "app-settings", "wording")
+        SettingsDataStore.failNextWritesForTest(4)
+        val ok = runBlocking {
+            SettingsDataStore.writeFileAndConfirm(
+                app,
+                "app-settings",
+                mapOf("wording" to "friendly")
+            )
+        }
+        assertEquals(false, ok)
+        assertEquals(before, SettingsDataStore.readString(app, "app-settings", "wording"))
     }
 
     @Test

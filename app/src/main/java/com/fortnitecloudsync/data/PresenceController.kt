@@ -277,13 +277,13 @@ object PresenceController {
         if (account.isNullOrBlank() || epic.isNullOrBlank()) {
             _state.value = _state.value.copy(
                 busy = false,
-                checked = true,
+                checked = false,
                 playersLeft = null,
                 sentence = null,
                 mode = null,
                 inMatch = false,
                 countdown = null,
-                failure = null
+                failure = "Players left. Not signed in or sign-in failed, so the match was not read."
             )
             return
         }
