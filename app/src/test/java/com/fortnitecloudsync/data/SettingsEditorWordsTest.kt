@@ -46,6 +46,7 @@ class SettingsEditorWordsTest {
             SettingsEditorWords.chooseOne(8),
             SettingsEditorWords.chooseOne(1),
             SettingsEditorWords.LIST_FAILED,
+            SettingsEditorWords.CACHED_LIST_NOTE,
             SettingsEditorWords.NOT_IN_LIST,
             SettingsEditorWords.ONLY_THIS_FILE,
             SettingsEditorWords.WRONG_FILE,
@@ -66,10 +67,32 @@ class SettingsEditorWordsTest {
     }
 
     @Test
-    fun the_open_says_which_file_it_looks_for_and_that_there_can_be_several() {
-        assertTrue(SettingsEditorWords.LOOKING_FOR_ANY.contains("Epic cloud storage"))
-        assertTrue(SettingsEditorWords.LOOKING_FOR_ANY.contains("settings files"))
-        assertTrue(SettingsEditorWords.LOOKING_FOR_ANY.contains("newest one it can read"))
+    fun the_open_promises_a_list_and_a_choice_never_an_automatic_open() {
+        val line = SettingsEditorWords.LOOKING_FOR_ANY
+        assertTrue(line.contains("Epic cloud storage"))
+        assertTrue(line.contains("settings files"))
+        assertTrue("must promise a list", line.contains("lists"))
+        assertTrue("must promise his choice", line.contains("choose one"))
+        assertFalse("must not promise to open a file by itself", line.contains("newest one"))
+        assertFalse("must not promise to open a file by itself", line.contains("opens the"))
+    }
+
+    @Test
+    fun every_picker_sentence_says_he_chooses_and_never_that_a_file_opens_by_itself() {
+        listOf(
+            SettingsEditorWords.LOOKING_FOR_ANY,
+            SettingsEditorWords.PICKER_HINT,
+            SettingsEditorWords.chooseOne(8),
+            SettingsEditorWords.chooseOne(1),
+            SettingsEditorWords.CACHED_LIST_NOTE
+        ).forEach { text ->
+            assertFalse("promises an automatic open: $text", text.contains("opens the newest"))
+            assertFalse("promises an automatic open: $text", text.contains("opens it"))
+        }
+        assertTrue(SettingsEditorWords.PICKER_HINT.contains("Choose the one to edit"))
+        assertTrue(SettingsEditorWords.CACHED_LIST_NOTE.contains("Choose a file to edit"))
+        assertTrue(SettingsEditorWords.CACHED_LIST_NOTE.contains("try again"))
+        assertTrue(SettingsEditorWords.CACHED_LIST_NOTE.contains("last check"))
     }
 
     @Test

@@ -94,8 +94,31 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             val listed = cloudRepository.listFiles(filterRestricted = true)
             val all = listed.getOrNull()?.first
             if (all == null) {
+                val failure = listed.exceptionOrNull()
+                // Keep the real failure in the log so a transient cloud or session fault
+                // can be told apart from a wrong account or a missing file.
+                log(
+                    "The file list could not be read: " +
+                        (failure?.message ?: failure?.javaClass?.simpleName ?: "unknown error")
+                )
+                // A failed fresh read must not remove his selector. If the app already
+                // holds a good list from Home, filter it the same way and let him choose
+                // from it, with a note that this is the last list and Try again is there.
+                val cachedFiles = settingsFilesForPicker(_state.value.cloudFiles) {
+                    cloudRepository.isFileAllowed(it)
+                }
+                if (cachedFiles.isNotEmpty()) {
+                    _state.value = _state.value.copy(
+                        settingsPickerOpen = true,
+                        settingsFileChoices = cachedFiles,
+                        settingsPickerNote = com.fortnitecloudsync.data.SettingsEditorWords.CACHED_LIST_NOTE,
+                        settingsLoaded = false,
+                        settingsFileName = ""
+                    )
+                    speak(com.fortnitecloudsync.data.SettingsEditorWords.CACHED_LIST_NOTE)
+                    return@launchWithLoading
+                }
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.LIST_FAILED)
-                log("The file list could not be read: ${listed.exceptionOrNull()?.message}")
                 _state.value = _state.value.copy(
                     settingsPickerOpen = true,
                     settingsFileChoices = emptyList(),
@@ -103,8 +126,8 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 )
                 return@launchWithLoading
             }
-            val settingsFiles = all.filter {
-                isSettingsFileName(it.uniqueFilename) && cloudRepository.isFileAllowed(it.uniqueFilename)
+            val settingsFiles = settingsFilesForPicker(all) {
+                cloudRepository.isFileAllowed(it)
             }
             // The list is shown before anything is opened, and it stays until he picks.
             _state.value = _state.value.copy(

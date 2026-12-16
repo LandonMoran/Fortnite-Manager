@@ -82,6 +82,25 @@ class SettingsFileChoiceTest {
     }
 
     @Test
+    fun the_picker_keeps_only_allowed_fortnite_settings_files_from_a_cached_list() {
+        val cached = listOf(
+            shared,
+            xbox,
+            file("ClientSettingsSwitch.Sav", "2026-12-12T18:49:49.149Z"),
+            file("profile", "2026-12-12T18:49:49.149Z"),
+            file("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0_r1_a1.sav", "2026-12-12T18:49:49.149Z"),
+        )
+        val allowed = settingsFilesForPicker(cached) { name ->
+            !name.equals("ClientSettings.Sav", ignoreCase = true)
+        }
+        assertEquals(listOf("ClientSettingsXSX.Sav"), allowed.map { it.uniqueFilename })
+        assertEquals(
+            listOf("ClientSettings.Sav", "ClientSettingsXSX.Sav"),
+            settingsFilesForPicker(cached) { true }.map { it.uniqueFilename },
+        )
+    }
+
+    @Test
     fun a_date_epic_writes_is_read_and_anything_else_is_not() {
         assertEquals(1_709_406_947_919L, writtenAt("2024-03-02T19:15:47.919Z"))
         assertEquals(1_709_406_947_000L, writtenAt("2024-03-02T19:15:47Z"))
