@@ -144,21 +144,25 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     )
 
     internal suspend fun refreshPartyInternal() {
+        val gen = sessionGeneration
         val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
+        if (gen != sessionGeneration) return
         _state.value = _state.value.copy(partyBusy = true)
         try {
             // The game-facing party service carries the real live party. It
             // takes the Epic eg1 token, never the EAS token.
             val token = withContext(Dispatchers.IO) { Session.launchToken() }
+            if (gen != sessionGeneration) return
             if (token == null) {
                 val failure = withContext(Dispatchers.IO) {
                     Session.launchFailureSentence() ?: Session.lastFailureSentence()
                 }
-                speak(
-                    failure
-                        ?: "Not signed in to Epic. Sign in to Epic, then open the Party tab."
-                )
-                _state.value = _state.value.copy(partyBusy = false)
+                if (gen != sessionGeneration) return
+                val reason = failure
+                    ?: "Not signed in to Epic. Sign in to Epic, then open the Party tab."
+                clearPartyAfterFailedRead()
+                _state.value = _state.value.copy(partyFailure = reason)
+                speak(reason)
                 return
             }
             val state = withContext(Dispatchers.IO) {
@@ -170,12 +174,14 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                     renewToken = { Session.freshEpicToken() }
                 ).state()
             }
+            if (gen != sessionGeneration) return
             partyState = state
             val privacy = withContext(Dispatchers.IO) {
                 runCatching {
                     PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()
                 }.getOrNull()
             }
+            if (gen != sessionGeneration) return
             invitePermission = privacy?.invitePermission
             // One builder for the read and the watch, so the two can never show
             // two different parties.
@@ -212,12 +218,14 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             // The Party tab is open, so the watch keeps reading it after this one.
             if (_state.value.shell.tab == ShellTab.PARTY) startPartyWatch()
         } catch (e: PartyException) {
+            if (gen != sessionGeneration) return
             // A failed read is not the old party. Epic's own sentence is spoken,
             // so 429 and 500 stay different from "not answering".
             clearPartyAfterFailedRead()
             _state.value = _state.value.copy(partyFailure = e.speakable)
             speak(e.speakable)
         } catch (e: Exception) {
+            if (gen != sessionGeneration) return
             val reason = "Your party could not be read. Check your connection, then refresh the party."
             clearPartyAfterFailedRead()
             _state.value = _state.value.copy(partyFailure = reason)
@@ -230,6 +238,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      * The screen says it is not read, and the next good read fills it again.
      */
     private fun clearPartyAfterFailedRead() {
+        partyState = PartyState.NONE
         _state.value = _state.value.copy(
             partyBusy = false,
             partyLoaded = false,
@@ -307,8 +316,11 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      * while the party changed under it.
      */
     private suspend fun watchPartyOnce() {
+        val gen = sessionGeneration
         val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
+        if (gen != sessionGeneration) return
         val token = withContext(Dispatchers.IO) { Session.launchToken() } ?: return
+        if (gen != sessionGeneration) return
         val state = withContext(Dispatchers.IO) {
             runCatching {
                 LegacyPartyRead(
@@ -320,12 +332,14 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 ).state()
             }.getOrNull()
         } ?: return
+        if (gen != sessionGeneration) return
         partyState = state
         val privacy = withContext(Dispatchers.IO) {
             runCatching {
                 PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()
             }.getOrNull()
         }
+        if (gen != sessionGeneration) return
         invitePermission = privacy?.invitePermission
         val changes = partyChanges.observe(PartyChanges.snapshot(state, account))
         val facts = PartyScreenFacts.of(state, account, usual, settings.wording)
@@ -359,9 +373,11 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      */
     fun loadFriends() {
         if (_state.value.friendsBusy) return
+        val gen = sessionGeneration
         _state.value = _state.value.copy(friendsBusy = true)
         viewModelScope.launch {
             val account = withContext(Dispatchers.IO) { Session.accountId() }
+            if (gen != sessionGeneration) return@launch
             if (account == null) {
                 _state.value = _state.value.copy(friendsBusy = false)
                 return@launch
@@ -369,11 +385,13 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             var list = withContext(Dispatchers.IO) {
                 readFriends(account) { Session.epicToken() }
             }
+            if (gen != sessionGeneration) return@launch
             if (list == null) {
                 list = withContext(Dispatchers.IO) {
                     readFriends(account) { Session.freshEpicToken() }
                 }
             }
+            if (gen != sessionGeneration) return@launch
             if (list == null) {
                 // A failed read is not an empty list. `friendsLoaded` stays as it
                 // was, so the screen can never say "none" or "empty" after a
@@ -503,7 +521,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         }
         launchWithLoading {
             try {
-                val account = Session.accountId() ?: return@launchWithLoading
+                val account = withContext(Dispatchers.IO) { Session.accountId() }
+                    ?: return@launchWithLoading
                 val report = withContext(Dispatchers.IO) {
                     PartyFill({ Session.epicToken() }, { account }).set(fill)
                 }
@@ -531,7 +550,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         }
         launchWithLoading {
             try {
-                val account = Session.accountId() ?: return@launchWithLoading
+                val account = withContext(Dispatchers.IO) { Session.accountId() }
+                    ?: return@launchWithLoading
                 // Always read the other permission fresh: a cached value may be stale.
                 val invite = readInvitePermission(account)
                 if (invite == null) {
@@ -557,7 +577,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         }
         launchWithLoading {
             try {
-                val account = Session.accountId() ?: return@launchWithLoading
+                val account = withContext(Dispatchers.IO) { Session.accountId() }
+                    ?: return@launchWithLoading
                 // Always read the other permission fresh: a cached value may be stale.
                 val join = readJoinability(account)
                 if (join == null) {
