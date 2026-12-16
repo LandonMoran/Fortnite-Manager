@@ -141,6 +141,7 @@ fun SettingsScreen(
                         showSaveDialog = false
                         onSave()
                     },
+                    enabled = !state.isLoading,
                     modifier = Modifier.semantics {
                         contentDescription =
                             "Save these settings to Epic. The file is uploaded to your Epic account."

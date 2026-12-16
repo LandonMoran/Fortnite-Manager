@@ -225,7 +225,14 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             baseSettingsBytes = bytes
             // The hash of the file as it was loaded. The save refuses when Epic's copy has a
             // different hash, so a change made in the game is never overwritten.
-            baseSettingsSha1 = com.fortnitecloudsync.data.SettingsSaveGuard.sha1(bytes)
+            val loadedSha1 = com.fortnitecloudsync.data.SettingsSaveGuard.sha1(bytes)
+            baseSettingsSha1 = loadedSha1
+            // Keep the downloaded copy and hash separately, so a discard after an
+            // unconfirmed upload restores the base the discarded draft came from.
+            originalSettingsBytes = bytes
+            originalSettingsSha1 = loadedSha1
+            // This is a new editor session, so no old unconfirmed upload applies.
+            settingsSaveUnconfirmed = false
             val count = result.tabs.sumOf { tab -> tab.groups.sumOf { it.settings.size } }
             rememberLastSettingsFile(file.uniqueFilename)
             _state.value = _state.value.copy(
@@ -347,25 +354,44 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 log(result.error ?: "Your changes were not discarded. Try again.")
                 return@launchWithLoading
             }
+            val hadUnconfirmedUpload = settingsSaveUnconfirmed
+            settingsSaveUnconfirmed = false
+            // The draft is the downloaded file again, so the next save compares against it.
+            baseSettingsBytes = originalSettingsBytes ?: baseSettingsBytes
+            baseSettingsSha1 = originalSettingsSha1 ?: baseSettingsSha1
             _state.value = _state.value.copy(
                 settingsTabs = result.tabs,
                 settingsChanges = result.changes,
                 settingsStatus = result.status
             )
-            speak(com.fortnitecloudsync.data.SettingsEditorWords.DISCARDED)
-            log("Your changes are discarded. The file is as you downloaded it.")
+            speak(
+                if (hadUnconfirmedUpload) {
+                    com.fortnitecloudsync.data.SettingsEditorWords.DISCARDED_UNCONFIRMED
+                } else {
+                    com.fortnitecloudsync.data.SettingsEditorWords.DISCARDED
+                }
+            )
+            log(
+                if (hadUnconfirmedUpload) {
+                    "Your changes are discarded. The draft is back to the downloaded file. " +
+                        "Epic may still hold the earlier upload."
+                } else {
+                    "Your changes are discarded. The file is as you downloaded it."
+                }
+            )
         }
     }
 
-    override fun closeHiddenSettingsEditor() {
+    override fun closeHiddenSettingsEditor(): Boolean {
         if (_state.value.settingsLoaded || _state.value.settingsPickerOpen) {
-            closeSettingsEditor()
+            return closeSettingsEditor()
         }
+        return true
     }
 
-    fun closeSettingsEditor(afterSave: Boolean = false) {
+    fun closeSettingsEditor(afterSave: Boolean = false): Boolean {
         // Back must not close the editor while a save is still running.
-        if (!afterSave && _state.value.settingsLoaded && _state.value.isLoading) return
+        if (!afterSave && _state.value.settingsLoaded && _state.value.isLoading) return false
         // A file download in flight belongs to the closed editor and must not open later.
         settingsPickRequest += 1
         // Changes that were never saved must be named, unless this close follows a
@@ -386,6 +412,8 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
         }
         baseSettingsBytes = null
         baseSettingsSha1 = null
+        originalSettingsBytes = null
+        originalSettingsSha1 = null
         _state.value = _state.value.copy(
             settingsLoaded = false,
             settingsTabs = emptyList(),
@@ -396,6 +424,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             settingsFileChoices = emptyList(),
             settingsPickerNote = ""
         )
+        return true
     }
 
     /**
@@ -408,6 +437,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
      * Nothing is written on this phone except the backup.
      */
     fun saveSettings(context: Context) {
+        if (_state.value.isLoading) return
         if (_state.value.settingsChanges.isEmpty()) {
             speak(com.fortnitecloudsync.data.SettingsEditorWords.NOTHING_TO_SAVE)
             log("No changes to save.")

@@ -123,6 +123,7 @@ internal fun HomeTab(
         item {
             Button(
                 onClick = actions.openMode,
+                enabled = !state.isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)

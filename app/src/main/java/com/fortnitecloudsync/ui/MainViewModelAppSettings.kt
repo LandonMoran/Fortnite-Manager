@@ -24,6 +24,7 @@ import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.ResultDetail
 import com.fortnitecloudsync.data.DataStoreAppSettingsStore
 import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.SettingsEditorWords
 import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.StatusCache
 import com.fortnitecloudsync.data.TeamSize
@@ -85,22 +86,41 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
         _state.value = _state.value.copy(settingsPane = pane)
     }
 
-    /** Closes a hidden Fortnite settings editor or picker the normal way. */
-    protected open fun closeHiddenSettingsEditor() {
+    /**
+     * Closes a hidden Fortnite settings editor or picker the normal way.
+     * Returns false when it is busy and must stay open.
+     */
+    protected open fun closeHiddenSettingsEditor(): Boolean {
+        if (_state.value.isLoading &&
+            (_state.value.settingsLoaded || _state.value.settingsPickerOpen)
+        ) return false
         if (_state.value.settingsLoaded) {
             runCatching { AppBackend.closeFortniteSettings() }
                 .onFailure { e -> log("The settings editor did not close cleanly: ${e.message}") }
         }
+        return true
     }
 
     /** Home's mode button opens the live mode list at once, on the Settings tab. */
     fun openMode() {
+        // A save or file load owns the editor until it finishes.
+        if (_state.value.isLoading &&
+            (_state.value.settingsLoaded || _state.value.settingsPickerOpen)
+        ) {
+            speak(SettingsEditorWords.WAIT_FOR_EDITOR)
+            return
+        }
         // Close any hidden editor or picker first, so the Mode pane is what opens.
-        closeHiddenSettingsEditor()
+        if (!closeHiddenSettingsEditor()) {
+            speak(SettingsEditorWords.WAIT_FOR_EDITOR)
+            return
+        }
         // A list read or download from before is stale, and no old draft base stays.
         settingsPickRequest += 1
         baseSettingsBytes = null
         baseSettingsSha1 = null
+        originalSettingsBytes = null
+        originalSettingsSha1 = null
         settingsSaveUnconfirmed = false
         _state.value = _state.value.copy(
             settingsPane = SettingsPane.MODE,
