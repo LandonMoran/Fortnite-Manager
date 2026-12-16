@@ -319,7 +319,9 @@ object PresenceController {
             fun presenceToken(): String = try {
                 presenceAuth.token(currentEpic)
             } catch (e: PresenceException) {
-                if (e.status == 401 || e.status == 403) {
+                // Only a 401 means the saved token was refused and a renewal can
+                // help. A 403 is a permission answer, so it is not retried.
+                if (e.status == 401) {
                     val fresh = renewEpic(currentEpic) ?: throw e
                     presenceAuth.repair(fresh)
                 } else throw e
@@ -327,7 +329,7 @@ object PresenceController {
             fun repairPresenceToken(): String = try {
                 presenceAuth.repair(currentEpic)
             } catch (e: PresenceException) {
-                if (e.status == 401 || e.status == 403) {
+                if (e.status == 401) {
                     val fresh = renewEpic(currentEpic) ?: throw e
                     presenceAuth.repair(fresh)
                 } else throw e

@@ -111,7 +111,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     fun ask(friend: Friend) {
         if (_state.value.busy) return
         val gen = generation
-        _state.value = _state.value.copy(busy = true, notice = "")
+        _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -157,7 +157,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     fun loadRequests() {
         if (_state.value.busy) return
         val gen = generation
-        _state.value = _state.value.copy(busy = true, notice = "")
+        _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
             var result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -200,7 +200,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     private fun respond(request: FriendRequest, accept: Boolean) {
         if (_state.value.busy) return
         val gen = generation
-        _state.value = _state.value.copy(busy = true, notice = "")
+        _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
             var result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -303,7 +303,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     fun openList() {
         if (_state.value.busy) return
         val gen = generation
-        _state.value = _state.value.copy(busy = true, notice = "")
+        _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
             var read = withContext(Dispatchers.IO) {
                 runCatching { readList { Session.epicToken() } }.getOrNull()

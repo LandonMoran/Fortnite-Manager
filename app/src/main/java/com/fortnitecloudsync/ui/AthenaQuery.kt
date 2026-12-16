@@ -19,9 +19,13 @@ data class AthenaAnswer(
     val status: Int = 0,
     val sent: Boolean = false
 ) {
-    /** Epic answered, and its answer was no. */
+    /** Epic answered 401: the token is no good, so a new sign-in is needed. */
     val refused: Boolean
-        get() = status == 401 || status == 403
+        get() = status == 401
+
+    /** Epic answered 403: the request is refused, and a new sign-in will not help. */
+    val forbidden: Boolean
+        get() = status == 403
 
     /** Epic answered 200, and the body was not a profile. */
     val unreadable: Boolean

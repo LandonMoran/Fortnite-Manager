@@ -92,7 +92,9 @@ data class PartyScreenFacts(
     val isLeader: Boolean,
     val leaderKnown: Boolean,
     val partyId: String,
-    val chatConversationId: String
+    val chatConversationId: String,
+    /** The union count of memberIds and members, or null when no player was named. */
+    val partyCount: Int? = null
 ) {
     companion object {
 
@@ -104,29 +106,39 @@ data class PartyScreenFacts(
         ): PartyScreenFacts {
             val party = state.party
             val leader = party?.leaderId.orEmpty()
+            // One count for every screen: the union of member records and member ids,
+            // so a record that names a player in only one list is still counted once.
+            val records = party?.members.orEmpty()
+            val recordAccounts = records.map { it.accountId }.filter { it.isNotBlank() }.distinct()
+            val idAccounts = party?.memberIds.orEmpty().filter { it.isNotBlank() }
+            val accounts = (recordAccounts + idAccounts).distinct()
+            val memberLines = accounts.map { accountId ->
+                val member = records.firstOrNull { it.accountId == accountId }
+                PartyMemberLine(
+                    accountId = accountId,
+                    name = member?.displayName?.ifBlank { "Player " + accountId.takeLast(4) }
+                        ?: ("Player " + accountId.takeLast(4)),
+                    // A role is said only when the record named the leader. A
+                    // party whose leader is not known has no "member" role to
+                    // claim either.
+                    role = when {
+                        leader.isBlank() -> ""
+                        accountId == leader -> "leader"
+                        else -> "member"
+                    },
+                    platform = member?.let { PartyStatusLine.platform(it) } ?: "Unknown platform"
+                )
+            }
             return PartyScreenFacts(
                 statusLine = PartyStatusLine.text(state, account, usual, wording),
                 // The same account twice is one player: a repeated record made the
                 // party size too big and said one player twice.
-                members = party?.members.orEmpty().distinctBy { it.accountId }.map { member ->
-                    PartyMemberLine(
-                        accountId = member.accountId,
-                        name = member.displayName.ifBlank { "Player " + member.accountId.takeLast(4) },
-                        // A role is said only when the record named the leader. A
-                        // party whose leader is not known has no "member" role to
-                        // claim either.
-                        role = when {
-                            leader.isBlank() -> ""
-                            member.accountId == leader -> "leader"
-                            else -> "member"
-                        },
-                        platform = PartyStatusLine.platform(member)
-                    )
-                },
+                members = memberLines,
                 isLeader = leader.isNotBlank() && leader == account,
                 leaderKnown = leader.isNotBlank(),
                 partyId = party?.id.orEmpty(),
-                chatConversationId = party?.chatConversationId.orEmpty()
+                chatConversationId = party?.chatConversationId.orEmpty(),
+                partyCount = party?.let { PartyStatusLine.partySize(it) }
             )
         }
     }
@@ -188,6 +200,8 @@ data class AppState(
     /** The signed-in Epic account id, or empty when signed out. */
     val accountId: String = "",
     val isLoading: Boolean = false,
+    /** True only while a settings file list, open, apply, discard or save runs. */
+    val settingsBusy: Boolean = false,
     /** Why the last sign-in attempt failed, for the sign-in screen to show. */
     val signInError: String? = null,
     /** True when a saved sign-in exists and the last saved check did not answer. */
@@ -226,6 +240,8 @@ data class AppState(
 
     // The Party tab.
     val partyMembers: List<PartyMemberLine> = emptyList(),
+    /** One union count of the party's players, or null before a read or with no party. */
+    val partyPlayerCount: Int? = null,
     val invites: List<PartyInvite> = emptyList(),
     val joinRequests: List<PartyJoinRequest> = emptyList(),
     val joinability: Joinability? = null,
@@ -283,6 +299,8 @@ data class AppState(
     val searchQuery: String = "",
     val searchResults: List<ModeResult> = emptyList(),
     val searchBusy: Boolean = false,
+    /** The query whose live search finished, kept so rotation keeps the result line. */
+    val searchFinishedFor: String? = null,
 
     // The Mode screen's live list, straight from the links API.
     val modeListLoading: Boolean = false,

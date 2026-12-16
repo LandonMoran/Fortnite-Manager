@@ -109,7 +109,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
 
     fun refreshParty() {
         if (partyReadInFlight || _state.value.partyBusy) return
-        launchWithLoading { refreshPartyInternal() }
+        launchWithLoading { refreshPartyInternal(announceResult = true) }
     }
 
     internal suspend fun partyApi(guard: SessionGuard? = null): EosPartyApi? {
@@ -149,7 +149,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         log = StatusLog::add
     )
 
-    internal suspend fun refreshPartyInternal() {
+    internal suspend fun refreshPartyInternal(announceResult: Boolean = false) {
         if (partyReadInFlight) return
         partyReadInFlight = true
         val gen = sessionGeneration
@@ -204,6 +204,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 partyLoaded = true,
                 statusLine = facts.statusLine,
                 partyMembers = facts.members,
+                partyPlayerCount = facts.partyCount,
                 invites = state.invites,
                 joinRequests = state.joinRequests,
                 joinability = privacy?.joinability,
@@ -223,7 +224,16 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             // and the fill the party itself holds. Never from a saved value. The
             // shell above this class owns that line, so the hook carries it up.
             onPartyRead(state, account)
-            if (settings.announceJoinLeave) sayPartyChanges(changes)
+            if (announceResult) {
+                // A manual Refresh promises to say the mode and Fill. Keep any
+                // member changes in the same sentence so neither speech is lost.
+                val lines = ArrayList<String>()
+                if (settings.announceJoinLeave) lines.addAll(changes)
+                lines.add(facts.statusLine)
+                speak(lines.joinToString(" "))
+            } else if (settings.announceJoinLeave) {
+                sayPartyChanges(changes)
+            }
             // The Party tab is open, so the watch keeps reading it after this one.
             if (_state.value.shell.tab == ShellTab.PARTY) startPartyWatch()
         } catch (e: PartyException) {
@@ -261,6 +271,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             partyBusy = false,
             partyLoaded = false,
             partyMembers = emptyList(),
+            partyPlayerCount = null,
             invites = emptyList(),
             joinRequests = emptyList(),
             joinability = null,
@@ -368,6 +379,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         _state.value = _state.value.copy(
             partyLoaded = true,
             partyMembers = facts.members,
+            partyPlayerCount = facts.partyCount,
             invites = state.invites,
             joinRequests = state.joinRequests,
             joinability = privacy?.joinability,

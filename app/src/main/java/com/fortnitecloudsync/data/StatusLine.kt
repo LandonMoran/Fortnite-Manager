@@ -326,8 +326,15 @@ object PartyStatusLine {
      */
     fun teamFor(party: PartyInfo, code: String?): String? {
         teamFromCode(code)?.let { return it }
+        // The live party TeamSize field wins over the accepted change kept in
+        // memory: a later in-game team change must be read, not hidden by a stale
+        // remembered team. The memory is updated to the live team as well.
+        teamFromPartyField(party)?.let { live ->
+            PartyTeamMemory.remember(party.id, code, live)
+            return live
+        }
+        // The memory is only a fallback when the live party names no team field.
         PartyTeamMemory.teamFor(party.id, code)?.let { return it }
-        teamFromPartyField(party)?.let { return it }
         return null
     }
 

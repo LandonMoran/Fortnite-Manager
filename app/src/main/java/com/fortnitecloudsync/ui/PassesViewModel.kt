@@ -249,20 +249,35 @@ class PassesViewModel(
                     _state.value = failedReadState(_state.value)
                     speak("The passes read failed. " + SignInWords.profileFailure(
                         refused = answer.refused,
-                        unreadable = answer.unreadable
+                        unreadable = answer.unreadable,
+                        forbidden = answer.forbidden
                     ))
                     return@launch
                 }
                 profileReadFailed = false
                 progress = athena
                 if (gen != generation) return@launch
-                if (kind == chosen) {
+                val current = chosen
+                if (current == kind) {
                     publish(kind, season, athena)
                     if (season == null) {
                         speak(CATALOGUE_FAILED)
                     }
-                    // publish() clears the old notice, so the XP failure is said after it.
+                    // The publish runs before the XP failure, so the XP sentence is said after it.
                     if (xpFailed) speak(SeasonXpText.FAILED)
+                } else {
+                    // He chose another pass while the profile was read. Show it
+                    // with the fresh profile so its claimed flags and level are
+                    // not left from the last read.
+                    chooseJob?.cancel()
+                    chooseJob = null
+                    val currentSeason = catalogueOf(current)
+                    if (gen != generation) return@launch
+                    if (chosen == current) {
+                        publish(current, currentSeason, athena)
+                        if (currentSeason == null) speak(CATALOGUE_FAILED)
+                        if (xpFailed) speak(SeasonXpText.FAILED)
+                    }
                 }
                 readQuests(athena, initial = !completeBaseline, gen = gen)
             } catch (e: CancellationException) {
@@ -297,6 +312,7 @@ class PassesViewModel(
                 val season = catalogueOf(kind)
                 if (gen != generation || chosen != kind) return@launch
                 publish(kind, season, progress)
+                if (season == null) speak(CATALOGUE_FAILED)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -355,8 +371,7 @@ class PassesViewModel(
             rewardsNotice = if (marked == null) PassesText.rewardsUnavailable(kind) else "",
             rewardGroups = marked?.let { groups(it, held, kind) }.orEmpty(),
             rewardsLine = marked?.let { rewardsCount(it.rewardCount) }.orEmpty(),
-            poolLine = if (athena != null && held != null) SeasonXpText.POOL else "",
-            notice = ""
+            poolLine = if (athena != null && held != null) SeasonXpText.POOL else ""
         )
     }
 

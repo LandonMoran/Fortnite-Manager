@@ -62,9 +62,19 @@ class AthenaRefusalTest {
     }
 
     @Test
-    fun a_403_on_the_profile_read_says_epic_refused() {
+    fun a_403_on_the_profile_read_is_forbidden_not_a_sign_in_problem() {
         val answer = AthenaQuery.answer(AnsweringParty(403, ""), "eg1~t", ME)
-        assertTrue(answer.refused)
+
+        assertFalse(answer.refused)
+        assertTrue(answer.forbidden)
+        assertEquals(
+            SignInWords.PROFILE_FORBIDDEN,
+            SignInWords.profileFailure(
+                refused = answer.refused,
+                unreadable = answer.unreadable,
+                forbidden = answer.forbidden
+            )
+        )
     }
 
     @Test

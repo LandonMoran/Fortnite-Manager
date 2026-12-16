@@ -23,6 +23,7 @@ object CountdownAnnouncer {
      * in a row is that repeat: the countdown only ever says a new number.
      */
     private var last: String? = null
+    private var lastId: Long = 0L
 
     /** True when this sentence is new, and it is then remembered. False for a repeat. */
     fun shouldSay(sentence: String): Boolean {
@@ -31,8 +32,24 @@ object CountdownAnnouncer {
         return true
     }
 
-    fun announce(context: Context, sentence: String) {
-        if (!shouldSay(sentence)) return
+    /**
+     * True when this countdown id is new. A rotation repeats the same id, so it is
+     * not said twice. A new match gets a new id, so the same sentence as the last
+     * match can be said again.
+     */
+    fun shouldSay(sentence: String, id: Long): Boolean {
+        if (sentence.isBlank()) return false
+        if (id > 0L) {
+            if (id == lastId) return false
+            lastId = id
+            last = sentence
+            return true
+        }
+        return shouldSay(sentence)
+    }
+
+    fun announce(context: Context, sentence: String, id: Long = 0L) {
+        if (!shouldSay(sentence, id)) return
         val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
             ?: return
         if (!manager.isEnabled) return
@@ -51,5 +68,6 @@ object CountdownAnnouncer {
     /** Forget what was said, for a test or a fresh session. */
     internal fun reset() {
         last = null
+        lastId = 0L
     }
 }
