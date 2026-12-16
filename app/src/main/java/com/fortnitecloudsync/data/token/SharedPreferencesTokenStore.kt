@@ -38,7 +38,12 @@ class SharedPreferencesTokenStore(
         .getSharedPreferences("epic-session", Context.MODE_PRIVATE)
 
     override fun read(): SavedTokens? {
-        val stored = prefs.getString(KEY, null) ?: return null
+        // An old or damaged file can hold a value of another type. A read that
+        // cannot answer is no saved sign-in, never a closed app.
+        val stored = runCatching { prefs.getString(KEY, null) }.getOrElse { error ->
+            StatusLog.detail("saved session read failed: " + (error.message ?: error.javaClass.simpleName))
+            return null
+        } ?: return null
         val text = decrypt(stored)
             ?: if (stored.trimStart().startsWith("{")) {
                 // Legacy plaintext from an earlier version: read it once, then

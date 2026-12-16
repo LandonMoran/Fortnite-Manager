@@ -45,6 +45,14 @@ class CrashSweepSourceTest {
         assertTrue("the crash trace is not shown", main.contains("CrashTrace.showOnNextLaunch(app)"))
         assertTrue("the crash trace is not recorded", main.contains("CrashTrace.record(this, error)"))
         assertTrue(
+            "the crash trace is deleted before the Log screen opens",
+            source("data/CrashTrace.kt").contains("fun acknowledge")
+        )
+        assertTrue(
+            "the Log screen does not acknowledge the saved crash trace",
+            source("ui/LogScreen.kt").contains("CrashTrace.acknowledge")
+        )
+        assertTrue(
             "a safe launch can relaunch itself again",
             main.contains("safeModeLaunch || StartFailure.hasCrashMarker(this)")
         )

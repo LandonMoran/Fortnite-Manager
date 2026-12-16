@@ -2,9 +2,13 @@ package com.fortnitecloudsync.data.token
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.fortnitecloudsync.data.SessionLog
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,6 +28,20 @@ import javax.crypto.spec.SecretKeySpec
 class RealTokenStoreTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    @Before
+    fun setUp() {
+        SessionLog.clear()
+        context.getSharedPreferences("epic-session", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("epic-device-key", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @After
+    fun tearDown() {
+        SessionLog.clear()
+        context.getSharedPreferences("epic-session", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("epic-device-key", Context.MODE_PRIVATE).edit().clear().commit()
+    }
 
     private fun tokens() = SavedTokens(
         accountId = "account-1",
@@ -61,6 +79,17 @@ class RealTokenStoreTest {
     }
 
     @Test
+    fun an_old_token_value_of_another_type_reads_as_no_sign_in() {
+        context.getSharedPreferences("epic-session", Context.MODE_PRIVATE)
+            .edit().putInt("tokens", 1).commit()
+        assertNull(SharedPreferencesTokenStore(context, { testKey() }).read())
+        assertTrue(
+            "the wrong-type token read was silent",
+            SessionLog.all().any { it.contains("saved session read failed") }
+        )
+    }
+
+    @Test
     fun the_device_key_is_encrypted_and_reads_back() {
         val store = EncryptedDeviceKeyStore(context, { testKey() })
         val key = DeviceKey("device-1", "account-1", "secret-1")
@@ -84,6 +113,28 @@ class RealTokenStoreTest {
         context.getSharedPreferences("epic-device-key", Context.MODE_PRIVATE)
             .edit().putString("device-key", "AAAA").commit()
         assertNull(store.read())
+    }
+
+    @Test
+    fun an_old_device_key_value_of_another_type_reads_as_no_key() {
+        context.getSharedPreferences("epic-device-key", Context.MODE_PRIVATE)
+            .edit().putInt("device-key", 1).commit()
+        assertNull(EncryptedDeviceKeyStore(context, { testKey() }).read())
+        assertTrue(
+            "the wrong-type device key read was silent",
+            SessionLog.all().any { it.contains("device key read failed") }
+        )
+    }
+
+    @Test
+    fun an_old_pending_marker_of_another_type_reads_as_no_marker() {
+        context.getSharedPreferences("epic-device-key", Context.MODE_PRIVATE)
+            .edit().putString("device-key-pending", "yes").commit()
+        assertFalse(EncryptedDeviceKeyStore(context, { testKey() }).pendingWrite())
+        assertTrue(
+            "the wrong-type pending marker read was silent",
+            SessionLog.all().any { it.contains("device key marker read failed") }
+        )
     }
 
     private fun testKey() = SecretKeySpec(ByteArray(32) { (it + 1).toByte() }, "AES")

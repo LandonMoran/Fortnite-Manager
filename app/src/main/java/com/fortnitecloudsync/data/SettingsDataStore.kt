@@ -140,9 +140,17 @@ object SettingsDataStore {
                 if (line.isEmpty()) continue
                 val cut = line.indexOf('\t')
                 if (cut <= 0) continue
-                val k = String(Base64.getDecoder().decode(line.substring(0, cut)), Charsets.UTF_8)
-                val v = String(Base64.getDecoder().decode(line.substring(cut + 1)), Charsets.UTF_8)
-                out[k] = v
+                // One damaged line must not throw away every good line beside it.
+                try {
+                    val k = String(Base64.getDecoder().decode(line.substring(0, cut)), Charsets.UTF_8)
+                    val v = String(Base64.getDecoder().decode(line.substring(cut + 1)), Charsets.UTF_8)
+                    out[k] = v
+                } catch (e: Exception) {
+                    SessionLog.add(
+                        "One saved settings backup line could not be read.",
+                        e.message ?: e::class.java.simpleName
+                    )
+                }
             }
         }
         return out
@@ -283,6 +291,14 @@ object SettingsDataStore {
                         prefs[stringPreferencesKey(name)] = value
                     }
                     prefs[MIGRATED] = true
+                } else {
+                    // An older build can stop after it set the marker and before it
+                    // copied every file. A missing old value is copied now; a value
+                    // already in DataStore is newer and is kept.
+                    for ((name, value) in legacy) {
+                        val prefKey = stringPreferencesKey(name)
+                        if (prefs[prefKey] == null) prefs[prefKey] = value
+                    }
                 }
             }
             if (legacy.isNotEmpty()) clearLegacy(app)

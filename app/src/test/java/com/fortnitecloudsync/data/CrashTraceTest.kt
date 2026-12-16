@@ -68,10 +68,21 @@ class CrashTraceTest {
         assertTrue(lines.contains("Last launch ended with an error. Crash trace:"))
         assertTrue(lines.any { it.contains("IllegalStateException: Locker row failed") })
         assertTrue(lines.any { it.contains("LockerScreen.kt:142") })
-        assertFalse("the crash file stayed after it was read", crashFile.exists())
+        assertTrue("the crash file was removed before the Log screen opened", crashFile.isFile)
 
+        // A second launch before the Log screen opens shows the same trace again.
         SessionLog.clear()
         CrashTrace.showOnNextLaunch(app)
-        assertTrue("the crash trace was shown a second time", SessionLog.all().isEmpty())
+        assertTrue(
+            "the repeated start crash was not shown again",
+            SessionLog.all().any { it.contains("IllegalStateException: Locker row failed") }
+        )
+
+        // The Log screen opened, so the trace is acknowledged and removed.
+        CrashTrace.acknowledge(app)
+        assertFalse("the crash file stayed after the Log screen opened", crashFile.exists())
+        SessionLog.clear()
+        CrashTrace.showOnNextLaunch(app)
+        assertTrue("the crash trace was shown after it was acknowledged", SessionLog.all().isEmpty())
     }
 }

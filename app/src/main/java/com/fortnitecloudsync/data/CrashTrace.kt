@@ -10,7 +10,9 @@ import java.io.File
  * This writes the exception type, message and stack trace to one app-private
  * file, with account ids, tokens, keys and secrets removed. On the next launch
  * the lines are added to [SessionLog], so the existing Log screen and Copy log
- * show the exact line that closed the app.
+ * show the exact line that closed the app. The file stays until the Log screen
+ * opens, so a crash that repeats before that screen is reachable is shown again
+ * on the launch after it.
  *
  * Nothing here is uploaded, and no token, key or account id is kept.
  */
@@ -71,21 +73,20 @@ object CrashTrace {
         }
     }
 
-    /** Add the last crash to the live log once, then remove the file. */
+    /**
+     * Add the last crash to the live log. The file is kept until [acknowledge]
+     * runs from the Log screen, so a repeated start crash is not lost.
+     */
     fun showOnNextLaunch(context: Context) {
         val file = File(context.applicationContext.filesDir, FILE_NAME)
         if (!file.isFile) return
         try {
             val text = file.readText(Charsets.UTF_8).trim()
-            val removed = file.delete()
             if (text.isNotEmpty()) {
                 SessionLog.add("Last launch ended with an error. Crash trace:")
                 for (line in text.lines()) {
                     if (line.isNotBlank()) SessionLog.add(line)
                 }
-            }
-            if (!removed) {
-                SessionLog.add("The saved crash trace could not be removed after it was read.")
             }
         } catch (e: Exception) {
             SessionLog.add(
@@ -102,6 +103,22 @@ object CrashTrace {
                     deleteError.message ?: deleteError::class.java.simpleName
                 )
             }
+        }
+    }
+
+    /** The Log screen opened, so the saved trace has been seen. Remove it. */
+    fun acknowledge(context: Context) {
+        val file = File(context.applicationContext.filesDir, FILE_NAME)
+        if (!file.exists()) return
+        try {
+            if (!file.delete()) {
+                SessionLog.add("The saved crash trace could not be removed after it was read.")
+            }
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The saved crash trace could not be removed after it was read.",
+                e.message ?: e::class.java.simpleName
+            )
         }
     }
 }

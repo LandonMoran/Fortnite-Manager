@@ -35,7 +35,12 @@ class EncryptedDeviceKeyStore(
         .getSharedPreferences("epic-device-key", Context.MODE_PRIVATE)
 
     override fun read(): DeviceKey? {
-        val stored = prefs.getString(KEY, null) ?: return null
+        // An old or damaged file can hold a value of another type. A read that
+        // cannot answer is no key, never a closed app.
+        val stored = runCatching { prefs.getString(KEY, null) }.getOrElse { error ->
+            StatusLog.detail("device key read failed: " + (error.message ?: error.javaClass.simpleName))
+            return null
+        } ?: return null
         return try {
             val bytes = Base64.decode(stored, Base64.NO_WRAP)
             if (bytes.size <= IV_BYTES) return null
@@ -97,7 +102,11 @@ class EncryptedDeviceKeyStore(
         private set
 
     /** True when the last write failed, so the next start makes the key again. */
-    fun pendingWrite(): Boolean = prefs.getBoolean(PENDING, false)
+    fun pendingWrite(): Boolean = runCatching { prefs.getBoolean(PENDING, false) }
+        .getOrElse { error ->
+            StatusLog.detail("device key marker read failed: " + (error.message ?: error.javaClass.simpleName))
+            false
+        }
 
     override fun clear() {
         prefs.edit().remove(KEY).remove(PENDING).apply()

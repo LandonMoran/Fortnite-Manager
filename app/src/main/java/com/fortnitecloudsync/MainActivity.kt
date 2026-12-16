@@ -324,7 +324,14 @@ class MainActivity : ComponentActivity() {
 
     /** All the blocking start-up work, run on an IO coroutine. */
     private suspend fun prepareStartup(app: Context): Boolean {
-        CrashTrace.showOnNextLaunch(app)
+        try {
+            CrashTrace.showOnNextLaunch(app)
+        } catch (e: Exception) {
+            SessionLog.add(
+                "The saved crash trace could not be shown.",
+                e.message ?: e::class.java.simpleName
+            )
+        }
         try {
             SettingsDataStore.preload(app)
         } catch (e: CancellationException) {

@@ -137,6 +137,79 @@ class SettingsDataStoreTest {
     }
 
     @Test
+    fun old_boolean_values_are_migrated_as_booleans() {
+        app.getSharedPreferences("status-cache", Context.MODE_PRIVATE)
+            .edit().putBoolean("fill", true).commit()
+        app.getSharedPreferences("start-guard", Context.MODE_PRIVATE)
+            .edit().putBoolean("crashed_at_start", true).commit()
+        app.getSharedPreferences("countdown-speech", Context.MODE_PRIVATE)
+            .edit().putBoolean("enabled", false).commit()
+        app.getSharedPreferences("party-link", Context.MODE_PRIVATE)
+            .edit().putBoolean("notifications-asked", true).commit()
+        app.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
+            .edit().putBoolean("announce-on-open", true).commit()
+
+        runBlocking { SettingsDataStore.preload(app) }
+
+        assertTrue(SettingsDataStore.readBoolean(app, "status-cache", "fill", false))
+        assertTrue(SettingsDataStore.readBoolean(app, "start-guard", "crashed_at_start", false))
+        assertFalse(SettingsDataStore.readBoolean(app, "countdown-speech", "enabled", true))
+        assertTrue(SettingsDataStore.readBoolean(app, "party-link", "notifications-asked", false))
+        assertTrue(SettingsDataStore.readBoolean(app, "app-settings", "announce-on-open", false))
+        assertNull(
+            "the old boolean file was not cleared",
+            app.getSharedPreferences("status-cache", Context.MODE_PRIVATE).getAll()["fill"]
+        )
+    }
+
+    @Test
+    fun a_partial_old_migration_keeps_the_values_it_did_not_copy() {
+        // The old build set its migration marker, then stopped before it copied
+        // every old file. The new build must copy the missing value, not clear it.
+        runBlocking { SettingsDataStore.preload(app) }
+        SettingsDataStore.writeString(app, "app-settings", "wording", "friendly")
+        runBlocking { SettingsDataStore.flush() }
+        SettingsDataStore.resetForTest()
+
+        app.getSharedPreferences("app-settings", Context.MODE_PRIVATE)
+            .edit().putString("ask", "true").commit()
+
+        runBlocking { SettingsDataStore.preload(app) }
+        assertEquals("friendly", SettingsDataStore.readString(app, "app-settings", "wording"))
+        assertEquals("true", SettingsDataStore.readString(app, "app-settings", "ask"))
+        assertNull(
+            "the old value was cleared without being copied",
+            app.getSharedPreferences("app-settings", Context.MODE_PRIVATE).getString("ask", null)
+        )
+    }
+
+    @Test
+    fun one_damaged_backup_line_does_not_throw_away_the_good_lines() {
+        runBlocking { SettingsDataStore.preload(app) }
+        SettingsDataStore.writeFile(
+            app,
+            "app-settings",
+            mapOf("wording" to "friendly", "ask" to "true")
+        )
+        runBlocking { SettingsDataStore.flush() }
+        val backup = SettingsDataStore.backupFileForTest(app)
+        assertTrue("the last good backup was not written", backup.isFile && backup.length() > 0L)
+        backup.appendText("not-base64\talso-not-base64\n", Charsets.UTF_8)
+
+        SettingsDataStore.resetForTest()
+        assertTrue("the DataStore file was not written", dataFile.isFile)
+        dataFile.writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12))
+        SessionLog.clear()
+
+        runBlocking { SettingsDataStore.preload(app) }
+        assertEquals("friendly", SettingsDataStore.readString(app, "app-settings", "wording"))
+        assertEquals("true", SettingsDataStore.readString(app, "app-settings", "ask"))
+        val lines = SessionLog.all().map { it.substringAfter("] ") }
+        assertTrue(lines.any { it.startsWith("One saved settings backup line could not be read.") })
+        assertTrue(lines.contains("Saved settings were damaged. The last good copy was restored."))
+    }
+
+    @Test
     fun a_damaged_file_is_restored_from_the_last_good_backup_with_one_log_line() {
         runBlocking { SettingsDataStore.preload(app) }
         SettingsDataStore.writeFile(
