@@ -4,11 +4,13 @@ import com.fortnitecloudsync.locker.AthenaProfile
 import com.fortnitecloudsync.locker.LockerException
 import com.fortnitecloudsync.locker.LockerName
 import com.fortnitecloudsync.locker.ProfileItem
+import com.fortnitecloudsync.data.Session
+import com.fortnitecloudsync.data.SessionLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.fortnitecloudsync.data.SessionLog
 
 /** What one unarchive press does: the ids to send, or the sentence to say instead. */
 internal sealed class UnarchivePlan {
@@ -43,8 +45,25 @@ internal class LockerArchived(
     private val setProfile: (MutableMap<String, ProfileItem>?) -> Unit,
     private val refreshItems: () -> Unit,
     private val say: (String) -> Unit,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val generation: () -> Long = { 0L }
 ) {
+
+    private val jobs = mutableListOf<Job>()
+
+    private fun launchTracked(block: suspend () -> Unit) {
+        val job = scope.launch { block() }
+        synchronized(jobs) { jobs += job }
+        job.invokeOnCompletion { synchronized(jobs) { jobs.remove(job) } }
+    }
+
+    /** Sign-out or account change: cancel every unarchive that is in flight. */
+    fun reset() {
+        synchronized(jobs) {
+            jobs.forEach { it.cancel() }
+            jobs.clear()
+        }
+    }
 
     /**
      * Unarchive one item with the batch call, for one id.
@@ -104,20 +123,30 @@ internal class LockerArchived(
             return
         }
         val chosen = usable.toSet()
-        scope.launch {
+        val gen = generation()
+        launchTracked {
             val account = withContext(Dispatchers.IO) { access.accountId() }
+            if (gen != generation()) return@launchTracked
             if (account == null) {
                 say("You are not signed in to Epic, so nothing was unarchived.")
-                return@launch
+                return@launchTracked
             }
             // access.token() already said the real token failure, so do not add a
             // false "not signed in" line on top of it.
             val bearer = withContext(Dispatchers.IO) { access.token() }
-            if (bearer == null) return@launch
+            if (gen != generation()) return@launchTracked
+            if (bearer == null) return@launchTracked
             try {
                 withContext(Dispatchers.IO) {
-                    AthenaProfile(access.connection, { bearer }, account).unarchive(usable)
+                    try {
+                        AthenaProfile(access.connection, { bearer }, account).unarchive(usable)
+                    } catch (e: LockerException) {
+                        if (e.status != 401 && e.status != 403) throw e
+                        val renewed = access.renew(Session.freshEpicToken()) ?: throw e
+                        AthenaProfile(access.connection, { renewed }, account).unarchive(usable)
+                    }
                 }
+                if (gen != generation()) return@launchTracked
                 setProfile(
                     profile()?.mapValues { (_, item) ->
                         if (item.itemId in chosen) item.copy(archived = false) else item
@@ -126,8 +155,10 @@ internal class LockerArchived(
                 refreshItems()
                 done()
             } catch (e: LockerException) {
+                if (gen != generation()) return@launchTracked
                 say(e.speakable)
             } catch (e: Exception) {
+                if (gen != generation()) return@launchTracked
                 SessionLog.add(
                     "The unarchive request failed.",
                     e.message ?: e::class.java.simpleName

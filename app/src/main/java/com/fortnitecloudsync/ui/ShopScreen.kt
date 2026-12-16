@@ -82,7 +82,13 @@ fun ShopTab(state: ShopUiState, actions: ShopActions) {
 
     state.refunding?.let { id ->
         val purchase = state.purchases.firstOrNull { it.purchaseId == id }
-        if (purchase != null) RefundDialog(purchase, actions)
+        if (purchase != null) {
+            RefundDialog(
+                purchase,
+                actions,
+                enabled = !state.buying && !state.refundingBusy
+            )
+        }
     }
 
     if (state.openOfferId == null) {
@@ -276,16 +282,21 @@ private fun EntryScreen(state: ShopUiState, actions: ShopActions) {
         item {
             Button(
                 onClick = actions.buy,
-                enabled = !state.openOwned && state.openPrice != null,
+                enabled = !state.openOwned && state.openPrice != null &&
+                    !state.buying && !state.refundingBusy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .semantics {
-                        contentDescription = buySentence(
-                            state.openName,
-                            state.openPriceText,
-                            known = state.openPrice != null
-                        )
+                        contentDescription = if (state.openOwned) {
+                            "You own ${state.openName}, so the shop will not sell it to you again."
+                        } else {
+                            buySentence(
+                                state.openName,
+                                state.openPriceText,
+                                known = state.openPrice != null
+                            )
+                        }
                     }
             ) {
                 Text(

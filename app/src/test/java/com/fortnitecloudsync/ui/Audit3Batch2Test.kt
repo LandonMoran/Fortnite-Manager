@@ -96,9 +96,20 @@ class Audit3Batch2Test {
     fun the_launch_proof_does_not_wait_for_first_run_key_creation() {
         val keeper = source("data/token/SessionKeeper.kt")
         val branch = keeper.substringAfter("200 -> {").substringBefore("400, 401, 403 ->")
-        assertTrue("key creation is not on a background thread", branch.indexOf("Thread({") in 0 until branch.indexOf("SignInProof.WORKING"))
-        assertTrue("the key thread is not started", branch.contains("worker.start()"))
-        assertTrue("the key thread is not a daemon", branch.contains("worker.isDaemon = true"))
+        assertTrue(
+            "key creation is not started in the background",
+            branch.indexOf("createDeviceKeyInBackground(token, account)") in 0 until
+                branch.indexOf("SignInProof.WORKING")
+        )
+        val worker = keeper
+            .substringAfter("private fun createDeviceKeyInBackground")
+            .substringBefore("fun forgetDevice")
+        assertTrue("key creation is not on a background thread", worker.contains("Thread({"))
+        assertTrue("the key thread is not started", worker.contains("worker.start()"))
+        assertTrue("the key thread is not a daemon", worker.contains("worker.isDaemon = true"))
+        assertTrue("the key worker does not hold the renewal lock", worker.contains("synchronized(renewLock)"))
+        assertTrue("the key worker does not re-check the sign-in", worker.contains("if (!hasSignIn()) return@synchronized"))
+        assertTrue("the key worker does not re-check the account", worker.contains("saved.accountId != accountId"))
         assertFalse(
             "key creation is still awaited before WORKING",
             branch.contains("if (!account.isNullOrBlank() && !device.hasKey(account)) {\n                    device.ensure(token, account)")

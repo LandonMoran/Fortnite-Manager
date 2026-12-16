@@ -6,6 +6,7 @@ import com.fortnitecloud.http.EpicTime
 import com.fortnitecloudsync.eosparties.UrlConnectionTransport
 import com.fortnitecloudsync.presence.CountdownSpeech
 import com.fortnitecloudsync.presence.PresenceAuth
+import com.fortnitecloudsync.presence.PresenceException
 import com.fortnitecloudsync.presence.PresenceReader
 import com.fortnitecloudsync.presence.PresenceRest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -290,12 +291,40 @@ object PresenceController {
         try {
             // The token is kept for this sign-in only: a new sign-in, or another
             // account, gets a fresh one.
-            val presenceAuth = authCache.of(account, epic)
+            var currentEpic: String = epic
+            var epicRenewed = false
+            var presenceAuth = authCache.of(account, epic)
+            fun renewEpic(refused: String): String? {
+                if (epicRenewed) return null
+                val fresh = Session.freshEpicToken()
+                if (fresh.isNullOrBlank() || fresh == refused) return null
+                epicRenewed = true
+                currentEpic = fresh
+                authCache.clear()
+                presenceAuth = authCache.of(account, fresh)
+                return fresh
+            }
+            fun presenceToken(): String = try {
+                presenceAuth.token(currentEpic)
+            } catch (e: PresenceException) {
+                if (e.status == 401 || e.status == 403) {
+                    val fresh = renewEpic(currentEpic) ?: throw e
+                    presenceAuth.repair(fresh)
+                } else throw e
+            }
+            fun repairPresenceToken(): String = try {
+                presenceAuth.repair(currentEpic)
+            } catch (e: PresenceException) {
+                if (e.status == 401 || e.status == 403) {
+                    val fresh = renewEpic(currentEpic) ?: throw e
+                    presenceAuth.repair(fresh)
+                } else throw e
+            }
             val reader = PresenceReader(
                 rest = PresenceRest(UrlConnectionTransport()),
                 accountId = account,
-                presenceToken = { presenceAuth.token(epic) },
-                repairPresenceToken = { presenceAuth.repair(epic) }
+                presenceToken = { presenceToken() },
+                repairPresenceToken = { repairPresenceToken() }
             )
             val result = reader.read()
             if (!current()) return

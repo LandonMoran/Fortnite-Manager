@@ -72,7 +72,9 @@ data class PrivacyReport(
 class PartyPrivacy(
     private val tokenProvider: () -> String?,
     private val accountIdProvider: () -> String?,
-    private val transport: EpicTransport = HttpUrlConnectionTransport()
+    private val transport: EpicTransport = HttpUrlConnectionTransport(),
+    /** A fresh Epic token for one retry after a 401 or 403. */
+    private val renewToken: () -> String? = { Session.freshEpicToken() }
 ) {
 
     companion object {
@@ -146,7 +148,7 @@ class PartyPrivacy(
 
     /** Read the party: its id, revision, your role, and both privacy settings. */
     fun read(): Result<PartyPrivacyState> {
-        val token = tokenProvider()
+        val startToken = tokenProvider()
             ?: return Result.failure(
                 IllegalStateException("Not signed in to Epic. Sign in to Epic first.")
             )
@@ -154,33 +156,53 @@ class PartyPrivacy(
             ?: return Result.failure(
                 IllegalStateException("Not signed in to Epic. Sign in to Epic first.")
             )
-        return try {
-            val user = transport.send(userPartyRequest(accountId, token))
-            if (user.status != 200) {
+        var token = startToken
+        var renewed = false
+        while (true) {
+            try {
+                val user = transport.send(userPartyRequest(accountId, token))
+                if (user.status == 401 || user.status == 403) {
+                    val fresh = if (!renewed) renewToken()?.takeIf { it.isNotBlank() && it != token } else null
+                    if (fresh != null) {
+                        token = fresh
+                        renewed = true
+                        continue
+                    }
+                }
+                if (user.status != 200) {
+                    return Result.failure(
+                        IllegalStateException(
+                            "The party service answered ${user.status}. Refresh the party, then try again."
+                        )
+                    )
+                }
+                val partyId = partyIdIn(user.body)
+                    ?: return Result.failure(IllegalStateException("You are not in a party right now."))
+                val party = transport.send(partyRequest(partyId, token))
+                if (party.status == 401 || party.status == 403) {
+                    val fresh = if (!renewed) renewToken()?.takeIf { it.isNotBlank() && it != token } else null
+                    if (fresh != null) {
+                        token = fresh
+                        renewed = true
+                        continue
+                    }
+                }
+                if (party.status != 200) {
+                    return Result.failure(
+                        IllegalStateException(
+                            "The party service answered ${party.status}. Refresh the party, then try again."
+                        )
+                    )
+                }
+                return Result.success(stateOf(partyId, party.body, accountId))
+            } catch (e: Exception) {
+                val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
                 return Result.failure(
                     IllegalStateException(
-                        "The party service answered ${user.status}. Refresh the party, then try again."
+                        "The party could not be read: $reason. Check your connection, then try again."
                     )
                 )
             }
-            val partyId = partyIdIn(user.body)
-                ?: return Result.failure(IllegalStateException("You are not in a party right now."))
-            val party = transport.send(partyRequest(partyId, token))
-            if (party.status != 200) {
-                return Result.failure(
-                    IllegalStateException(
-                        "The party service answered ${party.status}. Refresh the party, then try again."
-                    )
-                )
-            }
-            Result.success(stateOf(partyId, party.body, accountId))
-        } catch (e: Exception) {
-            val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-            Result.failure(
-                IllegalStateException(
-                    "The party could not be read: $reason. Check your connection, then try again."
-                )
-            )
         }
     }
 
@@ -221,12 +243,26 @@ class PartyPrivacy(
             )
         }
 
-        val patch = patchRequest(before.partyId, before.revision, token, joinability, invite)
-        val response = try {
-            transport.send(patch)
+        var activeToken = tokenProvider() ?: token
+        var renewed = false
+        var response = try {
+            transport.send(patchRequest(before.partyId, before.revision, activeToken, joinability, invite))
         } catch (e: Exception) {
             val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
             return PrivacyReport(false, "The party privacy did not change. The request failed: $reason", reason)
+        }
+        if (response.status == 401 || response.status == 403) {
+            val fresh = renewToken()?.takeIf { it.isNotBlank() && it != activeToken }
+            if (fresh != null) {
+                activeToken = fresh
+                renewed = true
+                response = try {
+                    transport.send(patchRequest(before.partyId, before.revision, activeToken, joinability, invite))
+                } catch (e: Exception) {
+                    val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                    return PrivacyReport(false, "The party privacy did not change. The request failed: $reason", reason)
+                }
+            }
         }
         if (response.status !in 200..204) {
             return PrivacyReport(
@@ -238,7 +274,15 @@ class PartyPrivacy(
 
         // A write is not a result: read the party again and compare.
         val after = try {
-            val party = transport.send(partyRequest(before.partyId, token))
+            var party = transport.send(partyRequest(before.partyId, activeToken))
+            if ((party.status == 401 || party.status == 403) && !renewed) {
+                val fresh = renewToken()?.takeIf { it.isNotBlank() && it != activeToken }
+                if (fresh != null) {
+                    activeToken = fresh
+                    renewed = true
+                    party = transport.send(partyRequest(before.partyId, activeToken))
+                }
+            }
             if (party.status != 200) {
                 return PrivacyReport(
                     false,

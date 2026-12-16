@@ -161,7 +161,8 @@ class SettingsSaveFlow {
             )
             return SettingsSaveOutcome(
                 saved = false,
-                sentence = failureSentence(failure),
+                // The PUT already succeeded, so this must never say nothing was saved.
+                sentence = SettingsEditorWords.READ_BACK_FAILED,
                 logLines = listOf(
                     SettingsSaveLog.line(
                         step = "step 3: read the file hash back",

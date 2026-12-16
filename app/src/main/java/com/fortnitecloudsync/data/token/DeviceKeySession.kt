@@ -42,6 +42,14 @@ internal class DeviceKeySession(
     /** The one line about the saved key, held until it is said. */
     private var line: String? = null
 
+    /** When set, a key line is delivered at once, even from a background worker. */
+    var onLine: ((String) -> Unit)? = null
+
+    private fun setLine(value: String) {
+        val sink = onLine
+        if (sink != null) sink(value) else line = value
+    }
+
     /** True once the line has been said in this process. */
     private var said = false
 
@@ -75,7 +83,7 @@ internal class DeviceKeySession(
         // try, so a sign-in never ends because the key could not be made.
         if (createOnce(store, accountId, accessToken)) return
         if (createOnce(store, accountId, accessToken)) return
-        line = SessionKeeper.DEVICE_KEY_FAILED
+        setLine(SessionKeeper.DEVICE_KEY_FAILED)
         log("Device key: " + SessionKeeper.DEVICE_KEY_FAILED)
     }
 
@@ -255,7 +263,7 @@ internal class DeviceKeySession(
         // Said once, the first time the key is used. A normal launch says nothing.
         if (line == null && !said) {
             said = true
-            line = SessionKeeper.DEVICE_KEY_LINE
+            setLine(SessionKeeper.DEVICE_KEY_LINE)
         }
         log("Device key: Epic sent a new eg1 token.")
         return traded.token

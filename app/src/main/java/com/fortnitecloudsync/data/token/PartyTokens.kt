@@ -92,7 +92,9 @@ internal class PartyTokens(
     }
 
     private fun save(state: EasTokenState) {
-        val latest = store.read() ?: SavedTokens()
+        val latest = store.read() ?: return
+        // A mint that finishes after sign-out has no sign-in left to write for.
+        if (latest.epicRefreshToken.isNullOrBlank() || latest.accountId.isNullOrBlank()) return
         store.write(
             latest.copy(
                 easAccessToken = state.accessToken,

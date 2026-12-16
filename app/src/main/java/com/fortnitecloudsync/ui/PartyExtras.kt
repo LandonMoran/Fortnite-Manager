@@ -110,6 +110,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     /** Ask to join one friend's party. */
     fun ask(friend: Friend) {
         if (_state.value.busy) return
+        val gen = generation
         _state.value = _state.value.copy(busy = true, notice = "")
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -134,6 +135,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                     ).send(friend.accountId)
                 }
             }
+            if (gen != generation) return@launch
             _state.value = _state.value.copy(busy = false)
             result.onSuccess { response ->
                 val name = friendName(friend)

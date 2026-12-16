@@ -85,6 +85,8 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
             // The sign-in keeps its own object, so it writes through this line into the
             // status log CopyLog copies.
             StatusLog.sink = { message -> log(message) }
+            // A saved-key sentence may arrive later, from a background key worker.
+            Session.setDeviceKeyListener { line -> speak(line) }
             val app = getApplication<Application>()
             // The mode names and saved settings were loaded off the UI thread
             // before this screen was built. These reads come from memory.
@@ -118,8 +120,11 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
 
         /** Ask Epic again whether the saved sign-in works, after a silent check. */
         fun retrySavedSignIn() {
-            if (_state.value.isLoading) return
-            _state.value = _state.value.copy(signInError = null, savedSignInRetry = false)
+            if (_state.value.isLoading || _state.value.savedSignInChecking) return
+            _state.value = _state.value.copy(
+                signInError = null,
+                savedSignInChecking = true
+            )
             checkSavedSignIn()
         }
 
@@ -141,7 +146,8 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                             isLoading = false,
                             signInLine = SignInWords.NOT_CHECKED,
                             signInError = SignInWords.NOT_ANSWERED_YET,
-                            savedSignInRetry = saved
+                            savedSignInRetry = saved,
+                            savedSignInChecking = false
                         )
                     }
                     return@launch
@@ -170,7 +176,8 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                         accountLabel = label,
                         isLoading = false,
                         signInLine = signInLine,
-                        savedSignInRetry = false
+                        savedSignInRetry = false,
+                        savedSignInChecking = false
                     )
                     log("Signed in with the saved Epic sign-in.")
                     refreshFilesInternal()
@@ -182,7 +189,8 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                     _state.value = _state.value.copy(
                         isLoading = false,
                         signInLine = signInLine,
-                        savedSignInRetry = canRetry
+                        savedSignInRetry = canRetry,
+                        savedSignInChecking = false
                     )
                     // No saved sign-in says nothing: nothing ended. Only a saved
                     // sign-in that failed gets a sentence, and it says what to do.

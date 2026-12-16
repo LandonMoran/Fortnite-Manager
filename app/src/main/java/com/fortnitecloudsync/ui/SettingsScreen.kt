@@ -304,7 +304,10 @@ fun SettingsScreen(
                             itemsIndexed(group.settings, key = { index, setting ->
                                 "setting-$groupIndex-$index-${group.heading}/${setting.id}"
                             }) { _, setting ->
-                                SettingRow(setting = setting) { editing = setting }
+                                SettingRow(
+                                    setting = setting,
+                                    enabled = !state.isLoading
+                                ) { editing = setting }
                             }
                         }
                     }
@@ -327,7 +330,10 @@ fun SettingsScreen(
                             "search-$index-" + result.first + "/" + result.second.id
                         }
                     ) { _, result ->
-                        SettingRow(setting = result.second) { editing = result.second }
+                        SettingRow(
+                            setting = result.second,
+                            enabled = !state.isLoading
+                        ) { editing = result.second }
                     }
                 }
             }
@@ -364,7 +370,7 @@ private fun SettingsFilePicker(
             TopAppBar(
                 title = { Text("Choose a settings file") },
                 navigationIcon = {
-                    IconButton(onClick = onBack, enabled = !state.isLoading) {
+                    IconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back"

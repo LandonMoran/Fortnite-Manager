@@ -33,7 +33,11 @@ class Audit3Batch1Test {
         val picker = screen
             .substringAfter("private fun SettingsFilePicker(")
             .substringBefore("internal fun settingsSaveName(")
-        assertTrue("the picker Back button is enabled while loading", picker.contains("IconButton(onClick = onBack, enabled = !state.isLoading)"))
+        assertFalse(
+            "the picker Back button is still disabled while loading",
+            picker.contains("IconButton(onClick = onBack, enabled = !state.isLoading)")
+        )
+        assertTrue("the picker Back button cancels the pending pick", picker.contains("IconButton(onClick = onBack)"))
         assertTrue("the picker rows are enabled while loading", picker.contains("enabled = !state.isLoading"))
 
         val vm = source("ui/MainViewModelFortniteSettings.kt")
@@ -44,6 +48,10 @@ class Audit3Batch1Test {
 
         val activity = source("MainActivity.kt")
         assertTrue("the system Back guard ignores picker loading", activity.contains("state.settingsLoaded || state.settingsPickerOpen"))
+        assertTrue(
+            "Back is ignored instead of closing the app while saving",
+            activity.contains("if (!settingsSaving) viewModel.closeSettingsEditor()")
+        )
     }
 
     @Test

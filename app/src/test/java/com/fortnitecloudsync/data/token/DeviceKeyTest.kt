@@ -103,6 +103,11 @@ class DeviceKeyTest {
         log = { logs.add(it) }
     )
 
+    private fun awaitTrue(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 3_000
+        while (!condition() && System.currentTimeMillis() < deadline) Thread.sleep(10)
+    }
+
     /** A sign-in that is already saved, with an access token that has run out. */
     private fun savedSignIn(expired: Boolean = true) {
         tokens.write(
@@ -128,6 +133,7 @@ class DeviceKeyTest {
             expiresInSeconds = 7200,
             refreshExpiresInSeconds = 86400
         )
+        awaitTrue { epic.requests.size >= 3 && keys.read() != null }
 
         // 1. The sign-in token is traded for an Android client bearer. Proved live 2026-12-15.
         val code = epic.requests[0]
@@ -192,6 +198,7 @@ class DeviceKeyTest {
         keys.write(DeviceKey(DEVICE, OTHER_ACCOUNT, DEVICE_SECRET))
         val epic = RecordingEpic(200 to EXCHANGE_BODY, 200 to ANDROID_TOKEN_BODY, 200 to CREATED)
         keeper(epic = epic).saveSignIn("eg1~new", "rt-1", ACCOUNT, 7200, 86400)
+        awaitTrue { epic.requests.size >= 3 && keys.read()?.accountId == ACCOUNT }
 
         assertEquals(3, epic.requests.size)
         assertEquals(ACCOUNT, keys.read()!!.accountId)
@@ -202,6 +209,7 @@ class DeviceKeyTest {
         val epic = RecordingEpic(400 to REFUSED)
         val keeper = keeper(epic = epic)
         keeper.saveSignIn("eg1~new", "rt-1", ACCOUNT, 7200, 86400)
+        awaitTrue { logs.any { it.contains("Device key") } }
 
         assertNull(keys.read())
         assertTrue(keeper.hasSignIn())

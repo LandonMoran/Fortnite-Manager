@@ -75,6 +75,10 @@ object SettingsDataStore {
     @Volatile
     private var cache: Map<String, String> = emptyMap()
 
+    /** What is known to be on disk, so a failed write can be put back. */
+    @Volatile
+    private var persistedCache: Map<String, String> = emptyMap()
+
     private var cacheReady = false
     private var dirKey: String? = null
     private var storeApp: Context? = null
@@ -97,6 +101,7 @@ object SettingsDataStore {
         loadJob = null
         writeJob = null
         cache = emptyMap()
+        persistedCache = emptyMap()
         cacheReady = false
         dirKey = null
         storeApp = null
@@ -330,8 +335,10 @@ object SettingsDataStore {
                     failure.message ?: failure::class.java.simpleName
                 )
                 cache = applyPending(emptyMap(), pending)
+                persistedCache = emptyMap()
             } else {
                 cache = applyPending(stored, pending)
+                persistedCache = stored
                 val backup = backupFile(app)
                 if (!backup.isFile || backup.length() == 0L) backupSnapshot = cache
             }
@@ -359,6 +366,8 @@ object SettingsDataStore {
     }
 
     private suspend fun drainWrites() {
+        var attempts = 0
+        var lastFailure: Throwable? = null
         while (true) {
             val batch: List<PendingOp>
             val app: Context
@@ -387,19 +396,47 @@ object SettingsDataStore {
                 dataStore(app).edit { prefs ->
                     for (op in batch) applyOp(prefs, op)
                 }
-                synchronized(lock) { writeBatches += 1 }
+                synchronized(lock) {
+                    writeBatches += 1
+                    persistedCache = applyPending(persistedCache, batch)
+                }
                 writeBackup(app, cache)
+                if (attempts > 0) {
+                    // A write that failed once and then arrived is reported once.
+                    SessionLog.add(
+                        "Saved settings could not be saved.",
+                        lastFailure?.message ?: lastFailure?.javaClass?.simpleName
+                    )
+                    attempts = 0
+                    lastFailure = null
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Keep the unsaved batch at the front, so the next try writes it
-                // before anything newer. The short wait prevents a tight loop.
-                synchronized(lock) { pending.addAll(0, batch) }
-                SessionLog.add(
-                    "Saved settings could not be saved.",
-                    e.message ?: e::class.java.simpleName
-                )
-                delay(WRITE_RETRY_MS)
+                lastFailure = e
+                attempts += 1
+                if (attempts >= MAX_WRITE_ATTEMPTS) {
+                    // The write gave up. Put the cache back to what is on disk
+                    // and report the failure one time.
+                    synchronized(lock) {
+                        cache = applyPending(persistedCache, pending)
+                    }
+                    SessionLog.add(
+                        "Saved settings could not be saved. The last change was put back.",
+                        e.message ?: e::class.java.simpleName
+                    )
+                    attempts = 0
+                    lastFailure = null
+                } else {
+                    // Keep the unsaved batch at the front, so the next try writes
+                    // it before anything newer. The wait grows to stop a tight loop.
+                    synchronized(lock) { pending.addAll(0, batch) }
+                    if (attempts <= 1) {
+                        delay(WRITE_RETRY_MS)
+                    } else {
+                        delay(WRITE_RETRY_MS shl (attempts - 1).coerceAtMost(4))
+                    }
+                }
             }
         }
     }
@@ -628,4 +665,5 @@ object SettingsDataStore {
     internal fun backupFileForTest(context: Context): File = backupFile(context)
 
     private const val WRITE_RETRY_MS = 200L
+    private const val MAX_WRITE_ATTEMPTS = 4
 }

@@ -60,6 +60,11 @@ class DeviceKeySignInTest {
         log = { logs.add(it) }
     )
 
+    private fun awaitTrue(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 3_000
+        while (!condition() && System.currentTimeMillis() < deadline) Thread.sleep(10)
+    }
+
     @Test
     fun a_failed_sign_in_key_is_tried_once_more_then_said_in_one_sentence() {
         val store = MemoryTokenStore()
@@ -68,6 +73,7 @@ class DeviceKeySignInTest {
         val keeper = keeper(store, keys, epic)
 
         keeper.saveSignIn("eg1~new", "rt-1", KEY_ACCOUNT, 7200, 86400)
+        awaitTrue { epic.requests.size >= 2 && logs.any { it.contains("could not be made") } }
 
         assertEquals("one create and one retry", 2, epic.requests.size)
         assertNull(keys.read())
@@ -88,6 +94,7 @@ class DeviceKeySignInTest {
         val keeper = keeper(store, keys, epic)
 
         keeper.saveSignIn("eg1~new", "rt-1", KEY_ACCOUNT, 7200, 86400)
+        awaitTrue { epic.requests.size >= 6 && keys.read() != null }
 
         assertEquals("one create and one retry", 6, epic.requests.size)
         val key = keys.read()

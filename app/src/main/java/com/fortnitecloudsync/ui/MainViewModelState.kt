@@ -192,6 +192,8 @@ data class AppState(
     val signInError: String? = null,
     /** True when a saved sign-in exists and the last saved check did not answer. */
     val savedSignInRetry: Boolean = false,
+    /** True while the saved sign-in check runs again after a tap. */
+    val savedSignInChecking: Boolean = false,
     val cloudFiles: List<CloudFile> = emptyList(),
     val statusMessages: List<String> = emptyList(),
     val settingsLoaded: Boolean = false,
