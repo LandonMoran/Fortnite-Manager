@@ -134,6 +134,32 @@ class ChatRequestTest {
     }
 
     @Test
+    fun aFirstWhisperIsFollowedByARealConversationReadNotTheCachedEmptyAnswer() {
+        var clock = 1_000_000L
+        val transport = FakeTransport(
+            PartyResponse(200, """{"active":false}"""),
+            PartyResponse(200, """{"conversationId":"$CONV"}""")
+        )
+        val epicChat = chat(transport, clock = { clock })
+
+        // The chat opens once and Epic says there is no conversation yet.
+        assertNull(epicChat.conversationIdOrNull(FRIEND))
+        // The first whisper succeeds, so the caller forgets that empty answer.
+        epicChat.clearDirectConversationMiss(FRIEND)
+        // Still inside the five-second read cache: a cached answer would stop
+        // the second lookup and leave the chat empty.
+        clock += 1_000
+        assertEquals(CONV, epicChat.conversationIdOrNull(FRIEND))
+
+        assertEquals(2, transport.requests.size)
+        assertEquals("GET", transport.sent(1).method)
+        assertEquals(
+            "https://api.epicgames.dev/epic/chat/v1/public/_/users/$ME/conversations/dm/$FRIEND",
+            transport.sent(1).url
+        )
+    }
+
+    @Test
     fun aDirectConversationWithNoIdIsSpeakable() {
         val transport = FakeTransport(PartyResponse(200, "{}"))
         try {
