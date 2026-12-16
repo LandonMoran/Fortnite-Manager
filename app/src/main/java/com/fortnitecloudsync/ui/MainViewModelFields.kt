@@ -110,6 +110,13 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
 
     // One change at a time. A second tap hears ChangeGate.LOADING and sends nothing.
     internal val changeGate = ChangeGate()
+
+    /** Counts the loading blocks that are still running, so one finally never clears another. */
+    private var activeLoads = 0
+
+    /** Bumped on sign-out, so a read that finishes later cannot write the old account back. */
+    @Volatile
+    internal var sessionGeneration = 0L
     internal fun appVersion(app: Application): String = runCatching {
         app.packageManager.getPackageInfo(app.packageName, 0).versionName
     }.getOrNull().orEmpty().ifBlank { "unknown" }
@@ -132,11 +139,15 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
 
     internal fun launchWithLoading(block: suspend () -> Unit) {
         viewModelScope.launch {
+            activeLoads += 1
             _state.value = _state.value.copy(isLoading = true)
             try {
                 block()
             } finally {
-                _state.value = _state.value.copy(isLoading = false)
+                activeLoads = (activeLoads - 1).coerceAtLeast(0)
+                if (activeLoads == 0) {
+                    _state.value = _state.value.copy(isLoading = false)
+                }
             }
         }
     }

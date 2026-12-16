@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.ui
 
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -52,7 +54,9 @@ fun LoginScreen(
     /** The one sentence a failed saved sign-in needs. Null when there is none. */
     signInError: String? = null,
     /** Shown only when a saved sign-in exists and Epic did not answer the check. */
-    onRetrySavedSignIn: (() -> Unit)? = null
+    onRetrySavedSignIn: (() -> Unit)? = null,
+    /** True while the saved sign-in check runs again after a tap. */
+    savedSignInChecking: Boolean = false
 ) {
     val intro = stringResource(R.string.login_intro)
     val signInName = stringResource(R.string.login_button)
@@ -61,6 +65,7 @@ fun LoginScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -107,16 +112,40 @@ fun LoginScreen(
             }
         }
 
-        if (onRetrySavedSignIn != null) {
+        if (savedSignInChecking) {
+            Text(
+                text = "Checking your saved sign-in.",
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = "Checking your saved sign-in."
+                    }
+            )
+        }
+
+        if (onRetrySavedSignIn != null || savedSignInChecking) {
             TextButton(
-                onClick = onRetrySavedSignIn,
+                onClick = { if (!savedSignInChecking) onRetrySavedSignIn?.invoke() },
+                enabled = !savedSignInChecking,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .semantics { contentDescription = "Try the saved Epic sign-in check again." }
+                    .semantics {
+                        contentDescription = if (savedSignInChecking) {
+                            "Checking your saved sign-in."
+                        } else {
+                            "Try the saved sign-in check again."
+                        }
+                    }
             ) {
                 Text(
-                    "Try the saved sign-in check again",
+                    if (savedSignInChecking) {
+                        "Checking your saved sign-in"
+                    } else {
+                        "Try the saved sign-in check again"
+                    },
                     modifier = Modifier.clearAndSetSemantics { }
                 )
             }

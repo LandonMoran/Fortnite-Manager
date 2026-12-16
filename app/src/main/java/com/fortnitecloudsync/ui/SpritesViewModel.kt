@@ -15,6 +15,7 @@ import com.fortnitecloudsync.sprites.SpriteViews
 import com.fortnitecloudsync.sprites.SpritesService
 import com.fortnitecloudsync.sprites.SpritesText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +45,15 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
     // client and timeout policy as every other call.
     private val service = SpritesService(UrlConnectionTransport())
     private var noticeSeq = 0L
+    private var generation = 0L
+    private val jobs = mutableListOf<Job>()
+
+    private fun launchTracked(block: suspend (Long) -> Unit) {
+        val gen = generation
+        val job = viewModelScope.launch { block(gen) }
+        synchronized(jobs) { jobs += job }
+        job.invokeOnCompletion { synchronized(jobs) { jobs.remove(job) } }
+    }
 
     /** The one answer both views are drawn from. */
     private var reading: SpriteReading? = null
@@ -56,6 +66,11 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
 
     /** Sign-out or account change: forget the last account's Sprites and token. */
     fun reset() {
+        generation += 1
+        synchronized(jobs) {
+            jobs.forEach { it.cancel() }
+            jobs.clear()
+        }
         reading = null
         service.forgetToken()
         _state.value = OwnedSpritesUiState()
@@ -71,28 +86,32 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
     fun refresh() {
         if (_state.value.busy) return
         _state.value = _state.value.copy(busy = true)
-        viewModelScope.launch {
+        launchTracked { gen ->
             try {
                 // A missing token is said as a sign-in problem, and no request is sent
                 // with an empty bearer.
                 val epic = withContext(Dispatchers.IO) { Session.epicToken() }
+                if (gen != generation) return@launchTracked
                 if (epic.isNullOrBlank()) {
                     _state.value = _state.value.copy(busy = false)
                     speak(Session.lastFailureSentence() ?: SignInWords.NOT_FINISHED)
-                    return@launch
+                    return@launchTracked
                 }
                 val answer = withContext(Dispatchers.IO) {
                     service.read(epic, Session.accountId())
                 }
+                if (gen != generation) return@launchTracked
                 reading = answer
                 _state.value = present(answer)
                 if (answer.sprites.isEmpty()) speak(SpritesText.EMPTY)
             } catch (e: SpriteException) {
+                if (gen != generation) return@launchTracked
                 _state.value = _state.value.copy(busy = false)
                 // A refused token is dropped, so the next read mints a fresh one.
                 if (e.status == 401) service.forgetToken()
                 speak(e.spoken)
             } catch (e: Exception) {
+                if (gen != generation) return@launchTracked
                 _state.value = _state.value.copy(busy = false)
                 speak(SpritesText.FAILED)
             }

@@ -43,6 +43,7 @@ internal fun SectionHeading(text: String) {
 @Composable
 internal fun SettingRow(
     setting: FortniteSetting,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val valueText = when (setting.kind) {
@@ -65,7 +66,7 @@ internal fun SettingRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = spoken },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
