@@ -312,6 +312,8 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
     fun logout() {
         // Reset the UI first so the user always lands back on the login screen —
         // the transition must never depend on the backend call below.
+        sessionGeneration += 1
+        CountdownAnnouncer.reset()
         closeSettingsEditor()
         // The last account's party, invite and chat objects must not survive
         // a sign-out. The next sign-in builds fresh ones for its account.

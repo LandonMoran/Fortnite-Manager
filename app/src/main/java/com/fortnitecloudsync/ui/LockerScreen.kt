@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -73,6 +74,10 @@ fun LockerTab(state: LockerUiState, actions: LockerActions) {
 
     LaunchedEffect(state.noticeId) {
         if (state.notice.isNotBlank()) view.announceForAccessibility(state.notice)
+    }
+
+    BackHandler(enabled = state.stylesFor != null || state.openKey != null) {
+        if (state.stylesFor != null) actions.closeStyles() else actions.closeSlot()
     }
 
     if (state.stylesFor != null) {
