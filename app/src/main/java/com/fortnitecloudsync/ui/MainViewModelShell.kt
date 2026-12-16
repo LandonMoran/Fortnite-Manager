@@ -643,9 +643,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
      */
     fun refreshHome() {
         if (_state.value.homeBusy) return
+        val gen = sessionGeneration
         _state.value = _state.value.copy(homeBusy = true)
         viewModelScope.launch {
-            val account = Session.accountId()
+            val account = withContext(Dispatchers.IO) { Session.accountId() }
+            if (gen != sessionGeneration) return@launch
             if (account == null) {
                 _state.value = _state.value.copy(
                     homeBusy = false,
@@ -654,6 +656,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 return@launch
             }
             val bearer = withContext(Dispatchers.IO) { Session.epicToken() }
+            if (gen != sessionGeneration) return@launch
             if (bearer.isNullOrBlank()) {
                 _state.value = _state.value.copy(
                     homeBusy = false,
@@ -665,6 +668,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             val fresh = withContext(Dispatchers.IO) {
                 AthenaQuery.read(UrlConnectionTransport(), bearer, account)
             }
+            if (gen != sessionGeneration) return@launch
             _state.value = if (fresh == null) {
                 _state.value.copy(
                     homeBusy = false,
