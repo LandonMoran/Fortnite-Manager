@@ -72,12 +72,12 @@ import java.util.concurrent.atomic.AtomicReference
 abstract class MainViewModelPartyActions(application: Application) : MainViewModelParty(application) {
 
     fun promoteMember(accountId: String, name: String) {
-        launchWithLoading {
-            val api = partyApi() ?: return@launchWithLoading
+        runPartyAction {
+            val api = partyApi() ?: return@runPartyAction
             val partyId = _state.value.partyId
             if (partyId.isBlank()) {
                 speak("You are not in a party.")
-                return@launchWithLoading
+                return@runPartyAction
             }
             try {
                 withContext(Dispatchers.IO) { PromotePartyMember(api).promote(partyId, accountId) }
@@ -94,12 +94,12 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
     }
 
     fun kickMember(accountId: String, name: String) {
-        launchWithLoading {
-            val api = partyApi() ?: return@launchWithLoading
+        runPartyAction {
+            val api = partyApi() ?: return@runPartyAction
             val partyId = _state.value.partyId
             if (partyId.isBlank()) {
                 speak("You are not in a party.")
-                return@launchWithLoading
+                return@runPartyAction
             }
             try {
                 withContext(Dispatchers.IO) { KickPartyMember(api).kick(partyId, accountId) }
@@ -127,8 +127,8 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
     }
 
     fun inviteFriend(friend: Friend) {
-        launchWithLoading {
-            val api = partyApi() ?: return@launchWithLoading
+        runPartyAction {
+            val api = partyApi() ?: return@runPartyAction
             try {
                 val response = withContext(Dispatchers.IO) {
                     InvitePartyMember(api).invite(friend.accountId)
