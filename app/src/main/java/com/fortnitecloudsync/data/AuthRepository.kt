@@ -32,9 +32,16 @@ class AuthRepository {
      */
     fun startSession(): SignInProof = Session.proveSignIn()
 
-    fun clearSession() {
-        Session.signOut()
-        AppBackend.clearSession()
+    /** True only when the saved token store confirmed the clear. */
+    fun clearSession(): Boolean {
+        val cleared = Session.signOut()
+        runCatching { AppBackend.clearSession() }.onFailure { e ->
+            SessionLog.add(
+                "The sign-in cleanup did not finish.",
+                e.message ?: e.javaClass.simpleName
+            )
+        }
+        return cleared
     }
 
     fun getAuthorizationUrl(): String = AppBackend.getAuthorizationUrl()

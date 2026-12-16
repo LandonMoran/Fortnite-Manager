@@ -30,7 +30,7 @@ class SettingsSaveHuntTest {
         val settings = source("ui/MainViewModelAppSettings.kt")
         val open = settings.substringAfter("fun openMode()")
             .substringBefore("fun setAnnounceStatusOnOpen")
-        assertTrue("openMode does not check a busy editor or picker", open.contains("if (_state.value.isLoading &&"))
+        assertTrue("openMode does not check a busy editor or picker", open.contains("if (_state.value.settingsBusy &&"))
         assertTrue("openMode does not speak the wait sentence", open.contains("speak(SettingsEditorWords.WAIT_FOR_EDITOR)"))
         assertTrue("openMode ignores the close result", open.contains("if (!closeHiddenSettingsEditor())"))
         val refuse = open.indexOf("if (!closeHiddenSettingsEditor())")
@@ -67,7 +67,7 @@ class SettingsSaveHuntTest {
         val home = source("ui/HomeScreen.kt")
         val modeButton = home.substringAfter("onClick = actions.openMode")
             .substringBefore(") { Text(\"Change the mode\") }")
-        assertTrue("Change the mode is enabled while loading", modeButton.contains("enabled = !state.isLoading"))
+        assertTrue("Change the mode is enabled while loading", modeButton.contains("enabled = !state.settingsBusy"))
     }
 
     @Test
@@ -75,7 +75,7 @@ class SettingsSaveHuntTest {
         val vm = source("ui/MainViewModelFortniteSettings.kt")
         val save = vm.substringAfter("fun saveSettings(context: Context) {")
             .substringBefore("val gen = sessionGeneration")
-        val guard = save.indexOf("if (_state.value.isLoading) return")
+        val guard = save.indexOf("if (_state.value.settingsBusy) return")
         val nothing = save.indexOf("SettingsEditorWords.NOTHING_TO_SAVE")
         val before = save.indexOf("SettingsEditorWords.beforeSave()")
         assertTrue("saveSettings has no loading guard", guard >= 0)
@@ -85,7 +85,7 @@ class SettingsSaveHuntTest {
         val screen = source("ui/SettingsScreen.kt")
         val dialog = screen.substringAfter("if (showSaveDialog) {")
             .substringBefore("Scaffold(")
-        assertTrue("the save confirm button is enabled while loading", dialog.contains("enabled = !state.isLoading"))
+        assertTrue("the save confirm button is enabled while loading", dialog.contains("enabled = !state.settingsBusy"))
     }
 
     @Test

@@ -32,6 +32,7 @@ object LinkService {
 
     private const val FILE = "party-link"
     private const val ASKED = "notifications-asked"
+    private const val BATTERY_ASKED = "battery-asked"
 
     /**
      * Start the link. It is only started with a saved sign-in: with none there is
@@ -137,6 +138,14 @@ object LinkService {
             if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         }
+    }
+
+    /** Ask once only, so a rotation or a later launch does not reopen the system prompt. */
+    fun askBatteryOptimisationOnce(context: Context) {
+        if (isExemptFromBatteryOptimisation(context)) return
+        if (SettingsDataStore.readBoolean(context, FILE, BATTERY_ASKED, false)) return
+        SettingsDataStore.writeBoolean(context, FILE, BATTERY_ASKED, true)
+        askBatteryOptimisation(context)
     }
 
     /** True when the app may show the connection notice. */

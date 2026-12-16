@@ -74,15 +74,15 @@ internal class DeviceKeySession(
      * create is not a failed sign-in: the saved refresh token still works, and the
      * next renewal tries again.
      */
-    fun ensure(accessToken: String, accountId: String) {
+    fun ensure(accessToken: String, accountId: String, expectedRefresh: String? = null) {
         val store = keys ?: return
         val existing = store.read()
         if (existing != null && existing.accountId == accountId) return
         if (existing != null) store.clear()
         // One retry only. A failure is said in one plain sentence after the second
         // try, so a sign-in never ends because the key could not be made.
-        if (createOnce(store, accountId, accessToken)) return
-        if (createOnce(store, accountId, accessToken)) return
+        if (createOnce(store, accountId, accessToken, expectedRefresh)) return
+        if (createOnce(store, accountId, accessToken, expectedRefresh)) return
         setLine(SessionKeeper.DEVICE_KEY_FAILED)
         log("Device key: " + SessionKeeper.DEVICE_KEY_FAILED)
     }
@@ -132,7 +132,12 @@ internal class DeviceKeySession(
     }
 
     /** One create attempt. True when the key was stored; never throws. */
-    private fun createOnce(store: DeviceKeyStore, accountId: String, accessToken: String): Boolean {
+    private fun createOnce(
+        store: DeviceKeyStore,
+        accountId: String,
+        accessToken: String,
+        expectedRefresh: String?
+    ): Boolean {
         val bearer = androidBearer(accessToken) ?: return false
         val response = try {
             transport.send(DeviceAuthRequests.create(accountId, bearer))
@@ -154,7 +159,25 @@ internal class DeviceKeySession(
             log("Device key: Epic returned no key. The saved refresh token still works.")
             return false
         }
-        store.write(DeviceKey(deviceId, account, secret))
+        // The sign-in that asked for this key may have signed out or changed while
+        // the network calls ran. Check and write under the token lock, so a sign-out
+        // cannot clear the key between the check and the write.
+        val storedForSignIn = synchronized(tokenStoreLock) {
+            val latest = tokens.read()
+            val refresh = latest?.epicRefreshToken?.takeIf { it.isNotBlank() }
+            if (latest == null || latest.accountId != accountId || refresh == null ||
+                (expectedRefresh != null && refresh != expectedRefresh)
+            ) {
+                false
+            } else {
+                store.write(DeviceKey(deviceId, account, secret))
+                true
+            }
+        }
+        if (!storedForSignIn) {
+            log("Device key: the sign-in changed, so the key was not kept.")
+            return false
+        }
         if ((store as? EncryptedDeviceKeyStore)?.lastWriteFailed == true) {
             // Epic made the key but the phone could not keep it. Saying saved
             // would be a lie, and the next start makes the key again.
@@ -364,6 +387,11 @@ internal class DeviceKeySession(
     /** Drop the stored key. */
     fun clear() {
         keys?.clear()
+    }
+
+    /** Drop the stored key only when it belongs to [accountId]. */
+    fun clearFor(accountId: String) {
+        if (keys?.read()?.accountId == accountId) keys?.clear()
     }
 
     /** Forget what this instance remembers, for a sign-out. */

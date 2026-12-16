@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
                                 partyExtrasViewModel.reset()
                             }
                         }
-                        var showWebLogin by remember { mutableStateOf(false) }
+                        var showWebLogin by rememberSaveable { mutableStateOf(false) }
                         var quickSwitchDone by rememberSaveable { mutableStateOf(false) }
                         // A successful sign-in leaves the browser screen behind, so a
                         // later sign-out lands on the login screen and shows its message.
@@ -206,19 +206,35 @@ class MainActivity : ComponentActivity() {
                         // The link lives in a foreground service, so the party,
                         // presence and chat link stays up when he moves away from the
                         // app. It starts with a working sign-in and stops on sign-out.
-                        LaunchedEffect(state.isAuthenticated, state.appSettings.partyLinkOn) {
-                            if (state.isAuthenticated && state.appSettings.partyLinkOn) {
-                                LinkService.requestNotifications(this@MainActivity) { permission ->
-                                    notificationPermission.launch(permission)
+                        val settledSignedOut = !state.isAuthenticated && !state.signingOut &&
+                            check.proof == SignInProof.NO_SIGN_IN
+                        LaunchedEffect(
+                            state.isAuthenticated,
+                            state.appSettings.partyLinkOn,
+                            settledSignedOut
+                        ) {
+                            when {
+                                state.isAuthenticated && state.appSettings.partyLinkOn -> {
+                                    LinkService.requestNotifications(this@MainActivity) { permission ->
+                                        notificationPermission.launch(permission)
+                                    }
+                                    // The sign-in check reads encrypted storage: off the UI thread.
+                                    LinkService.startOffMain(this@MainActivity)
+                                    LinkService.askBatteryOptimisationOnce(this@MainActivity)
                                 }
-                                // The sign-in check reads encrypted storage: off the UI thread.
-                                LinkService.startOffMain(this@MainActivity)
-                                LinkService.askBatteryOptimisation(this@MainActivity)
-                            } else {
-                                LinkService.stop(this@MainActivity)
+                                state.isAuthenticated && !state.appSettings.partyLinkOn ->
+                                    LinkService.stop(this@MainActivity)
+                                settledSignedOut -> LinkService.stop(this@MainActivity)
+                                // The proof is still running or was unreachable: leave a
+                                // running service alone until the session is settled.
+                                else -> Unit
                             }
                         }
 
+                        BackHandler(enabled = state.signingOut) {
+                            // Back must not finish the Activity while the saved tokens
+                            // are being cleared on disk.
+                        }
                         if (state.signingOut) {
                             // Do not show the login screen until the saved tokens and
                             // backups are cleared on disk, so a quick relaunch cannot
@@ -284,7 +300,7 @@ class MainActivity : ComponentActivity() {
                             // Back must not close the editor while a save or file load is running.
                             // It stays consumed while the editor or picker is open, and only on
                             // the Settings tab, so Back on another tab never discards a draft.
-                            val settingsSaving = state.isLoading &&
+                            val settingsSaving = state.settingsBusy &&
                                 (state.settingsLoaded || state.settingsPickerOpen)
                             BackHandler(
                                 enabled = state.shell.tab == ShellTab.SETTINGS &&
@@ -296,7 +312,7 @@ class MainActivity : ComponentActivity() {
                             // party read is not proof that the mode has no Sprites, so
                             // keep the last known mode until a read names another one.
                             val liveMode = ShellTabs.modeOf(state.partyPlaylist, state.statusLine)
-                            var lastKnownMode by remember { mutableStateOf(liveMode) }
+                            var lastKnownMode by rememberSaveable { mutableStateOf(liveMode) }
                             LaunchedEffect(liveMode, state.partyLoaded, state.partyFailure) {
                                 if (liveMode != PlayMode.OTHER || state.partyLoaded) {
                                     lastKnownMode = liveMode

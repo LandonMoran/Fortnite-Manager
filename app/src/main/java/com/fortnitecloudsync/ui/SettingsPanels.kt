@@ -322,7 +322,7 @@ private fun FortniteSettingsTab(state: AppState, actions: ShellActions) {
         )
         Button(
             onClick = actions.editSettings,
-            enabled = !state.isLoading,
+            enabled = !state.settingsBusy,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)

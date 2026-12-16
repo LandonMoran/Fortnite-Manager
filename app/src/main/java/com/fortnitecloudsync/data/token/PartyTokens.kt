@@ -35,6 +35,8 @@ internal class PartyTokens(
      */
     fun mint(epicAccessToken: String): String {
         val saved = store.read()
+        val startedAccount = saved?.accountId
+        val startedRefresh = saved?.epicRefreshToken
         val token = eas ?: EasToken(
             transport = transport,
             clientId = clientId,
@@ -63,7 +65,7 @@ internal class PartyTokens(
             // One line for the log, then one fresh exchange code. The Epic sign-in
             // is still good, so nothing here touches it.
             log("Party token: " + e.logLine + ". Minting a fresh one.")
-            clearSaved()
+            clearSaved(startedAccount, startedRefresh)
             token.forget()
             token.exchange(epicAccessToken).accessToken
                 ?: throw PartyException.fromMessage(
@@ -72,7 +74,7 @@ internal class PartyTokens(
                     message = "Epic did not return a party token. Try the Party tab again."
                 )
         }
-        save(token.state())
+        save(token.state(), startedAccount, startedRefresh)
         return granted
     }
 
@@ -91,17 +93,20 @@ internal class PartyTokens(
         eas = null
     }
 
-    private fun save(state: EasTokenState) {
+    private fun save(state: EasTokenState, startedAccount: String?, startedRefresh: String?) {
+        if (startedAccount.isNullOrBlank() || startedRefresh.isNullOrBlank()) return
         synchronized(tokenStoreLock) {
             val latest = store.read() ?: return
-            // A mint that finishes after sign-out has no sign-in left to write for.
+            // A mint that finishes after sign-out or a new sign-in has no sign-in
+            // of its own left to write for. The account id always stays the store's.
+            if (latest.accountId != startedAccount || latest.epicRefreshToken != startedRefresh) return
             if (latest.epicRefreshToken.isNullOrBlank() || latest.accountId.isNullOrBlank()) return
             store.write(
                 latest.copy(
                     easAccessToken = state.accessToken,
                     easRefreshToken = state.refreshToken,
                     easExpiresAtMs = state.expiresAtMs,
-                    accountId = state.accountId ?: latest.accountId
+                    accountId = latest.accountId
                 )
             )
         }
@@ -113,9 +118,12 @@ internal class PartyTokens(
     }
 
     /** Forget the saved party tokens, so a spent code or a dead token cannot come back. */
-    private fun clearSaved() {
+    private fun clearSaved(startedAccount: String? = null, startedRefresh: String? = null) {
         synchronized(tokenStoreLock) {
             val latest = store.read() ?: return
+            // A refused mint for an old sign-in must not clear the new one's tokens.
+            if (startedAccount != null && latest.accountId != startedAccount) return
+            if (startedRefresh != null && latest.epicRefreshToken != startedRefresh) return
             store.write(
                 latest.copy(easAccessToken = null, easRefreshToken = null, easExpiresAtMs = 0L)
             )

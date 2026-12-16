@@ -2,6 +2,7 @@ package com.fortnitecloudsync.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
@@ -51,21 +52,23 @@ object CountdownSetting {
         SettingsDataStore.contains(context, FILE, KEY)
 
     /** Save the switch and wait for DataStore to confirm it. */
-    suspend fun setOn(context: Context, on: Boolean): Boolean {
-        val before = enabled
-        val saved = withContext(Dispatchers.IO) {
-            runCatching {
+    suspend fun setOn(context: Context, on: Boolean): Boolean =
+        // The write and the in-memory value finish together even when the switch
+        // leaves the screen during the save, so disk and speech never disagree.
+        withContext(NonCancellable + Dispatchers.IO) {
+            val before = enabled
+            val saved = runCatching {
                 SettingsDataStore.writeFileAndConfirm(context, FILE, mapOf(KEY to on.toString()))
             }.getOrDefault(false)
+            if (!saved) {
+                enabled = before
+                false
+            } else {
+                enabled = on
+                attached = true
+                true
+            }
         }
-        if (!saved) {
-            enabled = before
-            return false
-        }
-        enabled = on
-        attached = true
-        return true
-    }
 
     const val SAVE_FAILED = "That setting could not be saved, so it was put back."
 }

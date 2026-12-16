@@ -6,6 +6,7 @@ import com.fortnitecloudsync.data.token.LaunchToken
 import com.fortnitecloudsync.data.token.SessionKeeper
 import com.fortnitecloudsync.data.token.SharedPreferencesTokenStore
 import com.fortnitecloudsync.data.token.SignInProof
+import java.io.File
 
 /**
  * The app's one sign-in. It keeps the tokens in app-private storage and renews
@@ -17,6 +18,10 @@ import com.fortnitecloudsync.data.token.SignInProof
 object Session {
 
     private var keeper: SessionKeeper? = null
+    private var appContext: Context? = null
+
+    /** True while a sign-out marker waits for the saved tokens to be cleared. */
+    @Volatile private var signOutPending = false
 
     /** One launch token for the process, so its short life is reused. */
     private var launcher: LaunchToken? = null
@@ -65,14 +70,53 @@ object Session {
     }
 
     fun configure(context: Context) {
+        val app = context.applicationContext
+        appContext = app
         if (keeper == null) {
             // A party-token failure writes one line to the log CopyLog copies.
             // The device key is kept encrypted, with a key from the Android keystore.
             keeper = SessionKeeper(
-                store = SharedPreferencesTokenStore(context),
-                deviceKeyStore = EncryptedDeviceKeyStore(context),
+                store = SharedPreferencesTokenStore(app),
+                deviceKeyStore = EncryptedDeviceKeyStore(app),
                 log = StatusLog::add
             )
+        }
+        // A sign-out that was interrupted last time is finished before any saved
+        // sign-in can be proved. The marker stays until the token clear succeeds.
+        finishPendingSignOut(app)
+    }
+
+    /** Write the marker that makes an interrupted sign-out finish at the next launch. */
+    fun markSignOutPending(context: Context): Boolean {
+        // Treat this process as signed out at once, before the disk clear runs.
+        signOutPending = true
+        val file = File(context.applicationContext.filesDir, SIGN_OUT_PENDING_FILE)
+        return runCatching { file.writeText("pending"); true }.getOrDefault(false)
+    }
+
+    private fun clearSignOutPending(context: Context) {
+        runCatching { File(context.applicationContext.filesDir, SIGN_OUT_PENDING_FILE).delete() }
+    }
+
+    private fun finishPendingSignOut(context: Context) {
+        val file = File(context.filesDir, SIGN_OUT_PENDING_FILE)
+        if (!file.exists()) {
+            signOutPending = false
+            return
+        }
+        val current = keeper
+        val tokensCleared = current?.signOut() ?: true
+        runCatching {
+            val folder = File(context.filesDir, SettingsBackupStore.FOLDER)
+            SettingsBackupStore(folder).clear()
+        }.onFailure { e ->
+            StatusLog.detail("settings backup clear failed: " + (e.message ?: e.javaClass.simpleName))
+        }
+        if (tokensCleared) {
+            clearSignOutPending(context)
+            signOutPending = false
+        } else {
+            signOutPending = true
         }
     }
 
@@ -86,7 +130,7 @@ object Session {
     fun isReady(): Boolean = keeper != null
 
     /** True when a sign-in is saved. It does not mean the sign-in still works. */
-    fun hasSignIn(): Boolean = keeper?.hasSignIn() == true
+    fun hasSignIn(): Boolean = !signOutPending && keeper?.hasSignIn() == true
 
     /** Restore the sign-in without a browser. False means there is no working token. */
     fun restore(): Boolean {
@@ -103,6 +147,7 @@ object Session {
      * cleared here, so it cannot be shown as a working one.
      */
     fun proveSignIn(): SignInProof {
+        if (signOutPending) return SignInProof.NO_SIGN_IN
         val current = keeper ?: return SignInProof.NO_SIGN_IN
         val proof = current.prove()
         when (proof) {
@@ -136,6 +181,9 @@ object Session {
             refreshExpiresInSeconds = refreshExpiresInSeconds
         )
         if (!saved) return false
+        // A new sign-in replaces the old one, so any old sign-out marker is done.
+        appContext?.let { clearSignOutPending(it) }
+        signOutPending = false
         // A new sign-in has its own launch token; the old one belonged to the old account.
         launcher?.forget()
         EpicSession.set(accessToken, accountId)
@@ -209,17 +257,38 @@ object Session {
 
     /** Forget the key and the sign-in, so a lost phone is revocable. */
     fun forgetDevice(): String {
+        appContext?.let { markSignOutPending(it) }
         val line = keeper?.forgetDevice() ?: "Device key removed. You will need to sign in again."
         launcher?.forget()
         LaunchGuard.clear()
         EpicSession.clear()
+        val cleared = keeper?.hasSignIn() != true
+        if (cleared) {
+            appContext?.let { clearSignOutPending(it) }
+            signOutPending = false
+        } else {
+            signOutPending = true
+        }
         return line
     }
 
-    fun signOut() {
-        keeper?.signOut()
+    /** Clear the saved sign-in and say whether the token store confirmed the clear. */
+    fun signOut(): Boolean {
+        val context = appContext
+        if (context != null) markSignOutPending(context)
+        val cleared = keeper?.signOut() ?: true
         launcher?.forget()
         LaunchGuard.clear()
         EpicSession.clear()
+        if (cleared) {
+            context?.let { clearSignOutPending(it) }
+            signOutPending = false
+        } else {
+            signOutPending = true
+        }
+        return cleared
     }
+
+    /** The file that marks a sign-out still being cleared on disk. */
+    const val SIGN_OUT_PENDING_FILE = "sign-out-pending"
 }

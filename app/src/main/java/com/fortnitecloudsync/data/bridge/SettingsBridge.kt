@@ -367,8 +367,12 @@ object SettingsBridge {
 
     private fun dataReady(): Boolean {
         val dir = SettingsCatalog.dataDirectory
-        return Files.isRegularFile(dir.resolve("client_settings_schema_4230.json")) &&
-            Files.isRegularFile(dir.resolve("client_settings_defaults.json"))
+        if (!Files.isRegularFile(dir.resolve("client_settings_schema_4230.json")) ||
+            !Files.isRegularFile(dir.resolve("client_settings_defaults.json"))
+        ) return false
+        // Both files must parse. A truncated or corrupt app data file is reported as
+        // app data not ready, never as a bad settings file or a file with no defaults.
+        return SettingsCatalog.validateData()
     }
 
     private fun readingError(error: Exception): String {

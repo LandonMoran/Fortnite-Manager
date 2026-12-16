@@ -40,7 +40,30 @@ object AppBackend {
                 if (target.isFile && target.length() == fresh.size.toLong() &&
                     target.readBytes().contentEquals(fresh)
                 ) continue
-                target.writeBytes(fresh)
+                // Validate the asset before it replaces the old copy, then write a
+                // temp file and move it into place, so a full disk never leaves a
+                // truncated schema or defaults file at the target name.
+                JSONObject(String(fresh, Charsets.UTF_8))
+                val temp = File(folder, "$name.tmp")
+                temp.writeBytes(fresh)
+                try {
+                    java.nio.file.Files.move(
+                        temp.toPath(),
+                        target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+                    java.nio.file.Files.move(
+                        temp.toPath(),
+                        target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                } finally {
+                    if (temp.exists()) temp.delete()
+                }
+                // Read the copy back as JSON, so a bad copy is caught now.
+                JSONObject(String(target.readBytes(), Charsets.UTF_8))
             }
         } catch (e: Exception) {
             SessionLog.add(
