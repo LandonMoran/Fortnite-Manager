@@ -22,6 +22,7 @@ data class SearchRow(
             2 -> "duo"
             3 -> "trio"
             4 -> "squad"
+            6 -> "stack"
             else -> null
         }
 
@@ -35,7 +36,8 @@ data class SearchRow(
             teamSize == 1 -> listOf(TeamSize.SOLO)
             teamSize == 2 -> listOf(TeamSize.SOLO, TeamSize.DUO)
             teamSize == 3 -> listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO)
-            else -> listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO, TeamSize.SQUAD)
+            teamSize in 4..5 -> listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO, TeamSize.SQUAD)
+            else -> listOf(TeamSize.SOLO, TeamSize.DUO, TeamSize.TRIO, TeamSize.SQUAD, TeamSize.SIX_STACK)
         }
 }
 

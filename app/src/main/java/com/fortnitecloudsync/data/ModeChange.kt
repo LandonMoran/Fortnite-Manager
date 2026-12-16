@@ -20,7 +20,8 @@ data class PartyNow(
     val modeName: String,
     val teamWord: String,
     val fill: Fill? = null,
-    val joinability: Joinability? = null
+    val joinability: Joinability? = null,
+    val teamKey: String? = null
 )
 
 /** One change, in his order: mode, team size, fill, privacy. */
@@ -105,7 +106,10 @@ class ModeChange(
         } else {
             missed += "mode"
         }
-        val afterTeam = PartyStatusLine.teamFromCode(after.teamWord) ?: after.teamWord
+        val afterTeam = after.teamKey
+            ?: PartyStatusLine.teamFromCode(after.teamWord)
+            ?: TeamSize.values().firstOrNull { it.label.equals(after.teamWord, ignoreCase = true) }?.key
+            ?: after.teamWord
         if (afterTeam.equals(request.teamKey, ignoreCase = true)) {
             held += "team size"
         } else {
