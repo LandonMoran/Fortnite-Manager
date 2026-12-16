@@ -98,20 +98,29 @@ class LegacyPartyReadTest {
     }
 
     @Test
-    fun a_403_retries_once_with_a_fresh_token() {
-        val transport = QueueTransport(PartyResponse(403, "{}"), PartyResponse(200, partyBody))
+    fun a_403_does_not_retry_or_renew() {
+        val transport = QueueTransport(PartyResponse(403, "{}"))
+        var renewals = 0
         val reader = LegacyPartyRead(
             transport = transport,
             accessToken = { "eg1-old" },
             selfAccountId = me,
-            renewToken = { "eg1-fresh" }
+            renewToken = {
+                renewals += 1
+                "eg1-fresh"
+            }
         )
 
-        val state = reader.state()
+        var refused = false
+        try {
+            reader.state()
+        } catch (e: PartyException) {
+            refused = e.status == 403
+        }
 
-        assertEquals(2, transport.requests.size)
-        assertEquals("Bearer eg1-fresh", transport.requests[1].headers["Authorization"])
-        assertEquals("party-1", state.party?.id)
+        assertEquals(1, transport.requests.size)
+        assertEquals(0, renewals)
+        assertTrue("a 403 must be reported as refused", refused)
     }
 
     @Test

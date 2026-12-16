@@ -258,7 +258,11 @@ object RawHttpClient {
     }
 
     private fun connect(host: String, port: Int, scheme: String): Socket {
-        val addresses = InetAddress.getAllByName(host)
+        val addresses = try {
+            InetAddress.getAllByName(host)
+        } catch (error: Exception) {
+            throw EpicNetworkError(error.message ?: "could not resolve $host", error)
+        }
         val ordered = addresses.filterIsInstance<Inet4Address>() +
             addresses.filterNot { it is Inet4Address }
         var last: Exception? = null

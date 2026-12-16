@@ -187,7 +187,12 @@ class LockerCatalog(
             merge(items, page)
             val next = page.nextToken
             pages++
-            if (next.isNullOrBlank() || !seen.add(next)) break
+            if (next.isNullOrBlank()) break
+            if (!seen.add(next)) {
+                // The service repeated a page token, so the list is not whole.
+                stoppedEarly = true
+                break
+            }
             if (pages >= MAX_PAGES) {
                 // More pages are waiting, so this list is not his whole locker.
                 stoppedEarly = true
@@ -224,7 +229,12 @@ class LockerCatalog(
             merge(items, page)
             val next = page.nextToken
             pages++
-            if (next.isNullOrBlank() || !seen.add(next)) break
+            if (next.isNullOrBlank()) break
+            if (!seen.add(next)) {
+                // The service repeated a page token, so the list is not whole.
+                stoppedEarly = true
+                break
+            }
             if (pages >= MAX_PAGES) {
                 stoppedEarly = true
                 break
@@ -237,7 +247,6 @@ class LockerCatalog(
     /** One page added to the map, folded by template id. */
     private fun merge(into: LinkedHashMap<String, CosmeticItem>, page: CosmeticPage) {
         for (item in page.items) {
-            if (item.templateId.isBlank()) continue
             val kept = into[item.templateId]
             into[item.templateId] = if (kept == null) {
                 item
