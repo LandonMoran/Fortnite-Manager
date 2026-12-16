@@ -240,6 +240,9 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     private fun clearPartyAfterFailedRead() {
         partyState = PartyState.NONE
         _state.value = _state.value.copy(
+            partyPlaylist = null,
+            partyTeam = null,
+            partyModeKnown = false,
             partyBusy = false,
             partyLoaded = false,
             partyMembers = emptyList(),
@@ -434,9 +437,24 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         lines.forEach { speak(it) }
     }
 
-    fun acceptInvite(invite: PartyInvite) {
+    private var partyActionBusy = false
+
+    /** One party action at a time, so a double tap cannot send the same request twice. */
+    internal fun runPartyAction(block: suspend () -> Unit) {
+        if (partyActionBusy) return
+        partyActionBusy = true
         launchWithLoading {
-            val api = partyApi() ?: return@launchWithLoading
+            try {
+                block()
+            } finally {
+                partyActionBusy = false
+            }
+        }
+    }
+
+    fun acceptInvite(invite: PartyInvite) {
+        runPartyAction {
+            val api = partyApi() ?: return@runPartyAction
             try {
                 withContext(Dispatchers.IO) { AcceptPartyInvite(api).accept(invite) }
                 speak("You joined the party.")
@@ -452,8 +470,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     }
 
     fun declineInvite(invite: PartyInvite) {
-        launchWithLoading {
-            val api = partyApi() ?: return@launchWithLoading
+        runPartyAction {
+            val api = partyApi() ?: return@runPartyAction
             try {
                 // A 404 means the invite was already gone. That is not a decline,
                 // so the app never says he made one.
@@ -471,8 +489,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     }
 
     fun acceptJoinRequest(request: PartyJoinRequest) {
-        launchWithLoading {
-            val api = partyApi() ?: return@launchWithLoading
+        runPartyAction {
+            val api = partyApi() ?: return@runPartyAction
             try {
                 withContext(Dispatchers.IO) { InvitePartyMember(api).acceptJoinRequest(request.requesterId) }
                 val name = request.requesterName.ifBlank { "The player" }
@@ -487,8 +505,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     }
 
     fun declineJoinRequest(request: PartyJoinRequest) {
-        launchWithLoading {
-            val api = partyApi() ?: return@launchWithLoading
+        runPartyAction {
+            val api = partyApi() ?: return@runPartyAction
             try {
                 val response = withContext(Dispatchers.IO) {
                     RequestToJoinParty(api).decline(request.requesterId)
