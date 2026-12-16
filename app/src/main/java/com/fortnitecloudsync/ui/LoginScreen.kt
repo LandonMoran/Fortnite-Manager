@@ -16,6 +16,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -49,7 +50,9 @@ fun LoginScreen(
     onSignIn: () -> Unit,
     isLoading: Boolean,
     /** The one sentence a failed saved sign-in needs. Null when there is none. */
-    signInError: String? = null
+    signInError: String? = null,
+    /** Shown only when a saved sign-in exists and Epic did not answer the check. */
+    onRetrySavedSignIn: (() -> Unit)? = null
 ) {
     val intro = stringResource(R.string.login_intro)
     val signInName = stringResource(R.string.login_button)
@@ -100,6 +103,21 @@ fun LoginScreen(
                     modifier = Modifier
                         .padding(16.dp)
                         .clearAndSetSemantics { }
+                )
+            }
+        }
+
+        if (onRetrySavedSignIn != null) {
+            TextButton(
+                onClick = onRetrySavedSignIn,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .semantics { contentDescription = "Try the saved Epic sign-in check again." }
+            ) {
+                Text(
+                    "Try the saved sign-in check again",
+                    modifier = Modifier.clearAndSetSemantics { }
                 )
             }
         }

@@ -108,7 +108,12 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             chatTitle = "",
             chatMessages = emptyList(),
             chatText = "",
-            chatBusy = false
+            chatBusy = false,
+            chatUnread = null,
+            chatLoading = false,
+            chatLoaded = false,
+            chatFailed = false,
+            chatFailure = null
         )
     }
 
@@ -124,7 +129,12 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             chatTitle = target.title,
             chatMessages = emptyList(),
             chatText = if (clearDraft) "" else _state.value.chatText,
-            chatBusy = true
+            chatBusy = false,
+            chatUnread = null,
+            chatLoading = true,
+            chatLoaded = false,
+            chatFailed = false,
+            chatFailure = null
         )
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
@@ -142,10 +152,12 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                     }
                     val type = if (partyChat) "party" else "dm"
                     val messages = tools.chat.messages(id, type)
-                    // A conversation the list does not name has no count to read,
-                    // so the count stays unknown. It is never said as 0.
-                    val unread = tools.chat.conversations()
-                        .firstOrNull { it.id == id }?.unread
+                    // The conversation count is extra. If it fails, the messages still
+                    // load and the unread count stays unknown, never 0.
+                    val unread = runCatching {
+                        tools.chat.conversations()
+                            .firstOrNull { it.id == id }?.unread
+                    }.getOrNull()
                     Triple(id, messages, unread)
                 }
             }
@@ -155,11 +167,24 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                     chatTarget = target.copy(conversationId = id.ifBlank { target.conversationId }),
                     chatMessages = chatLines(messages, self),
                     chatUnread = unread,
-                    chatBusy = false
+                    chatBusy = false,
+                    chatLoading = false,
+                    chatLoaded = true,
+                    chatFailed = false,
+                    chatFailure = null
                 )
             }.onFailure { error ->
-                _state.value = _state.value.copy(chatBusy = false)
-                speak(chatSentence(error))
+                val sentence = chatSentence(error)
+                _state.value = _state.value.copy(
+                    chatBusy = false,
+                    chatLoading = false,
+                    chatLoaded = false,
+                    chatFailed = true,
+                    chatFailure = sentence,
+                    chatMessages = emptyList(),
+                    chatUnread = null
+                )
+                speak(sentence)
             }
         }
     }
@@ -203,6 +228,14 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
         )
         if (refusal != null || target == null) {
             speak(refusal ?: "No chat is open, so the message was not sent.")
+            return
+        }
+        if (state.chatFailed) {
+            speak(state.chatFailure ?: "Close the chat, then open it again to read the messages.")
+            return
+        }
+        if (state.chatLoading || !state.chatLoaded) {
+            speak("Wait for the chat messages to load.")
             return
         }
         val tools = chatTools() ?: run {

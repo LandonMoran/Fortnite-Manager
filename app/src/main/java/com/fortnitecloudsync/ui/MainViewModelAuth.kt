@@ -105,13 +105,13 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         Session.cancelSignInAttempt()
         signInJob?.cancel()
         signInJob = null
-        _state.value = _state.value.copy(isLoading = false, signInError = null)
+        _state.value = _state.value.copy(isLoading = false, signInError = null, savedSignInRetry = false)
     }
 
     fun authenticate(input: String) {
         val attempt = Session.beginSignInAttempt()
         signInAttempt = attempt
-        _state.value = _state.value.copy(signInError = null)
+        _state.value = _state.value.copy(signInError = null, savedSignInRetry = false)
         signInJob?.cancel()
         signInJob = viewModelScope.launch {
             _state.value = _state.value.copy(isLoading = true)
@@ -216,7 +216,8 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                                     isAuthenticated = true,
                                     accountId = details.accountId,
                                     accountLabel = label,
-                                    signInLine = signInLine
+                                    signInLine = signInLine,
+                                    savedSignInRetry = false
                                 )
                                 // One plain sentence when the device key could not be made.
                                 if (keyLine != null) speak(keyLine)

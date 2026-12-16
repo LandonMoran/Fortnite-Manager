@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -152,7 +153,7 @@ class MainActivity : ComponentActivity() {
                             partyExtrasViewModel.reset()
                         }
                         var showWebLogin by remember { mutableStateOf(false) }
-                        var quickSwitchDone by remember { mutableStateOf(false) }
+                        var quickSwitchDone by rememberSaveable { mutableStateOf(false) }
                         // A successful sign-in leaves the browser screen behind, so a
                         // later sign-out lands on the login screen and shows its message.
                         LaunchedEffect(state.isAuthenticated) {
@@ -234,7 +235,13 @@ class MainActivity : ComponentActivity() {
                                     showWebLogin = true
                                 },
                                 isLoading = state.isLoading,
-                                signInError = state.signInError ?: sessionSentence
+                                signInError = state.signInError ?: sessionSentence,
+                                onRetrySavedSignIn = if (state.savedSignInRetry && !state.isLoading) {
+                                    {
+                                        sessionSentence = null
+                                        viewModel.retrySavedSignIn()
+                                    }
+                                } else null
                             )
                         } else if (!check.working) {
                             // Nothing about the account or the party is shown behind a

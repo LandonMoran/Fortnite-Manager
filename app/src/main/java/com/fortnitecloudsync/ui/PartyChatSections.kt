@@ -249,6 +249,10 @@ internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActio
             modifier = Modifier.semantics { heading() }
         )
         val line = when {
+            state.chatTarget != null && state.chatLoading ->
+                "Reading the chat messages with ${state.chatTitle}."
+            state.chatTarget != null && state.chatFailed ->
+                "The chat with ${state.chatTitle} could not be read."
             state.chatTarget != null -> "Chat open with ${state.chatTitle}. ${state.chatMessages.size} messages."
             state.chatConversationId.isNotBlank() ->
                 "Party chat is ready." + unreadPhrase(state.chatUnread)
@@ -301,8 +305,15 @@ internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActio
         }
         if (state.chatMessages.isEmpty()) {
             item {
+                val emptyLine = when {
+                    state.chatLoading || !state.chatLoaded && !state.chatFailed ->
+                        "Reading the messages."
+                    state.chatFailed -> state.chatFailure
+                        ?: "The chat could not be read. Close the chat, then open it again."
+                    else -> "No messages yet. Type a message, then send it."
+                }
                 Text(
-                    "No messages yet. Type a message, then send it.",
+                    emptyLine,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
@@ -347,15 +358,30 @@ internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActio
             )
         }
         item {
+            val busy = state.chatBusy
+            val canSend = !busy && state.chatLoaded && !state.chatLoading &&
+                !state.chatFailed && state.chatText.isNotBlank()
+            val label = when {
+                busy -> "Sending your message"
+                state.chatLoading -> "Loading messages"
+                state.chatFailed -> "Chat unavailable"
+                else -> "Send your message"
+            }
+            val description = when {
+                busy -> "Sending your message."
+                state.chatLoading -> "Wait for the chat messages to load."
+                state.chatFailed -> "Close and reopen the chat to send a message."
+                else -> "Send your message to the chat."
+            }
             Button(
                 onClick = actions.sendChat,
-                enabled = !state.chatBusy && state.chatText.isNotBlank(),
+                enabled = canSend,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .semantics { contentDescription = "Send your message to the chat" }
+                    .semantics { contentDescription = description }
             ) {
-                Text(if (state.chatBusy) "Sending your message" else "Send your message")
+                Text(label)
             }
         }
     }
