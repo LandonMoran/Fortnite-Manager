@@ -14,9 +14,7 @@ private const val BOTH_TOKEN = "connect-token"
 /** His own Jam and Platform schemas (2026-12-15). */
 private const val BOTH_GROUP = """
 {"loadouts":{
- "CosmeticLoadout:LoadoutSchema_Jam":{"loadoutSlots":[
-  {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_JamSong0","equippedItemId":"SparksSong:sid_placeholder_35","itemCustomizations":[]},
-  {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_JamSong1","equippedItemId":"SparksSong:sid_placeholder_152","itemCustomizations":[]}],
+ "CosmeticLoadout:LoadoutSchema_Jam":{"loadoutSlots":[{"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_JamSong0","equippedItemId":"SparksSong:sid_placeholder_35","itemCustomizations":[]},{"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_JamSong1","equippedItemId":"SparksSong:sid_placeholder_152","itemCustomizations":[]},{"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_JamSong2","equippedItemId":"","itemCustomizations":[]},{"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_JamSong3","equippedItemId":"","itemCustomizations":[]},{"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_JamSong4","equippedItemId":"","itemCustomizations":[]},{"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_JamSong5","equippedItemId":"","itemCustomizations":[]},{"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_JamSong6","equippedItemId":"","itemCustomizations":[]},{"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_JamSong7","equippedItemId":"","itemCustomizations":[]}],
   "shuffleType":"DISABLED"},
  "CosmeticLoadout:LoadoutSchema_Platform":{"loadoutSlots":[
   {"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_Banner_Icon","equippedItemId":"HomebaseBannerIcon:brs15_futuresamurai","itemCustomizations":[]},

@@ -98,6 +98,9 @@ object SignInWords {
         return if (network) CODE_NO_ANSWER else CODE_REFUSED
     }
 
+    /** Forget this device could not finish removing the key. */
+    const val DEVICE_KEY_NOT_REMOVED = "The device key could not be removed. Try again."
+
     /** The sign-in worked but the token store did not keep it. */
     const val SIGN_IN_NOT_SAVED =
         "Your sign-in could not be saved on this phone, so you are still signed out. " +

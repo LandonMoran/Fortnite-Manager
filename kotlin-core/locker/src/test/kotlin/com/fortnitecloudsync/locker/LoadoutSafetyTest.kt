@@ -18,10 +18,22 @@ private const val LOADED_GROUP = """
   {"slotTemplate":"LoadoutSlot_Character","equippedItemId":"AthenaCharacter:character_lethalpoison",
    "itemCustomizations":[]},
   {"slotTemplate":"LoadoutSlot_Backpack","equippedItemId":"AthenaBackpack:backpack_banana",
-   "itemCustomizations":[]}],"shuffleType":"DISABLED"},
+   "itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Pickaxe","equippedItemId":"","itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Glider","equippedItemId":"","itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Contrails","equippedItemId":"","itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Shoes","equippedItemId":"","itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Aura","equippedItemId":"","itemCustomizations":[]}],"shuffleType":"DISABLED"},
  "CosmeticLoadout:LoadoutSchema_Emotes":{"loadoutSlots":[
   {"slotTemplate":"LoadoutSlot_Emote_0","equippedItemId":"AthenaDance:eid_floss",
-   "itemCustomizations":[]}],"shuffleType":"DISABLED"}}}
+   "itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Emote_1","equippedItemId":"","itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Emote_2","equippedItemId":"","itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Emote_3","equippedItemId":"","itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Emote_4","equippedItemId":"","itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Emote_5","equippedItemId":"","itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Emote_6","equippedItemId":"","itemCustomizations":[]},
+  {"slotTemplate":"LoadoutSlot_Emote_7","equippedItemId":"","itemCustomizations":[]}],"shuffleType":"DISABLED"}}}
 """
 
 /** A real answer that holds no slots: an account with nothing equipped. */

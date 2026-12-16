@@ -41,7 +41,23 @@ class LockerGroup(
     fun shuffle(schema: String): String = shuffles[schema] ?: DEFAULT_SHUFFLE
 
     fun slotsFor(kind: LockerSlotKind): List<LockerSlot> =
-        schemas[kind.schema] ?: kind.slots.map { LockerSlot(it, "", emptyList()) }
+        schemas[kind.schema] ?: LockerSlots.templatesFor(kind.schema)
+            .ifEmpty { kind.slots }
+            .map { LockerSlot(it, "", emptyList()) }
+
+    /**
+     * True when the schema can be written without losing a slot.
+     *
+     * An absent schema is rebuilt from every known template of that schema. A
+     * present schema must hold every required template: an empty or short list is
+     * a partial read and a write built from it would delete the other slots.
+     */
+    fun isCompleteFor(kind: LockerSlotKind): Boolean {
+        val required = LockerSlots.templatesFor(kind.schema).ifEmpty { kind.slots }
+        if (required.isEmpty()) return false
+        val slots = schemas[kind.schema] ?: return true
+        return required.all { template -> slots.any { sameSlot(it.slotTemplate, template) } }
+    }
 
     fun equipped(kind: LockerSlotKind, row: Int): String =
         slotsFor(kind).firstOrNull { sameSlot(it.slotTemplate, kind.slotTemplate(row)) }?.equippedItemId.orEmpty()
@@ -132,7 +148,13 @@ class LockerGroup(
             val schemas = LinkedHashMap<String, List<LockerSlot>>()
             val shuffles = LinkedHashMap<String, String>()
             for ((schema, raw) in loadouts) {
-                val loadout = Json.mapOrNull(raw) ?: continue
+                val loadout = Json.mapOrNull(raw)
+                if (loadout == null) {
+                    // The schema is present but unreadable, so it is a partial
+                    // read, not an absent schema that may be rebuilt.
+                    schemas[schema] = emptyList()
+                    continue
+                }
                 // His shuffle choice is kept as the reply sent it, never reset.
                 Json.text(loadout["shuffleType"])?.takeIf { it.isNotBlank() }
                     ?.let { shuffles[schema] = it }

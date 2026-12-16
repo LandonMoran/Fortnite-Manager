@@ -12,14 +12,26 @@ import org.junit.Test
 private const val ME = "0123456789abcdef0123456789abcdef"
 private const val TOKEN = "connect-token"
 
-/** One skin slot, worn, and nothing else. */
+/** The seven body slots, with one skin slot worn. */
 private const val BEFORE = """{"loadouts":{"CosmeticLoadout:LoadoutSchema_Character":{"loadoutSlots":[
- {"slotTemplate":"LoadoutSlot_Character","equippedItemId":"AthenaCharacter:character_lethalpoison","itemCustomizations":[]}],
+ {"slotTemplate":"LoadoutSlot_Character","equippedItemId":"AthenaCharacter:character_lethalpoison","itemCustomizations":[]},
+ {"slotTemplate":"LoadoutSlot_Backpack","equippedItemId":"","itemCustomizations":[]},
+ {"slotTemplate":"LoadoutSlot_Pickaxe","equippedItemId":"","itemCustomizations":[]},
+ {"slotTemplate":"LoadoutSlot_Glider","equippedItemId":"","itemCustomizations":[]},
+ {"slotTemplate":"LoadoutSlot_Contrails","equippedItemId":"","itemCustomizations":[]},
+ {"slotTemplate":"LoadoutSlot_Shoes","equippedItemId":"","itemCustomizations":[]},
+ {"slotTemplate":"LoadoutSlot_Aura","equippedItemId":"","itemCustomizations":[]}],
  "shuffleType":"DISABLED"}}}"""
 
 /** The same read, after Epic took the write: the new item is worn. */
 private const val AFTER = """{"loadouts":{"CosmeticLoadout:LoadoutSchema_Character":{"loadoutSlots":[
- {"slotTemplate":"LoadoutSlot_Character","equippedItemId":"AthenaCharacter:character_skye","itemCustomizations":[]}],
+ {"slotTemplate":"LoadoutSlot_Character","equippedItemId":"AthenaCharacter:character_skye","itemCustomizations":[]},
+ {"slotTemplate":"LoadoutSlot_Backpack","equippedItemId":"","itemCustomizations":[]},
+ {"slotTemplate":"LoadoutSlot_Pickaxe","equippedItemId":"","itemCustomizations":[]},
+ {"slotTemplate":"LoadoutSlot_Glider","equippedItemId":"","itemCustomizations":[]},
+ {"slotTemplate":"LoadoutSlot_Contrails","equippedItemId":"","itemCustomizations":[]},
+ {"slotTemplate":"LoadoutSlot_Shoes","equippedItemId":"","itemCustomizations":[]},
+ {"slotTemplate":"LoadoutSlot_Aura","equippedItemId":"","itemCustomizations":[]}],
  "shuffleType":"DISABLED"}}}"""
 
 /**
