@@ -45,8 +45,8 @@ class SoloChangeFillTest {
             Regex("""val chosenFill = if \(pending\.hasFillStep\)""").containsMatchIn(block)
         )
         assertTrue(
-            "the missing-fill refusal must stay inside the fill step",
-            Regex("""if \(pending\.hasFillStep\) \{\s+if \(chosenFill == null\)""")
+            "a change with no known fill must stop before sending",
+            Regex("""if \(chosenFill == null\) \{\s+speak\(FillForChange\.MISSING\)\s+return@launchWithLoading\s+\}""")
                 .containsMatchIn(block)
         )
         assertTrue(

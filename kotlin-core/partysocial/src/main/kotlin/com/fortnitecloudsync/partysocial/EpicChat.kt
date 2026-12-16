@@ -36,7 +36,7 @@ class EpicChat(
     private var retryAt = 0L
 
     fun conversations(): List<Conversation> {
-        val data = read("/users/$selfAccountId/conversations")
+        val data = read("/users/$selfAccountId/conversations", requiredListKey = "conversations")
         return Json.listOrNull(data["conversations"]).orEmpty().mapNotNull { item ->
             val record = Json.mapOrNull(item) ?: return@mapNotNull null
             val id = Json.text(record["conversationId"]).orEmpty()
@@ -101,7 +101,10 @@ class EpicChat(
 
     // Oldest first, as FA11y sorts them.
     fun messages(conversationId: String, conversationType: String = "dm"): List<ChatMessage> {
-        val data = read("/conversations/$conversationId/messages?requestingAccountId=$selfAccountId")
+        val data = read(
+            "/conversations/$conversationId/messages?requestingAccountId=$selfAccountId",
+            requiredListKey = "page"
+        )
         return Json.listOrNull(data["page"]).orEmpty()
             .mapNotNull { item -> Json.mapOrNull(item)?.let { ChatBody.parseMessage(it, conversationId, conversationType) } }
             .sortedBy { it.sentAt ?: Instant.EPOCH }
@@ -174,7 +177,7 @@ class EpicChat(
         }
     }
 
-    private fun read(path: String): Map<String, Any?> {
+    private fun read(path: String, requiredListKey: String? = null): Map<String, Any?> {
         val (cached, parked) = synchronized(lock) { cache[path] to (now() < retryAt) }
         if (cached != null && (now() - cached.at < READ_CACHE_MILLIS || parked)) return cached.data
         if (parked) throw ChatException(null, RATE_LIMITED)
@@ -194,6 +197,10 @@ class EpicChat(
         }
         // A 2xx body that is not a JSON object is a failed read, not an empty chat.
         val data = parsed ?: throw ChatException(null, "I could not load your messages.")
+        // A 2xx object without the expected list is unreadable, not an empty list.
+        if (requiredListKey != null && Json.listOrNull(data[requiredListKey]) == null) {
+            throw ChatException(null, "I could not load your messages.")
+        }
         synchronized(lock) { cache[path] = Cached(now(), data) }
         return data
     }

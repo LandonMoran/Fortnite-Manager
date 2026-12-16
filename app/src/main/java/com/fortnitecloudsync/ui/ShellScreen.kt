@@ -79,6 +79,8 @@ data class ShellActions(
     val chooseTeam: (String) -> Unit = {},
     /** Fill answered, then privacy answered: the change is sent after the last one. */
     val chooseFill: (Fill) -> Unit = {},
+    /** Keep the current fill and continue to privacy. */
+    val keepFill: () -> Unit = {},
     val choosePrivacy: (Boolean) -> Unit = {},
     val keepPrivacy: () -> Unit = {},
     val cancelChange: () -> Unit = {},
@@ -229,7 +231,8 @@ fun ShellScreen(
                 presence = presence,
                 locker = locker,
                 shop = shop,
-                partyPlayers = if (state.partyLoaded) (state.partyPlayerCount ?: 0) else null,
+                partyPlayers = if (state.partyLoaded) state.partyPlayerCount else null,
+                partyHasId = if (state.partyLoaded) state.partyId.isNotBlank() else null,
                 // A leader the record did not name is said as not known, never as
                 // "you are not the leader".
                 isLeader = if (state.partyLoaded && state.leaderKnown) state.isLeader else null,
@@ -259,6 +262,15 @@ fun ShellScreen(
     LaunchedEffect(state.noticeId) {
         if (state.notice.isNotBlank()) view.announceForAccessibility(state.notice)
     }
+    // One announcer for the shared Passes/Quests notice, so a tab that opens
+    // later never says an old sentence again.
+    var lastPassesNoticeId by remember { mutableStateOf(passes.noticeId) }
+    LaunchedEffect(passes.noticeId) {
+        if (passes.noticeId > lastPassesNoticeId) {
+            lastPassesNoticeId = passes.noticeId
+            if (passes.notice.isNotBlank()) view.announceForAccessibility(passes.notice)
+        }
+    }
     // The countdown, said once per countdown id, on any tab.
     LaunchedEffect(presence.countdownId) {
         val line = presence.countdown
@@ -284,6 +296,7 @@ fun ShellScreen(
                 mode = pending.spoken,
                 current = state.partyFill,
                 onPick = actions.chooseFill,
+                onKeep = actions.keepFill,
                 onDismiss = actions.cancelChange
             )
             else -> PrivacyDialog(

@@ -60,8 +60,16 @@ object HomeLines {
         text.trim().ifBlank { ConnectionLine.NOT_CONNECTED }
 
     /** `Party, 3 players. You are the leader.` A party of one has its own words. */
-    fun party(count: Int?, leader: Boolean?, read: Boolean): String {
-        if (!read || count == null) return "The party is not read yet."
+    fun party(
+        count: Int?,
+        leader: Boolean?,
+        read: Boolean,
+        hasParty: Boolean = count != null && count > 0
+    ): String {
+        if (!read) return "The party is not read yet."
+        if (count == null) {
+            return if (hasParty) "Party found; size not known." else "Party, no players in it."
+        }
         if (count <= 0) return "Party, no players in it."
         val size = if (count == 1) "1 player." else "$count players."
         val role = when (leader) {
@@ -86,13 +94,14 @@ object HomeLines {
         partyCount: Int?,
         leader: Boolean?,
         /** `Updated 4 minutes ago.` The age of the read, in the Quests tab's words. */
-        ageText: String = ""
+        ageText: String = "",
+        hasParty: Boolean = inParty
     ): List<String> = listOf(
         level(levelText, ageText),
         xp(xpText),
         mode(statusLine, inParty, partyRead),
         connection(connectionLine),
-        party(partyCount, leader, partyRead)
+        party(partyCount, leader, partyRead, hasParty)
     )
 
     /** Every sentence in one text, each with its full stop kept. */

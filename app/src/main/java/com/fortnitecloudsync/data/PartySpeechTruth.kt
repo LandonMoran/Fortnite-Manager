@@ -18,12 +18,13 @@ object PartySpeechTruth {
      * is never said as "no players in the party".
      */
     fun partyLine(
-        memberCount: Int,
+        memberCount: Int?,
         leaderKnown: Boolean,
         isLeader: Boolean,
-        hasParty: Boolean = memberCount > 0
+        hasParty: Boolean = memberCount != null && memberCount > 0
     ): String = when {
         !hasParty -> "You are not in a party."
+        memberCount == null -> "Party found; size not known."
         memberCount == 0 -> "No players in the party."
         !leaderKnown -> "Party of $memberCount. The party leader is not known."
         isLeader -> "Party of $memberCount. You are the leader."
@@ -34,9 +35,14 @@ object PartySpeechTruth {
      * The members heading. A count is said only from a read that finished: before
      * that the heading says it was not read, and never `none`.
      */
-    fun membersHeading(count: Int, loaded: Boolean): String = when {
+    fun membersHeading(
+        count: Int?,
+        loaded: Boolean,
+        hasParty: Boolean = count != null && count > 0
+    ): String = when {
         !loaded -> "Players in your party, not read yet"
-        count == 0 -> "Players in your party, none"
+        hasParty && count == null -> "Players in your party, size not known"
+        count == null || count == 0 -> "Players in your party, none"
         count == 1 -> "Players in your party, 1 player"
         else -> "Players in your party, $count players"
     }
@@ -47,10 +53,16 @@ object PartySpeechTruth {
      * A read that failed, a read that has not happened, no party at all and a party
      * with nobody in it are four different facts, and each has its own sentence.
      */
-    fun emptyMembersLine(loaded: Boolean, hasParty: Boolean, failure: String?): String = when {
+    fun emptyMembersLine(
+        loaded: Boolean,
+        hasParty: Boolean,
+        failure: String?,
+        sizeKnown: Boolean = true
+    ): String = when {
         failure != null -> failure
         !loaded -> "The party is not read yet. Choose Refresh the party."
         !hasParty -> "You are not in a party."
+        !sizeKnown -> "Party found; size not known."
         else -> "No players in the party."
     }
 

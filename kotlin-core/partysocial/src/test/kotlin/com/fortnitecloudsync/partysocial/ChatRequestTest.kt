@@ -263,7 +263,10 @@ class ChatRequestTest {
     @Test
     fun aReadAnswerIsReusedForFiveSeconds() {
         var clock = 1_000_000L
-        val transport = FakeTransport(PartyResponse(200, """{"conversations":[]}"""))
+        val transport = FakeTransport(
+            PartyResponse(200, """{"conversations":[]}"""),
+            PartyResponse(200, """{"conversations":[]}""")
+        )
         val epicChat = chat(transport, clock = { clock })
 
         epicChat.conversations()

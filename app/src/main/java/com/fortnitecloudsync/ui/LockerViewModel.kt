@@ -415,18 +415,21 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             val count = lockerOwnedIds(cosmetics, profile, cachedItemIds).size
             val before = _state.value.itemsCount
             val profileFailure = freshProfile.exceptionOrNull()
-            val failedStatus = catalogRead.getOrNull()?.failedStatus
+            val catalogResult = catalogRead.getOrNull()
+            val catalogUnreadable = catalogResult?.pageUnreadable == true
+            val failedStatus = catalogResult?.failedStatus
                 ?: statusOf(profileFailure)
                 ?: if (freshProfile.isFailure && catalogRead.isSuccess) 0 else null
             _state.value = _state.value.copy(
                 itemsCount = if (cleanFull) count else count.coerceAtLeast(before),
                 itemsBusy = false,
-                itemsFailed = failedStatus != null
+                itemsFailed = failedStatus != null || catalogUnreadable
             )
             rebuildItems()
             writeCache(account)
-            val catalogResult = catalogRead.getOrNull()
             when {
+                // A 200 page that could not be read is not a lost link.
+                catalogUnreadable -> speak(catalogResult?.notice ?: LockerCatalog.PAGE_UNREADABLE)
                 // Nothing arrived at all: say Epic's status, not that it worked.
                 failedStatus != null && count == 0 ->
                     speak(LockerWords.readFailed(failedStatus, "your items"))
@@ -560,7 +563,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val record = profile?.itemFor(templateId)
         val slotKey = _state.value.openKey
         val row = _state.value.row
-        val openToken = styleOpenSeq
+        val openToken = ++styleOpenSeq
         launchTracked { gen ->
             val tap = withContext(Dispatchers.IO) { itemTap(templateId, record) }
             if (gen != generation) return@launchTracked

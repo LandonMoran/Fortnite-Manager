@@ -59,33 +59,44 @@ class EpicGamesAuth(
     private val clientId: String = clientIdValue
     private val accountBaseUrl: String = baseUrl.trimEnd('/')
 
+    @Volatile
     var accessToken: String? = null
         private set
+    @Volatile
     var accountId: String? = null
         private set
+    @Volatile
     var refreshToken: String? = null
         private set
 
     // How long Epic said the two tokens last. The app saves the refresh token and
     // its expiry, so it can renew without a browser the next time.
+    @Volatile
     var accessExpiresInSeconds: Long = 0L
         private set
+    @Volatile
     var refreshExpiresInSeconds: Long = 0L
         private set
 
+    private val stateLock = Any()
+
     fun clearSession() {
-        accessToken = null
-        accountId = null
-        refreshToken = null
-        accessExpiresInSeconds = 0L
-        refreshExpiresInSeconds = 0L
+        synchronized(stateLock) {
+            accessToken = null
+            accountId = null
+            refreshToken = null
+            accessExpiresInSeconds = 0L
+            refreshExpiresInSeconds = 0L
+        }
     }
 
     /** Put back a session the app kept, the way the Python object's attributes hold it. */
     fun restoreSession(accessToken: String? = null, accountId: String? = null, refreshToken: String? = null) {
-        this.accessToken = accessToken
-        this.accountId = accountId
-        this.refreshToken = refreshToken
+        synchronized(stateLock) {
+            this.accessToken = accessToken
+            this.accountId = accountId
+            this.refreshToken = refreshToken
+        }
     }
 
     fun getAuthHeader(): String {
@@ -143,13 +154,20 @@ class EpicGamesAuth(
             // Python keeps whatever the reply holds, even when it is not enough to sign in.
             // The session was cleared first, so these are this reply's values and never the
             // account before it.
-            accessToken = valueText(result["access_token"])
-            accountId = valueText(result["account_id"])
-            refreshToken = valueText(result["refresh_token"])
-            accessExpiresInSeconds = number(result["expires_in"])
-            refreshExpiresInSeconds = number(result["refresh_expires_in"])
-            if (!accessToken.isNullOrEmpty() && !accountId.isNullOrEmpty()) {
-                return true to "Authentication successful! Account ID: $accountId"
+            val access = valueText(result["access_token"])
+            val account = valueText(result["account_id"])
+            val refresh = valueText(result["refresh_token"])
+            val accessExpires = number(result["expires_in"])
+            val refreshExpires = number(result["refresh_expires_in"])
+            synchronized(stateLock) {
+                accessToken = access
+                accountId = account
+                refreshToken = refresh
+                accessExpiresInSeconds = accessExpires
+                refreshExpiresInSeconds = refreshExpires
+            }
+            if (!access.isNullOrEmpty() && !account.isNullOrEmpty()) {
+                return true to "Authentication successful! Account ID: $account"
             }
             return false to "Authentication failed: Missing token or account ID"
         }
@@ -179,15 +197,24 @@ class EpicGamesAuth(
     /** The JSON text `exchange_code_login_json` returns, for the Android bridge. */
     fun exchangeCodeLoginJson(exchangeCode: String): String {
         val (success, message) = exchangeCodeLogin(exchangeCode)
+        val snapshot: List<Any?> = synchronized(stateLock) {
+            listOf(
+                accessToken,
+                accountId,
+                refreshToken,
+                accessExpiresInSeconds,
+                refreshExpiresInSeconds,
+            )
+        }
         return PyJson.dumps(
             linkedMapOf(
                 "success" to success,
                 "message" to message,
-                "access_token" to accessToken,
-                "account_id" to accountId,
-                "refresh_token" to refreshToken,
-                "expires_in" to accessExpiresInSeconds,
-                "refresh_expires_in" to refreshExpiresInSeconds,
+                "access_token" to snapshot[0],
+                "account_id" to snapshot[1],
+                "refresh_token" to snapshot[2],
+                "expires_in" to snapshot[3],
+                "refresh_expires_in" to snapshot[4],
             )
         )
     }
@@ -196,7 +223,7 @@ class EpicGamesAuth(
     fun verifyToken(): Boolean {
         // Python tests `if not self.access_token`, so an empty token is not signed in and
         // sends nothing. A null-only check would send `bearer ` to Epic.
-        val token = accessToken
+        val token = synchronized(stateLock) { accessToken }
         if (token.isNullOrEmpty()) return false
         val url = "$accountBaseUrl/account/api/oauth/verify"
         val headers = apiHeaders()

@@ -28,6 +28,9 @@ object AuthBridge {
     @Volatile
     private var tracePath: String? = null
 
+    /** A trace path for the current worker thread, so two attempts never share one file. */
+    private val threadTracePath = ThreadLocal<String?>()
+
     // The sign-in pages ----------------------------------------------------------------------
 
     /** Where to start, and the page that answers with the code. */
@@ -56,9 +59,14 @@ object AuthBridge {
 
     /** The JSON text `exchange_code_login_json` returned, with the same keys. */
     fun exchangeCodeLoginJson(code: String): String {
-        traceStart()
-        val json = auth.exchangeCodeLoginJson(code)
-        traceAnswer(json)
+        val trace = threadTracePath.get() ?: tracePath
+        traceStart(trace)
+        // Each exchange gets its own object. A worker that is still blocked after
+        // a timeout or Leave can then only write its own discarded fields, never
+        // the shared session or a newer sign-in.
+        val exchangeAuth = EpicGamesAuth()
+        val json = exchangeAuth.exchangeCodeLoginJson(code)
+        traceAnswer(json, trace)
         return json
     }
 
@@ -103,9 +111,26 @@ object AuthBridge {
         }
     }
 
+    /** Give this worker thread its own trace file for one sign-in attempt. */
+    fun setThreadTracePath(path: String?) {
+        val target = path?.takeIf { it.isNotBlank() }
+        threadTracePath.set(target)
+        if (target != null) {
+            try {
+                File(target).writeText("")
+            } catch (error: Exception) {
+                threadTracePath.set(null)
+            }
+        }
+    }
+
+    fun clearThreadTracePath() {
+        threadTracePath.remove()
+    }
+
     @Synchronized
-    private fun trace(step: String) {
-        val target = tracePath ?: return
+    private fun trace(step: String, target: String?) {
+        if (target == null) return
         try {
             File(target).appendText(step + "\n")
         } catch (error: Exception) {
@@ -118,23 +143,23 @@ object AuthBridge {
      * connection test on the first IPv4 addresses. A dead IPv6 path is what makes Android hang on
      * this request, so these lines are what says where it stopped.
      */
-    private fun traceStart() {
-        if (tracePath == null) return
+    private fun traceStart(target: String?) {
+        if (target == null) return
         val host = try {
             URI(ACCOUNT_BASE_URL).host ?: ""
         } catch (error: Exception) {
             ""
         }
-        trace("built the request for $host")
+        trace("built the request for $host", target)
 
         var ipv4 = listOf<String>()
         try {
             val infos = java.net.InetAddress.getAllByName(host)
             ipv4 = infos.filterIsInstance<Inet4Address>().map { it.hostAddress }.distinct().sorted()
             val ipv6 = infos.filterNot { it is Inet4Address }.map { it.hostAddress }.distinct().sorted()
-            trace("lookup gave ${ipv4.size} IPv4 and ${ipv6.size} IPv6 address(es)")
+            trace("lookup gave ${ipv4.size} IPv4 and ${ipv6.size} IPv6 address(es)", target)
         } catch (error: Exception) {
-            trace("lookup failed: ${error.message ?: error.javaClass.simpleName}")
+            trace("lookup failed: ${error.message ?: error.javaClass.simpleName}", target)
         }
 
         for (address in ipv4.take(2)) {
@@ -142,30 +167,30 @@ object AuthBridge {
                 Socket().use { socket ->
                     socket.connect(InetSocketAddress(address, 443), 3000)
                 }
-                trace("connected to the sign-in server at $address")
+                trace("connected to the sign-in server at $address", target)
                 break
             } catch (error: Exception) {
-                trace("no answer from $address: ${error.message ?: error.javaClass.simpleName}")
+                trace("no answer from $address: ${error.message ?: error.javaClass.simpleName}", target)
             }
         }
 
-        trace("sent the code to Epic")
+        trace("sent the code to Epic", target)
     }
 
     /** What Epic answered, read back out of the message the module returned. */
-    private fun traceAnswer(json: String) {
-        if (tracePath == null) return
+    private fun traceAnswer(json: String, target: String?) {
+        if (target == null) return
         val message = jsonStringValue(json, "message") ?: ""
         when {
-            json.contains("\"success\": true") -> trace("Epic answered with status 200")
+            json.contains("\"success\": true") -> trace("Epic answered with status 200", target)
             message.startsWith("The sign-in request failed: ") -> {
                 val reason = message.removePrefix("The sign-in request failed: ")
-                trace("the request failed: $reason")
+                trace("the request failed: $reason", target)
             }
             message.startsWith("Authentication failed: ") -> {
                 val rest = message.removePrefix("Authentication failed: ")
                 val status = rest.takeWhile { it.isDigit() }
-                if (status.isNotEmpty()) trace("Epic answered with status $status")
+                if (status.isNotEmpty()) trace("Epic answered with status $status", target)
             }
         }
     }

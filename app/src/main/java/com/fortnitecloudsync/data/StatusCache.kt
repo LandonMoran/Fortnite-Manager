@@ -47,7 +47,7 @@ object StatusCache {
             code = stored[CODE].orEmpty(),
             name = stored[NAME].orEmpty(),
             teamKey = stored[TEAM] ?: "solo",
-            fill = stored[FILL]?.toBooleanStrictOrNull() ?: false
+            fill = stored[FILL]?.toBooleanStrictOrNull()
         )
     }
 }

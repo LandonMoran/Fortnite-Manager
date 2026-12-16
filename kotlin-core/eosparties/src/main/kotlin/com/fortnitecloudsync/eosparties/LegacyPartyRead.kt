@@ -73,10 +73,7 @@ class LegacyPartyRead(
             val code = PartyException.epicErrorCode(response.body)
             val codePart = if (code.isNullOrBlank()) "" else " [$code]"
             log("Party read: GET /user/<redacted> failed (HTTP ${response.status})$codePart.")
-            val sentence = if (response.status == 401 || response.status == 403) {
-                PartyException.PARTY_UNAVAILABLE
-            } else null
-            throw PartyException.forRead("reading your party", response, sentence)
+            throw PartyException.forRead("reading your party", response)
         }
         return PartyStateParser.parseState(response.body)
     }

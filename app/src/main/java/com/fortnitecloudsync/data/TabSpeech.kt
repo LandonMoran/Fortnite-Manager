@@ -23,8 +23,10 @@ object TabSpeech {
         presence: PresenceUiState? = null,
         locker: LockerUiState? = null,
         shop: ShopUiState? = null,
-        /** How many players are in the party, or null when the party was not read. */
+        /** How many players are in the party, or null when the party was not read or its size is unknown. */
         partyPlayers: Int? = null,
+        /** True when the party record has an id, false when it has none, null before a read. */
+        partyHasId: Boolean? = null,
         /** True when he leads the party, false when not, null when not read. */
         isLeader: Boolean? = null,
         /** His own Sprites, or null before they are read. */
@@ -34,7 +36,7 @@ object TabSpeech {
         /** The mode the live party names, for the tabs that depend on it. */
         mode: PlayMode = PlayMode.BATTLE_ROYALE
     ): String {
-        val state = state(tab, presence, locker, shop, partyPlayers, isLeader, sprites, mode)
+        val state = state(tab, presence, locker, shop, partyPlayers, isLeader, sprites, mode, partyHasId)
         return listOf(tab.spoken + ".", state, statusLine.orEmpty())
             .filter { it.isNotBlank() }
             .joinToString(" ")
@@ -47,6 +49,7 @@ object TabSpeech {
         locker: LockerUiState? = null,
         shop: ShopUiState? = null,
         partyPlayers: Int? = null,
+        partyHasId: Boolean? = null,
         isLeader: Boolean? = null,
         sprites: OwnedSpritesUiState? = null,
         mode: PlayMode = PlayMode.BATTLE_ROYALE
@@ -56,6 +59,7 @@ object TabSpeech {
         locker = locker,
         shop = shop,
         partyPlayers = partyPlayers,
+        partyHasId = partyHasId,
         isLeader = isLeader,
         sprites = sprites,
         mode = mode
@@ -83,7 +87,8 @@ object TabSpeech {
         partyPlayers: Int? = null,
         isLeader: Boolean? = null,
         sprites: OwnedSpritesUiState? = null,
-        mode: PlayMode = PlayMode.BATTLE_ROYALE
+        mode: PlayMode = PlayMode.BATTLE_ROYALE,
+        partyHasId: Boolean? = null
     ): String = when (tab) {
         // These four have no count of their own. Their first heading says what
         // they hold, so the tab adds nothing.
@@ -94,7 +99,7 @@ object TabSpeech {
         ShellTab.SPRITES -> spritesSpeech(sprites)
         ShellTab.LOCKER -> lockerSpeech(locker)
         ShellTab.SHOP -> shopSpeech(shop)
-        ShellTab.PARTY -> partySpeech(partyPlayers, isLeader)
+        ShellTab.PARTY -> partySpeech(partyPlayers, isLeader, partyHasId)
     }
 
     /**
@@ -111,7 +116,13 @@ object TabSpeech {
     }
 
     /** The party: how many players, then whether he leads it. */
-    fun partySpeech(partyPlayers: Int?, isLeader: Boolean?): String = when {
+    fun partySpeech(
+        partyPlayers: Int?,
+        isLeader: Boolean?,
+        partyHasId: Boolean? = null
+    ): String = when {
+        partyPlayers == null && partyHasId == true -> "Party found; size not known."
+        partyPlayers == null && partyHasId == false -> "No party."
         partyPlayers == null -> "Not read yet."
         partyPlayers <= 0 -> "No party."
         partyPlayers == 1 -> "1 player." + leader(isLeader)

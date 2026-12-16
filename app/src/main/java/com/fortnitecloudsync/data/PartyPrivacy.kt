@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloudsync.eosparties.PartyException
+
 /**
  * Party privacy, for the player who leads the party.
  *
@@ -171,9 +173,7 @@ class PartyPrivacy(
                 }
                 if (user.status != 200) {
                     return Result.failure(
-                        IllegalStateException(
-                            "The party service answered ${user.status}. Refresh the party, then try again."
-                        )
+                        IllegalStateException(readFailure(user.status))
                     )
                 }
                 val partyId = partyIdIn(user.body)
@@ -189,9 +189,7 @@ class PartyPrivacy(
                 }
                 if (party.status != 200) {
                     return Result.failure(
-                        IllegalStateException(
-                            "The party service answered ${party.status}. Refresh the party, then try again."
-                        )
+                        IllegalStateException(readFailure(party.status))
                     )
                 }
                 return Result.success(stateOf(partyId, party.body, accountId))
@@ -267,7 +265,7 @@ class PartyPrivacy(
         if (response.status !in 200..204) {
             return PrivacyReport(
                 false,
-                "The party privacy did not change. " + epicReason(response.status, response.body),
+                "The party privacy did not change. " + writeFailure(response.status, response.body),
                 "party=${before.partyId} HTTP ${response.status}"
             )
         }
@@ -363,6 +361,18 @@ class PartyPrivacy(
         return Regex("\"id\"\\s*:\\s*\"([^\"]{8,})\"")
             .find(json.substring(from))
             ?.groupValues?.get(1)
+    }
+
+    private fun readFailure(status: Int): String = when (status) {
+        401 -> PartyException.PARTY_LINK_REFUSED
+        403 -> PartyException.PARTY_REFUSED
+        else -> "The party service answered $status. Refresh the party, then try again."
+    }
+
+    private fun writeFailure(status: Int, body: String): String = when (status) {
+        401 -> PartyException.PARTY_LINK_REFUSED
+        403 -> PartyException.PARTY_REFUSED
+        else -> epicReason(status, body)
     }
 
     private fun epicReason(status: Int, body: String): String {

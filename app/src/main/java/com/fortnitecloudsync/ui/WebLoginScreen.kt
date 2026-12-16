@@ -123,8 +123,8 @@ fun WebLoginScreen(
     onRetry: () -> Unit = {}
 ) {
     var loading by rememberSaveable { mutableStateOf(true) }
-    var captured by rememberSaveable { mutableStateOf(false) }
-    var finishing by rememberSaveable { mutableStateOf(false) }
+    var captured by remember { mutableStateOf(false) }
+    var finishing by remember { mutableStateOf(false) }
     var banner by remember { mutableStateOf<String?>(null) }
     var showRetry by rememberSaveable { mutableStateOf(false) }
     var loginUrl by rememberSaveable { mutableStateOf("") }
@@ -445,7 +445,7 @@ fun WebLoginScreen(
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(end = 8.dp)
                         )
-                        if (showRetry || finishing) {
+                        if (showRetry) {
                             TextButton(onClick = {
                                 banner = null
                                 showRetry = false

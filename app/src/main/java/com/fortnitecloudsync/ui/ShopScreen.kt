@@ -118,7 +118,7 @@ private fun ShopRoot(state: ShopUiState, actions: ShopActions) {
                 )
                 OutlinedButton(
                     onClick = actions.refresh,
-                    enabled = !state.busy,
+                    enabled = !state.busy && !state.buying && !state.refundingBusy,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .semantics { contentDescription = "Refresh the shop" }

@@ -36,6 +36,9 @@ object LinkNotice {
     /** No party, from a real answer. */
     const val NOT_IN_PARTY = "Party link on. Not in a party."
 
+    /** A party with an id but no member list: the size is unknown, not zero. */
+    const val SIZE_UNKNOWN = "Party link on. Party found; size not known."
+
     /** The read did not answer, so no party is claimed. */
     const val FAILED = "Party link on. The party did not answer."
 
@@ -50,9 +53,10 @@ object LinkNotice {
     /** The notice for a real answer, or no party when the answer named none. */
     fun text(state: PartyState?): String {
         val party = state?.party ?: return NOT_IN_PARTY
+        if (party.id.isBlank()) return NOT_IN_PARTY
         // The same union count the status line uses, so the shade never says a
         // different party size from the screen.
-        val count = PartyStatusLine.partySize(party) ?: 0
+        val count = PartyStatusLine.partySize(party) ?: return SIZE_UNKNOWN
         return if (count <= 0) NOT_IN_PARTY else inParty(count)
     }
 }
