@@ -72,6 +72,28 @@ class PassesFailedReadTest {
     }
 
     @Test
+    fun a_null_token_clears_prior_rewards_before_publish() {
+        val source = source("ui/PassesViewModel.kt")
+        val refresh = source.substringAfter("fun refresh()").substringBefore("fun choose(")
+        assertTrue(
+            "refresh must treat a missing account, token or answer as a failed read",
+            refresh.contains("account == null || bearer == null || answer == null")
+        )
+        val branch = refresh
+            .substringAfter("if (account == null || bearer == null || answer == null) {")
+            .substringBefore("val athena")
+        assertTrue("the failed read flag must be set", branch.contains("profileReadFailed = true"))
+        assertTrue("the old progress must be cleared", branch.contains("progress = null"))
+        assertTrue("the old quest entries must be cleared", branch.contains("entries = emptyList()"))
+        assertTrue("the fake empty pass must be cleared", branch.contains("failedReadState(_state.value)"))
+        assertTrue("the failure must be spoken", branch.contains("speak("))
+        assertTrue("the branch must return before publish", branch.contains("return@launch"))
+        val publishAt = refresh.indexOf("publish(kind, season, athena)")
+        val guardAt = refresh.indexOf("account == null || bearer == null || answer == null")
+        assertTrue("publish must run only after the null check", publishAt > guardAt)
+    }
+
+    @Test
     fun the_refresh_keeps_the_refusal_instead_of_discarding_it() {
         val source = source("ui/PassesViewModel.kt")
         val refresh = source.substringAfter("fun refresh()").substringBefore("fun choose(")
