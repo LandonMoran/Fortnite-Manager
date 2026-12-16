@@ -247,6 +247,7 @@ class LockerCatalog(
     /** One page added to the map, folded by template id. */
     private fun merge(into: LinkedHashMap<String, CosmeticItem>, page: CosmeticPage) {
         for (item in page.items) {
+            if (item.templateId.isBlank()) continue
             val kept = into[item.templateId]
             into[item.templateId] = if (kept == null) {
                 item
@@ -365,7 +366,7 @@ data class CatalogRead(
     /** True when a page failed, so the list he sees may be short. */
     val failed: Boolean get() = failedStatus != null
 
-    /** The one sentence to say, or empty when every page was read. */
+    /** One sentence to say, or empty when every page was read. */
     val notice: String get() = when {
         stoppedEarly -> PARTIAL
         failedStatus != null -> PAGE_FAILED

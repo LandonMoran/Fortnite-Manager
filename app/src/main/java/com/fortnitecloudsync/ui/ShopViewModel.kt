@@ -460,7 +460,6 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             speak("You own ${confirmed.offer.name}, so the shop will not sell it to you again.")
             return
         }
-        guard.cancel()
         _state.value = _state.value.copy(askingBuy = false, buying = true)
         launchTracked { gen ->
             try {
@@ -474,8 +473,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                 val token = withContext(Dispatchers.IO) { epicToken(gen) }
                 if (gen != generation) return@launchTracked
                 if (token == null) return@launchTracked
-                val service = ShopService(ShopApi(transport, { token }, account))
-                try {
+                val service = ShopService(ShopApi(transport, { token }, account))\极易                try {
                     val result = withContext(Dispatchers.IO) { service.purchase(confirmed) }
                     if (gen != generation) return@launchTracked
                     // The new items are owned now. Nothing is equipped here.
