@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.73] - 2026-12-15
+
+- **Emote slot names fixed.** Sprays, emojis, emoticons and toys sit in emote slots under the profile's AthenaDance id, but were missing from the name map. Emote 2 now says "No Sweat, Snowfish" instead of "The name of this item is not known."
+
 ## [1.0.72] - 2026-12-15
 
 Crash and hang sweep: startup and saved data are safer after an update, and the next crash leaves a trace.

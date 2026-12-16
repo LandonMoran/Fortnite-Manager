@@ -7638,6 +7638,7 @@ athenadance:eid_zirconsweep	Get Out of Your Mind
 athenadance:eid_zombie	Reanimated
 athenadance:eid_zombieelastic	Zom-beam
 athenadance:eid_zombiewalk	Zombified
+athenadance:spray_winterfest2	No Sweat, Snowfish
 athenaglider:defaultglider	Glider
 athenaglider:duo_umbrella	Duo Umbrella
 athenaglider:founderglider	Founder's Glider

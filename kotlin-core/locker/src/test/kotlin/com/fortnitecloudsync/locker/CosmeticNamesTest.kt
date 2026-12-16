@@ -18,6 +18,8 @@ class CosmeticNamesTest {
         assertEquals("Driver", LockerName.tidy("AthenaPickaxe:Pickaxe_ID_190_GolfClub"))
         assertEquals("Floss", LockerName.tidy("AthenaDance:eid_floss"))
         assertEquals("Switchstep", LockerName.tidy("AthenaDance:eid_breakboy"))
+        // A spray in an emote slot uses the AthenaDance prefix in the profile.
+        assertEquals("No Sweat, Snowfish", LockerName.tidy("AthenaDance:spray_winterfest2"))
     }
 
     @Test
