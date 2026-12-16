@@ -217,7 +217,8 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                                     accountId = details.accountId,
                                     accountLabel = label,
                                     signInLine = signInLine,
-                                    savedSignInRetry = false
+                                    savedSignInRetry = false,
+                                    sessionProof = SignInProof.WORKING
                                 )
                                 // One plain sentence when the device key could not be made.
                                 if (keyLine != null) speak(keyLine)
