@@ -147,7 +147,7 @@ class FillSwitchAndModeSpeechTest {
                     SwitchReport(true, "Epic told the game to switch. The lobby should change now.", "code")
                 },
                 setFill = { FillReport(true, "The party kept fill on.", "fill") },
-                setPrivacy = { PrivacyReport(true, "The party service kept both settings.", "privacy") }
+                setPrivacy = { PrivacyReport(true, "The party service kept both settings.", "privacy") },
                 readBack = { now }
             ).run(
                 ChangeRequest(
@@ -214,7 +214,7 @@ class FillSwitchAndModeSpeechTest {
         val state = party(
             mapOf(
                 "Default:PlaylistName_s" to "playlist_nobuildbr_solo",
-                "Default:PreferredFill_s" to "NoFill"
+                "Default:PreferredPrivacy_s" to "NoFill"
             )
         )
         val line = PartyStatusLine.text(state, SELF, UsualMode(fill = true))
