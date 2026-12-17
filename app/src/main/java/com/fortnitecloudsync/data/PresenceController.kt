@@ -306,6 +306,7 @@ object PresenceController {
 
     private fun readNow() {
         val gen = generation.get()
+        val logGen = StatusLog.currentGeneration()
         val account = Session.accountId()
         val epic = Session.epicToken()
         fun current(): Boolean = generation.get() == gen && !blocked &&
@@ -443,7 +444,11 @@ object PresenceController {
             }
         } catch (e: Exception) {
             // No number, and no guess. The reason is Epic's own when it gave one.
-            StatusLog.detail("presence check failed: " + (e.message ?: e.javaClass.simpleName))
+            // Keep the captured session generation, so a late failure after a
+            // sign-out cannot enter the new session's copy log.
+            StatusLog.withGeneration(logGen) {
+                StatusLog.detail("presence check failed: " + (e.message ?: e.javaClass.simpleName))
+            }
             synchronized(stateLock) {
                 if (!current()) return
                 _state.value = _state.value.copy(

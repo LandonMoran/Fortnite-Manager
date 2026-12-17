@@ -121,7 +121,7 @@ class Audit15AuthStateTest {
             .substringBefore("}")
         assertTrue(
             "the NO_SIGN_IN branch does not keep the startup sentence",
-            branch.contains("sessionSentence = check.sentence")
+            branch.contains("sessionSentence = check.sentence ?: sessionSentence")
         )
         assertTrue(
             "the login screen does not fall back to the NOT_READY line",
