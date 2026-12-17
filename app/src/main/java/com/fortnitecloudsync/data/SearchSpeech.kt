@@ -11,7 +11,7 @@ import com.fortnitecloud.discovery.ModeResult
 object SearchSpeech {
 
     fun text(result: ModeResult, detail: ResultDetail): String = when (detail) {
-        ResultDetail.NAME_ONLY -> result.title
+        ResultDetail.NAME_ONLY -> result.title.ifBlank { "Unnamed mode" }
         // The full form adds the team size and how many play now. The link type
         // is not said: it is a code such as `BR:Playlist`, not words a person reads.
         ResultDetail.FULL -> result.speakable

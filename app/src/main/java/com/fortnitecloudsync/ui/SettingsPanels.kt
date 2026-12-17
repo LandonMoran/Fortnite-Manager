@@ -546,7 +546,7 @@ private fun SettingLabel(title: String, value: String) {
 
 @Composable
 private fun OnOffRow(name: String, on: Boolean, stored: Boolean, onClick: () -> Unit) {
-    val action = if (on) "Turn on $name" else "Turn off $name"
+    val action = if (on) "Turn off $name" else "Turn on $name"
     // The name, the state, then what this row does: never a row that looks
     // editable and does nothing. A value that was never saved is said as the
     // app's default, not as a state he chose.
