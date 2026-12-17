@@ -112,6 +112,25 @@ class AthenaProgressTest {
     }
 
     @Test
+    fun a_key_that_names_another_quest_with_the_same_prefix_is_not_counted() {
+        val quest = QuestProgress(
+            templateId = "Quest:quest_s44_weekly",
+            itemId = "guid-weekly",
+            state = "Active",
+            completions = mapOf(
+                "quest_s44_weekly_obj0" to 2,
+                "quest_s44_weekly_w02_q03_obj0" to 3
+            ),
+            bundleGuid = null,
+            bucket = null,
+            expiry = null
+        )
+
+        assertEquals(mapOf("quest_s44_weekly_obj0" to 2), quest.ownCompletions())
+        assertEquals(2, quest.completed)
+    }
+
+    @Test
     fun a_quest_outside_the_bundle_has_no_bundle() {
         val quest = progress.quests.first { it.templateId == "Quest:quest_s44_claimed_one" }
 

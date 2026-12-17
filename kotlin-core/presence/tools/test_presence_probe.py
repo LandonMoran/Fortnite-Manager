@@ -87,6 +87,11 @@ class AnswerTest(unittest.TestCase):
     def test_a_friends_number_is_never_read(self):
         self.assertEqual(49, probe.players_left(probe.self_props(answer())))
 
+    def test_a_friends_only_answer_has_no_self_record(self):
+        document = [answer()[1]]
+        self.assertIsNone(probe.self_props(document))
+        self.assertIsNone(probe.players_left(probe.self_props(document)))
+
     def test_no_prop_means_no_number(self):
         self.assertIsNone(probe.players_left(probe.self_props(answer(include_self_count=False))))
 

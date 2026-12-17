@@ -77,6 +77,9 @@ class EncryptedDeviceKeyStore(
     override fun write(key: DeviceKey) {
         val written = KeyWriteGuard.write(
             attempt = {
+                val previous = runCatching { prefs.getString(KEY, null) }.getOrNull()
+                val previousPending = runCatching { prefs.getBoolean(PENDING, false) }
+                    .getOrDefault(false)
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.ENCRYPT_MODE, secretKey())
                 val body = cipher.doFinal(encryptedJson(key).toByteArray(Charsets.UTF_8))
@@ -86,7 +89,16 @@ class EncryptedDeviceKeyStore(
                     .remove(PENDING)
                     .commit()
                 // An async write hides a full disk, so this one waits for the answer.
-                if (!saved) throw IOException("the key was not written to the disk")
+                if (!saved) {
+                    // commit() changes the in-memory map even when the disk write
+                    // fails. Put the old values back so a failed write cannot be
+                    // read as a key that is not on the disk.
+                    val rollback = prefs.edit()
+                    if (previous == null) rollback.remove(KEY) else rollback.putString(KEY, previous)
+                    if (previousPending) rollback.putBoolean(PENDING, true) else rollback.remove(PENDING)
+                    runCatching { rollback.commit() }
+                    throw IOException("the key was not written to the disk")
+                }
             },
             log = StatusLog::add
         )
