@@ -119,6 +119,12 @@ class SpriteInventoryTest {
     }
 
     @Test
+    fun a_non_object_inventory_entry_is_unreadable() {
+        assertNull(SpriteInventoryParser.parse("""{"inventory":[123]}"""))
+        assertNull(SpriteInventoryParser.parse("""{"inventory":[{"moduleId":"70329e8f-f377-4a73-90cf-76b7ace87a07"}, "bad"]}"""))
+    }
+
+    @Test
     fun a_non_numeric_sprite_count_is_a_failed_read_not_zero() {
         assertNull(
             SpriteInventoryParser.parse(

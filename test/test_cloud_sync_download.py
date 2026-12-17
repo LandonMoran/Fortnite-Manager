@@ -251,6 +251,64 @@ class DownloadMessageTest(unittest.TestCase):
             self.assertFalse(ok)
             self.assertIn("Download failed", message)
 
+    def test_colon_and_control_characters_are_not_allowed_in_names(self):
+        auth = sync.EpicGamesAuth()
+        auth.access_token = "test-token"
+        auth.account_id = "test-account"
+        cloud = sync.FortniteCloudStorage(auth)
+        for name in ("C:evil.sav", "a\x00b.sav", "line\nbreak.sav", "tab\tname.sav"):
+            self.assertFalse(cloud.is_file_allowed(name), repr(name))
+        with tempfile.TemporaryDirectory() as folder:
+            target = os.path.join(folder, "evil.sav")
+            with mock.patch.object(sync.requests, "get", create=True) as get:
+                ok, message = cloud.download_file("C:evil.sav", target)
+            self.assertFalse(ok)
+            self.assertIn("restricted", message)
+            get.assert_not_called()
+
+    def test_a_failed_save_keeps_the_old_file_and_leaves_no_temp_file(self):
+        auth = sync.EpicGamesAuth()
+        auth.access_token = "test-token"
+        auth.account_id = "test-account"
+        cloud = sync.FortniteCloudStorage(auth)
+        response = mock.Mock()
+        response.content = b"new contents"
+        response.raise_for_status.return_value = None
+        with tempfile.TemporaryDirectory() as folder:
+            target = os.path.join(folder, "ClientSettings.sav")
+            with open(target, "wb") as handle:
+                handle.write(b"old contents")
+            with mock.patch.object(sync.requests, "get", return_value=response), \
+                    mock.patch.object(sync.os, "replace", side_effect=OSError("disk full")):
+                ok, message = cloud.download_file("ClientSettings.sav", target)
+            self.assertFalse(ok)
+            self.assertIn("Failed to save", message)
+            with open(target, "rb") as handle:
+                self.assertEqual(handle.read(), b"old contents")
+            self.assertEqual(os.listdir(folder), ["ClientSettings.sav"])
+
+    def test_download_all_skips_unsafe_names_without_crashing(self):
+        auth = sync.EpicGamesAuth()
+        auth.access_token = "test-token"
+        auth.account_id = "test-account"
+        app = object.__new__(sync.FortniteCloudApp)
+        app.cloud = sync.FortniteCloudStorage(auth)
+        app.cloud_files = [
+            {"uniqueFilename": "ok.sav"},
+            {"uniqueFilename": "C:evil.sav"},
+            {"uniqueFilename": "../escape.sav"},
+            {"uniqueFilename": "bad\x00name.sav"},
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch.object(sync.wx, "CallAfter", create=True) as call_after, \
+                    mock.patch.object(app.cloud, "download_file",
+                                      return_value=(True, "ok")) as download:
+                app.do_download_all_files(folder)
+            called_paths = [call.args[1] for call in download.call_args_list]
+            self.assertEqual(called_paths, [os.path.join(folder, "ok.sav")])
+            final = [call.args for call in call_after.call_args_list if call.args and call.args[0] == app.after_download_all]
+            self.assertEqual(final, [(app.after_download_all, 4, 1, 3)])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -51,6 +51,7 @@ object AthenaQuery {
 
     /** The same read, with Epic's status kept, so the screen can say the true sentence. */
     fun answer(transport: PartyTransport, bearer: String, accountId: String): AthenaAnswer {
+        val logGen = StatusLog.currentGeneration()
         val response = try {
             transport.send(
                 PartyRequest(
@@ -68,7 +69,11 @@ object AthenaQuery {
             )
         } catch (e: Exception) {
             // Sent, so the caller does not read this as a quiet network miss.
-            StatusLog.detail("athena read failed: " + (e.message ?: e.javaClass.simpleName))
+            // Keep the captured session generation, so a late failure after a
+            // sign-out cannot enter the new session's copy log.
+            StatusLog.withGeneration(logGen) {
+                StatusLog.detail("athena read failed: " + (e.message ?: e.javaClass.simpleName))
+            }
             return AthenaAnswer(status = 0, sent = true)
         }
         return AthenaAnswer(

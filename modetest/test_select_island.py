@@ -439,3 +439,67 @@ def test_bad_poll_json_stops_with_a_message(capsys):
     out = capsys.readouterr().out
     assert code == 1
     assert "stopped: " in out
+
+
+@pytest.mark.parametrize("payload", [
+    {"current": ""},
+    {"current": {"id": PARTY_ID}},
+    {"current": [{"members": ""}]},
+    {"current": [{"members": {}}]},
+])
+def test_falsy_non_list_current_or_members_is_a_tool_error(payload):
+    with pytest.raises(tool.ToolError):
+        tool.summarise(payload, ACCOUNT)
+
+
+def test_rejoin_with_null_party_config_sends_an_empty_object():
+    payload = user_payload()
+    payload["current"][0]["config"] = None
+    changed = build()["record"]
+    readback = user_payload(record=changed, revision=8)
+    readback["current"][0]["config"] = None
+    transport = FakeTransport([
+        (200, json.dumps(payload)),
+        (204, ""),
+        (200, json.dumps(readback)),
+        (204, ""),
+        (204, ""),
+        (200, json.dumps({"current": [], "pending": []})),
+        (200, json.dumps(user_payload(record=changed, revision=1))),
+    ])
+    assert run(["--link", "playlist_defaultsquad", "--live", "--rejoin"], transport) == 0
+    party_patch = [call for call in transport.calls if call[0] == "PATCH"][1]
+    assert party_patch[2]["config"] == {}
+
+
+def test_rejoin_with_non_object_party_config_is_refused(capsys):
+    payload = user_payload()
+    payload["current"][0]["config"] = "bad"
+    changed = build()["record"]
+    readback = user_payload(record=changed, revision=8)
+    readback["current"][0]["config"] = "bad"
+    transport = FakeTransport([
+        (200, json.dumps(payload)),
+        (204, ""),
+        (200, json.dumps(readback)),
+    ])
+    code = tool.main(["--link", "playlist_defaultsquad", "--live", "--rejoin"],
+                     transport=transport, session={"account_id": ACCOUNT},
+                     now_fn=lambda: NOW, sleep_fn=lambda _: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "stopped: " in out
+    assert [call[0] for call in transport.calls] == ["GET", "PATCH", "GET"]
+
+
+def test_a_truncated_error_reply_is_a_tool_error(monkeypatch):
+    class Truncated(tool.urllib.error.HTTPError):
+        def read(self):
+            raise http.client.IncompleteRead(b"partial")
+
+    def fail(*_args, **_kwargs):
+        raise Truncated("https://example.test/path", 500, "bad", {}, None)
+
+    monkeypatch.setattr(tool.urllib.request, "urlopen", fail)
+    with pytest.raises(tool.ToolError, match="network error"):
+        tool.LiveTransport("token").request("GET", "/party/api/v1/Fortnite/user/x")

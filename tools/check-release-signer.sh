@@ -24,7 +24,7 @@ fi
 APKSIGNER=""
 for dir in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}"; do
   if [ -n "$dir" ] && [ -d "$dir/build-tools" ]; then
-    candidate="$(ls -1d "$dir"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)"
+    candidate="$(ls -1d "$dir"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)"
     if [ -n "$candidate" ]; then APKSIGNER="$candidate"; break; fi
   fi
 done

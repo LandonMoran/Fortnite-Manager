@@ -62,12 +62,21 @@ class Party internal constructor(
             }
             return Party(
                 id = id,
-                revision = json.longOrNull("revision") ?: 0L,
+                revision = revisionOf(json, "party response"),
                 config = configElement?.asJsonObject ?: JsonObject(),
                 meta = metaElement?.asJsonObject ?: JsonObject(),
                 members = members,
                 raw = json,
             )
+        }
+
+        private fun revisionOf(json: JsonObject, what: String): Long {
+            val element = json.get("revision") ?: return 0L
+            if (!element.isJsonPrimitive || !element.asJsonPrimitive.isNumber) {
+                throw MalformedResponseException("The $what has a malformed revision.")
+            }
+            return json.longOrNull("revision")
+                ?: throw MalformedResponseException("The $what has a malformed revision.")
         }
 
         private fun memberFromJson(json: JsonObject): PartyMember? {
@@ -90,7 +99,7 @@ class Party internal constructor(
             }
             return PartyMember(
                 accountId = accountId,
-                revision = json.longOrNull("revision") ?: 0L,
+                revision = revisionOf(json, "party response member"),
                 meta = metaElement?.asJsonObject ?: JsonObject(),
                 connections = connections,
                 role = json.stringOrNull("role"),

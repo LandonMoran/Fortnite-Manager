@@ -172,13 +172,17 @@ def summarise(payload, account_id):
     """Pick his party out of the user payload and list every member selection."""
     if not isinstance(payload, dict):
         raise ToolError("user payload is not an object")
-    parties = payload.get("current") or []
+    parties = payload.get("current")
+    if parties is None:
+        parties = []
     if not isinstance(parties, list):
         raise ToolError("the party reply has a malformed current list")
     for party in parties:
         if not isinstance(party, dict):
             raise ToolError("a party in the reply is not an object")
-        members = party.get("members") or []
+        members = party.get("members")
+        if members is None:
+            members = []
         if not isinstance(members, list):
             raise ToolError("a party member list is malformed")
         for member in members:
@@ -244,7 +248,10 @@ class LiveTransport:
             with urllib.request.urlopen(req, timeout=25) as resp:
                 return resp.status, resp.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as exc:
-            return exc.code, exc.read().decode("utf-8", "replace")
+            try:
+                return exc.code, exc.read().decode("utf-8", "replace")
+            except (OSError, http.client.HTTPException) as read_exc:
+                raise ToolError(f"network error: {read_exc}") from None
         except urllib.error.URLError as exc:
             raise ToolError(f"network error: {exc.reason}") from None
         except TimeoutError:
@@ -433,9 +440,14 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
                 raise ToolError("the party PartyMatchmakingInfo is missing")
             entry["playlistName"] = args.link
             meta[PARTY_KEY] = json.dumps(pmi)
+            config = party.get("config")
+            if config is None:
+                config = {}
+            if not isinstance(config, dict):
+                raise ToolError("the party config is not an object")
             status, text = transport.request(
                 "PATCH", f"/party/api/v1/Fortnite/parties/{party['id']}",
-                {"revision": party.get("revision"), "config": party.get("config"),
+                {"revision": party.get("revision"), "config": config,
                  "meta": {"update": {PARTY_KEY: meta[PARTY_KEY]}}})
             print(f"  PATCH party meta + config -> HTTP {status}")
             if status not in (200, 204):

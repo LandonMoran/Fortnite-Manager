@@ -141,6 +141,10 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
 
     internal fun openChat(target: ChatTarget, partyChat: Boolean, clearDraft: Boolean = true) {
         val gen = sessionGeneration
+        val pauseAtStart = partyPauseEpoch()
+        if (!partyShellInFront()) return
+        fun live(): Boolean =
+            gen == sessionGeneration && partyShellInFront() && partyPauseEpoch() == pauseAtStart
         // Opening or switching a chat cancels any load or send still in flight, so
         // a late completion cannot touch this chat's state or speech.
         val loadToken = ++chatLoadToken
@@ -195,7 +199,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                         Triple(id, messages, unread) to self
                     }
                 }
-                if (gen != sessionGeneration) return@launch
+                if (!live()) return@launch
                 if (loadToken != chatLoadToken) return@launch
                 if (_state.value.chatTarget != target) return@launch
                 loaded.onSuccess { (payload, self) ->
@@ -224,7 +228,13 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                     speak(sentence)
                 }
             } finally {
-                if (loadToken == chatLoadToken) chatLoadJob = null
+                if (loadToken == chatLoadToken) {
+                    chatLoadJob = null
+                    // A load dropped by pause must not leave the chat stuck loading.
+                    if (gen == sessionGeneration && _state.value.chatLoading && !live()) {
+                        _state.value = _state.value.copy(chatLoading = false)
+                    }
+                }
             }
         }
     }
@@ -251,6 +261,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
     }
 
     fun sendChat() {
+        if (!partyShellInFront()) return
         val state = _state.value
         if (state.chatBusy) return
         val target = state.chatTarget
@@ -281,6 +292,9 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             return
         }
         val gen = sessionGeneration
+        val pauseAtStart = partyPauseEpoch()
+        fun live(): Boolean =
+            gen == sessionGeneration && partyShellInFront() && partyPauseEpoch() == pauseAtStart
         val sendToken = ++chatSendToken
         chatSendJob?.cancel()
         _state.value = _state.value.copy(chatBusy = true)
@@ -320,7 +334,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                         }
                     }
                 }
-                if (gen != sessionGeneration) return@launch
+                if (!live()) return@launch
                 if (sendToken != chatSendToken) return@launch
                 if (_state.value.chatTarget != target) return@launch
                 if (sent.isSuccess) {
@@ -341,7 +355,8 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
             } finally {
                 if (sendToken == chatSendToken) {
                     chatSendJob = null
-                    if (_state.value.chatBusy) {
+                    // A send dropped by pause must not leave Send stuck busy.
+                    if (gen == sessionGeneration && _state.value.chatBusy && !live()) {
                         _state.value = _state.value.copy(chatBusy = false)
                     }
                 }

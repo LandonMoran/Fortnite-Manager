@@ -108,7 +108,7 @@ class CreativeClient(
             CreativeLink(
                 linkCode = linkCode,
                 mnemonic = mnemonicElement?.asString,
-                linkType = linkData.stringOrNull("linkType") ?: item.stringOrNull("linkType"),
+                linkType = linkTypeOf(linkData, item, kind),
                 isFavorite = item.booleanOrNull("isFavorite"),
                 lastVisited = item.stringOrNull("lastVisited"),
                 metadata = metadataElement?.asJsonObject ?: JsonObject(),
@@ -125,5 +125,17 @@ class CreativeClient(
             hasMore = hasMoreElement?.asBoolean ?: false,
             raw = json,
         )
+    }
+
+    /** A present linkType must be a string; an absent one stays null. */
+    private fun linkTypeOf(linkData: JsonObject, item: JsonObject, kind: String): String? {
+        for (source in listOf(linkData, item)) {
+            val element = source.get("linkType") ?: continue
+            if (!element.isJsonPrimitive || !element.asJsonPrimitive.isString) {
+                throw MalformedResponseException("The Creative $kind response has a malformed linkType.")
+            }
+            return element.asString
+        }
+        return null
     }
 }

@@ -70,6 +70,27 @@ class Audit14LockerTest {
     }
 
     @Test
+    fun a_malformed_preset_entry_is_a_failed_read() {
+        for (body in listOf(
+            """{"loadoutPresets":[123]}""",
+            """{"loadoutPresets":[{}]}""",
+            """{"loadoutPresets":[{"loadoutType":"X","loadoutSlots":[123]}]}""",
+            """{"loadoutPresets":[{"loadoutType":"X","loadoutSlots":[{"slotTemplate":"S","itemCustomizations":[123]}]}]}"""
+        )) {
+            assertEquals(
+                "direct read for $body",
+                PresetWords.READ_FAILED,
+                (runCatching { audit14Service(body).presets() }.exceptionOrNull() as? LockerException)?.speakable
+            )
+            assertEquals(
+                "grouped read for $body",
+                PresetWords.READ_FAILED,
+                (runCatching { audit14Service(body).presetGroups() }.exceptionOrNull() as? LockerException)?.speakable
+            )
+        }
+    }
+
+    @Test
     fun an_empty_preset_list_is_still_a_real_empty_answer() {
         assertEquals(emptyList<LockerPreset>(), audit14Service("""{"loadoutPresets":[]}""").presets())
     }

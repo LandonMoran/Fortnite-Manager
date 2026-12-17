@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import http.client
 import json
 import os
 import sys
@@ -121,7 +122,10 @@ def _request(
                     "Epic sent a reply that is not JSON on %s %s" % (method, safe_url)
                 ) from None
     except urllib.error.HTTPError as err:
-        raw = err.read()
+        try:
+            raw = err.read()
+        except (OSError, http.client.HTTPException):
+            raw = b""
         try:
             payload = json.loads(raw) if raw else None
         except ValueError:
@@ -133,6 +137,11 @@ def _request(
         ) from None
     except TimeoutError:
         raise LeaderError("timeout on %s %s" % (method, safe_url)) from None
+    except (OSError, http.client.HTTPException) as err:
+        reason = " ".join(str(err).splitlines()) or err.__class__.__name__
+        raise LeaderError(
+            "network error on %s %s: %s" % (method, safe_url, reason)
+        ) from None
 
 
 def _request_dict(value: Any, what: str) -> dict:
@@ -767,7 +776,9 @@ class Leader:
         selection["island"] = json.dumps(island)
         selection["timestamp"] = int(time.time())
         selection["bUsingGracefulUpgrade"] = True
-        selection.setdefault("matchmakingId", "")
+        # Every write is a new selection. The client tells selections apart by
+        # matchmakingId, so an old or blank id makes it ignore the new island.
+        selection["matchmakingId"] = uuid.uuid4().hex.upper()
         matchmaking["islandSelection"] = selection
         matchmaking["playlistVersion"] = -1
         matchmaking.setdefault("bIsEligible", True)

@@ -399,6 +399,9 @@ class QuestTextApi(
                 val text = read(quest) ?: continue
                 out[key(id)] = text
             }
+            // A non-empty list that parses to nothing is a failed answer, not
+            // a successful empty list.
+            if (quests.isNotEmpty() && out.isEmpty()) return null
             return out
         }
 

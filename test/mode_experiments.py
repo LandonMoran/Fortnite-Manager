@@ -14,6 +14,7 @@ revert shows its timing. The access token is never printed.
 
 import argparse
 import copy
+import http.client
 import json
 import os
 import secrets
@@ -37,11 +38,23 @@ V2 = "/Fortnite.com/"
 
 def load_session():
     path = os.environ.get(SESSION_ENV) or DEFAULT_SESSION
-    with open(path) as handle:
-        data = json.load(handle)
-    if not data.get("access_token") or not data.get("account_id"):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"cannot read session file {path}: {exc}") from None
+    if not isinstance(data, dict):
+        raise SystemExit("session file is not an object")
+    token = data.get("access_token")
+    account_id = data.get("account_id")
+    if (not isinstance(token, str) or not token.strip()
+            or not isinstance(account_id, str) or not account_id.strip()):
         raise SystemExit("session has no access_token/account_id")
     return data
+
+
+def _dict(value):
+    return value if isinstance(value, dict) else {}
 
 
 def call(token, method, path, body=None):
@@ -54,7 +67,14 @@ def call(token, method, path, body=None):
         with urllib.request.urlopen(req, timeout=30) as resp:
             return resp.status, resp.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
-        return exc.code, exc.read().decode("utf-8", "replace")
+        try:
+            return exc.code, exc.read().decode("utf-8", "replace")
+        except (OSError, http.client.HTTPException) as read_exc:
+            raise SystemExit(f"HTTP {exc.code} reply could not be read: {read_exc}") from None
+    except urllib.error.URLError as exc:
+        raise SystemExit(f"network error: {exc.reason}") from None
+    except (TimeoutError, OSError, http.client.HTTPException) as exc:
+        raise SystemExit(f"network error: {exc}") from None
 
 
 def decode(value):
@@ -70,15 +90,42 @@ def get_party(token, account_id):
     status, text = call(token, "GET", f"/party/api/v1/Fortnite/user/{account_id}")
     if status != 200:
         raise SystemExit(f"GET user -> HTTP {status}: {text[:300]}")
-    for party in json.loads(text).get("current") or []:
-        if any(m.get("account_id") == account_id for m in party.get("members") or []):
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        raise SystemExit("the party reply is not valid JSON") from None
+    if not isinstance(payload, dict):
+        raise SystemExit("the party reply is not an object")
+    parties = payload.get("current")
+    if parties is None:
+        parties = []
+    if not isinstance(parties, list):
+        raise SystemExit("the party reply has a malformed current list")
+    for party in parties:
+        if not isinstance(party, dict):
+            raise SystemExit("a party in the reply is not an object")
+        members = party.get("members")
+        if members is None:
+            members = []
+        if not isinstance(members, list):
+            raise SystemExit("a party member list is malformed")
+        for member in members:
+            if not isinstance(member, dict):
+                raise SystemExit("a party member is not an object")
+        if any(member.get("account_id") == account_id for member in members):
+            party_id = party.get("id")
+            if not isinstance(party_id, str) or not party_id.strip():
+                raise SystemExit("the party has no usable id")
             return party
     raise SystemExit("no party for this account")
 
 
 def my_member(party, account_id):
-    for member in party.get("members") or []:
-        if member.get("account_id") == account_id:
+    members = party.get("members") if isinstance(party, dict) else None
+    if not isinstance(members, list):
+        raise SystemExit("the party has no member list")
+    for member in members:
+        if isinstance(member, dict) and member.get("account_id") == account_id:
             return member
     raise SystemExit("not a member of the party")
 
@@ -88,13 +135,25 @@ def mode_of(raw):
     if not raw:
         return None
     try:
-        sel = decode(raw)["MatchmakingInfo"]["islandSelection"]
-    except (KeyError, TypeError):
+        root = decode(raw)
+        if not isinstance(root, dict):
+            return None
+        info = root.get("MatchmakingInfo")
+        if not isinstance(info, dict):
+            return None
+        sel = info.get("islandSelection")
+        if not isinstance(sel, dict):
+            return None
+        island = decode(sel.get("island")) or {}
+        if not isinstance(island, dict):
+            return None
+        settings = island.get("MatchmakingSettingsV2") or island.get("MatchmakingSettingsV1") or {}
+        if not isinstance(settings, dict):
+            settings = {}
+        return (island.get("LinkId"), sel.get("timestamp"), sel.get("matchmakingId"),
+                {str(k).split(":")[-1]: v for k, v in settings.items()})
+    except (KeyError, TypeError, ValueError, AttributeError):
         return None
-    island = decode(sel.get("island")) or {}
-    settings = island.get("MatchmakingSettingsV2") or island.get("MatchmakingSettingsV1") or {}
-    return (island.get("LinkId"), sel.get("timestamp"), sel.get("matchmakingId"),
-            {k.split(":")[-1]: v for k, v in settings.items() if isinstance(settings, dict)})
 
 
 def slot_of(raw):
@@ -102,27 +161,42 @@ def slot_of(raw):
     if not raw:
         return None
     try:
-        sel = decode(raw)["MatchmakingData1" if False else list(decode(raw))[0]]["islandSelection"]
-    except (KeyError, TypeError, IndexError):
+        root = decode(raw)
+        if not isinstance(root, dict) or not root:
+            return None
+        first = root[next(iter(root))]
+        if not isinstance(first, dict):
+            return None
+        sel = first.get("islandSelection")
+        if not isinstance(sel, dict):
+            return None
+        island = decode(sel.get("island")) or {}
+        if not isinstance(island, dict):
+            return None
+        return (island.get("LinkId"), sel.get("timestamp"), sel.get("matchmakingId"))
+    except (KeyError, TypeError, ValueError, AttributeError, StopIteration):
         return None
-    island = decode(sel.get("island")) or {}
-    return (island.get("LinkId"), sel.get("timestamp"), sel.get("matchmakingId"))
 
 
 def print_state(token, account_id, label):
     party = get_party(token, account_id)
     member = my_member(party, account_id)
-    meta = member.get("meta") or {}
+    meta = _dict(member.get("meta"))
+    party_meta = _dict(party.get("meta"))
     print(f"  [{label}] member rev {member.get('revision')} party rev {party.get('revision')}")
     info = mode_of(meta.get(INFO))
     if info:
         print(f"    MatchmakingInfo   link={info[0]!r} ts={info[1]} id={info[2]}")
         print(f"                      settings={json.dumps(info[3], sort_keys=True)}")
-    pmi = decode((party.get("meta") or {}).get(PMI)) or {}
+    pmi = decode(party_meta.get(PMI)) or {}
+    if not isinstance(pmi, dict):
+        pmi = {}
     entry = pmi.get("PartyMatchmakingInfo") or {}
+    if not isinstance(entry, dict):
+        entry = {}
     print(f"    PartyMatchmaking  playlistName={entry.get('playlistName')!r} "
           f"revision={entry.get('playlistRevision')} region={entry.get('regionId')!r}")
-    print(f"    SelectedIsland_j  {'present' if SELECTED in (party.get('meta') or {}) else 'absent'}")
+    print(f"    SelectedIsland_j  {'present' if SELECTED in party_meta else 'absent'}")
     for key in DATA:
         print(f"    {key.split(':')[1]:<22}{slot_of(meta.get(key))}")
     return party, member
@@ -171,15 +245,24 @@ def cmd_snapshot(session):
     token, account_id = session["access_token"], session["account_id"]
     party = get_party(token, account_id)
     member = my_member(party, account_id)
+    member_meta = member.get("meta")
+    if member_meta is not None and not isinstance(member_meta, dict):
+        raise SystemExit("the member meta is not an object")
+    party_meta = party.get("meta")
+    if party_meta is not None and not isinstance(party_meta, dict):
+        raise SystemExit("the party meta is not an object")
     save = {
         "party_id": party["id"],
         "taken": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "member_meta": member.get("meta") or {},
-        "party_meta": party.get("meta") or {},
+        "member_meta": member_meta or {},
+        "party_meta": party_meta or {},
     }
-    with open(SAVE, "w") as handle:
-        json.dump(save, handle, indent=1, sort_keys=True)
-    os.chmod(SAVE, 0o600)
+    try:
+        with open(SAVE, "w", encoding="utf-8") as handle:
+            json.dump(save, handle, indent=1, sort_keys=True)
+        os.chmod(SAVE, 0o600)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"cannot save originals to {SAVE}: {exc}") from None
     print(f"saved originals to {SAVE} (party {party['id']})")
     print_state(token, account_id, "now")
     return 0
@@ -189,12 +272,21 @@ def cmd_set_mode(args, session):
     token, account_id = session["access_token"], session["account_id"]
     party = get_party(token, account_id)
     member = my_member(party, account_id)
-    meta = member.get("meta") or {}
+    meta = member.get("meta")
+    if not isinstance(meta, dict):
+        raise SystemExit("the member meta is not an object")
     if INFO not in meta:
         raise SystemExit("MatchmakingInfo is not in the member meta")
 
     record = decode(meta[INFO])
-    sel = record["MatchmakingInfo"]["islandSelection"]
+    if not isinstance(record, dict):
+        raise SystemExit("MatchmakingInfo is not an object")
+    info = record.get("MatchmakingInfo")
+    if not isinstance(info, dict):
+        raise SystemExit("MatchmakingInfo is missing from the member record")
+    sel = info.get("islandSelection")
+    if not isinstance(sel, dict):
+        raise SystemExit("MatchmakingInfo.islandSelection is missing")
     settings = settings_block(args.build, args.team, args.fill, args.ranked,
                               args.matchfill, args.region)
     matchmaking_id = secrets.token_hex(16).upper()
@@ -209,9 +301,17 @@ def cmd_set_mode(args, session):
             if key not in meta:
                 continue
             slot = decode(meta[key])
-            name = list(slot)[0]
+            if not isinstance(slot, dict) or not slot:
+                raise SystemExit(f"{key} is not a valid record")
+            name = next(iter(slot))
+            if not isinstance(slot.get(name), dict):
+                raise SystemExit(f"{key} is not a valid record")
             slot[name]["islandSelection"] = copy.deepcopy(sel)
-            slot[name]["groupMemberData"]["iD"] = matchmaking_id
+            group = slot[name].get("groupMemberData")
+            if group is not None and not isinstance(group, dict):
+                raise SystemExit(f"{key} has malformed groupMemberData")
+            if isinstance(group, dict):
+                group["iD"] = matchmaking_id
             update[key] = json.dumps(slot, separators=(",", ":"))
 
     print(f"target: link={args.link!r} build={args.build} team={args.team} "
@@ -231,7 +331,11 @@ def cmd_set_mode(args, session):
 def cmd_party_selected(args, session):
     token, account_id = session["access_token"], session["account_id"]
     party = get_party(token, account_id)
-    meta = party.get("meta") or {}
+    meta = party.get("meta")
+    if meta is None:
+        meta = {}
+    if not isinstance(meta, dict):
+        raise SystemExit("the party meta is not an object")
     if SELECTED in meta and not args.overwrite:
         raise SystemExit(f"{SELECTED} is already present; refusing to guess")
     value = json.dumps({"SelectedIsland": {"linkId": {"mnemonic": args.link, "version": -1}}},
@@ -253,15 +357,27 @@ def cmd_party_selected(args, session):
 def cmd_party_matchmaking(args, session):
     token, account_id = session["access_token"], session["account_id"]
     party = get_party(token, account_id)
-    meta = party.get("meta") or {}
+    meta = party.get("meta")
+    if meta is None:
+        meta = {}
+    if not isinstance(meta, dict):
+        raise SystemExit("the party meta is not an object")
     if PMI not in meta:
         raise SystemExit(f"{PMI} is not in the party")
     entry = decode(meta[PMI])
-    info = entry["PartyMatchmakingInfo"]
+    if not isinstance(entry, dict):
+        raise SystemExit(f"{PMI} is not an object")
+    info = entry.get("PartyMatchmakingInfo")
+    if not isinstance(info, dict):
+        raise SystemExit("PartyMatchmakingInfo is missing")
     print(f"before: playlistName={info.get('playlistName')!r} revision={info.get('playlistRevision')} "
           f"region={info.get('regionId')!r} linkCode={info.get('linkCode')!r}")
+    try:
+        revision = int(info.get("playlistRevision") or 0)
+    except (TypeError, ValueError):
+        raise SystemExit("playlistRevision is not a number") from None
     info["playlistName"] = args.link
-    info["playlistRevision"] = int(info.get("playlistRevision") or 0) + 1
+    info["playlistRevision"] = revision + 1
     info["regionId"] = args.region
     info["linkCode"] = args.link
     value = json.dumps(entry, separators=(",", ":"))
@@ -279,19 +395,35 @@ def cmd_party_matchmaking(args, session):
 
 def cmd_restore(session, args):
     token, account_id = session["access_token"], session["account_id"]
-    with open(SAVE) as handle:
-        save = json.load(handle)
+    try:
+        with open(SAVE, encoding="utf-8") as handle:
+            save = json.load(handle)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"cannot read saved originals {SAVE}: {exc}") from None
+    if not isinstance(save, dict):
+        raise SystemExit("saved originals are not an object")
+    saved_party_id = save.get("party_id")
+    if not isinstance(saved_party_id, str) or not saved_party_id:
+        raise SystemExit("saved originals have no party id")
+    saved_member_meta = save.get("member_meta")
+    saved_party_meta = save.get("party_meta")
+    if not isinstance(saved_member_meta, dict) or not isinstance(saved_party_meta, dict):
+        raise SystemExit("saved originals have malformed meta")
     party = get_party(token, account_id)
-    if party["id"] != save["party_id"]:
-        raise SystemExit(f"the party changed ({save['party_id']} -> {party['id']}); not restoring")
+    if party["id"] != saved_party_id:
+        raise SystemExit(f"the party changed ({saved_party_id} -> {party['id']}); not restoring")
     member = my_member(party, account_id)
-    update = {k: v for k, v in save["member_meta"].items() if k in (INFO,) + DATA}
+    update = {k: v for k, v in saved_member_meta.items() if k in (INFO,) + DATA}
     print(f"restore {sorted(update)} -> one member PATCH")
     if not patch(token, member_url(party, account_id),
                  {"delete": [], "revision": member.get("revision"), "update": update}):
         return 1
-    old_party = save["party_meta"]
-    current = party.get("meta") or {}
+    old_party = saved_party_meta
+    current = party.get("meta")
+    if current is None:
+        current = {}
+    if not isinstance(current, dict):
+        raise SystemExit("the party meta is not an object")
     party_update, party_delete = {}, []
     for key in (SELECTED, PMI):
         if key in old_party:

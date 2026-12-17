@@ -109,13 +109,17 @@ data class PurchaseHistory(
             } else {
                 emptyList()
             }
+            // A malformed entry inside a valid purchases list is a failed read,
+            // not a shorter history that the screen can call "No purchases yet."
+            val parsedPurchases = ArrayList<ShopPurchase>(purchases.size)
+            for (entry in purchases) {
+                parsedPurchases.add(purchase(entry) ?: return null)
+            }
             return PurchaseHistory(
                 // A history that does not count the refunds says nothing, so the
                 // count stays null and the screen says it was not read.
                 refundsUsed = ShopNumbers.int(history?.get("refundsUsed")),
-                purchases = purchases.mapNotNull { entry ->
-                    purchase(entry)
-                },
+                purchases = parsedPurchases,
                 balance = balance(profile),
                 returnTickets = ShopNumbers.int(history?.get("refundCredits"))
             )

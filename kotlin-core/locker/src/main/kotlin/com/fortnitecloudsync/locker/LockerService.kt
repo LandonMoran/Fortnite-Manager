@@ -82,35 +82,52 @@ class LockerService(private val api: LockerApi) {
             ?: throw LockerException.fromMessage(null, PresetWords.READ_FAILED)
         val rawPresets = Json.listOrNull(root["loadoutPresets"])
             ?: throw LockerException.fromMessage(null, PresetWords.READ_FAILED)
-        return rawPresets.mapNotNull { entry ->
-            val preset = Json.mapOrNull(entry) ?: return@mapNotNull null
+        val out = ArrayList<LockerPreset>(rawPresets.size)
+        for (entry in rawPresets) {
+            val preset = Json.mapOrNull(entry) ?: throw presetUnreadable()
             val type = Json.text(preset["loadoutType"]).orEmpty()
-            if (type.isBlank()) return@mapNotNull null
-            val slots = Json.listOrNull(preset["loadoutSlots"]).orEmpty().mapNotNull { item ->
-                val slot = Json.mapOrNull(item) ?: return@mapNotNull null
-                val template = Json.text(slot["slotTemplate"]).orEmpty()
-                if (template.isBlank()) return@mapNotNull null
-                LockerSlot(
-                    slotTemplate = template,
-                    equippedItemId = Json.text(slot["equippedItemId"]).orEmpty(),
-                    customizations = Json.listOrNull(slot["itemCustomizations"]).orEmpty().mapNotNull { variant ->
-                        val customization = Json.mapOrNull(variant) ?: return@mapNotNull null
-                        val channel = Json.text(customization["channelTag"]).orEmpty()
-                        if (channel.isBlank()) return@mapNotNull null
-                        LockerVariant(channel, Json.text(customization["variantTag"]).orEmpty())
+            if (type.isBlank()) throw presetUnreadable()
+            val rawSlots = preset["loadoutSlots"]
+            val slots = if (rawSlots == null) emptyList() else {
+                val slotList = Json.listOrNull(rawSlots) ?: throw presetUnreadable()
+                slotList.map { item ->
+                    val slot = Json.mapOrNull(item) ?: throw presetUnreadable()
+                    val template = Json.text(slot["slotTemplate"]).orEmpty()
+                    if (template.isBlank()) throw presetUnreadable()
+                    val rawCustomizations = slot["itemCustomizations"]
+                    val customizations = if (rawCustomizations == null) emptyList() else {
+                        val variantList = Json.listOrNull(rawCustomizations) ?: throw presetUnreadable()
+                        variantList.map { variant ->
+                            val customization = Json.mapOrNull(variant) ?: throw presetUnreadable()
+                            val channel = Json.text(customization["channelTag"]).orEmpty()
+                            if (channel.isBlank()) throw presetUnreadable()
+                            LockerVariant(channel, Json.text(customization["variantTag"]).orEmpty())
+                        }
                     }
-                )
+                    LockerSlot(
+                        slotTemplate = template,
+                        equippedItemId = Json.text(slot["equippedItemId"]).orEmpty(),
+                        customizations = customizations
+                    )
+                }
             }
-            LockerPreset(
-                loadoutType = type,
-                // Null means the reply had no number, so the name falls back to
-                // the preset's place in the list instead of a made-up zero.
-                presetIndex = intOrNull(preset["presetIndex"]),
-                displayName = Json.text(preset["displayName"]).orEmpty(),
-                slots = slots
+            out.add(
+                LockerPreset(
+                    loadoutType = type,
+                    // Null means the reply had no number, so the name falls back to
+                    // the preset's place in the list instead of a made-up zero.
+                    presetIndex = intOrNull(preset["presetIndex"]),
+                    displayName = Json.text(preset["displayName"]).orEmpty(),
+                    slots = slots
+                )
             )
         }
+        return out
     }
+
+    /** Any malformed preset entry fails the whole read, never a partial or empty list. */
+    private fun presetUnreadable(): LockerException =
+        LockerException.fromMessage(null, PresetWords.READ_FAILED)
 
     /**
      * Equip one item into one row. The group is read first, so every other slot

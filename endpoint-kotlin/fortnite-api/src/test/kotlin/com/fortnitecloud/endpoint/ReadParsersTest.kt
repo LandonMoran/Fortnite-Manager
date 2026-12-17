@@ -39,6 +39,20 @@ class ReadParsersTest {
         server.on("GET", path, MockResponse(200, """{"results":[{"linkCode":42}]}"""))
         assertThrows(MalformedResponseException::class.java) { creative.favorites("me") }
 
+        server.on(
+            "GET",
+            path,
+            MockResponse(200, """{"results":[{"linkCode":"1234-5678-9012","linkType":17}]}"""),
+        )
+        assertThrows(MalformedResponseException::class.java) { creative.favorites("me") }
+
+        server.on(
+            "GET",
+            path,
+            MockResponse(200, """{"results":[{"linkCode":"1234-5678-9012","linkData":{"linkType":{}}}]}"""),
+        )
+        assertThrows(MalformedResponseException::class.java) { creative.favorites("me") }
+
         server.on("GET", path, MockResponse(200, """{"results":[{"linkCode":"1234-5678-9012"}]}"""))
         val page = creative.favorites("me")
         assertEquals("1234-5678-9012", page.results.single().linkCode)

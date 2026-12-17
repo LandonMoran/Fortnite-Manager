@@ -37,10 +37,10 @@ class EpicChat(
 
     fun conversations(): List<Conversation> {
         val data = read("/users/$selfAccountId/conversations", requiredListKey = "conversations")
-        return Json.listOrNull(data["conversations"]).orEmpty().mapNotNull { item ->
-            val record = Json.mapOrNull(item) ?: return@mapNotNull null
+        return Json.listOrNull(data["conversations"]).orEmpty().map { item ->
+            val record = Json.mapOrNull(item) ?: throw ChatException(null, UNREADABLE)
             val id = Json.text(record["conversationId"]).orEmpty()
-            if (id.isEmpty()) return@mapNotNull null
+            if (id.isEmpty()) throw ChatException(null, UNREADABLE)
             // A field the answer left out stays null. Nothing here fills a gap
             // with a value the service did not send.
             Conversation(
@@ -106,7 +106,11 @@ class EpicChat(
             requiredListKey = "page"
         )
         return Json.listOrNull(data["page"]).orEmpty()
-            .mapNotNull { item -> Json.mapOrNull(item)?.let { ChatBody.parseMessage(it, conversationId, conversationType) } }
+            .map { item ->
+                val record = Json.mapOrNull(item) ?: throw ChatException(null, UNREADABLE)
+                ChatBody.parseMessage(record, conversationId, conversationType)
+            }
+            .filterNotNull()
             .sortedBy { it.sentAt ?: Instant.EPOCH }
     }
 
@@ -218,6 +222,8 @@ class EpicChat(
 
     companion object {
         const val READ_CACHE_MILLIS = 5_000L
+
+        private const val UNREADABLE = "I could not load your messages."
 
         /** How long a "no direct conversation yet" answer is kept before re-checking. */
         const val NO_DIRECT_TTL_MS = 30_000L

@@ -140,7 +140,7 @@ class LiveSwitch(
             ?: throw PartyNotFoundException("The account is not a member of this party.")
         requireInLobby(party, member)
 
-        val matchmakingId = MatchmakingMeta.newMatchmakingId(random)
+        var matchmakingId = MatchmakingMeta.newMatchmakingId(random)
         val firstTimestampSeconds = MatchmakingMeta.timestampSeconds(clock.instant())
         val firstTimestampMillis = firstTimestampSeconds * 1_000L
         val firstStored = member.meta.stringOrNull(MatchmakingMeta.MEMBER_KEY)
@@ -193,6 +193,8 @@ class LiveSwitch(
                     "Retry $retries of $MAX_RETRIES writes the link at $retryMillis ms.",
             )
 
+            // Every retry write is a new selection, so it gets a fresh id.
+            matchmakingId = MatchmakingMeta.newMatchmakingId(random)
             writeMember(
                 accountId = accountId,
                 party = current,
