@@ -164,11 +164,13 @@ class SettingsSaveFlow {
                 detail = error?.message ?: "the upload failed",
             )
             val detail = failure.detail.orEmpty()
-            // A refusal with an HTTP status, or a check that stopped the upload before
-            // it was sent, proves Epic's copy did not change. A failure with no status
-            // (timeout, dropped reply, bridge exception) may have reached Epic after the
+            // A refusal with a 4xx status (except 408), or a check that stopped the
+            // upload before it was sent, proves Epic's copy did not change. A 5xx,
+            // 408 or a failure with no status may have reached Epic after the
             // request left, so it is unconfirmed and never "nothing was saved".
-            val provenNotSent = failure.status != null ||
+            val status = failure.status
+            val definiteRefusal = status != null && status in 400..499 && status != 408
+            val provenNotSent = definiteRefusal ||
                 detail.contains("Authentication required", ignoreCase = true) ||
                 detail.contains("restricted", ignoreCase = true)
             val sentSha1 = SettingsSaveGuard.sha1(bytes)
@@ -176,6 +178,9 @@ class SettingsSaveFlow {
                 saved = false,
                 sentence = if (provenNotSent) {
                     failureSentence(failure)
+                } else if (status != null) {
+                    failureSentence(failure) +
+                        " The upload is not confirmed. Open the editor again to check what Epic has."
                 } else {
                     SettingsEditorWords.UPLOAD_UNCONFIRMED
                 },

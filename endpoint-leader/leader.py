@@ -275,24 +275,35 @@ class Session:
 
     def save(self) -> None:
         """Write the session file with owner-only permissions."""
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.chmod(self.path.parent, 0o700)
-        except OSError:
-            pass
         temp = self.path.with_suffix(".tmp")
-        temp.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
         try:
-            os.chmod(temp, 0o600)
-        except OSError:
-            pass
-        temp.replace(self.path)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                os.chmod(self.path.parent, 0o700)
+            except OSError:
+                pass
+            temp.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+            try:
+                os.chmod(temp, 0o600)
+            except OSError:
+                pass
+            temp.replace(self.path)
+        except OSError as err:
+            try:
+                temp.unlink()
+            except OSError:
+                pass
+            reason = " ".join(str(err.strerror or err).splitlines())
+            raise LeaderError("could not save the session file: %s" % reason) from None
 
     def forget(self) -> None:
         try:
             self.path.unlink()
         except FileNotFoundError:
             pass
+        except OSError as err:
+            reason = " ".join(str(err.strerror or err).splitlines())
+            raise LeaderError("could not delete the session file: %s" % reason) from None
 
 
 def load_sessions() -> List[Session]:
@@ -1161,6 +1172,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
     except (ValueError, TypeError, KeyError, AttributeError):
         print("error: Epic sent a reply in an unexpected shape.", file=sys.stderr)
+        return 1
+    except OSError as err:
+        reason = " ".join(str(err.strerror or err).splitlines())
+        print("error: %s" % reason, file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("stopped", file=sys.stderr)

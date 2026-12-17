@@ -452,6 +452,57 @@ def test_falsy_non_list_current_or_members_is_a_tool_error(payload):
         tool.summarise(payload, ACCOUNT)
 
 
+@pytest.mark.parametrize("party_id", [None, "", "   ", 123])
+def test_party_without_a_readable_id_is_refused(party_id):
+    payload = user_payload()
+    if party_id is None:
+        payload["current"][0].pop("id")
+    else:
+        payload["current"][0]["id"] = party_id
+    with pytest.raises(tool.ToolError, match="party has no readable id"):
+        tool.summarise(payload, ACCOUNT)
+
+
+def test_missing_party_id_stops_with_a_message(capsys):
+    payload = user_payload()
+    payload["current"][0].pop("id")
+    transport = FakeTransport([(200, json.dumps(payload))])
+    code = tool.main(["--link", "playlist_defaultsquad"], transport=transport,
+                     session={"account_id": ACCOUNT}, now_fn=lambda: NOW,
+                     sleep_fn=lambda _: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "stopped: " in out
+    assert "Traceback" not in out
+
+
+@pytest.mark.parametrize("revision", [None, "3", True, 3.5])
+def test_party_with_a_bad_revision_is_refused(revision):
+    payload = user_payload()
+    if revision is None:
+        payload["current"][0].pop("revision")
+    else:
+        payload["current"][0]["revision"] = revision
+    with pytest.raises(tool.ToolError, match="party revision"):
+        tool.summarise(payload, ACCOUNT)
+
+
+def test_rejoin_uses_the_validated_party_revision():
+    changed = build()["record"]
+    transport = FakeTransport([
+        (200, json.dumps(user_payload())),
+        (204, ""),
+        (200, json.dumps(user_payload(record=changed, revision=8))),
+        (204, ""),
+        (204, ""),
+        (200, json.dumps({"current": [], "pending": []})),
+        (200, json.dumps(user_payload(record=changed, revision=1))),
+    ])
+    assert run(["--link", "playlist_defaultsquad", "--live", "--rejoin"], transport) == 0
+    party_patch = [call for call in transport.calls if call[0] == "PATCH"][1]
+    assert party_patch[2]["revision"] == 3
+
+
 def test_rejoin_with_null_party_config_sends_an_empty_object():
     payload = user_payload()
     payload["current"][0]["config"] = None

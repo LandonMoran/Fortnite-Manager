@@ -206,7 +206,17 @@ internal class DeviceKeySession(
         }
         val deviceId = field(response.body, "deviceId")
         val secret = field(response.body, "secret")
-        val account = field(response.body, "accountId") ?: accountId
+        val returnedAccount = field(response.body, "accountId")
+        if (returnedAccount != null && returnedAccount != accountId) {
+            // A key made for another account must never be saved for this one.
+            log("Device key: Epic returned a key for another account. The saved refresh token still works.")
+            return if (signInMatches(accountId, expectedRefresh)) {
+                CreateOutcome.FAILED
+            } else {
+                CreateOutcome.CHANGED
+            }
+        }
+        val account = accountId
         if (deviceId.isNullOrBlank() || secret.isNullOrBlank()) {
             log("Device key: Epic returned no key. The saved refresh token still works.")
             return if (signInMatches(accountId, expectedRefresh)) {

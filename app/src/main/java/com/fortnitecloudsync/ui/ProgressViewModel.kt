@@ -48,8 +48,12 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
     // asked for again. The list itself is read by the gzip transport inside.
     private val text = QuestTextApi(
         transport,
-        log = StatusLog::add,
-        logDetail = StatusLog::detail,
+        log = { line ->
+            StatusLog.withGeneration(StatusLog.currentGeneration()) { StatusLog.add(line) }
+        },
+        logDetail = { line ->
+            StatusLog.withGeneration(StatusLog.currentGeneration()) { StatusLog.detail(line) }
+        },
         store = FileQuestTextStore(File(getApplication<Application>().filesDir, "quest-text.json")),
         batchPauseMs = QuestTextApi.DEFAULT_BATCH_PAUSE_MS
     )
@@ -88,6 +92,7 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
 
     fun refresh() {
         val gen = generation
+        val logGen = StatusLog.currentGeneration()
         _state.value = _state.value.copy(busy = true)
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
@@ -125,12 +130,16 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
             progress = fresh
             // The raw numbers are a detail line: they go to the copy log, never
             // to the drawn and spoken status list.
-            StatusLog.detail(LevelXp.logLine(fresh.bookLevel, fresh.bookXp, fresh.seasonNumber))
+            StatusLog.withGeneration(logGen) {
+                StatusLog.detail(LevelXp.logLine(fresh.bookLevel, fresh.bookXp, fresh.seasonNumber))
+            }
             readAt = EpicTime.nowMillis()
             // The saved quest words are read and parsed off the UI thread.
             val questLines = withContext(Dispatchers.IO) {
-                text.preload()
-                lines(fresh)
+                StatusLog.withGeneration(logGen) {
+                    text.preload()
+                    lines(fresh)
+                }
             }
             if (gen != generation) return@launch
             _state.value = _state.value.copy(
@@ -149,19 +158,25 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
             // them, so a slow text call never holds up the numbers.
             questTextJob?.cancel()
             questTextJob = viewModelScope.launch {
-                val listRead = withContext(Dispatchers.IO) { text.fetchAll() }
+                val listRead = withContext(Dispatchers.IO) {
+                    StatusLog.withGeneration(logGen) { text.fetchAll() }
+                }
                 if (gen != generation) return@launch
                 if (!listRead) {
                     // The list failed, so the quests he owns are asked for one small
                     // batch at a time. The parse runs off the main thread too.
                     withContext(Dispatchers.IO) {
-                        text.fetchMissing(fresh.orderedQuests().map { it.templateId })
+                        StatusLog.withGeneration(logGen) {
+                            text.fetchMissing(fresh.orderedQuests().map { it.templateId })
+                        }
                     }
                 }
                 if (gen != generation) return@launch
                 val rows = withContext(Dispatchers.IO) {
-                    text.preload()
-                    lines(fresh)
+                    StatusLog.withGeneration(logGen) {
+                        text.preload()
+                        lines(fresh)
+                    }
                 }
                 if (gen != generation) return@launch
                 _state.value = _state.value.copy(quests = rows)
@@ -196,18 +211,23 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
     fun questText(templateId: String) {
         val source = progress ?: return
         val gen = generation
+        val logGen = StatusLog.currentGeneration()
         questTextJob?.cancel()
         questTextJob = viewModelScope.launch {
             val known = withContext(Dispatchers.IO) {
-                text.cached(templateId) != null
+                StatusLog.withGeneration(logGen) { text.cached(templateId) != null }
             }
             if (gen != generation) return@launch
             if (known) return@launch
-            withContext(Dispatchers.IO) { text.fetch(templateId) }
+            withContext(Dispatchers.IO) {
+                StatusLog.withGeneration(logGen) { text.fetch(templateId) }
+            }
             if (gen != generation) return@launch
             val rows = withContext(Dispatchers.IO) {
-                text.preload()
-                lines(source)
+                StatusLog.withGeneration(logGen) {
+                    text.preload()
+                    lines(source)
+                }
             }
             if (gen != generation) return@launch
             _state.value = _state.value.copy(quests = rows)
@@ -223,11 +243,14 @@ class ProgressViewModel(application: Application) : AndroidViewModel(application
             return
         }
         val gen = generation
+        val logGen = StatusLog.currentGeneration()
         viewModelScope.launch {
             // The saved quest words are read off the UI thread.
             val words = withContext(Dispatchers.IO) {
-                text.preload()
-                text.cached(templateId)
+                StatusLog.withGeneration(logGen) {
+                    text.preload()
+                    text.cached(templateId)
+                }
             }
             if (gen != generation) return@launch
             val description = words?.description.orEmpty().ifBlank {

@@ -133,6 +133,8 @@ class MockParty:
             "revision": self.member_revision,
             "meta": {"Default:MatchmakingInfo_j": json.dumps(info)},
         }
+        if self.scenario == "malformed_meta":
+            member["meta"]["Default:MatchmakingInfo_j"] = "{not json"
         if self.scenario == "bad_revision":
             member["revision"] = "not-a-number"
         return member
@@ -141,6 +143,8 @@ class MockParty:
         members = [self._member()]
         if self.scenario == "two_member" and not self.removed:
             members.append({"account_id": FRIEND_ID, "revision": 1, "meta": {}})
+        if self.scenario == "malformed_members" and not self.removed:
+            members.append(123)
         party = {
             "id": self.party_id,
             "revision": self.party_revision,
@@ -151,6 +155,8 @@ class MockParty:
         }
         if self.scenario == "bad_party_revision":
             party["revision"] = "not-a-number"
+        if self.scenario == "malformed_config":
+            party["config"] = "not-a-dict"
         return party
 
     # -- endpoints --------------------------------------------------------

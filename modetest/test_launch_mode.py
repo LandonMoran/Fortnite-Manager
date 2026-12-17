@@ -227,6 +227,23 @@ def test_dry_run_prints_the_request_and_sends_nothing(tmp_path, monkeypatch, cap
     assert "dry run: nothing was sent." in out
 
 
+def test_dry_run_hides_the_bearer_token(tmp_path, monkeypatch, capsys):
+    session = write_session(tmp_path)
+
+    def boom(*_args, **_kwargs):
+        raise AssertionError("a dry run must not send anything")
+
+    monkeypatch.setattr(lm, "send", boom)
+    monkeypatch.setattr(lm, "fetch_max_team_size", boom)
+    code = lm.main(["--mode", "blitz", "--team", "solo", "--dry", "--session", str(session)])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "Authorization: bearer <redacted>" in out
+    assert "TOKEN" not in out
+    # The real request text stays byte-exact for sending and parity tests.
+    assert "Authorization: bearer TOKEN" in lm.LaunchRequest("experience_br", "TOKEN").render()
+
+
 def test_a_non_object_session_file_is_refused_cleanly(tmp_path, capsys):
     session = tmp_path / "session.json"
     session.write_text(json.dumps(["not", "an", "object"]), encoding="utf-8")

@@ -77,6 +77,9 @@ class PartyLinkService : Service() {
     override fun onCreate() {
         super.onCreate()
         stopped = false
+        // Android can restart this START_STICKY service in a new process without
+        // the Activity, so configure the saved sign-in here too.
+        Session.configure(applicationContext)
         createChannel(this)
         session = PartyLinkSession(
             read = { readLink() },

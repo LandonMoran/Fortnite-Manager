@@ -84,6 +84,9 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
     private var chatLoadJob: Job? = null
     private var chatLoadToken = 0L
 
+    /** A load or send was confirmed while the app was paused; resume reads it again. */
+    private var chatLoadDropped = false
+
     internal fun chatTools(account: String): ChatTools {
         val api = chatApi ?: ChatApi(
             UrlConnectionTransport(),
@@ -121,6 +124,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
         chatSendToken += 1
         chatSendJob?.cancel()
         chatSendJob = null
+        chatLoadDropped = false
         _state.value = _state.value.copy(
             chatTarget = null,
             chatTitle = "",
@@ -153,6 +157,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
         chatSendToken += 1
         chatSendJob?.cancel()
         chatSendJob = null
+        chatLoadDropped = false
         _state.value = _state.value.copy(
             chatTarget = target,
             chatTitle = target.title,
@@ -202,6 +207,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                 if (!live()) return@launch
                 if (loadToken != chatLoadToken) return@launch
                 if (_state.value.chatTarget != target) return@launch
+                chatLoadDropped = false
                 loaded.onSuccess { (payload, self) ->
                     val (id, messages, unread) = payload
                     _state.value = _state.value.copy(
@@ -231,12 +237,22 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                 if (loadToken == chatLoadToken) {
                     chatLoadJob = null
                     // A load dropped by pause must not leave the chat stuck loading.
+                    // Mark it for a fresh load when the app comes back to the front.
                     if (gen == sessionGeneration && _state.value.chatLoading && !live()) {
                         _state.value = _state.value.copy(chatLoading = false)
+                        chatLoadDropped = true
                     }
                 }
             }
         }
+    }
+
+    /** The app is in front again: restart a chat load that pause dropped. */
+    internal override fun chatResumed() {
+        if (!chatLoadDropped) return
+        chatLoadDropped = false
+        val target = _state.value.chatTarget ?: return
+        openChat(target, partyChat = target.friendId == null, clearDraft = false)
     }
 
     internal fun chatLines(messages: List<ChatMessage>, self: String): List<ChatLine> {
@@ -334,23 +350,30 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                         }
                     }
                 }
-                if (!live()) return@launch
+                if (gen != sessionGeneration) return@launch
                 if (sendToken != chatSendToken) return@launch
                 if (_state.value.chatTarget != target) return@launch
                 if (sent.isSuccess) {
+                    // Apply a confirmed send even while paused: clear the matching
+                    // draft so the same text cannot be sent twice. Only speech and
+                    // the follow-up read wait for the app to be in front.
                     val stillDraft = _state.value.chatText == draft
                     _state.value = _state.value.copy(
                         chatBusy = false,
                         chatText = if (stillDraft) "" else _state.value.chatText
                     )
-                    speak("Message sent.")
-                    val current = _state.value.chatTarget
-                    if (current == target) {
-                        openChat(current, partyChat = current.friendId == null, clearDraft = false)
+                    if (live()) {
+                        speak("Message sent.")
+                        val current = _state.value.chatTarget
+                        if (current == target) {
+                            openChat(current, partyChat = current.friendId == null, clearDraft = false)
+                        }
+                    } else {
+                        chatLoadDropped = true
                     }
                 } else {
                     _state.value = _state.value.copy(chatBusy = false)
-                    speak(chatSentence(sent.exceptionOrNull()))
+                    if (live()) speak(chatSentence(sent.exceptionOrNull()))
                 }
             } finally {
                 if (sendToken == chatSendToken) {

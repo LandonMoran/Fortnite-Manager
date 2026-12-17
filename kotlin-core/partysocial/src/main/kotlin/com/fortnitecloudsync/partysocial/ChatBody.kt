@@ -46,6 +46,9 @@ data class ChatMessage(
 
 object ChatBody {
 
+    /** One sentence for a message page with a present but malformed message. */
+    const val UNREADABLE = "I could not load your messages."
+
     // Port of build_body: base64 of the JSON, standard alphabet, padding kept.
     fun build(
         senderId: String,
@@ -82,17 +85,21 @@ object ChatBody {
         }
     }
 
-    // Port of parse_message. System entries have no message body, so they are
-    // skipped, not shown as empty messages.
+    // Port of parse_message. A true system entry has no message object, so it
+    // is skipped; a present message that is malformed fails the whole page.
     fun parseMessage(
         item: Map<String, Any?>,
         conversationId: String,
         conversationType: String
     ): ChatMessage? {
-        val message = Json.mapOrNull(item["message"]) ?: return null
-        val bodyText = Json.text(message["body"]) ?: return null
+        val rawMessage = item["message"] ?: return null
+        // A plain system note carries no message body to parse.
+        if (rawMessage is String) return null
+        val message = Json.mapOrNull(rawMessage) ?: throw ChatException(null, UNREADABLE)
+        val bodyText = Json.text(message["body"])?.takeIf { it.isNotEmpty() }
+            ?: throw ChatException(null, UNREADABLE)
         val body = decode(bodyText)
-        val text = Json.text(body["msg"]) ?: return null
+        val text = Json.text(body["msg"]) ?: throw ChatException(null, UNREADABLE)
         return ChatMessage(
             id = Json.text(item["msgId"]) ?: Json.text(body["mid"]).orEmpty(),
             conversationId = conversationId.ifEmpty { Json.text(item["conversationId"]).orEmpty() },

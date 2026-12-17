@@ -546,6 +546,7 @@ class SettingsView(val save: Save, val original: Save, val controller: Boolean =
             is String -> pyFloat(value.trim())
             else -> null
         } ?: throw SettingsValueError("Enter a number from 0 to 100.")
+        if (!number.isFinite()) throw SettingsValueError("Enter a number from 0 to 100.")
         val percent = pyRoundInt(number).coerceIn(0, 100).toInt()
         val items = volumes.items.toMutableList()
         for (index in items.indices) {

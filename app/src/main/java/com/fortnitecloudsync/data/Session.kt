@@ -217,8 +217,13 @@ object Session {
     fun launchFailureSentence(): String? = launch().failure
 
     private fun launch(): LaunchToken =
-        launcher ?: LaunchToken(savedToken = { epicToken() }, log = StatusLog::add)
-            .also { launcher = it }
+        launcher ?: LaunchToken(
+            savedToken = { epicToken() },
+            log = StatusLog::add,
+            // A saved sign-in whose renewal failed keeps its own sentence; it is
+            // not the same as having no saved sign-in at all.
+            signInFailure = { if (hasSignIn()) lastFailureSentence() else null }
+        ).also { launcher = it }
 
     /** A fresh `eg1` token now, for a service that refused the saved one. */
     fun freshEpicToken(): String? = keeper?.freshEpicToken()

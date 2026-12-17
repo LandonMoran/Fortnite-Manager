@@ -17,12 +17,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -30,6 +32,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -91,6 +95,24 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     private var requestsLoadPending = false
     private var listLoadPending = false
 
+    /** True only while the app is in front. A late result behind another app is dropped. */
+    @Volatile private var inFront = false
+
+    /** Bumped on every pause, so an operation that overlapped a pause drops its result. */
+    @Volatile private var pauseEpoch = 0L
+
+    fun onForeground() {
+        inFront = true
+    }
+
+    fun onBackground() {
+        inFront = false
+        pauseEpoch += 1
+    }
+
+    private fun live(gen: Long, pauseAtStart: Long): Boolean =
+        gen == generation && inFront && pauseEpoch == pauseAtStart
+
     /** Sign-out or account change: forget the last account's friends and requests. */
     fun reset() {
         generation += 1
@@ -128,8 +150,9 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
 
     /** Ask to join one friend's party. */
     fun ask(friend: Friend) {
-        if (_state.value.busy) return
+        if (_state.value.busy || !inFront) return
         val gen = generation
+        val pauseAtStart = pauseEpoch
         busyOperation = BusyOperation.ASK
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
@@ -156,6 +179,10 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
             if (gen != generation) return@launch
+            if (!live(gen, pauseAtStart)) {
+                clearBusyAfterPause(BusyOperation.ASK)
+                return@launch
+            }
             busyOperation = null
             _state.value = _state.value.copy(busy = false)
             result.onSuccess { response ->
@@ -180,6 +207,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
      * request is still running, clear the stale notice and wait for it to end.
      */
     fun loadRequests() {
+        if (!inFront) return
         clearNotice()
         if (_state.value.busy) {
             // A requests load that is already running speaks the fresh count once.
@@ -193,6 +221,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun startRequestsLoad() {
         val gen = generation
+        val pauseAtStart = pauseEpoch
         busyOperation = BusyOperation.REQUESTS
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
@@ -202,6 +231,10 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
             if (gen != generation) return@launch
+            if (!live(gen, pauseAtStart)) {
+                clearBusyAfterPause(BusyOperation.REQUESTS)
+                return@launch
+            }
             if (result.isFailure && (result.exceptionOrNull() as? PartyException)?.status == 401) {
                 result = withContext(Dispatchers.IO) {
                     runCatching {
@@ -210,6 +243,10 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
             if (gen != generation) return@launch
+            if (!live(gen, pauseAtStart)) {
+                clearBusyAfterPause(BusyOperation.REQUESTS)
+                return@launch
+            }
             busyOperation = null
             _state.value = _state.value.copy(busy = false, requestsRead = true)
             result.onSuccess { requests ->
@@ -252,8 +289,9 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     fun decline(request: FriendRequest) = respond(request, accept = false)
 
     private fun respond(request: FriendRequest, accept: Boolean) {
-        if (_state.value.busy) return
+        if (_state.value.busy || !inFront) return
         val gen = generation
+        val pauseAtStart = pauseEpoch
         busyOperation = BusyOperation.RESPOND
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
@@ -273,6 +311,10 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
             if (gen != generation) return@launch
+            if (!live(gen, pauseAtStart)) {
+                clearBusyAfterPause(BusyOperation.RESPOND)
+                return@launch
+            }
             if (result.isFailure && (result.exceptionOrNull() as? PartyException)?.status == 401) {
                 result = withContext(Dispatchers.IO) {
                     runCatching {
@@ -291,6 +333,10 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
             if (gen != generation) return@launch
+            if (!live(gen, pauseAtStart)) {
+                clearBusyAfterPause(BusyOperation.RESPOND)
+                return@launch
+            }
             result.onSuccess {
                 _state.value = _state.value.copy(
                     requests = _state.value.requests.filterNot {
@@ -309,12 +355,20 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                     runCatching { readList { Session.epicToken() } }.getOrNull()
                 }
                 if (gen != generation) return@launch
+                if (!live(gen, pauseAtStart)) {
+                    clearBusyAfterPause(BusyOperation.RESPOND)
+                    return@launch
+                }
                 if (read?.first == null && read?.second == 401) {
                     read = withContext(Dispatchers.IO) {
                         runCatching { readList { Session.freshEpicToken() } }.getOrNull()
                     }
                 }
                 if (gen != generation) return@launch
+                if (!live(gen, pauseAtStart)) {
+                    clearBusyAfterPause(BusyOperation.RESPOND)
+                    return@launch
+                }
                 val list = read?.first
                 if (list != null) {
                     _state.value = _state.value.copy(
@@ -341,6 +395,14 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    /** A paused operation clears its busy mark, but never writes a stale result or notice. */
+    private fun clearBusyAfterPause(operation: BusyOperation) {
+        if (busyOperation == operation) busyOperation = null
+        if (busyOperation == null && _state.value.busy) {
+            _state.value = _state.value.copy(busy = false)
+        }
+    }
+
     private fun accountId(): String =
         Session.accountId() ?: throw PartyException.fromMessage(
             "reading your friends",
@@ -361,6 +423,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
 
     /** Read the whole list once, when the window opens. */
     fun openList() {
+        if (!inFront) return
         clearNotice()
         if (_state.value.busy) {
             // Ask-to-join opened during another action: run the list read as soon
@@ -374,6 +437,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun startListLoad() {
         val gen = generation
+        val pauseAtStart = pauseEpoch
         busyOperation = BusyOperation.LIST
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
@@ -381,6 +445,10 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 runCatching { readList { Session.epicToken() } }.getOrNull()
             }
             if (gen != generation) return@launch
+            if (!live(gen, pauseAtStart)) {
+                clearBusyAfterPause(BusyOperation.LIST)
+                return@launch
+            }
             // Only a refused token (401) gets one more try, never a 403 or a
             // connection failure.
             if (read?.first == null && read?.second == 401) {
@@ -389,6 +457,10 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
             if (gen != generation) return@launch
+            if (!live(gen, pauseAtStart)) {
+                clearBusyAfterPause(BusyOperation.LIST)
+                return@launch
+            }
             val list = read?.first
             if (list == null) {
                 // A failed read is never an empty list or the last account's list:
@@ -452,6 +524,21 @@ internal fun PartyExtrasBar() {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var asking by remember { mutableStateOf(false) }
     var requests by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.onForeground()
+                Lifecycle.Event.ON_PAUSE -> viewModel.onBackground()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onBackground()
+        }
+    }
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),

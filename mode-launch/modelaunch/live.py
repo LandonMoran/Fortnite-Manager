@@ -239,9 +239,17 @@ def _write_member(launcher, party_id: str, account_id: str, member, code: str,
 
 
 def _send_party(launcher, party_id: str, party, code: str) -> None:
+    raw_config = _dict(party).get("config")
+    if raw_config is None:
+        config = {}
+    elif isinstance(raw_config, dict):
+        config = raw_config
+    else:
+        raise ModeLaunchError(
+            "Epic sent a party config this app cannot read, so nothing was changed.")
     info = party_table.build_party_matchmaking_info(code)
     body = {
-        "config": _dict(party).get("config") or {},
+        "config": config,
         "revision": _revision(_dict(party).get("revision")),
         "meta": {
             "update": {

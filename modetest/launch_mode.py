@@ -131,6 +131,16 @@ class LaunchRequest:
         lines.extend(f"{name}: {value}" for name, value in self.headers())
         return "\n".join(lines) + "\n\n" + BODY
 
+    def render_for_dry_run(self) -> str:
+        """The request for --dry, with the bearer token hidden."""
+        host = urllib.parse.urlsplit(self.url).hostname or ""
+        lines = [f"POST {self.path} HTTP/1.1", f"Host: {host}"]
+        for name, value in self.headers():
+            if name.lower() == "authorization":
+                value = "bearer <redacted>"
+            lines.append(f"{name}: {value}")
+        return "\n".join(lines) + "\n\n" + BODY
+
 
 def mode_by_key(key: str) -> GameMode:
     for mode in MODES:
@@ -350,7 +360,7 @@ def run(args: argparse.Namespace) -> int:
         print(f"link code: {code}")
         print("would send, byte for byte:")
         print()
-        print(request.render())
+        print(request.render_for_dry_run())
         print()
         print("dry run: nothing was sent.")
         return 0
