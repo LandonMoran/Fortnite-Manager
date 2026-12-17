@@ -53,6 +53,7 @@ import com.fortnitecloudsync.data.PassesUiState
 fun QuestsTab(state: PassesUiState, actions: PassesActions) {
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val top = rememberTabTop()
 
     LaunchedEffect(Unit) { actions.load() }
     // Only a new quest notice is said. Reopening the tab never repeats an old
@@ -98,6 +99,7 @@ fun QuestsTab(state: PassesUiState, actions: PassesActions) {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .weight(1f)
+                        .tabTop(top)
                         .semantics { heading() }
                 )
                 OutlinedButton(
