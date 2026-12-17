@@ -4,11 +4,10 @@ import com.fortnitecloud.endpoint.http.AccessTokenProvider
 import com.fortnitecloud.endpoint.http.EpicErrors
 import com.fortnitecloud.endpoint.http.EpicTransport
 import com.fortnitecloud.endpoint.http.JdkEpicTransport
+import com.fortnitecloud.endpoint.http.MalformedResponseException
 import com.fortnitecloud.endpoint.http.ServiceCaller
-import com.fortnitecloud.endpoint.http.arrayOrNull
 import com.fortnitecloud.endpoint.http.booleanOrNull
 import com.fortnitecloud.endpoint.http.encodePathSegment
-import com.fortnitecloud.endpoint.http.objectOrNull
 import com.fortnitecloud.endpoint.http.stringOrNull
 import com.google.gson.JsonObject
 
@@ -73,24 +72,57 @@ class CreativeClient(
         val url = joinUrl(endpoints.creativeBase, path)
         val json = EpicErrors.parseObject(caller.get(url).body, "the Creative $kind response")
 
-        val results = json.arrayOrNull("results").mapNotNull { element ->
-            val item = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
-            val linkData = item.objectOrNull("linkData") ?: JsonObject()
-            val linkCode = item.stringOrNull("linkCode")
-                ?: linkData.stringOrNull("mnemonic")
-                ?: return@mapNotNull null
+        val resultsElement = json.get("results")
+        if (resultsElement == null || !resultsElement.isJsonArray) {
+            throw MalformedResponseException("The Creative $kind response has no results list.")
+        }
+        val results = resultsElement.asJsonArray.map { element ->
+            if (!element.isJsonObject) {
+                throw MalformedResponseException("The Creative $kind response has a malformed result.")
+            }
+            val item = element.asJsonObject
+            val linkDataElement = item.get("linkData")
+            if (linkDataElement != null && !linkDataElement.isJsonObject) {
+                throw MalformedResponseException("The Creative $kind response has a malformed linkData object.")
+            }
+            val linkData = linkDataElement?.asJsonObject ?: JsonObject()
+            val linkCodeElement = item.get("linkCode")
+            if (linkCodeElement != null &&
+                (!linkCodeElement.isJsonPrimitive || !linkCodeElement.asJsonPrimitive.isString)
+            ) {
+                throw MalformedResponseException("The Creative $kind response has a malformed linkCode.")
+            }
+            val mnemonicElement = linkData.get("mnemonic")
+            if (mnemonicElement != null &&
+                (!mnemonicElement.isJsonPrimitive || !mnemonicElement.asJsonPrimitive.isString)
+            ) {
+                throw MalformedResponseException("The Creative $kind response has a malformed mnemonic.")
+            }
+            val linkCode = linkCodeElement?.asString?.takeIf { it.isNotBlank() }
+                ?: mnemonicElement?.asString?.takeIf { it.isNotBlank() }
+                ?: throw MalformedResponseException("The Creative $kind response has a result with no link code.")
+            val metadataElement = linkData.get("metadata")
+            if (metadataElement != null && !metadataElement.isJsonObject) {
+                throw MalformedResponseException("The Creative $kind response has malformed link metadata.")
+            }
             CreativeLink(
                 linkCode = linkCode,
-                mnemonic = linkData.stringOrNull("mnemonic"),
+                mnemonic = mnemonicElement?.asString,
                 linkType = linkData.stringOrNull("linkType") ?: item.stringOrNull("linkType"),
                 isFavorite = item.booleanOrNull("isFavorite"),
                 lastVisited = item.stringOrNull("lastVisited"),
-                metadata = linkData.objectOrNull("metadata") ?: JsonObject(),
+                metadata = metadataElement?.asJsonObject ?: JsonObject(),
             )
+        }
+        val hasMoreElement = json.get("hasMore")
+        if (hasMoreElement != null &&
+            (!hasMoreElement.isJsonPrimitive || !hasMoreElement.asJsonPrimitive.isBoolean)
+        ) {
+            throw MalformedResponseException("The Creative $kind response has a malformed hasMore field.")
         }
         return CreativePage(
             results = results,
-            hasMore = json.booleanOrNull("hasMore") ?: false,
+            hasMore = hasMoreElement?.asBoolean ?: false,
             raw = json,
         )
     }

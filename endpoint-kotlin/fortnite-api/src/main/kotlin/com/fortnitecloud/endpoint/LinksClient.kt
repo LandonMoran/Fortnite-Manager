@@ -5,12 +5,12 @@ import com.fortnitecloud.endpoint.http.EpicApiException
 import com.fortnitecloud.endpoint.http.EpicErrors
 import com.fortnitecloud.endpoint.http.EpicTransport
 import com.fortnitecloud.endpoint.http.JdkEpicTransport
+import com.fortnitecloud.endpoint.http.MalformedResponseException
 import com.fortnitecloud.endpoint.http.MnemonicNotFoundException
 import com.fortnitecloud.endpoint.http.ServiceCaller
 import com.fortnitecloud.endpoint.http.booleanOrNull
 import com.fortnitecloud.endpoint.http.encodePathSegment
 import com.fortnitecloud.endpoint.http.intOrNull
-import com.fortnitecloud.endpoint.http.objectOrNull
 import com.fortnitecloud.endpoint.http.stringOrNull
 import com.google.gson.JsonObject
 
@@ -58,10 +58,20 @@ class LinksClient(
         }
 
         val json = EpicErrors.parseObject(response.body, "the mnemonic lookup")
-        val data = json.objectOrNull("linkData") ?: json
+        val linkDataElement = json.get("linkData")
+        if (linkDataElement != null && !linkDataElement.isJsonObject) {
+            throw MalformedResponseException("The mnemonic lookup response has a malformed linkData object.")
+        }
+        val data = linkDataElement?.asJsonObject ?: json
+        val linkTypeElement = data.get("linkType") ?: json.get("linkType")
+            ?: throw MalformedResponseException("The mnemonic lookup response has no linkType.")
+        if (!linkTypeElement.isJsonPrimitive || !linkTypeElement.asJsonPrimitive.isString ||
+            linkTypeElement.asString.isBlank()
+        ) {
+            throw MalformedResponseException("The mnemonic lookup response has a malformed linkType.")
+        }
+        val linkType = linkTypeElement.asString
         val found = data.stringOrNull("mnemonic") ?: json.stringOrNull("mnemonic") ?: name
-        val linkType = data.stringOrNull("linkType") ?: json.stringOrNull("linkType")
-            ?: throw MnemonicNotFoundException(name)
 
         return MnemonicLink(
             namespace = data.stringOrNull("namespace") ?: json.stringOrNull("namespace"),

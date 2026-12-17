@@ -28,24 +28,30 @@ private const val TOKEN = "TOKEN"
  */
 private fun partyReply(fill: String? = "Fill", revision: Int = 5, role: String = "CAPTAIN"): String {
     val fillLine = if (fill == null) "" else "\"Default:PreferredPrivacy_s\":\"$fill\","
-    return "{\"current\":[{\"id\":\"$PARTY\",\"revision\":$revision," +
+    return "{\"current\":[{\"id\":\"$PARTY\"," +
         "\"config\":{\"type\":\"DEFAULT\",\"joinability\":\"OPEN\"," +
         "\"discoverability\":\"ALL\",\"sub_type\":\"default\",\"max_size\":16}," +
+        "\"members\":[{\"account_id\":\"$ACCOUNT\",\"role\":\"$role\"," +
+        "\"connections\":[{\"id\":\"V2:$ACCOUNT@prod\",\"revision\":3}]," +
+        "\"revision\":3}]," +
         "\"meta\":{$fillLine" +
         "\"urn:epic:cfg:invite-perm_s\":\"Anyone\"," +
         "\"urn:epic:cfg:accepting-members_b\":\"true\"}," +
-        "\"members\":[{\"account_id\":\"$ACCOUNT\",\"role\":\"$role\",\"revision\":3}]}]}"
+        "\"revision\":$revision}]}"
 }
 
 /** The same party, as the party-by-id route answers it. */
 private fun partyById(fill: String?, revision: Int, role: String = "CAPTAIN"): String {
     val fillLine = if (fill == null) "" else "\"Default:PreferredPrivacy_s\":\"$fill\","
-    return "{\"id\":\"$PARTY\",\"revision\":$revision," +
+    return "{\"id\":\"$PARTY\"," +
         "\"config\":{\"type\":\"DEFAULT\",\"joinability\":\"OPEN\"}," +
+        "\"members\":[{\"account_id\":\"$ACCOUNT\",\"role\":\"$role\"," +
+        "\"connections\":[{\"id\":\"V2:$ACCOUNT@prod\",\"revision\":3}]," +
+        "\"revision\":3}]," +
         "\"meta\":{$fillLine" +
         "\"urn:epic:cfg:invite-perm_s\":\"Anyone\"," +
         "\"urn:epic:cfg:accepting-members_b\":\"true\"}," +
-        "\"members\":[{\"account_id\":\"$ACCOUNT\",\"role\":\"$role\",\"revision\":3}]}"
+        "\"revision\":$revision}"
 }
 
 class FillControlTest {
@@ -103,6 +109,14 @@ class FillControlTest {
             """{"revision":7,"meta":{"update":{"Default:PreferredPrivacy_s":"Fill"},"delete":[]}}""",
             request.body
         )
+    }
+
+    @Test
+    fun the_party_revision_is_not_a_members_earlier_revision() {
+        assertEquals(5, PartyFill.revisionIn(partyReply("Fill", 5)))
+        assertEquals(5, PartyFill.revisionIn(partyById("Fill", 5)))
+        assertEquals(5, PartyFill.stateOf(PARTY, partyReply("Fill", 5), ACCOUNT).revision)
+        assertEquals(5, PartyFill.stateOf(PARTY, partyById("Fill", 5), ACCOUNT).revision)
     }
 
     @Test

@@ -101,11 +101,19 @@ data class PurchaseHistory(
                 else -> Json.mapOrNull(raw)
             }
 
+            // A present purchases field that is not a list is a malformed
+            // history, not an empty one. Return null so the caller says the
+            // history could not be read instead of "No purchases yet."
+            val purchases = if (history != null && history.containsKey("purchases")) {
+                Json.listOrNull(history["purchases"]) ?: return null
+            } else {
+                emptyList()
+            }
             return PurchaseHistory(
                 // A history that does not count the refunds says nothing, so the
                 // count stays null and the screen says it was not read.
                 refundsUsed = ShopNumbers.int(history?.get("refundsUsed")),
-                purchases = Json.listOrNull(history?.get("purchases")).orEmpty().mapNotNull { entry ->
+                purchases = purchases.mapNotNull { entry ->
                     purchase(entry)
                 },
                 balance = balance(profile),

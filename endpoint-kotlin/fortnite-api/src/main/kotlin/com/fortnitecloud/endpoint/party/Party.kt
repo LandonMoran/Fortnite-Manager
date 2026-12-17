@@ -1,9 +1,7 @@
 package com.fortnitecloud.endpoint.party
 
 import com.fortnitecloud.endpoint.http.MalformedResponseException
-import com.fortnitecloud.endpoint.http.arrayOrNull
 import com.fortnitecloud.endpoint.http.longOrNull
-import com.fortnitecloud.endpoint.http.objectOrNull
 import com.fortnitecloud.endpoint.http.stringOrNull
 import com.google.gson.JsonObject
 
@@ -35,16 +33,38 @@ class Party internal constructor(
 
     internal companion object {
         fun fromJson(json: JsonObject): Party {
-            val id = json.stringOrNull("id")
-                ?: throw MalformedResponseException("The party response has no id.")
-            val members = json.arrayOrNull("members").mapNotNull { element ->
-                element.takeIf { it.isJsonObject }?.asJsonObject?.let { memberFromJson(it) }
+            val idElement = json.get("id")
+            if (idElement == null || !idElement.isJsonPrimitive || !idElement.asJsonPrimitive.isString) {
+                throw MalformedResponseException("The party response has no id.")
+            }
+            val id = idElement.asString
+            if (id.isBlank()) {
+                throw MalformedResponseException("The party response has a blank id.")
+            }
+            val membersElement = json.get("members")
+            if (membersElement != null && !membersElement.isJsonArray) {
+                throw MalformedResponseException("The party response has a malformed members list.")
+            }
+            val members = membersElement?.asJsonArray?.map { element ->
+                if (!element.isJsonObject) {
+                    throw MalformedResponseException("The party response has a malformed member.")
+                }
+                memberFromJson(element.asJsonObject)
+                    ?: throw MalformedResponseException("The party response has a member with no account id.")
+            }.orEmpty()
+            val configElement = json.get("config")
+            if (configElement != null && !configElement.isJsonObject) {
+                throw MalformedResponseException("The party response has a malformed config.")
+            }
+            val metaElement = json.get("meta")
+            if (metaElement != null && !metaElement.isJsonObject) {
+                throw MalformedResponseException("The party response has a malformed meta object.")
             }
             return Party(
                 id = id,
                 revision = json.longOrNull("revision") ?: 0L,
-                config = json.objectOrNull("config") ?: JsonObject(),
-                meta = json.objectOrNull("meta") ?: JsonObject(),
+                config = configElement?.asJsonObject ?: JsonObject(),
+                meta = metaElement?.asJsonObject ?: JsonObject(),
                 members = members,
                 raw = json,
             )
@@ -54,12 +74,25 @@ class Party internal constructor(
             val accountId = json.stringOrNull("account_id")
                 ?: json.stringOrNull("accountId")
                 ?: return null
+            val connectionsElement = json.get("connections")
+            if (connectionsElement != null && !connectionsElement.isJsonArray) {
+                throw MalformedResponseException("The party response has a malformed connections list.")
+            }
+            val connections = connectionsElement?.asJsonArray?.map { element ->
+                if (!element.isJsonObject) {
+                    throw MalformedResponseException("The party response has a malformed connection.")
+                }
+                element.asJsonObject
+            }.orEmpty()
+            val metaElement = json.get("meta")
+            if (metaElement != null && !metaElement.isJsonObject) {
+                throw MalformedResponseException("The party response has a malformed member meta.")
+            }
             return PartyMember(
                 accountId = accountId,
                 revision = json.longOrNull("revision") ?: 0L,
-                meta = json.objectOrNull("meta") ?: JsonObject(),
-                connections = json.arrayOrNull("connections")
-                    .mapNotNull { it.takeIf { element -> element.isJsonObject }?.asJsonObject },
+                meta = metaElement?.asJsonObject ?: JsonObject(),
+                connections = connections,
                 role = json.stringOrNull("role"),
                 joinedAt = json.stringOrNull("joined_at"),
                 updatedAt = json.stringOrNull("updated_at"),
@@ -79,9 +112,22 @@ class PartyMember internal constructor(
     val updatedAt: String?,
 ) {
 
-    /** True when at least one connection says the member is online. */
+    /**
+     * True when the member has at least one live connection.
+     *
+     * Epic lists a connection only while the client holds it. A real connection
+     * carries `id`, `connected_at`, `updated_at` and `revision`, and has no
+     * `connected` boolean. An entry with an explicit `connected: false` is still
+     * honoured for old replies.
+     */
     val isConnected: Boolean
-        get() = connections.any { it.get("connected")?.let { value -> value.isJsonPrimitive && value.asBoolean } == true }
+        get() = connections.any { connection ->
+            val id = connection.stringOrNull("id")
+            val explicitlyOff = connection.get("connected")?.let { value ->
+                value.isJsonPrimitive && value.asJsonPrimitive.isBoolean && !value.asBoolean
+            } == true
+            !id.isNullOrBlank() && !explicitlyOff
+        }
 
     override fun toString(): String =
         "PartyMember(accountId=$accountId, revision=$revision, role=${role ?: "unknown"})"
@@ -95,11 +141,20 @@ class PartyMember internal constructor(
  */
 internal fun parseCurrentParty(json: JsonObject): Party? {
     val current = json.get("current")
-    if (current != null && current.isJsonArray) {
-        val first = current.asJsonArray.firstOrNull { it.isJsonObject }?.asJsonObject
-            ?: return null
-        return Party.fromJson(first)
+    if (current != null) {
+        if (current.isJsonNull) return null
+        if (current.isJsonArray) {
+            val array = current.asJsonArray
+            if (array.size() == 0) return null
+            val first = array[0]
+            if (!first.isJsonObject) {
+                throw MalformedResponseException("The party response has a malformed current party.")
+            }
+            return Party.fromJson(first.asJsonObject)
+        }
+        if (current.isJsonObject) return Party.fromJson(current.asJsonObject)
+        throw MalformedResponseException("The party response has a malformed current field.")
     }
     if (json.has("id")) return Party.fromJson(json)
-    return null
+    throw MalformedResponseException("The party response has neither current nor id.")
 }

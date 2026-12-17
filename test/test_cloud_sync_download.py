@@ -1,5 +1,6 @@
 """Tests for the cloud settings sync download message. No GUI and no network."""
 
+import json
 import os
 import sys
 import tempfile
@@ -166,6 +167,89 @@ class DownloadMessageTest(unittest.TestCase):
                     ok, message = cloud.upload_file(source, "ClientSettings.sav")
             self.assertTrue(ok, message)
             self.assertIn("Replaced", message)
+
+    def test_pasted_json_with_non_string_fields_is_refused(self):
+        app = object.__new__(sync.FortniteCloudApp)
+        self.assertIsNone(app.extract_code_from_url('{"authorizationCode": 123}'))
+        self.assertIsNone(app.extract_code_from_url('{"authorizationCode": ["x"]}'))
+        self.assertIsNone(app.extract_code_from_url('{"redirectUrl": 123}'))
+        self.assertIsNone(app.extract_code_from_url('{"redirectUrl": {"code=": 1}}'))
+        self.assertIsNone(app.extract_code_from_url(12345))
+        self.assertEqual(
+            app.extract_code_from_url(json.dumps({"authorizationCode": "A" * 30})),
+            "A" * 30,
+        )
+        self.assertEqual(
+            app.extract_code_from_url(json.dumps({
+                "redirectUrl": "https://example.com/?code=ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            })),
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        )
+
+    def test_file_names_cannot_escape_the_chosen_folder(self):
+        auth = sync.EpicGamesAuth()
+        auth.access_token = "test-token"
+        auth.account_id = "test-account"
+        cloud = sync.FortniteCloudStorage(auth)
+        self.assertTrue(cloud.is_file_allowed("ClientSettings.sav"))
+        for name in ("../ClientSettings.sav", "..", ".", "sub/ClientSettings.sav",
+                     "sub\\ClientSettings.sav", "", 123):
+            self.assertFalse(cloud.is_file_allowed(name), name)
+        with tempfile.TemporaryDirectory() as folder:
+            target = os.path.join(folder, "evil.sav")
+            with mock.patch.object(sync.requests, "get", create=True) as get:
+                ok, message = cloud.download_file("../evil.sav", target)
+            self.assertFalse(ok)
+            self.assertIn("restricted", message)
+            get.assert_not_called()
+
+    def test_every_request_uses_a_timeout(self):
+        auth = sync.EpicGamesAuth()
+        auth.access_token = "test-token"
+        auth.account_id = "test-account"
+        cloud = sync.FortniteCloudStorage(auth)
+        response = mock.Mock()
+        response.status_code = 200
+        response.raise_for_status.return_value = None
+        response.json.return_value = {
+            "access_token": "test-token",
+            "account_id": "test-account",
+            "files": [],
+        }
+        response.content = b"hello"
+        with tempfile.TemporaryDirectory() as folder:
+            target = os.path.join(folder, "ClientSettings.sav")
+            source = os.path.join(folder, "source.sav")
+            with open(source, "wb") as handle:
+                handle.write(b"hello")
+            with mock.patch.object(sync.requests, "post", create=True, return_value=response) as post, \
+                    mock.patch.object(sync.requests, "get", create=True, return_value=response) as get, \
+                    mock.patch.object(sync.requests, "put", create=True, return_value=response) as put, \
+                    mock.patch.object(sync.requests, "delete", create=True, return_value=response) as delete:
+                auth.exchange_code_login("code")
+                auth.verify_token()
+                cloud.list_files()
+                cloud.download_file("ClientSettings.sav", target)
+                with mock.patch.object(cloud, "list_files", return_value=(True, "Found 0 files", [])):
+                    cloud.upload_file(source, "ClientSettings.sav")
+                cloud.delete_file("ClientSettings.sav")
+        for call in (post, get, put, delete):
+            self.assertTrue(call.called, call)
+            for entry in call.call_args_list:
+                self.assertEqual(entry.kwargs.get("timeout"), sync.REQUEST_TIMEOUT)
+
+    def test_a_timed_out_request_is_a_failed_download(self):
+        auth = sync.EpicGamesAuth()
+        auth.access_token = "test-token"
+        auth.account_id = "test-account"
+        cloud = sync.FortniteCloudStorage(auth)
+        with tempfile.TemporaryDirectory() as folder:
+            target = os.path.join(folder, "ClientSettings.sav")
+            with mock.patch.object(sync.requests, "get", create=True,
+                                   side_effect=sync.requests.RequestException("timed out")):
+                ok, message = cloud.download_file("ClientSettings.sav", target)
+            self.assertFalse(ok)
+            self.assertIn("Download failed", message)
 
 
 if __name__ == "__main__":

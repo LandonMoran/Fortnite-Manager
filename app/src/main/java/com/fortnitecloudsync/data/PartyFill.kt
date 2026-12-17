@@ -1,5 +1,6 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloudsync.eosparties.Json
 import com.fortnitecloudsync.eosparties.PartyException
 
 /**
@@ -186,6 +187,31 @@ class PartyFill(
             return Fill.byText(pattern.find(json)?.groupValues?.get(1))
         }
 
+        /**
+         * The party revision: `current[0].revision` in a user record, or the
+         * top-level `revision` in a party record.
+         *
+         * A member's connection and member records carry their own `revision`
+         * earlier in the JSON. The party revision is the one on the party record
+         * itself, never the first `revision` text in the reply.
+         */
+        fun revisionIn(json: String): Int {
+            val root = runCatching { Json.mapOrNull(Json.parse(json)) }.getOrNull() ?: return 0
+            val record = if (root.containsKey("current")) {
+                when (val current = root["current"]) {
+                    is List<*> -> Json.mapOrNull(current.firstOrNull())
+                    else -> Json.mapOrNull(current)
+                }
+            } else {
+                root
+            } ?: return 0
+            return when (val revision = record["revision"]) {
+                is Long -> revision.toInt()
+                is Int -> revision
+                else -> 0
+            }
+        }
+
         /** The party id in a user record, or null when there is no party. */
         fun partyIdIn(json: String): String? {
             val start = json.indexOf("\"current\"")
@@ -208,8 +234,7 @@ class PartyFill(
         fun stateOf(partyId: String, json: String, accountId: String): PartyFillState =
             PartyFillState(
                 partyId = partyId,
-                revision = Regex("\"revision\"\\s*:\\s*(\\d+)")
-                    .find(json)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
+                revision = revisionIn(json),
                 isCaptain = isCaptain(json, accountId),
                 fill = fillIn(json)
             )

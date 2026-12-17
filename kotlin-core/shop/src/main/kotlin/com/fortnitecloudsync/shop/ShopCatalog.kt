@@ -116,13 +116,22 @@ class ShopCatalog(val storefronts: List<ShopStorefront>) {
             val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull()
                 ?: return null
             val raw = Json.listOrNull(root["storefronts"]) ?: return null
-            val fronts = raw.mapNotNull { entry ->
-                val front = Json.mapOrNull(entry) ?: return@mapNotNull null
+            val fronts = ArrayList<ShopStorefront>()
+            for (entry in raw) {
+                val front = Json.mapOrNull(entry) ?: return null
                 val name = Json.text(front["name"]).orEmpty()
-                val offers = Json.listOrNull(front["catalogEntries"]).orEmpty()
-                    .mapNotNull { offerEntry -> offer(offerEntry) }
-                ShopStorefront(name, offers)
-            }.filter { it.offers.isNotEmpty() }
+                // A present catalogEntries that is not a list, or an invalid
+                // entry in it, is a malformed catalog, never an empty shop.
+                val rawOffers = if (front.containsKey("catalogEntries")) {
+                    Json.listOrNull(front["catalogEntries"]) ?: return null
+                } else {
+                    emptyList()
+                }
+                val offers = rawOffers.map { offerEntry ->
+                    offer(offerEntry) ?: return null
+                }
+                if (offers.isNotEmpty()) fronts.add(ShopStorefront(name, offers))
+            }
             return ShopCatalog(fronts)
         }
 

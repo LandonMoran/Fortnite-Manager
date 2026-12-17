@@ -117,6 +117,34 @@ class LockerReadBackTest {
     }
 
     @Test
+    fun a_preset_style_the_read_back_does_not_show_is_a_failed_save() {
+        val preset = LockerPreset(
+            loadoutType = "CosmeticLoadout:LoadoutSchema_Character",
+            presetIndex = 0,
+            displayName = "Main",
+            slots = listOf(
+                LockerSlot(
+                    slotTemplate = "LoadoutSlot_Character",
+                    equippedItemId = "AthenaCharacter:character_skye",
+                    customizations = listOf(LockerVariant("Skin", "gold"))
+                )
+            )
+        )
+        // The item stays, but the style comes back with another tag.
+        val styled = AFTER.replace(
+            "\"itemCustomizations\":[]",
+            "\"itemCustomizations\":[{\"channelTag\":\"Skin\",\"variantTag\":\"default\"}]"
+        )
+        val transport = ReadBackScripted(PartyResponse(200, BEFORE), PartyResponse(200, "{}"), PartyResponse(200, styled))
+        try {
+            LockerService(api(transport)).applyPreset(preset, accountHasItems = true)
+            fail("a preset style that did not stay was not reported")
+        } catch (e: LockerException) {
+            assertEquals(LockerService.SAVE_NOT_KEPT, e.speakable)
+        }
+    }
+
+    @Test
     fun a_preset_the_read_back_does_not_show_is_a_failed_save() {
         val preset = LockerPreset(
             loadoutType = "CosmeticLoadout:LoadoutSchema_Character",

@@ -89,4 +89,31 @@ class PartyBodyReadTest {
 
         assertEquals(null, FetchPartyState(bodyApi(transport)).party(PARTY))
     }
+
+    @Test
+    fun aPartyBodyWithNullCurrentOrBlankIdIsNotARealParty() {
+        assertEquals(
+            null,
+            FetchPartyState(bodyApi(BodyTransport(PartyResponse(200, """{"current":null}""")))).party(PARTY)
+        )
+        assertEquals(
+            null,
+            FetchPartyState(bodyApi(BodyTransport(PartyResponse(200, "{}")))).party(PARTY)
+        )
+        assertEquals(
+            null,
+            FetchPartyState(bodyApi(BodyTransport(PartyResponse(200, """{"current":{}}""")))).party(PARTY)
+        )
+    }
+
+    @Test
+    fun accepting_an_invite_whose_party_body_is_empty_says_it_expired() {
+        val transport = BodyTransport(PartyResponse(200, """{"current":null}"""))
+        try {
+            AcceptPartyInvite(bodyApi(transport)).accept(PartyInvite(PARTY, ME))
+            fail("expected a PartyException")
+        } catch (e: PartyException) {
+            assertEquals("That invite has expired.", e.speakable)
+        }
+    }
 }

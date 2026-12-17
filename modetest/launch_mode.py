@@ -26,6 +26,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import sys
@@ -170,11 +171,21 @@ def check_team(team: str, max_team_size: int, mode_name: str) -> None:
     """Refuse a team the mode does not offer, by the live maximum team size."""
     if not team:
         return
+    if isinstance(max_team_size, bool) or not isinstance(max_team_size, int) or max_team_size < 1:
+        raise ToolError(
+            f"the links service did not report a valid maximum team size for {mode_name}. Nothing was sent."
+        )
     size = TEAM_SIZE[team]
     if size > max_team_size:
         raise ToolError(
             f"{mode_name} offers teams up to {max_team_size}, and {team} needs {size}. Nothing was sent."
         )
+
+
+def _valid_max_team_size(value: object) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        return None
+    return value
 
 
 def max_team_size_from(info: object) -> int | None:
@@ -184,11 +195,10 @@ def max_team_size_from(info: object) -> int | None:
     for name in ("matchmakingV2", "matchmaking"):
         for container in (info.get(name), _nested(info, "metadata", name)):
             if isinstance(container, dict):
-                value = container.get("maxTeamSize")
-                if isinstance(value, int):
+                value = _valid_max_team_size(container.get("maxTeamSize"))
+                if value is not None:
                     return value
-    value = info.get("maxTeamSize")
-    return value if isinstance(value, int) else None
+    return _valid_max_team_size(info.get("maxTeamSize"))
 
 
 def _nested(info: dict, first: str, second: str) -> object:
@@ -219,7 +229,7 @@ def load_token(path: Path | str) -> str:
         raise ToolError(f"the session file {file} is not a JSON object.")
     for key in ("access_token", "accessToken", "token"):
         value = data.get(key)
-        if isinstance(value, str) and value:
+        if isinstance(value, str) and value.strip():
             return value
     raise ToolError(f"the session file {file} has no access token.")
 
@@ -255,6 +265,10 @@ def fetch_max_team_size(
         ) from error
     except urllib.error.URLError as error:
         raise ToolError(f"cannot reach the links service: {error.reason}. Nothing was sent.") from error
+    except TimeoutError as error:
+        raise ToolError(f"the links service did not answer in time: {error}. Nothing was sent.") from error
+    except (OSError, http.client.HTTPException) as error:
+        raise ToolError(f"cannot reach the links service: {error}. Nothing was sent.") from error
     try:
         info = json.loads(payload)
     except ValueError as error:
@@ -286,15 +300,32 @@ def send(
         return error.code, error.read().decode("utf-8", "replace")
     except urllib.error.URLError as error:
         raise ToolError(f"cannot reach the content service: {error.reason}. Nothing was sent.") from error
+    except TimeoutError as error:
+        raise ToolError(f"the content service did not answer in time: {error}. Nothing was sent.") from error
+    except (OSError, http.client.HTTPException) as error:
+        raise ToolError(f"cannot reach the content service: {error}. Nothing was sent.") from error
+
+
+def reply_state(body: str) -> str | None:
+    """The status word in a launch reply, or None when it is not a status."""
+    try:
+        reply = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(reply, dict):
+        return None
+    state = reply.get("status")
+    return state if isinstance(state, str) and state else None
+
+
+def succeeded(status: int, body: str) -> bool:
+    """True only when the launch reply names a status that means the switch was taken."""
+    return status == 200 and reply_state(body) in ("notified", "queued")
 
 
 def spoken(status: int, body: str) -> str:
     """One line the player can understand, also used by the app."""
-    try:
-        reply = json.loads(body)
-    except ValueError:
-        reply = {}
-    state = reply.get("status") if isinstance(reply, dict) else None
+    state = reply_state(body)
     if status == 200 and state == "notified":
         return "Epic told the game to switch. The lobby should change now."
     if status == 200 and state == "queued":
@@ -330,7 +361,7 @@ def run(args: argparse.Namespace) -> int:
     print(f"HTTP {status}")
     print(body.strip() or "(empty reply)")
     print(spoken(status, body))
-    return 0 if status == 200 else 1
+    return 0 if succeeded(status, body) else 1
 
 
 def build_parser() -> argparse.ArgumentParser:

@@ -145,7 +145,13 @@ class EasToken(
                     "&scope=" + formValue(scope)
             )
         )
-        if (!response.isSuccess) throw failure("the token exchange", response)
+        if (!response.isSuccess) {
+            // A refused or failed exchange can spend the one-time code on Epic's
+            // side. Clear it so the next try asks for a fresh code.
+            exchangeCode = null
+            exchangeCodeExpiresAtMs = 0L
+            throw failure("the token exchange", response)
+        }
         exchangeCode = null
         exchangeCodeExpiresAtMs = 0L
         read(response.body, defaultExpiresInMs = TWO_HOURS_MS)

@@ -263,6 +263,14 @@ fun ShellScreen(
     LaunchedEffect(state.noticeId) {
         if (state.notice.isNotBlank()) view.announceForAccessibility(state.notice)
     }
+    // A failed level or XP read is said once, on any tab.
+    var lastProgressNoticeId by remember { mutableStateOf(progress.noticeId) }
+    LaunchedEffect(progress.noticeId) {
+        if (progress.noticeId > lastProgressNoticeId) {
+            lastProgressNoticeId = progress.noticeId
+            if (progress.notice.isNotBlank()) view.announceForAccessibility(progress.notice)
+        }
+    }
     // One announcer for the shared Passes/Quests notice, so a tab that opens
     // later never says an old sentence again.
     var lastPassesNoticeId by remember { mutableStateOf(passes.noticeId) }
@@ -470,7 +478,12 @@ internal fun ConfirmDialog(
                 }
             )
         },
-        text = { Text(body, style = MaterialTheme.typography.bodyLarge) },
+        // Only say the body when it adds words to the question.
+        text = if (body != question) {
+            { Text(body, style = MaterialTheme.typography.bodyLarge) }
+        } else {
+            null
+        },
         confirmButton = {
             Button(
                 onClick = onConfirm,

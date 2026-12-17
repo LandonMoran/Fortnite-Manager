@@ -254,3 +254,46 @@ def test_a_notified_reply_is_reported_in_words():
     )
     assert "next time it starts" in lm.spoken(200, '{"status":"queued"}')
     assert "did not change" in lm.spoken(403, '{"errorMessage":"missing permission"}')
+
+
+def test_a_boolean_or_zero_maximum_is_not_a_team_size():
+    assert lm.max_team_size_from({"metadata": {"matchmakingV2": {"maxTeamSize": True}}}) is None
+    assert lm.max_team_size_from({"matchmakingV2": {"maxTeamSize": 0}}) is None
+    assert lm.max_team_size_from({"maxTeamSize": -4}) is None
+    assert lm.max_team_size_from({"maxTeamSize": 1}) == 1
+    recorder = Recorder(payload={"metadata": {"matchmakingV2": {"maxTeamSize": True}}})
+    with pytest.raises(lm.ToolError, match="did not report matchmakingV2.maxTeamSize"):
+        lm.fetch_max_team_size("playlist_unknown", "TOKEN", recorder)
+
+
+def test_a_timeout_is_a_tool_error_with_no_traceback():
+    def slow(*_args, **_kwargs):
+        raise TimeoutError("timed out")
+
+    with pytest.raises(lm.ToolError, match="did not answer in time"):
+        lm.fetch_max_team_size("experience_br", "TOKEN", slow)
+    with pytest.raises(lm.ToolError, match="did not answer in time"):
+        lm.send(lm.LaunchRequest("experience_br", "TOKEN"), slow)
+
+
+def test_success_needs_a_known_status_word(tmp_path, monkeypatch, capsys):
+    session = write_session(tmp_path)
+    monkeypatch.setattr(lm, "fetch_max_team_size", lambda *_a, **_k: 4)
+    monkeypatch.setattr(lm, "send", lambda _request: (200, '{"status":"unknown"}'))
+    code = lm.main(["--mode", "br", "--session", str(session)])
+    assert code == 1
+    assert "did not change" in capsys.readouterr().out
+
+    monkeypatch.setattr(lm, "send", lambda _request: (200, '{"status":"queued"}'))
+    code = lm.main(["--mode", "br", "--session", str(session)])
+    assert code == 0
+    assert "next time it starts" in capsys.readouterr().out
+
+
+def test_a_non_json_200_is_a_failure(tmp_path, monkeypatch, capsys):
+    session = write_session(tmp_path)
+    monkeypatch.setattr(lm, "fetch_max_team_size", lambda *_a, **_k: 4)
+    monkeypatch.setattr(lm, "send", lambda _request: (200, "OK"))
+    code = lm.main(["--mode", "br", "--session", str(session)])
+    assert code == 1
+    assert "did not change" in capsys.readouterr().out

@@ -6,6 +6,7 @@ import com.fortnitecloud.endpoint.PartyMeta
 import com.fortnitecloud.endpoint.ServiceEndpoints
 import com.fortnitecloud.endpoint.http.AccessTokenProvider
 import com.fortnitecloud.endpoint.http.EpicApiException
+import com.fortnitecloud.endpoint.http.MalformedResponseException
 import com.fortnitecloud.endpoint.http.PartyNotFoundException
 import com.google.gson.JsonParser
 import org.junit.jupiter.api.AfterEach
@@ -85,8 +86,11 @@ class PartyClientTest {
 
         val patch = server.requestsTo("PATCH", PARTY_PATH).single()
         val body = JsonParser.parseString(patch.body).asJsonObject
-        assertEquals(setOf("revision", "meta"), body.keySet())
+        assertEquals(setOf("revision", "config", "meta"), body.keySet())
         assertEquals(3L, body["revision"].asLong)
+        assertEquals("GameSession", body["config"].asJsonObject["type"].asString)
+        assertEquals("INVITE_AND_FORMER", body["config"].asJsonObject["joinability"].asString)
+        assertEquals(16, body["config"].asJsonObject["max_size"].asInt)
         assertEquals(setOf("update"), body["meta"].asJsonObject.keySet())
         val update = body["meta"].asJsonObject["update"].asJsonObject
         assertEquals(setOf("Default:Key_j"), update.keySet())
@@ -194,9 +198,36 @@ class PartyClientTest {
         server.on("GET", USER_PATH, MockResponse(200, partyJson(revision = 3)))
         server.on("PATCH", PARTY_PATH, MockResponse(204))
 
-        client.patchPartyMeta("party-1", 3, updates)
+        client.patchPartyMeta(
+            "party-1",
+            3,
+            JsonParser.parseString("""{"type":"GameSession"}""").asJsonObject,
+            updates,
+        )
 
         assertEquals(1, server.requestsTo("PATCH", PARTY_PATH).size)
+    }
+
+    @Test
+    fun `malformed current is reported and not treated as no party`() {
+        server.on("GET", USER_PATH, MockResponse(200, """{"current":42}"""))
+        assertThrows(MalformedResponseException::class.java) { client.currentParty("me") }
+
+        server.on("GET", USER_PATH, MockResponse(200, """{"current":[null]}"""))
+        assertThrows(MalformedResponseException::class.java) { client.currentParty("me") }
+
+        server.on("GET", USER_PATH, MockResponse(200, """{}"""))
+        assertThrows(MalformedResponseException::class.java) { client.currentParty("me") }
+    }
+
+    @Test
+    fun `a real connection without a connected field is connected`() {
+        server.on("GET", USER_PATH, MockResponse(200, partyJson(revision = 7, memberRevision = 4)))
+
+        val party = client.requireCurrentParty("me")
+
+        assertTrue(party.member("me")!!.isConnected)
+        assertFalse(party.member("friend")!!.isConnected)
     }
 
     @Test
@@ -229,7 +260,13 @@ class PartyClientTest {
                 {
                   "account_id": "me",
                   "meta": {"Default:Key_j": "\"playlist_defaultsolo\""},
-                  "connections": [{"id": "conn-1", "connected": true}],
+                  "connections": [{
+                    "id": "V2:me@prod",
+                    "connected_at": "2026-12-01T10:00:00.000Z",
+                    "updated_at": "2026-12-01T10:05:00.000Z",
+                    "yield_leader": "V2:me@prod",
+                    "revision": 1
+                  }],
                   "revision": $memberRevision,
                   "role": "CAPTAIN",
                   "joined_at": "2026-12-01T10:00:00.000Z",
@@ -238,7 +275,7 @@ class PartyClientTest {
                 {
                   "account_id": "friend",
                   "meta": {},
-                  "connections": [{"id": "conn-2", "connected": false}],
+                  "connections": [],
                   "revision": 2,
                   "role": "MEMBER",
                   "joined_at": "2026-12-01T10:01:00.000Z",

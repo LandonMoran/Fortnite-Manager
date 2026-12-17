@@ -18,6 +18,8 @@ import webbrowser
 from urllib.parse import urlparse, parse_qs
 from datetime import datetime
 
+REQUEST_TIMEOUT = 30
+
 
 class EpicGamesAuth:
     """Handle Epic Games authentication"""
@@ -55,7 +57,7 @@ class EpicGamesAuth:
         }
         
         try:
-            response = requests.post(url, headers=headers, data=data)
+            response = requests.post(url, headers=headers, data=data, timeout=REQUEST_TIMEOUT)
             
             if response.status_code == 200:
                 result = response.json()
@@ -87,7 +89,7 @@ class EpicGamesAuth:
         headers = {"Authorization": f"bearer {self.access_token}"}
         
         try:
-            response = requests.get(url, headers=headers)
+            response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
             return response.status_code == 200
         except requests.RequestException:
             return False
@@ -117,7 +119,7 @@ class FortniteCloudStorage:
         headers = {"Authorization": f"bearer {self.auth.access_token}"}
         
         try:
-            response = requests.get(url, headers=headers)
+            response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
             
             data = response.json()
@@ -168,6 +170,10 @@ class FortniteCloudStorage:
     
     def is_file_allowed(self, filename):
         """Check if a file should be displayed/modified based on filters"""
+        # A cloud file name must stay one name inside the chosen folder.
+        if (not isinstance(filename, str) or not filename or filename in (".", "..")
+                or "/" in filename or "\\" in filename or ".." in filename):
+            return False
         # Check explicit restricted list
         if filename in self.restricted_files:
             return False
@@ -199,7 +205,7 @@ class FortniteCloudStorage:
         headers = {"Authorization": f"bearer {self.auth.access_token}"}
         
         try:
-            response = requests.get(url, headers=headers)
+            response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
             
             # Save to local file
@@ -264,7 +270,7 @@ class FortniteCloudStorage:
             file_exists = any(file.get('uniqueFilename') == unique_filename
                               for file in files)
                 
-            response = requests.put(url, headers=headers, data=file_data)
+            response = requests.put(url, headers=headers, data=file_data, timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
             
             if file_exists:
@@ -296,7 +302,7 @@ class FortniteCloudStorage:
         headers = {"Authorization": f"bearer {self.auth.access_token}"}
         
         try:
-            response = requests.delete(url, headers=headers)
+            response = requests.delete(url, headers=headers, timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
             return True, f"Deleted {unique_filename}\nStatus: {response.status_code}"
             
@@ -464,25 +470,28 @@ class FortniteCloudApp(wx.Frame):
     
     def extract_code_from_url(self, url_or_code):
         """Extract the authorization code from a URL, JSON or direct code"""
-        if not url_or_code:
+        if not isinstance(url_or_code, str) or not url_or_code:
             return None
         
         # Check if it's JSON format
         if url_or_code.strip().startswith('{') and url_or_code.strip().endswith('}'):
             try:
                 json_data = json.loads(url_or_code)
+                if not isinstance(json_data, dict):
+                    return None
                 
                 # Check for authorizationCode field directly
-                if "authorizationCode" in json_data and json_data["authorizationCode"]:
-                    return json_data["authorizationCode"]
+                code = json_data.get("authorizationCode")
+                if isinstance(code, str) and code.strip():
+                    return code.strip()
                 
                 # Check redirectUrl field
-                if "redirectUrl" in json_data and "code=" in json_data["redirectUrl"]:
-                    redirect_url = json_data["redirectUrl"]
+                redirect_url = json_data.get("redirectUrl")
+                if isinstance(redirect_url, str) and "code=" in redirect_url:
                     return self.extract_code_from_url(redirect_url)
                 
                 return None
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, TypeError):
                 pass  # Not valid JSON, continue with other checks
         
         # Check if it's a URL with code parameter

@@ -23,11 +23,13 @@ class StatusDetailLogTest {
     fun clear() {
         SessionLog.clear()
         StatusLog.sink = null
+        StatusLog.generation = null
     }
 
     @After
     fun tidy() {
         StatusLog.sink = null
+        StatusLog.generation = null
         SessionLog.clear()
     }
 
@@ -41,6 +43,32 @@ class StatusDetailLogTest {
         assertTrue(
             "the copy log kept no line",
             SessionLog.all().any { it.contains("book_level") }
+        )
+    }
+
+    @Test
+    fun a_detail_line_from_the_old_session_is_dropped() {
+        StatusLog.generation = { 2L }
+        StatusLog.withGeneration(1L) {
+            StatusLog.detail("Old session detail line.")
+        }
+
+        assertFalse(
+            "a late detail line reached the new session's copy log",
+            SessionLog.all().any { it.contains("Old session detail line.") }
+        )
+    }
+
+    @Test
+    fun a_detail_line_from_the_current_session_is_kept() {
+        StatusLog.generation = { 2L }
+        StatusLog.withGeneration(2L) {
+            StatusLog.detail("Current session detail line.")
+        }
+
+        assertTrue(
+            "the current session's detail line was dropped",
+            SessionLog.all().any { it.contains("Current session detail line.") }
         )
     }
 

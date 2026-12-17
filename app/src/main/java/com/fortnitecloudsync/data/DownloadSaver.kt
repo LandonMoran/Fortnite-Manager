@@ -12,6 +12,8 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * Saves downloaded files to the public Downloads/FortniteCloudSync folder so the
@@ -38,13 +40,12 @@ object DownloadSaver {
 
     /** Returns a friendly location string on success, e.g. "Downloads/FortniteCloudSync/<name>". */
     fun save(context: Context, filename: String, bytes: ByteArray): Result<String> = runCatching {
-        val where = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveViaMediaStore(context, filename, bytes)
-            "Downloads/$SUBDIR/$filename"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val savedName = saveViaMediaStore(context, filename, bytes)
+            "Downloads/$SUBDIR/$savedName"
         } else {
             saveViaLegacy(context, filename, bytes)
         }
-        where
     }
 
     private fun hasLegacyPermission(context: Context): Boolean =
@@ -52,7 +53,7 @@ object DownloadSaver {
             PackageManager.PERMISSION_GRANTED
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun saveViaMediaStore(context: Context, filename: String, bytes: ByteArray) {
+    private fun saveViaMediaStore(context: Context, filename: String, bytes: ByteArray): String {
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val relativePath = Environment.DIRECTORY_DOWNLOADS + "/" + SUBDIR
@@ -101,26 +102,29 @@ object DownloadSaver {
             if (id == newId) continue
             resolver.delete(ContentUris.withAppendedId(collection, id), null, null)
         }
-        if (newId >= 0L) {
-            runCatching {
-                val currentName = resolver.query(
-                    uri,
-                    arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
-                    null,
-                    null,
-                    null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                }
-                if (currentName != null && currentName != filename) {
-                    val rename = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
-                    }
-                    resolver.update(uri, rename, null, null)
-                }
-            }
+        val currentName = queryDisplayName(resolver, uri)
+        if (currentName == filename) return filename
+        val rename = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
         }
+        val renamed = resolver.update(uri, rename, null, null)
+        if (renamed > 0) return filename
+        val realName = currentName ?: queryDisplayName(resolver, uri)
+        if (!realName.isNullOrBlank()) return realName
+        throw IllegalStateException("Could not confirm the Downloads file name")
     }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun queryDisplayName(resolver: android.content.ContentResolver, uri: android.net.Uri): String? =
+        resolver.query(
+            uri,
+            arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
 
     @Suppress("DEPRECATION")
     private fun saveViaLegacy(context: Context, filename: String, bytes: ByteArray): String {
@@ -131,7 +135,7 @@ object DownloadSaver {
                     SUBDIR
                 )
                 if (publicDir.mkdirs() || publicDir.isDirectory) {
-                    File(publicDir, filename).writeBytes(bytes)
+                    writeAtomically(publicDir, filename, bytes)
                     return "Downloads/$SUBDIR/$filename"
                 }
             } catch (_: IOException) {
@@ -146,11 +150,30 @@ object DownloadSaver {
         if (!appDir.mkdirs() && !appDir.isDirectory) {
             throw IOException("Could not create the Downloads folder")
         }
-        File(appDir, filename).writeBytes(bytes)
+        writeAtomically(appDir, filename, bytes)
         return if (external != null) {
             "Android/data/${context.packageName}/files/Download/$SUBDIR/$filename"
         } else {
             "App files/Download/$SUBDIR/$filename"
+        }
+    }
+
+    /**
+     * Write the full file to a temporary file beside the target, then move it
+     * over the target only after the write succeeded. A failed write leaves the
+     * previous good download in place.
+     */
+    private fun writeAtomically(dir: File, filename: String, bytes: ByteArray) {
+        val temp = File.createTempFile(".$filename.", ".tmp", dir)
+        try {
+            temp.writeBytes(bytes)
+            Files.move(temp.toPath(), File(dir, filename).toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } catch (e: IOException) {
+            temp.delete()
+            throw e
+        } catch (e: RuntimeException) {
+            temp.delete()
+            throw e
         }
     }
 }

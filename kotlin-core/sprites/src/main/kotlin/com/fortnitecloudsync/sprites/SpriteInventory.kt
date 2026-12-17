@@ -55,7 +55,8 @@ object SpriteInventoryParser {
             }
             // Every other Currency_ count is not a Sprite.
             if (key.startsWith("Currency_")) continue
-            val count = number(raw) ?: 0
+            // A non-numeric count is a failed read, not zero sprites.
+            val count = number(raw) ?: return null
             if (count > 0) keys.add(key)
         }
 
