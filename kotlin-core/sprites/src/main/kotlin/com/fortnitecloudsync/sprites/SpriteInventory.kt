@@ -39,7 +39,7 @@ object SpriteInventoryParser {
     fun parse(body: String): SpriteInventory? {
         val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
         val entries = Json.listOrNull(root["inventory"]) ?: return null
-        val modules = entries.mapNotNull { Json.mapOrNull(it) }
+        val modules = entries.map { Json.mapOrNull(it) ?: return null }
         val module = modules.firstOrNull { moduleId(it) == SpriteCall.SPRITE_MODULE_ID }
             ?: return SpriteInventory(emptyList(), null, null)
 

@@ -32,7 +32,18 @@ class ModeSearch(
             headers = jsonHeaders(),
             body = searchBody(query, page),
         )
-        val results = objectOf(send(request)).get("results").array()
+        val body = send(request)
+        val root = try {
+            JsonParser.parseString(body).obj()
+        } catch (e: Exception) {
+            null
+        } ?: throw DiscoveryFailure(DiscoveryHttpException.sentence(200))
+        val resultsElement = root.get("results")
+        if (resultsElement == null || !resultsElement.isJsonArray) {
+            // A missing or non-list results field is not "no matches".
+            throw DiscoveryFailure(DiscoveryHttpException.sentence(200))
+        }
+        val results = resultsElement.asJsonArray.toList()
 
         // Every row is one Epic sent. The app holds no mode of its own, so a search
         // that finds nothing says so instead of showing a built-in list.

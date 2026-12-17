@@ -87,12 +87,14 @@ class SeasonXpApi(
             val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
             val bundles = Json.listOrNull(root["questBundles"]) ?: return null
             val out = LinkedHashMap<String, Int>()
+            var parsedAny = false
             for (bundle in bundles) {
                 val bundleMap = Json.mapOrNull(bundle) ?: continue
                 for (entry in Json.listOrNull(bundleMap["quests"]).orEmpty()) {
                     val quest = Json.mapOrNull(Json.mapOrNull(entry)?.get("quest")) ?: continue
                     val id = Json.text(quest["id"]).orEmpty()
                     if (id.isBlank()) continue
+                    parsedAny = true
                     var xp = 0
                     for (reward in Json.listOrNull(quest["rewards"]).orEmpty()) {
                         val rewardMap = Json.mapOrNull(reward) ?: continue
@@ -104,6 +106,9 @@ class SeasonXpApi(
                     if (xp > 0) out[id.lowercase(Locale.US)] = xp
                 }
             }
+            // A non-empty bundle list with no readable quest is a failed answer,
+            // not an empty XP map cached as success.
+            if (bundles.isNotEmpty() && !parsedAny) return null
             return out
         }
 

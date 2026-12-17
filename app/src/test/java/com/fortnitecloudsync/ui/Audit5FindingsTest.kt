@@ -251,7 +251,8 @@ class Audit5FindingsTest {
         val chat = source("ui/MainViewModelChat.kt")
         assertTrue(chat.contains("if (state.chatBusy) return"))
         assertTrue(chat.contains("val gen = sessionGeneration"))
-        assertTrue(chat.contains("if (gen != sessionGeneration) return@launch"))
+        assertTrue(chat.contains("gen == sessionGeneration && partyShellInFront() && partyPauseEpoch() == pauseAtStart"))
+        assertTrue(chat.contains("if (!live()) return@launch"))
     }
 
     @Test
