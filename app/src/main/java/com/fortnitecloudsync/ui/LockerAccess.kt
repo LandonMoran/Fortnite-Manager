@@ -22,6 +22,9 @@ import java.util.concurrent.atomic.AtomicReference
  */
 internal class LockerAccess(private val say: (String) -> Unit) {
 
+    /** One token answer. [spoke] is true when [token] already said why there is none. */
+    data class TokenAnswer(val bearer: String?, val spoke: Boolean)
+
     private val transport = UrlConnectionTransport()
 
     /** The big reads use the same shared client and the same timeout policy. */
@@ -40,23 +43,25 @@ internal class LockerAccess(private val say: (String) -> Unit) {
         connect.clear()
     }
 
-    /** A fresh locker token for this call. Null means nothing can be sent. */
-    fun token(isCurrent: () -> Boolean = { true }): String? {
-        if (!isCurrent()) return null
+    /** A fresh locker token for this call, or a null token with why already said. */
+    fun token(isCurrent: () -> Boolean = { true }): TokenAnswer {
+        if (!isCurrent()) return TokenAnswer(null, false)
         val epic = Session.epicToken()
         if (epic.isNullOrBlank()) {
-            if (isCurrent()) {
+            val current = isCurrent()
+            if (current) {
                 say(Session.lastFailureSentence() ?: "Sign in to Epic, then try again.")
             }
-            return null
+            return TokenAnswer(null, current)
         }
         val account = Session.accountId()
         return try {
-            connect.validToken(epic, account, isCurrent)
+            TokenAnswer(connect.validToken(epic, account, isCurrent), false)
         } catch (e: LockerException) {
             // A read cancelled by sign-out or reset says nothing into the new state.
-            if (isCurrent()) say(e.speakable)
-            null
+            val current = isCurrent()
+            if (current) say(e.speakable)
+            TokenAnswer(null, current)
         }
     }
 

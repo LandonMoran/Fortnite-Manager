@@ -444,6 +444,9 @@ class CloudHttpClient(
         if (lengthText != null) {
             val length = lengthText.toLongOrNull()
                 ?: throw CloudConnectionError("Bad Content-Length: $lengthText", transient = false)
+            if (length < 0L) {
+                throw CloudConnectionError("Bad Content-Length: $lengthText", transient = false)
+            }
             if (length > limit.toLong()) throw CloudConnectionError(REPLY_TOO_LARGE, transient = false)
             return readExactly(input, length)
         }
@@ -486,6 +489,9 @@ class CloudHttpClient(
             val sizeText = sizeLine.substringBefore(';').trim()
             val size = sizeText.toLongOrNull(16)
                 ?: throw CloudConnectionError("Bad chunk size: $sizeLine", transient = false)
+            if (size < 0L) {
+                throw CloudConnectionError("Bad chunk size: $sizeLine", transient = false)
+            }
             if (size == 0L) {
                 while (true) {
                     val trailer = readLine(input) ?: break

@@ -312,13 +312,17 @@ fun ShellScreen(
     }
 
     state.pendingSwitch?.let { pending ->
+        val question = "Switch to ${pending.spoken}?"
         ConfirmDialog(
-            question = "Switch to ${pending.spoken}?",
+            question = question,
             body = "This changes the lobby now.",
             confirm = "Switch to ${pending.spoken}",
             dismiss = "Keep the current mode",
             onConfirm = actions.confirmSwitch,
-            onDismiss = actions.cancelSwitch
+            onDismiss = actions.cancelSwitch,
+            // The notice already said this question. The dialog must not say
+            // it a second time as a new live region.
+            titleLiveRegion = state.notice != question
         )
     }
 
@@ -451,7 +455,9 @@ internal fun ConfirmDialog(
     confirm: String,
     dismiss: String,
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** False when the same question was just spoken as the shell's notice. */
+    titleLiveRegion: Boolean = true
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -460,7 +466,7 @@ internal fun ConfirmDialog(
                 question,
                 modifier = Modifier.semantics {
                     contentDescription = question
-                    liveRegion = LiveRegionMode.Assertive
+                    if (titleLiveRegion) liveRegion = LiveRegionMode.Assertive
                 }
             )
         },
