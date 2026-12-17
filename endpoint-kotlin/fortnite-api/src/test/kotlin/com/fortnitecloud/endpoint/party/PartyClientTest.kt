@@ -221,6 +221,29 @@ class PartyClientTest {
     }
 
     @Test
+    fun `a malformed revision or member revision is rejected`() {
+        server.on(
+            "GET",
+            USER_PATH,
+            MockResponse(
+                200,
+                """{"current":[{"id":"party-1","revision":"bad","members":[]}]}""",
+            ),
+        )
+        assertThrows(MalformedResponseException::class.java) { client.currentParty("me") }
+
+        server.on(
+            "GET",
+            USER_PATH,
+            MockResponse(
+                200,
+                """{"current":[{"id":"party-1","revision":1,"members":[{"account_id":"me","revision":[]}]}]}""",
+            ),
+        )
+        assertThrows(MalformedResponseException::class.java) { client.currentParty("me") }
+    }
+
+    @Test
     fun `a real connection without a connected field is connected`() {
         server.on("GET", USER_PATH, MockResponse(200, partyJson(revision = 7, memberRevision = 4)))
 

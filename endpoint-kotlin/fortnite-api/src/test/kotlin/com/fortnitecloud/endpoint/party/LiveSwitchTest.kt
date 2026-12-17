@@ -318,6 +318,10 @@ class LiveSwitchTest {
         assertEquals(2, patches.size)
         assertEquals(5L, revisionOf(patches[1].body))
         assertEquals(seconds("2026-12-11T05:41:01Z"), timestampOf(patches[1].body))
+        val ids = patches.map { matchmakingIdOf(it.body) }
+        assertTrue(ids.all { it.matches(Regex("[0-9A-F]{32}")) })
+        assertEquals(2, ids.toSet().size, "a retry write must carry a fresh matchmaking id")
+        assertEquals(ids.last(), result.matchmakingId)
         assertEquals(1, server.requests.filter { it.method == "DELETE" }.size)
     }
 
@@ -541,6 +545,13 @@ class LiveSwitchTest {
         val value = update[MatchmakingMeta.MEMBER_KEY].asString
         val info = JsonParser.parseString(value).asJsonObject["MatchmakingInfo"].asJsonObject
         return info["islandSelection"].asJsonObject["timestamp"].asLong
+    }
+
+    private fun matchmakingIdOf(body: String): String {
+        val update = JsonParser.parseString(body).asJsonObject["update"].asJsonObject
+        val value = update[MatchmakingMeta.MEMBER_KEY].asString
+        val info = JsonParser.parseString(value).asJsonObject["MatchmakingInfo"].asJsonObject
+        return info["islandSelection"].asJsonObject["matchmakingId"].asString
     }
 
     private fun seconds(text: String): Long = Instant.parse(text).epochSecond
