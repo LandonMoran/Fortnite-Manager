@@ -79,36 +79,37 @@ internal class DeviceKeySession(
         accountId: String,
         expectedRefresh: String? = null,
         replaceKey: Boolean = false
-    ) {
-        val store = keys ?: return
+    ): Boolean {
+        val store = keys ?: return false
         // Check the sign-in under the token lock before touching the stored key,
         // so a late worker from an old sign-in cannot clear the new sign-in's key.
         synchronized(tokenStoreLock) {
             if (!signInMatches(accountId, expectedRefresh)) {
                 log("Device key: the sign-in changed, so key creation stopped.")
-                return
+                return false
             }
             val existing = store.read()
-            if (existing != null && existing.accountId == accountId && !replaceKey) return
+            if (existing != null && existing.accountId == accountId && !replaceKey) return true
             if (existing != null) store.clear()
         }
         // One retry only. A failure is said in one plain sentence after the second
         // try, so a sign-in never ends because the key could not be made. A sign-in
         // that changed is not a failure: stop at once and say nothing.
         val first = createOnce(store, accountId, accessToken, expectedRefresh)
-        if (first == CreateOutcome.SAVED) return
+        if (first == CreateOutcome.SAVED) return true
         if (first == CreateOutcome.CHANGED || !signInMatches(accountId, expectedRefresh)) {
             log("Device key: the sign-in changed, so key creation stopped.")
-            return
+            return false
         }
         val second = createOnce(store, accountId, accessToken, expectedRefresh)
-        if (second == CreateOutcome.SAVED) return
+        if (second == CreateOutcome.SAVED) return true
         if (second == CreateOutcome.CHANGED || !signInMatches(accountId, expectedRefresh)) {
             log("Device key: the sign-in changed, so key creation stopped.")
-            return
+            return false
         }
         setLine(SessionKeeper.DEVICE_KEY_FAILED)
         log("Device key: " + SessionKeeper.DEVICE_KEY_FAILED)
+        return false
     }
 
     /** True only while the same saved sign-in that asked for the key is still current. */

@@ -72,6 +72,45 @@ class ConnectTokenAccountTest {
     }
 
     @Test
+    fun two_concurrent_mints_both_return_a_token_and_only_the_newest_is_stored() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var calls = 0
+        val transport = object : PartyTransport {
+            override fun send(request: PartyRequest): PartyResponse {
+                calls += 1
+                val number = calls
+                if (number == 1) {
+                    started.countDown()
+                    release.await(2, TimeUnit.SECONDS)
+                }
+                return PartyResponse(200, answer("connect-$number"))
+            }
+        }
+        val token = ConnectToken(transport, "client", "secret")
+        var firstResult: String? = null
+        var firstFailure: Throwable? = null
+        val worker = Thread {
+            try {
+                firstResult = token.validToken(TEST_EG1, "account-a")
+            } catch (t: Throwable) {
+                firstFailure = t
+            }
+        }
+        worker.start()
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+        val second = token.validToken(TEST_EG1, "account-a")
+        release.countDown()
+        worker.join(2000)
+        assertEquals("connect-2", second)
+        assertNull("the older concurrent mint must not throw", firstFailure)
+        assertEquals("the older mint still returns its own token", "connect-1", firstResult)
+        assertEquals("only the newest mint is stored", "connect-2", token.accessToken)
+        assertEquals("the stored newest token is reused", "connect-2", token.validToken(TEST_EG1, "account-a"))
+        assertEquals(2, calls)
+    }
+
+    @Test
     fun a_cancelled_request_never_starts_or_stores() {
         var calls = 0
         val transport = object : PartyTransport {

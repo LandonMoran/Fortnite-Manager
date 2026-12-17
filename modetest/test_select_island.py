@@ -281,6 +281,15 @@ def test_expired_session_names_the_login_command(tmp_path):
     assert "python3 -m modelaunch.main login --code CODE" in str(found.value)
 
 
+def test_missing_session_stops_cleanly_with_a_message(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("MODE_LAUNCH_SESSION", str(tmp_path / "missing.json"))
+    code = tool.main(["--link", "playlist_defaultsquad"], now_fn=lambda: NOW, sleep_fn=lambda _: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert out.startswith("stopped: ")
+    assert "login --code CODE" in out
+
+
 def test_good_session_loads(tmp_path):
     path = tmp_path / "session.json"
     path.write_text(json.dumps({"access_token": "x", "account_id": ACCOUNT,

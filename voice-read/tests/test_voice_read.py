@@ -371,6 +371,40 @@ class SpeechTests(unittest.TestCase):
                          "Your party has 2 of 16 members and is invite only; "
                          "the ready state is not shown yet.")
 
+    def test_party_sentence_with_ready_and_unknown_does_not_say_the_rest_are_not(self) -> None:
+        data = self.party()
+        data["members"].append({"account_id": "unknown-1", "name": "Alex", "ready": None})
+        data["size"] = 3
+        sentence = speak.party(data)
+        self.assertEqual(
+            sentence,
+            "Your party has 3 of 16 members and is invite only; Sam is ready, "
+            "and not all ready states are shown yet.",
+        )
+        self.assertNotIn("the rest are not", sentence)
+        self.assertLess(speak.words(sentence), speak.MAX_WORDS, sentence)
+
+    def test_party_sentence_with_ready_and_waiting_says_the_rest_are_not(self) -> None:
+        data = self.party()
+        data["members"].append({"account_id": "waiting-1", "name": "Alex", "ready": False})
+        data["size"] = 3
+        self.assertEqual(
+            speak.party(data),
+            "Your party has 3 of 16 members and is invite only; Sam is ready, the rest are not.",
+        )
+
+    def test_party_sentence_with_waiting_and_unknown_says_nobody_is_shown_ready(self) -> None:
+        data = self.party()
+        for member in data["members"]:
+            if member["account_id"] != mock_epic.ACCOUNT_ID:
+                member["ready"] = False
+        data["members"].append({"account_id": "unknown-1", "name": "Alex", "ready": None})
+        data["size"] = 3
+        self.assertEqual(
+            speak.party(data),
+            "Your party has 3 of 16 members and is invite only; nobody is shown as ready yet.",
+        )
+
     def test_party_sentence_when_not_in_a_party(self) -> None:
         data = parse.party(fixture("party_empty.json"), me=mock_epic.ACCOUNT_ID)
         self.assertEqual(speak.party(data), "You are not in a party right now.")

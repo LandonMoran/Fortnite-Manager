@@ -73,7 +73,8 @@ class ModeChange(
         // squad on whatever it had. Solo has no Fill step, so a Solo change with
         // an unknown Fill still sends and skips the Fill write.
         val solo = request.teamKey.trim().equals(TeamSize.SOLO.key, ignoreCase = true)
-        val fill = request.fill
+        // A solo target has no fill step: any fill on the request is ignored.
+        val fill = if (solo) null else request.fill
         if (fill == null && !solo) return ChangeOutcome(
             false,
             listOf(FILL_REQUIRED),

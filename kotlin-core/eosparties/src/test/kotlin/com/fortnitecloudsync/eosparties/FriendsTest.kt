@@ -112,7 +112,42 @@ class FriendsTest {
             fail("expected a PartyException")
         } catch (e: PartyException) {
             assertEquals(403, e.status)
-            assertEquals(Friends.READ_FAILED, e.speakable)
+            assertEquals("Epic refused your friend requests. A new sign-in will not help.", e.speakable)
+            assertTrue(e.speakable.contains("friend requests"))
+            assertTrue("a requests failure must not promise a retry", !e.speakable.contains("try again\"") && !e.speakable.contains("will try"))
+        }
+    }
+
+    @Test
+    fun refusedRequestsReadsNameTheirOwnStatus() {
+        val cases = listOf(
+            401 to "Epic refused your friend requests. Sign in again.",
+            429 to "Epic is busy. Try again in a moment.",
+            500 to "Epic had a problem reading your friend requests. Try again in a moment."
+        )
+        for ((status, expected) in cases) {
+            val transport = RecordingTransport(PartyResponse(status, "{}"))
+            try {
+                friends(transport).requests()
+                fail("expected a PartyException for $status")
+            } catch (e: PartyException) {
+                assertEquals(status, e.status)
+                assertEquals(expected, e.speakable)
+            }
+        }
+    }
+
+    @Test
+    fun anUnreadableRequestsAnswerUsesItsOwnSentence() {
+        val transport = RecordingTransport(PartyResponse(200, "{}"))
+        val reader = friends(transport)
+        try {
+            reader.requests()
+            fail("expected a PartyException")
+        } catch (e: PartyException) {
+            assertEquals(200, e.status)
+            assertEquals(Friends.REQUESTS_UNREADABLE, e.speakable)
+            assertTrue(reader.lastReadFailed)
         }
     }
 

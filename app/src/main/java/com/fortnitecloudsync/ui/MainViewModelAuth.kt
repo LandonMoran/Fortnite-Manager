@@ -408,7 +408,9 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
             statusLine = PartyStatusLine.noParty(usual, settings.wording),
             appSettings = settings,
             signInLine = SignInWords.NOT_SIGNED_IN,
-            signingOut = true
+            signingOut = true,
+            // Sign-out is the settled signed-out state for the session gate.
+            sessionProof = SignInProof.NO_SIGN_IN
         )
         // Guard the backend session-clear. Every other call into the backend is wrapped
         // in error handling; logout was the lone exception, so any throwable from

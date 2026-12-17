@@ -168,7 +168,7 @@ class QuestTextApi(
         loadSaved()
         if (listLoaded) return true
         if (listFailed) {
-            if (clock() - listFailedAt < listRetryMs) return false
+            if (clock() - listFailedAt < listRetryMs || isRateLimited()) return false
             // The wait is over. Clear the memo and make one new try, and let
             // the fallback try the quests it failed before as well.
             listFailed = false
@@ -202,6 +202,12 @@ class QuestTextApi(
                     (codePart.ifBlank { "" }) +
                     (if (retryAfter.isNullOrBlank()) "" else " Retry-After $retryAfter")
             )
+            if (response.status == 429) {
+                // The whole-list route has the same server wait as a single quest.
+                // The fallback and the list retry both honor it.
+                val wait = retryAfterMs(retryAfter)
+                rateLimitedUntil = maxOf(rateLimitedUntil, clock() + wait)
+            }
             markListFailed()
             return false
         }

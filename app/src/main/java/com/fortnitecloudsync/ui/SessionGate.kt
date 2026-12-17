@@ -65,16 +65,27 @@ class SessionCheckState(val check: SessionCheck, val retry: () -> Unit) {
     val working: Boolean get() = check.working
 }
 
+/**
+ * The check state while no sign-in is active.
+ *
+ * Only a real NO_SIGN_IN (or a REJECTED sign-in that was cleared) is settled
+ * signed out. Null means the launch proof is still running, and UNREACHABLE
+ * means the sign-in is kept but unproved, so neither may stop the party link.
+ */
+internal fun signedOutSessionCheck(initialProof: SignInProof?): SessionCheck = when (initialProof) {
+    SignInProof.NO_SIGN_IN, SignInProof.REJECTED -> SessionCheck(SignInProof.NO_SIGN_IN)
+    SignInProof.UNREACHABLE -> SessionCheck(SignInProof.UNREACHABLE)
+    else -> SessionCheck()
+}
+
 /** Run the check once each time a sign-in is restored, and hold its answer. */
 @Composable
 fun rememberSessionCheck(active: Boolean, initialProof: SignInProof? = null): SessionCheckState {
     var check by remember { mutableStateOf(SessionCheck(initialProof)) }
     var attempt by remember { mutableStateOf(0) }
-    LaunchedEffect(active, attempt) {
+    LaunchedEffect(active, attempt, initialProof) {
         if (!active) {
-            // No sign-in is active, so the session is settled as signed out and
-            // the signed-out link stop branch can run.
-            check = SessionCheck(SignInProof.NO_SIGN_IN)
+            check = signedOutSessionCheck(initialProof)
             return@LaunchedEffect
         }
         // The startup check already proved the sign-in: use that proof, do not

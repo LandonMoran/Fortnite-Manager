@@ -163,7 +163,8 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                             signInLine = SignInWords.NOT_CHECKED,
                             signInError = SignInWords.NOT_ANSWERED_YET,
                             savedSignInRetry = saved,
-                            savedSignInChecking = false
+                            savedSignInChecking = false,
+                            sessionProof = if (saved) SignInProof.UNREACHABLE else SignInProof.NO_SIGN_IN
                         )
                     }
                     return@launch
@@ -210,7 +211,8 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                         isLoading = false,
                         signInLine = signInLine,
                         savedSignInRetry = canRetry,
-                        savedSignInChecking = false
+                        savedSignInChecking = false,
+                        sessionProof = proof
                     )
                     // No saved sign-in says nothing: nothing ended. Only a saved
                     // sign-in that failed gets a sentence, and it says what to do.

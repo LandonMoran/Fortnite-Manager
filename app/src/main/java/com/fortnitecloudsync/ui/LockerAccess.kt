@@ -42,16 +42,20 @@ internal class LockerAccess(private val say: (String) -> Unit) {
 
     /** A fresh locker token for this call. Null means nothing can be sent. */
     fun token(isCurrent: () -> Boolean = { true }): String? {
+        if (!isCurrent()) return null
         val epic = Session.epicToken()
         if (epic.isNullOrBlank()) {
-            say(Session.lastFailureSentence() ?: "Sign in to Epic, then try again.")
+            if (isCurrent()) {
+                say(Session.lastFailureSentence() ?: "Sign in to Epic, then try again.")
+            }
             return null
         }
         val account = Session.accountId()
         return try {
             connect.validToken(epic, account, isCurrent)
         } catch (e: LockerException) {
-            say(e.speakable)
+            // A read cancelled by sign-out or reset says nothing into the new state.
+            if (isCurrent()) say(e.speakable)
             null
         }
     }

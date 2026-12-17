@@ -134,16 +134,21 @@ class ConnectToken(
             )
         val seconds = field(response.body, "expires_in")?.toLongOrNull()
         val stored = synchronized(lock) {
-            if (generation == startGeneration && mintSeq == ticket && isCurrent()) {
-                accessToken = token
-                // Epic's own number is the life. When it is absent, the proved life of an
-                // EOS token is used: 3,599 seconds, never two hours.
-                expiresAtMs = nowMs() + (seconds?.times(1000L) ?: EOS_TOKEN_MS)
-                features = featuresIn(response.body)
-                this.owner = owner
-                true
-            } else {
+            if (generation != startGeneration || !isCurrent()) {
                 false
+            } else {
+                // Only the newest mint updates the cached token. An older mint that
+                // overlapped it still returns its own valid token, so a second caller
+                // opening the Locker never turns into a false "not signed in" error.
+                if (mintSeq == ticket) {
+                    accessToken = token
+                    // Epic's own number is the life. When it is absent, the proved life of an
+                    // EOS token is used: 3,599 seconds, never two hours.
+                    expiresAtMs = nowMs() + (seconds?.times(1000L) ?: EOS_TOKEN_MS)
+                    features = featuresIn(response.body)
+                    this.owner = owner
+                }
+                true
             }
         }
         if (!stored) {

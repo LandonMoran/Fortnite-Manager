@@ -133,6 +133,13 @@ class SessionKeeper(
     @Volatile
     private var keyClearPending = false
 
+    init {
+        // The pending clear survives a restart in the saved token record.
+        keyClearPending = runCatching {
+            store.read()?.deviceKeyClearPending == true
+        }.getOrDefault(false)
+    }
+
     /** The Epic renewal failed, and when. It never asks for a new sign-in. */
     private var failedAtMs = 0L
 
@@ -200,7 +207,8 @@ class SessionKeeper(
                         androidAccessToken = null,
                         androidRefreshToken = null,
                         androidExpiresAtMs = 0L,
-                        androidRefreshExpiresAtMs = 0L
+                        androidRefreshExpiresAtMs = 0L,
+                        deviceKeyClearPending = keyClearPending
                     )
                 )
                 val stored = store.read()
@@ -219,12 +227,28 @@ class SessionKeeper(
         partyFailure = null
         lastFailure = null
         // A key whose clear could not be confirmed is replaced on this sign-in.
-        if (keyClearPending && device.clear()) keyClearPending = false
+        if (keyClearPending && device.clear()) setKeyClearPending(false)
         // Key creation is slow network work, so it never holds the sign-in exchange.
         if (!device.hasKey(accountId) || keyClearPending) {
             createDeviceKeyInBackground(accessToken, accountId, replaceKey = keyClearPending)
         }
         return true
+    }
+
+    /** Remember a pending device-key clear in memory and in the saved record. */
+    private fun setKeyClearPending(pending: Boolean) {
+        keyClearPending = pending
+        synchronized(tokenStoreLock) {
+            runCatching {
+                val saved = store.read() ?: SavedTokens()
+                if (saved.deviceKeyClearPending != pending) {
+                    store.write(saved.copy(deviceKeyClearPending = pending))
+                }
+            }.onFailure { e ->
+                log("Device key: the pending clear flag could not be saved: " +
+                    (e.message ?: e::class.java.simpleName))
+            }
+        }
     }
 
     /**
@@ -244,7 +268,7 @@ class SessionKeeper(
                 if (saved.accountId != accountId) return@synchronized
                 if (device.hasKey(accountId) && !replaceKey) return@synchronized
                 val expectedRefresh = saved.epicRefreshToken
-                device.ensure(accessToken, accountId, expectedRefresh, replaceKey)
+                val ensured = device.ensure(accessToken, accountId, expectedRefresh, replaceKey)
                 // The sign-in may have ended while the key was being made. A key
                 // left for an account with no live sign-in is removed again.
                 val live = synchronized(tokenStoreLock) { store.read() }
@@ -252,8 +276,8 @@ class SessionKeeper(
                     !live.epicRefreshToken.isNullOrBlank()
                 if (!sameAccount) {
                     device.clearFor(accountId)
-                } else if (device.hasKey(accountId)) {
-                    keyClearPending = false
+                } else if (ensured && device.hasKey(accountId)) {
+                    setKeyClearPending(false)
                 }
             }
         }, "device-key-create")
@@ -266,7 +290,8 @@ class SessionKeeper(
      * clears both, and the next launch shows the sign-in screen.
      */
     fun forgetDevice(): String {
-        val cleared = signOut()
+        val result = synchronized(tokenStoreLock) { signOutLocked() }
+        val cleared = result.tokensCleared && result.keyCleared
         if (!cleared) {
             throw java.io.IOException("the saved sign-in could not be cleared")
         }
@@ -293,9 +318,10 @@ class SessionKeeper(
         val done = CountDownLatch(1)
         val answer = AtomicReference<SignInProof?>(null)
         val abandoned = AtomicBoolean(false)
+        val clearedByWorker = AtomicBoolean(false)
         val worker = Thread({
             try {
-                answer.set(proveOnThisThread(abandoned))
+                answer.set(proveOnThisThread(abandoned, clearedByWorker))
             } catch (e: Throwable) {
                 // A check that fails proves nothing, and must never close the app.
             } finally {
@@ -314,8 +340,13 @@ class SessionKeeper(
         if (!finished) {
             // A late answer is thrown away, and nothing it says may clear the sign-in.
             // The flag is set under the token lock, so a clear that is already
-            // checking the saved sign-in cannot start after this point.
+            // checking the saved sign-in cannot start after this point. If the worker
+            // already cleared it while holding the lock, the true answer is REJECTED.
             synchronized(tokenStoreLock) { abandoned.set(true) }
+            if (clearedByWorker.get()) {
+                log("Launch check: Epic refused the saved sign-in before the limit.")
+                return SignInProof.REJECTED
+            }
             log("Launch check: Epic did not answer in ${proveLimitMs / 1000} seconds.")
             return SignInProof.UNREACHABLE
         }
@@ -332,7 +363,9 @@ class SessionKeeper(
     private fun clearSavedIfCurrent(
         account: String?,
         refresh: String?,
-        abandoned: AtomicBoolean
+        abandoned: AtomicBoolean,
+        clearedByWorker: AtomicBoolean,
+        reason: String? = null
     ): ClearOutcome {
         if (account.isNullOrBlank() || refresh.isNullOrBlank()) return ClearOutcome.CHANGED
         return synchronized(tokenStoreLock) {
@@ -358,6 +391,10 @@ class SessionKeeper(
             }
             if (!cleared) return@synchronized ClearOutcome.FAILED
             finishSignOut()
+            // Set under the same lock as the clear, so a timed-out prove sees
+            // the true REJECTED answer and the sentence that goes with it.
+            if (reason != null) endedSentence = reason
+            clearedByWorker.set(true)
             ClearOutcome.CLEARED
         }
     }
@@ -370,7 +407,10 @@ class SessionKeeper(
     }
 
     /** The check itself. [abandoned] is set when [prove] gave up, so no clear happens late. */
-    private fun proveOnThisThread(abandoned: AtomicBoolean): SignInProof {
+    private fun proveOnThisThread(
+        abandoned: AtomicBoolean,
+        clearedByWorker: AtomicBoolean
+    ): SignInProof {
         endedSentence = null
         val start = synchronized(tokenStoreLock) { store.read() }
         if (start == null || start.epicRefreshToken.isNullOrBlank() || start.accountId.isNullOrBlank()) {
@@ -383,12 +423,16 @@ class SessionKeeper(
                 if (abandoned.get()) return SignInProof.UNREACHABLE
                 // The check and the clear happen under one lock, so a new sign-in
                 // or a sign-out during the check is never cleared here.
-                when (clearSavedIfCurrent(start.accountId, start.epicRefreshToken, abandoned)) {
-                    ClearOutcome.CLEARED -> {
-                        // Kept before the clear, so the sign-in screen can say why.
-                        endedSentence = reason
-                        SignInProof.REJECTED
-                    }
+                when (
+                    clearSavedIfCurrent(
+                        start.accountId,
+                        start.epicRefreshToken,
+                        abandoned,
+                        clearedByWorker,
+                        reason
+                    )
+                ) {
+                    ClearOutcome.CLEARED -> SignInProof.REJECTED
                     ClearOutcome.CHANGED, ClearOutcome.ABANDONED, ClearOutcome.FAILED ->
                         SignInProof.UNREACHABLE
                 }
@@ -454,10 +498,17 @@ class SessionKeeper(
                         // Keep the specific reason before the clear, so the sign-in
                         // screen says whether the key was refused or the sign-in expired.
                         val reason = if (device.refused) SIGN_IN_DEVICE_DEAD else SIGN_IN_AGAIN
-                        when (clearSavedIfCurrent(checked.accountId, checkedRefresh, abandoned)) {
+                        when (
+                            clearSavedIfCurrent(
+                                checked.accountId,
+                                checkedRefresh,
+                                abandoned,
+                                clearedByWorker,
+                                reason
+                            )
+                        ) {
                             ClearOutcome.CLEARED -> {
                                 log("Launch check: Epic refused the saved key. The sign-in is cleared.")
-                                endedSentence = reason
                                 SignInProof.REJECTED
                             }
                             ClearOutcome.CHANGED -> {
@@ -739,7 +790,11 @@ class SessionKeeper(
      * Returns true only when the token store confirmed the clear, so the UI never
      * says "Signed out" while the old tokens are still on disk.
      */
-    fun signOut(): Boolean = synchronized(tokenStoreLock) {
+    fun signOut(): Boolean = synchronized(tokenStoreLock) { signOutLocked().tokensCleared }
+
+    private data class SignOutResult(val tokensCleared: Boolean, val keyCleared: Boolean)
+
+    private fun signOutLocked(): SignOutResult {
         // Clear the persisted tokens first, without waiting on a network mint or
         // renewal. A sign-out must be on disk before the UI says it finished, even
         // when a renewal is stuck on the network. A late renewal cannot write the
@@ -758,7 +813,7 @@ class SessionKeeper(
             false
         }
         val keyCleared = finishSignOut()
-        cleared && keyCleared
+        return SignOutResult(cleared, keyCleared)
     }
 
     /**
@@ -768,10 +823,10 @@ class SessionKeeper(
     private fun finishSignOut(): Boolean {
         val keyCleared = device.clear()
         if (!keyCleared) {
-            keyClearPending = true
+            setKeyClearPending(true)
             log("Sign-out could not clear the saved device key.")
         } else {
-            keyClearPending = false
+            setKeyClearPending(false)
         }
         device.reset()
         party.forget()
