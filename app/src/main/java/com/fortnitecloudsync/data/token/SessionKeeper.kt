@@ -763,7 +763,7 @@ class SessionKeeper(
 
     /**
      * A fresh Epic `eg1` token now, for a service that refused the saved one.
-     * The device key it renews first, so no browser and no code are needed.
+     * The device key renews it first, so no browser and no code are needed.
      */
     fun freshEpicToken(): String? = synchronized(partyMintLock) {
         runCatching {
