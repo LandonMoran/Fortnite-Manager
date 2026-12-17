@@ -103,6 +103,11 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
 
     fun onForeground() {
         inFront = true
+        // A requests load dropped by pause runs again now that the app is in front.
+        if (requestsLoadPending && !_state.value.busy) {
+            requestsLoadPending = false
+            startRequestsLoad()
+        }
     }
 
     fun onBackground() {
@@ -248,9 +253,9 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 return@launch
             }
             busyOperation = null
-            _state.value = _state.value.copy(busy = false, requestsRead = true)
+            _state.value = _state.value.copy(busy = false)
             result.onSuccess { requests ->
-                _state.value = _state.value.copy(requests = requests)
+                _state.value = _state.value.copy(requests = requests, requestsRead = true)
                 speak(
                     when (requests.size) {
                         0 -> "Friend requests. None."
@@ -401,6 +406,8 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         if (busyOperation == null && _state.value.busy) {
             _state.value = _state.value.copy(busy = false)
         }
+        // A load dropped by pause was never read: run it again on resume.
+        if (operation == BusyOperation.REQUESTS) requestsLoadPending = true
     }
 
     private fun accountId(): String =
@@ -715,10 +722,15 @@ private fun FriendRequestsDialog(
                     )
                 } else if (state.requests.isEmpty()) {
                     // An empty answer is said once, by the notice below. Only a
-                    // window that was never read says this line itself.
+                    // finished read can say there are none; a window whose load did
+                    // not finish says it is not read yet.
                     if (state.notice.isBlank()) {
                         Text(
-                            "Friend requests. None.",
+                            if (state.requestsRead) {
+                                "Friend requests. None."
+                            } else {
+                                "The friend requests are not read yet. Close this window and open it again."
+                            },
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
