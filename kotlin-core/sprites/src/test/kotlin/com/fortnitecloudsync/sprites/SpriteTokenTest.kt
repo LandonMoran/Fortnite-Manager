@@ -119,16 +119,36 @@ class SpriteTokenTest {
             }
         }
         val token = SpriteToken(transport = transport, newNonce = { nonce })
-        var first: String? = null
-        val worker = Thread { first = token.mint("eg1~a", "account-a") }
+        var failure: SpriteException? = null
+        val worker = Thread {
+            try {
+                token.mint("eg1~a", "account-a")
+            } catch (e: SpriteException) {
+                failure = e
+            }
+        }
         worker.start()
         assertTrue(started.await(2, TimeUnit.SECONDS))
         token.clear()
         release.countDown()
         worker.join(2000)
-        assertEquals("eos-1", first)
+        assertEquals("a mint invalidated by clear must not return a token", SpritesText.NOT_SIGNED_IN, failure?.spoken)
         assertNull("a token minted before clear survived", token.accessToken)
         assertEquals("eos-2", token.valid("eg1~b", "account-b"))
+    }
+
+    @Test
+    fun a_mint_whose_read_was_cancelled_throws_and_stores_nothing() {
+        val transport = answers(anyUrl(PartyResponse(200, TOKEN_ANSWER)))
+        val token = SpriteToken(transport = transport, newNonce = { nonce })
+        try {
+            token.mint("eg1~a", "account-a") { false }
+            fail("expected a SpriteException")
+        } catch (e: SpriteException) {
+            assertEquals(SpritesText.NOT_SIGNED_IN, e.spoken)
+        }
+        assertNull(token.accessToken)
+        assertTrue("no request is sent after cancellation", transport.requests.isEmpty())
     }
 
     @Test

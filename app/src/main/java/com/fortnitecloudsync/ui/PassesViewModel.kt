@@ -239,6 +239,7 @@ class PassesViewModel(
                     progress = null
                     entries = emptyList()
                     _state.value = failedReadState(_state.value)
+                    if (watchOpen) startQuestWatch()
                     val failure = if (account == null || bearer == null) {
                         Session.lastFailureSentence()
                             ?: "Not signed in. Sign in to read your passes."
@@ -259,6 +260,7 @@ class PassesViewModel(
                     progress = null
                     entries = emptyList()
                     _state.value = failedReadState(_state.value)
+                    if (watchOpen) startQuestWatch()
                     speak("The passes read failed. " + SignInWords.profileFailure(
                         refused = answer.refused,
                         unreadable = answer.unreadable,
@@ -307,6 +309,7 @@ class PassesViewModel(
                     return@launch
                 }
                 _state.value = _state.value.copy(loaded = true, busy = false, questsBusy = false)
+                if (watchOpen) startQuestWatch()
                 speak(PASSES_FAILED)
             }
         }

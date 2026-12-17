@@ -47,6 +47,7 @@ class MockParty:
 
     def __init__(self, scenario: str = "success") -> None:
         self.scenario = scenario
+        self.party_id = PARTY_ID
         self.link = OWN_LINK
         self.when = parse(CLIENT_TIME)
         self.removed = False
@@ -114,7 +115,7 @@ class MockParty:
         if self.scenario == "two_member" and not self.removed:
             members.append({"account_id": FRIEND_ID, "revision": 1, "meta": {}})
         return {
-            "id": PARTY_ID,
+            "id": self.party_id,
             "revision": self.party_revision,
             "config": {"revision": 5, "join_info": {"connection": self._connection()}},
             "members": members,
@@ -129,7 +130,10 @@ class MockParty:
             return 200, {"current": [], "pending": []}
         if self.removed:
             self.gets_since_removal += 1
-            if self.gets_since_removal == 1 and self.scenario.startswith("rewrite"):
+            if self.gets_since_removal == 1 and (
+                self.scenario.startswith("rewrite")
+                or self.scenario == "new_party_rewrite"
+            ):
                 # The client rejoined with its own link and its own timestamp.
                 self.link = OWN_LINK
                 self.when = parse(CLIENT_TIME)
@@ -193,6 +197,8 @@ class MockParty:
         if self.scenario == "no_timestamp":
             self.when = None
             self.link = OWN_LINK
+        if self.scenario in ("new_party_id", "new_party_rewrite"):
+            self.party_id = "party-2"
         return 204, None
 
     def handle(self, method: str, path: str, body, auth: str):

@@ -162,7 +162,7 @@ internal class LockerArchived(
                 }
                 // access.token() already said the real token failure, so do not add a
                 // false "not signed in" line on top of it.
-                val bearer = withContext(Dispatchers.IO) { access.token() }
+                val bearer = withContext(Dispatchers.IO) { access.token { gen == generation() } }
                 if (gen != generation()) return@launchTracked
                 if (bearer == null) return@launchTracked
                 try {
@@ -171,7 +171,9 @@ internal class LockerArchived(
                             AthenaProfile(access.connection, { bearer }, account).unarchive(usable)
                         } catch (e: LockerException) {
                             if (e.status != 401) throw e
-                            val renewed = access.renew(Session.freshEpicToken()) ?: throw e
+                            val renewed = access.renew(Session.freshEpicToken(), account) {
+                                gen == generation()
+                            } ?: throw e
                             AthenaProfile(access.connection, { renewed }, account).unarchive(usable)
                         }
                     }

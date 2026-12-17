@@ -104,6 +104,9 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
 
     private var partyWatchJob: Job? = null
 
+    /** True only while the app is in front. A watch never restarts behind another app. */
+    private var shellInFront = false
+
     /** One party read at a time, so a double tap cannot let an older failure wipe a newer answer. */
     private var partyReadInFlight = false
     private var partyReadGeneration = -1L
@@ -126,6 +129,11 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     /** Run one queued refresh after the current read finishes, unless the session changed. */
     private fun drainPendingPartyRefresh(gen: Long) {
         if (gen != sessionGeneration) {
+            pendingRefresh = false
+            pendingRefreshAnnounce = false
+            return
+        }
+        if (!shellInFront) {
             pendingRefresh = false
             pendingRefreshAnnounce = false
             return
@@ -341,12 +349,13 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      * nothing.
      */
     fun startPartyWatch() {
+        if (!shellInFront) return
         if (partyWatchJob?.isActive == true) return
         partyWatchJob = viewModelScope.launch {
             while (isActive) {
                 delay(PARTY_WATCH_MS)
                 val lane = _state.value
-                if (lane.shell.tab != ShellTab.PARTY) break
+                if (lane.shell.tab != ShellTab.PARTY || !shellInFront) break
                 if (lane.isLoading || lane.partyBusy) continue
                 watchPartyOnce()
             }
@@ -364,6 +373,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      * and a party failure from before is forgotten so the next try can mint again.
      */
     fun shellResumed() {
+        shellInFront = true
         Session.retryParty()
         if (_state.value.shell.tab == ShellTab.PARTY) {
             startPartyWatch()
@@ -375,6 +385,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
 
     /** The app went behind another app: no party read runs while he cannot see it. */
     fun shellPaused() {
+        shellInFront = false
         stopPartyWatch()
     }
 

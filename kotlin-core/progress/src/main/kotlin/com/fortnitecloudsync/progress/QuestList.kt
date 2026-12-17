@@ -515,8 +515,12 @@ object QuestSentence {
         countUnknown: Boolean = false
     ): String {
         val parts = ArrayList<String>(6)
-        parts.add(description?.takeIf { it.isNotBlank() } ?: NO_TEXT)
-        stage?.takeIf { it.isNotBlank() }?.let { parts.add(it.trimEnd('.')) }
+        val head = (description?.takeIf { it.isNotBlank() } ?: NO_TEXT)
+            .trim()
+            .trimEnd('.')
+            .ifBlank { NO_TEXT }
+        parts.add(head)
+        stage?.takeIf { it.isNotBlank() }?.let { parts.add(it.trim().trimEnd('.')) }
         // The count as a progress bar reads it. A done quest keeps its 5 of 5.
         if (target != null) parts.add(target.line())
         if (target == null && countUnknown) parts.add(COUNT_NOT_KNOWN)
@@ -530,8 +534,13 @@ object QuestSentence {
         of(entry.description, entry.target(), entry.xp, entry.claimed, entry.text?.stageLine(), entry.countUnknown)
 
     /** `Damage opponents beyond 50 meters is complete.` Said once, on a live read. */
-    fun completion(description: String?): String =
-        (description?.takeIf { it.isNotBlank() } ?: "A quest") + " is complete."
+    fun completion(description: String?): String {
+        val head = (description?.takeIf { it.isNotBlank() } ?: "A quest")
+            .trim()
+            .trimEnd('.')
+            .ifBlank { "A quest" }
+        return "$head is complete."
+    }
 
     /**
      * Epic's `name` is often a template name, such as `Quest_S44_BP_BR_C1_04`,

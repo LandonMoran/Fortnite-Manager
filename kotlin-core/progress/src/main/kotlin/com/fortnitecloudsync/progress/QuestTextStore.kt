@@ -83,7 +83,9 @@ class FileQuestTextStore(private val file: File) : QuestTextStore {
                 for ((id, objective) in text.objectives) {
                     objectives[id] = linkedMapOf<String, Any?>(
                         "d" to objective.description,
-                        "c" to objective.count
+                        "c" to objective.count,
+                        "st" to objective.stage,
+                        "ms" to objective.maxStage
                     )
                 }
                 quests[key] = linkedMapOf<String, Any?>(
@@ -110,7 +112,9 @@ class FileQuestTextStore(private val file: File) : QuestTextStore {
                         id = id,
                         description = Json.text(objective["d"]).orEmpty(),
                         // A cached count the record did not hold stays unknown.
-                        count = Numbers.int(objective["c"])
+                        count = Numbers.int(objective["c"]),
+                        stage = Numbers.int(objective["st"]),
+                        maxStage = Numbers.int(objective["ms"])
                     )
                 }
                 out[key] = QuestText(

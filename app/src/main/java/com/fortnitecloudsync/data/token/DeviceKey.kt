@@ -23,7 +23,8 @@ interface DeviceKeyStore {
 
     fun write(key: DeviceKey)
 
-    fun clear()
+    /** Remove the key. True only when the store confirmed the clear. */
+    fun clear(): Boolean
 }
 
 /** A store in memory, for tests and for a first launch. */
@@ -36,7 +37,8 @@ class MemoryDeviceKeyStore(initial: DeviceKey? = null) : DeviceKeyStore {
         this.key = key
     }
 
-    override fun clear() {
+    override fun clear(): Boolean {
         key = null
+        return true
     }
 }

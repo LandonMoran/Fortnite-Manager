@@ -32,7 +32,12 @@ class ChatApi(
     fun callUrl(method: String, url: String, body: String? = null): PartyResponse {
         val startToken = accessToken()
         if (startToken.isNullOrBlank()) {
-            throw ChatException(null, "You are not signed in, so I cannot read your messages.")
+            val sentence = if (method.equals("GET", ignoreCase = true)) {
+                "You are not signed in, so I cannot read your messages."
+            } else {
+                "You are not signed in, so I cannot send your message."
+            }
+            throw ChatException(null, sentence)
         }
         var response = send(method, url, body, startToken)
         if (response.status == 401) {

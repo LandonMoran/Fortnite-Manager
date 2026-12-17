@@ -74,7 +74,12 @@ internal class DeviceKeySession(
      * create is not a failed sign-in: the saved refresh token still works, and the
      * next renewal tries again.
      */
-    fun ensure(accessToken: String, accountId: String, expectedRefresh: String? = null) {
+    fun ensure(
+        accessToken: String,
+        accountId: String,
+        expectedRefresh: String? = null,
+        replaceKey: Boolean = false
+    ) {
         val store = keys ?: return
         // Check the sign-in under the token lock before touching the stored key,
         // so a late worker from an old sign-in cannot clear the new sign-in's key.
@@ -84,7 +89,7 @@ internal class DeviceKeySession(
                 return
             }
             val existing = store.read()
-            if (existing != null && existing.accountId == accountId) return
+            if (existing != null && existing.accountId == accountId && !replaceKey) return
             if (existing != null) store.clear()
         }
         // One retry only. A failure is said in one plain sentence after the second
@@ -432,14 +437,13 @@ internal class DeviceKeySession(
         return Traded(token, secondsOr(tradeResponse.body, "expires_in"))
     }
 
-    /** Drop the stored key. */
-    fun clear() {
-        keys?.clear()
-    }
+    /** Drop the stored key. True only when the store confirmed the clear. */
+    fun clear(): Boolean = keys?.clear() ?: true
 
     /** Drop the stored key only when it belongs to [accountId]. */
-    fun clearFor(accountId: String) {
-        if (keys?.read()?.accountId == accountId) keys?.clear()
+    fun clearFor(accountId: String): Boolean {
+        if (keys?.read()?.accountId == accountId) return keys?.clear() ?: true
+        return true
     }
 
     /** Forget what this instance remembers, for a sign-out. */

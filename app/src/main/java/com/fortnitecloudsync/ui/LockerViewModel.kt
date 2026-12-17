@@ -73,6 +73,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     private var loading = false
     private var rebuildSeq = 0L
+    @Volatile
     private var generation = 0L
     // A style screen opened before a row, slot or other style change is stale.
     private var styleOpenSeq = 0L
@@ -188,13 +189,13 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 speak("Sign in to Epic, then open the Locker tab.")
                 return@launchTracked
             }
-            val bearer = withContext(Dispatchers.IO) { access.token() }
+            val bearer = withContext(Dispatchers.IO) { access.token { gen == generation } }
             if (gen != generation) return@launchTracked
             if (bearer == null) {
                 _state.value = _state.value.copy(busy = false)
                 return@launchTracked
             }
-            val service = LockerService(access.api(account, bearer))
+            val service = LockerService(access.api(account, bearer) { gen == generation })
             val freshGroup = withContext(Dispatchers.IO) { runCatching { service.group() } }
             if (gen != generation) return@launchTracked
             if (writeAtStart != writeEpoch) {
@@ -379,7 +380,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 speak(LockerWords.NOT_SIGNED_IN)
                 return@launchTracked
             }
-            val bearer = withContext(Dispatchers.IO) { access.token() }
+            val bearer = withContext(Dispatchers.IO) { access.token { !stale() } }
             if (stale()) {
                 dropStale()
                 return@launchTracked
@@ -394,7 +395,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             // Both reads keep every page they get. A page that fails stops that
             // read and says the list may be short; it never throws the list away.
             val catalogRead = withContext(Dispatchers.IO) {
-                runCatching { LockerCatalog(access.api(account, bearer)).readKeepingPages() }
+                runCatching { LockerCatalog(access.api(account, bearer) { !stale() }).readKeepingPages() }
             }
             if (stale()) {
                 dropStale()
@@ -406,7 +407,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                         AthenaProfile(access.bigConnection, { bearer }, account).items()
                     } catch (e: LockerException) {
                         if (e.status != 401) throw e
-                        val renewed = access.renew(Session.freshEpicToken()) ?: throw e
+                        val renewed = access.renew(Session.freshEpicToken(), account) { !stale() } ?: throw e
                         AthenaProfile(access.bigConnection, { renewed }, account).items()
                     }
                 }
@@ -545,12 +546,12 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             val name = withContext(Dispatchers.IO) { lockerItemName(templateId) }
             if (gen != generation) return@launchTracked
             speak("Equipping $name now.")
-            val bearer = withContext(Dispatchers.IO) { access.token() }
+            val bearer = withContext(Dispatchers.IO) { access.token { gen == generation } }
             if (gen != generation) return@launchTracked
             if (bearer == null) return@launchTracked
             try {
                 val updated = withContext(Dispatchers.IO) {
-                    LockerService(access.api(account, bearer))
+                    LockerService(access.api(account, bearer) { gen == generation })
                         .equip(kind, row, templateId, accountHasItems())
                 }
                 if (gen != generation) return@launchTracked
@@ -671,12 +672,12 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             val name = withContext(Dispatchers.IO) { lockerItemName(templateId) }
             if (gen != generation) return@launchTracked
             speak("Changing the style of $name now.")
-            val bearer = withContext(Dispatchers.IO) { access.token() }
+            val bearer = withContext(Dispatchers.IO) { access.token { gen == generation } }
             if (gen != generation) return@launchTracked
             if (bearer == null) return@launchTracked
             try {
                 val updated = withContext(Dispatchers.IO) {
-                    LockerService(access.api(account, bearer))
+                    LockerService(access.api(account, bearer) { gen == generation })
                         .equipWithStyles(kind, row, templateId, variants, accountHasItems())
                 }
                 if (gen != generation) return@launchTracked
@@ -753,12 +754,12 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             if (gen != generation) return@launchTracked
             if (account == null) return@launchTracked
             speak("Equipping the preset $name now.")
-            val bearer = withContext(Dispatchers.IO) { access.token() }
+            val bearer = withContext(Dispatchers.IO) { access.token { gen == generation } }
             if (gen != generation) return@launchTracked
             if (bearer == null) return@launchTracked
             try {
                 val updated = withContext(Dispatchers.IO) {
-                    LockerService(access.api(account, bearer))
+                    LockerService(access.api(account, bearer) { gen == generation })
                         .applyPreset(preset, accountHasItems())
                 }
                 if (gen != generation) return@launchTracked

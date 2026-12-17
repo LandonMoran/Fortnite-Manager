@@ -143,9 +143,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         _state.value = _state.value.copy(shell = _state.value.shell.withFill(fill))
     }
 
-    /** Keep the current fill and continue to privacy. */
+    /** Keep the current fill and continue to privacy, or send a Fill-only shortcut. */
     fun keepFill() {
-        if (_state.value.shell.pendingChange == null) return
+        val pending = _state.value.shell.pendingChange ?: return
         val fill = FillForChange.of(null, _state.value.partyFill, usual.fill)
         if (fill == null) {
             // Point to Home only when its Fill switch is really on screen.
@@ -153,6 +153,12 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 if (fillControlVisible(_state.value)) FillForChange.MISSING
                 else FillForChange.CHOOSE
             )
+            return
+        }
+        if (pending.fillOnly) {
+            val answered = pending.withFill(fill)
+            _state.value = _state.value.copy(shell = _state.value.shell.stopChange())
+            runChange(answered, privacy = null)
             return
         }
         _state.value = _state.value.copy(shell = _state.value.shell.withFill(fill))

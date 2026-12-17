@@ -122,6 +122,7 @@ def run_live(launcher, mode, *, clock=time.monotonic, sleep=time.sleep,
     if current is None:
         return finish(False, speak.live_failure_sentence(), 1,
                       f"no party came back in {rejoin_timeout:g} s")
+    party_id = _party_id(current, party_id)
 
     attempts = 0
     while True:
@@ -133,6 +134,7 @@ def run_live(launcher, mode, *, clock=time.monotonic, sleep=time.sleep,
         if value == target:
             kept, current = _still_ours(launcher, account_id, target, clock, sleep,
                                         poll_interval, confirm_reads, logger)
+            party_id = _party_id(current, party_id)
             if kept:
                 return finish(True, speak.live_success_sentence(mode), 0)
             member_now = party_table.find_member(current, account_id)
@@ -161,6 +163,7 @@ def run_live(launcher, mode, *, clock=time.monotonic, sleep=time.sleep,
 
         current = _wait_for_value(launcher, account_id, target, clock, sleep,
                                   poll_interval, rejoin_timeout, logger) or current
+        party_id = _party_id(current, party_id)
 
 
 # -- the three writes ------------------------------------------------------
@@ -292,9 +295,15 @@ def _wait_for_value(launcher, account_id: str, target: str, clock, sleep,
     return last
 
 
+def _party_id(party, fallback: str) -> str:
+    """The current party id, or the last one when the read has none."""
+    value = _dict(party).get("id")
+    return str(value) if value else fallback
+
+
 def _still_ours(launcher, account_id: str, target: str, clock, sleep,
                 poll_interval: float, reads: int, logger):
-    """Read a few times. False when the client puts its own value back."""
+    """Read a few times. False when the party, member or link is not ours."""
     party = None
     for _ in range(max(1, reads)):
         sleep(poll_interval)
@@ -304,6 +313,6 @@ def _still_ours(launcher, account_id: str, target: str, clock, sleep,
         value = party_table.link_id(member)
         logger(f"confirm: link={value} "
                f"timestamp={party_table.member_timestamp(member)!r}")
-        if value is not None and value != target:
+        if party is None or member is None or value is None or value != target:
             return False, party
     return True, party

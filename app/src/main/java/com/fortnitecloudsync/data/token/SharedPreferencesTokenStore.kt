@@ -47,9 +47,10 @@ class SharedPreferencesTokenStore(
         val text = decrypt(stored)
             ?: if (stored.trimStart().startsWith("{")) {
                 // Legacy plaintext from an earlier version: read it once, then
-                // write it back encrypted.
-                runCatching { writeEncrypted(stored) }
-                stored
+                // write it back encrypted. The migration re-checks the stored
+                // value under the token lock, so a sign-out or new sign-in that
+                // landed after this read is never overwritten by the old value.
+                migratePlaintext(stored) ?: return null
             } else {
                 return null
             }
@@ -77,6 +78,12 @@ class SharedPreferencesTokenStore(
     }
 
     override fun write(tokens: SavedTokens) {
+        synchronized(tokenStoreLock) {
+            writeLocked(tokens)
+        }
+    }
+
+    private fun writeLocked(tokens: SavedTokens) {
         val json = JSONObject()
             .put("accountId", tokens.accountId ?: "")
             .put("epicAccessToken", tokens.epicAccessToken ?: "")
@@ -92,6 +99,24 @@ class SharedPreferencesTokenStore(
             .put("androidRefreshExpiresAtMs", tokens.androidRefreshExpiresAtMs)
             .toString()
         writeEncrypted(json)
+    }
+
+    /**
+     * Move one legacy plaintext value to encrypted storage, but only while it is
+     * still the current value. A sign-out writes an encrypted empty value; the
+     * old plaintext must never be written back over it.
+     */
+    private fun migratePlaintext(stored: String): String? {
+        synchronized(tokenStoreLock) {
+            val current = runCatching { prefs.getString(KEY, null) }.getOrNull()
+            if (current != stored) {
+                if (current == null) return null
+                return decrypt(current)
+                    ?: if (current.trimStart().startsWith("{")) current else null
+            }
+            runCatching { writeEncrypted(stored) }
+            return stored
+        }
     }
 
     private fun writeEncrypted(json: String) {

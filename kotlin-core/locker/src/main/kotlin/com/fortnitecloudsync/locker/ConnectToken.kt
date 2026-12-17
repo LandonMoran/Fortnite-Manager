@@ -39,33 +39,74 @@ class ConnectToken(
     private val userAgent: String = EpicUserAgent.VALUE
 ) {
 
+    @Volatile
     var accessToken: String? = null
         private set
 
+    @Volatile
     var expiresAtMs: Long = 0L
         private set
 
+    @Volatile
     var features: List<String> = emptyList()
         private set
 
+    /** The account this token was minted for, so another account never reuses it. */
+    @Volatile
+    private var owner: String? = null
+
+    /** Bumped by clear(), so a mint that started before a clear cannot store its token. */
+    private val lock = Any()
+    private var generation = 0L
+    private var mintSeq = 0L
+
     /** A token the locker service accepts right now, reused while it is valid. */
-    fun validToken(epicAccessToken: String): String {
-        val current = accessToken
-        if (!current.isNullOrBlank() && nowMs() < expiresAtMs - EXPIRY_MARGIN_MS) return current
-        return request(epicAccessToken)
+    fun validToken(
+        epicAccessToken: String,
+        owner: String? = null,
+        isCurrent: () -> Boolean = { true }
+    ): String {
+        if (!isCurrent()) {
+            throw LockerException.fromMessage(null, "You are not signed in, so I cannot open your locker.")
+        }
+        val current = synchronized(lock) {
+            val token = accessToken
+            if (!token.isNullOrBlank() &&
+                nowMs() < expiresAtMs - EXPIRY_MARGIN_MS &&
+                (owner == null || this.owner == owner) &&
+                isCurrent()
+            ) token else null
+        }
+        if (current != null) return current
+        return request(epicAccessToken, owner, isCurrent)
     }
 
     /** Drop the token, so the next call asks for a fresh one. */
     fun clear() {
-        accessToken = null
-        expiresAtMs = 0L
-        features = emptyList()
+        synchronized(lock) {
+            accessToken = null
+            expiresAtMs = 0L
+            features = emptyList()
+            owner = null
+            generation += 1
+        }
     }
 
     /** The one request. It is also the call the tests compare byte for byte. */
-    fun request(epicAccessToken: String): String {
+    fun request(
+        epicAccessToken: String,
+        owner: String? = null,
+        isCurrent: () -> Boolean = { true }
+    ): String {
         if (epicAccessToken.isBlank()) {
             throw LockerException.fromMessage(null, "You are not signed in, so I cannot open your locker.")
+        }
+        if (!isCurrent()) {
+            throw LockerException.fromMessage(null, "You are not signed in, so I cannot open your locker.")
+        }
+        val (startGeneration, ticket) = synchronized(lock) {
+            mintSeq += 1
+            generation to mintSeq
         }
         val response = try {
             transport.send(
@@ -91,12 +132,23 @@ class ConnectToken(
                 response.status,
                 "Epic did not give a locker token. Please sign in again."
             )
-        accessToken = token
         val seconds = field(response.body, "expires_in")?.toLongOrNull()
-        // Epic's own number is the life. When it is absent, the proved life of an
-        // EOS token is used: 3,599 seconds, never two hours.
-        expiresAtMs = nowMs() + (seconds?.times(1000L) ?: EOS_TOKEN_MS)
-        features = featuresIn(response.body)
+        val stored = synchronized(lock) {
+            if (generation == startGeneration && mintSeq == ticket && isCurrent()) {
+                accessToken = token
+                // Epic's own number is the life. When it is absent, the proved life of an
+                // EOS token is used: 3,599 seconds, never two hours.
+                expiresAtMs = nowMs() + (seconds?.times(1000L) ?: EOS_TOKEN_MS)
+                features = featuresIn(response.body)
+                this.owner = owner
+                true
+            } else {
+                false
+            }
+        }
+        if (!stored) {
+            throw LockerException.fromMessage(null, "You are not signed in, so I cannot open your locker.")
+        }
         return token
     }
 

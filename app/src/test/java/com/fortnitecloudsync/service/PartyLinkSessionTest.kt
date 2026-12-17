@@ -26,11 +26,12 @@ private class SessionSettingsStore(var settings: AppSettings = AppSettings.DEFAU
     }
 }
 
-private class FakeLinkControl : LinkControl {
+private class FakeLinkControl(var startResult: Boolean = true) : LinkControl {
     var started = 0
     var stopped = 0
-    override fun start() {
+    override suspend fun start(): Boolean {
         started += 1
+        return startResult
     }
 
     override fun stop() {
@@ -203,6 +204,17 @@ class PartyLinkSessionTest {
         assertEquals(PartyLinkSwitch.ON, switch.set(true))
         assertEquals(1, control.started)
         assertTrue(store.read().partyLinkOn)
+    }
+
+    @Test
+    fun a_start_that_did_not_run_never_says_on_and_puts_the_switch_back() = runBlocking {
+        val store = SessionSettingsStore()
+        val control = FakeLinkControl(startResult = false)
+        val switch = PartyLinkSwitch(store, control)
+
+        assertEquals(PartyLinkSwitch.START_FAILED, switch.set(true))
+        assertEquals(1, control.started)
+        assertFalse("the saved switch still claims the link is on", store.read().partyLinkOn)
     }
 
     @Test

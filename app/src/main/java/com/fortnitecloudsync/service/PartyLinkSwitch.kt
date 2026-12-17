@@ -7,7 +7,8 @@ import kotlinx.coroutines.withContext
 
 /** What the switch does to the service. The app passes the real service. */
 interface LinkControl {
-    fun start()
+    /** Start the service. True only when the service accepted the start. */
+    suspend fun start(): Boolean
     fun stop()
 }
 
@@ -38,7 +39,17 @@ class PartyLinkSwitch(
             return SAVE_FAILED
         }
         if (on) {
-            control.start()
+            val started = withContext(Dispatchers.IO) { control.start() }
+            if (!started) {
+                // The service did not start, so the saved switch is off and the
+                // sentence never claims the link is on.
+                withContext(Dispatchers.IO) {
+                    runCatching { store.write(before.copy(partyLinkOn = false)) }
+                }
+                ConnectionLine.notConnected()
+                PartyLink.clear()
+                return START_FAILED
+            }
         } else {
             control.stop()
             ConnectionLine.notConnected()
@@ -54,5 +65,6 @@ class PartyLinkSwitch(
         const val ON = "Party link is on. The notice stays in the notification shade."
         const val OFF = "Party link is off. The notice is gone."
         const val SAVE_FAILED = "That setting could not be saved, so it was put back."
+        const val START_FAILED = "Party link did not start. The switch was put back."
     }
 }

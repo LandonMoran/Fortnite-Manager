@@ -67,7 +67,10 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     private var ownedRead = false
     private var ownedNoticeSaid = false
     private var noticeSeq = 0L
+    @Volatile
     private var generation = 0L
+    /** Bumped for each owned read and on buy/refund/reset, so a stale read is dropped. */
+    private var ownedRequest = 0L
     /** True after a buy or refund confirmation, so the balance never replaces it. */
     private var skipBalanceSpeech = false
     /** Bumped for each history read, so a reply from an older read is ignored. */
@@ -117,6 +120,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         }
         guard.cancel()
         connect.clear()
+        ownedRequest += 1
         historyRequest += 1
         skipBalanceSpeech = false
         catalog = ShopCatalog.EMPTY
@@ -187,26 +191,35 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun readOwned(account: String) {
         if (ownedRead) return
+        val request = ++ownedRequest
         launchTracked { gen ->
             try {
                 val epic = withContext(Dispatchers.IO) { Session.epicToken() }
-                if (gen != generation) return@launchTracked
+                if (gen != generation || request != ownedRequest) return@launchTracked
                 if (epic.isNullOrBlank()) return@launchTracked
-                val bearer = withContext(Dispatchers.IO) { connect.validToken(epic) }
-                if (gen != generation) return@launchTracked
+                val bearer = withContext(Dispatchers.IO) {
+                    connect.validToken(epic, account) { gen == generation && request == ownedRequest }
+                }
+                if (gen != generation || request != ownedRequest) return@launchTracked
                 val current = AtomicReference<String?>(bearer)
                 val renew: () -> String? = {
-                    val fresh = Session.freshEpicToken()
-                    if (fresh.isNullOrBlank()) {
+                    if (gen != generation || request != ownedRequest) {
                         null
                     } else {
-                        runCatching {
-                            connect.clear()
-                            current.set(null)
-                            val renewed = connect.validToken(fresh)
-                            current.set(renewed)
-                            renewed
-                        }.getOrNull()
+                        val fresh = Session.freshEpicToken()
+                        if (fresh.isNullOrBlank()) {
+                            null
+                        } else {
+                            runCatching {
+                                connect.clear()
+                                current.set(null)
+                                val renewed = connect.validToken(fresh, account) {
+                                    gen == generation && request == ownedRequest
+                                }
+                                current.set(renewed)
+                                renewed
+                            }.getOrNull()
+                        }
                     }
                 }
                 val items = withContext(Dispatchers.IO) {
@@ -219,17 +232,17 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     ).all()
                 }
-                if (gen != generation) return@launchTracked
+                if (gen != generation || request != ownedRequest) return@launchTracked
                 ownedIds = items.map { it.templateId.lowercase(Locale.US) }.toSet()
                 ownedRead = true
                 showCatalog()
             } catch (e: LockerException) {
-                if (gen != generation) return@launchTracked
+                if (gen != generation || request != ownedRequest) return@launchTracked
                 // The shop still works, but the own marks did not arrive, and a
                 // read that says nothing is a dead end. One sentence, once.
                 ownedReadFailed(e.speakable)
             } catch (e: Exception) {
-                if (gen != generation) return@launchTracked
+                if (gen != generation || request != ownedRequest) return@launchTracked
                 ownedReadFailed(null)
             }
         }
@@ -474,6 +487,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         _state.value = _state.value.copy(askingBuy = false, buying = true)
+        ownedRequest += 1
         launchTracked { gen ->
             try {
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
@@ -493,14 +507,17 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                     // The new items are owned now. Nothing is equipped here.
                     ownedIds = ownedIds + confirmed.offer.itemIds
                     showCatalog()
-                    _state.value = _state.value.copy(
-                        openOfferId = null,
-                        openName = "",
-                        openPrice = null,
-                        openPriceText = "",
-                        openOwned = false,
-                        openItemKinds = emptyList()
-                    )
+                    // A different offer opened during the purchase stays open.
+                    if (_state.value.openOfferId == confirmed.offer.offerId) {
+                        _state.value = _state.value.copy(
+                            openOfferId = null,
+                            openName = "",
+                            openPrice = null,
+                            openPriceText = "",
+                            openOwned = false,
+                            openItemKinds = emptyList()
+                        )
+                    }
                     speak(result.sentence)
                     skipBalanceSpeech = true
                     readHistory(account)
@@ -573,6 +590,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             refundingBusy = true,
             purchases = _state.value.purchases.filterNot { it.purchaseId == purchaseId }
         )
+        ownedRequest += 1
         launchTracked { gen ->
             var refunded = false
             try {

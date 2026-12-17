@@ -182,6 +182,7 @@ object PresenceController {
     private val countdownIds = AtomicLong(0L)
     private val countdown = CountdownSpeech()
     private val generation = AtomicLong(0L)
+    private val stateLock = Any()
 
     @Volatile
     private var polling = false
@@ -217,18 +218,22 @@ object PresenceController {
 
     /** Sign-out or account change: stop polling and forget every read and countdown. */
     fun reset() {
-        generation.incrementAndGet()
-        stopPolling()
-        lastChangeAt.set(0L)
-        countdown.reset()
-        authCache.clear()
-        _state.value = PresenceUiState()
+        synchronized(stateLock) {
+            generation.incrementAndGet()
+            stopPolling()
+            lastChangeAt.set(0L)
+            countdown.reset()
+            authCache.clear()
+            _state.value = PresenceUiState()
+        }
     }
 
     /** One read now, for the Refresh control. It says so while it runs. */
     fun refresh() {
-        if (reading.getAndSet(true)) return
-        _state.value = _state.value.copy(busy = true)
+        synchronized(stateLock) {
+            if (reading.getAndSet(true)) return
+            _state.value = _state.value.copy(busy = true)
+        }
         Thread({
             try {
                 readNow()
@@ -289,17 +294,19 @@ object PresenceController {
         if (account.isNullOrBlank() || epic.isNullOrBlank()) {
             // A sign-out or a new sign-in while this read was deciding must not
             // let the blank-account result overwrite the newer presence state.
-            if (!current()) return
-            _state.value = _state.value.copy(
-                busy = false,
-                checked = false,
-                playersLeft = null,
-                sentence = null,
-                mode = null,
-                inMatch = false,
-                countdown = null,
-                failure = "Players left. Not signed in or sign-in failed, so the match was not read."
-            )
+            synchronized(stateLock) {
+                if (!current()) return
+                _state.value = _state.value.copy(
+                    busy = false,
+                    checked = false,
+                    playersLeft = null,
+                    sentence = null,
+                    mode = null,
+                    inMatch = false,
+                    countdown = null,
+                    failure = "Players left. Not signed in or sign-in failed, so the match was not read."
+                )
+            }
             return
         }
 
@@ -344,13 +351,81 @@ object PresenceController {
                 repairPresenceToken = { repairPresenceToken() }
             )
             val result = reader.read()
-            if (!current()) return
-            val now = EpicTime.nowMillis()
-            // No record at all is a failed read. That is said as a failure, never
-            // as `Not in a match`: a match was not read at all. The note is a log
-            // line, so it is never spoken: only Epic's own answer, or the plain
-            // detail of what stopped the read.
-            if (result.record == null) {
+            // The state write, the countdown mutation and the reset share one
+            // lock, so a sign-out can never be overwritten by a late read.
+            synchronized(stateLock) {
+                if (!current()) return
+                val now = EpicTime.nowMillis()
+                // No record at all is a failed read. That is said as a failure, never
+                // as `Not in a match`: a match was not read at all. The note is a log
+                // line, so it is never spoken: only Epic's own answer, or the plain
+                // detail of what stopped the read.
+                if (result.record == null) {
+                    _state.value = _state.value.copy(
+                        busy = false,
+                        checked = true,
+                        playersLeft = null,
+                        sentence = null,
+                        mode = null,
+                        inMatch = false,
+                        countdown = null,
+                        failure = PresenceWords.failed(result.reason, result.detail)
+                    )
+                    return
+                }
+                // The record is his own and it holds no number. A lobby has none, so
+                // this is a reading about the match and not a failed read.
+                if (result.playersLeft == null) {
+                    // The countdown is fed this reading too, so a lobby never clears
+                    // the last countdown sentence.
+                    val line = countdown.onReading(result.record, now)
+                    val spoken = line.takeIf { CountdownSetting.enabled }
+                    val id = if (spoken != null) {
+                        countdownIds.incrementAndGet()
+                    } else {
+                        _state.value.countdownId
+                    }
+                    _state.value = _state.value.copy(
+                        busy = false,
+                        checked = true,
+                        playersLeft = null,
+                        sentence = if (result.inMatch) {
+                            PresenceWords.NO_NUMBER_IN_MATCH
+                        } else {
+                            PresenceWords.NOT_IN_MATCH
+                        },
+                        mode = modeOf(result),
+                        inMatch = result.inMatch,
+                        failure = null,
+                        countdown = spoken ?: _state.value.countdown,
+                        countdownId = id
+                    )
+                    return
+                }
+                if (result.playersLeft != _state.value.playersLeft) lastChangeAt.set(now)
+
+                // The countdown is fed every reading, so turning the switch on mid-match
+                // never dumps the thresholds that already passed.
+                val line = countdown.onReading(result.record, now)
+                val spoken = line.takeIf { CountdownSetting.enabled }
+                val id = if (spoken != null) countdownIds.incrementAndGet() else _state.value.countdownId
+
+                _state.value = PresenceUiState(
+                    playersLeft = result.playersLeft,
+                    busy = false,
+                    checked = true,
+                    sentence = result.spoken,
+                    mode = modeOf(result),
+                    inMatch = result.inMatch,
+                    countdown = spoken ?: _state.value.countdown,
+                    countdownId = id
+                )
+            }
+        } catch (e: Exception) {
+            // No number, and no guess. The reason is Epic's own when it gave one.
+            StatusLog.detail("presence check failed: " + (e.message ?: e.javaClass.simpleName))
+            synchronized(stateLock) {
+                if (!current()) return
                 _state.value = _state.value.copy(
                     busy = false,
                     checked = true,
@@ -359,71 +434,9 @@ object PresenceController {
                     mode = null,
                     inMatch = false,
                     countdown = null,
-                    failure = PresenceWords.failed(result.reason, result.detail)
+                    failure = PresenceWords.failed(e.message ?: e.javaClass.simpleName)
                 )
-                return
             }
-            // The record is his own and it holds no number. A lobby has none, so
-            // this is a reading about the match and not a failed read.
-            if (result.playersLeft == null) {
-                // The countdown is fed this reading too, so a lobby never clears
-                // the last countdown sentence.
-                val line = countdown.onReading(result.record, now)
-                val spoken = line.takeIf { CountdownSetting.enabled }
-                val id = if (spoken != null) {
-                    countdownIds.incrementAndGet()
-                } else {
-                    _state.value.countdownId
-                }
-                _state.value = _state.value.copy(
-                    busy = false,
-                    checked = true,
-                    playersLeft = null,
-                    sentence = if (result.inMatch) {
-                        PresenceWords.NO_NUMBER_IN_MATCH
-                    } else {
-                        PresenceWords.NOT_IN_MATCH
-                    },
-                    mode = modeOf(result),
-                    inMatch = result.inMatch,
-                    failure = null,
-                    countdown = spoken ?: _state.value.countdown,
-                    countdownId = id
-                )
-                return
-            }
-            if (result.playersLeft != _state.value.playersLeft) lastChangeAt.set(now)
-
-            // The countdown is fed every reading, so turning the switch on mid-match
-            // never dumps the thresholds that already passed.
-            val line = countdown.onReading(result.record, now)
-            val spoken = line.takeIf { CountdownSetting.enabled }
-            val id = if (spoken != null) countdownIds.incrementAndGet() else _state.value.countdownId
-
-            _state.value = PresenceUiState(
-                playersLeft = result.playersLeft,
-                busy = false,
-                checked = true,
-                sentence = result.spoken,
-                mode = modeOf(result),
-                inMatch = result.inMatch,
-                countdown = spoken ?: _state.value.countdown,
-                countdownId = id
-            )
-        } catch (e: Exception) {
-            // No number, and no guess. The reason is Epic's own when it gave one.
-            StatusLog.detail("presence check failed: " + (e.message ?: e.javaClass.simpleName))
-            if (!current()) return
-            _state.value = _state.value.copy(
-                busy = false,
-                checked = true,
-                playersLeft = null,
-                sentence = null,
-                mode = null,
-                inMatch = false,
-                countdown = null,
-                failure = PresenceWords.failed(e.message ?: e.javaClass.simpleName)
-            )
         }
     }
 

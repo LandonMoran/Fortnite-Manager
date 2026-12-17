@@ -129,6 +129,10 @@ class SessionKeeper(
     /** The Epic sign-in failed. It must never be set by a party failure. */
     private var renewalFailed = false
 
+    /** A sign-out could not confirm the device-key clear, so the next sign-in replaces it. */
+    @Volatile
+    private var keyClearPending = false
+
     /** The Epic renewal failed, and when. It never asks for a new sign-in. */
     private var failedAtMs = 0L
 
@@ -214,8 +218,12 @@ class SessionKeeper(
         partyFailedAtMs = 0L
         partyFailure = null
         lastFailure = null
+        // A key whose clear could not be confirmed is replaced on this sign-in.
+        if (keyClearPending && device.clear()) keyClearPending = false
         // Key creation is slow network work, so it never holds the sign-in exchange.
-        if (!device.hasKey(accountId)) createDeviceKeyInBackground(accessToken, accountId)
+        if (!device.hasKey(accountId) || keyClearPending) {
+            createDeviceKeyInBackground(accessToken, accountId, replaceKey = keyClearPending)
+        }
         return true
     }
 
@@ -224,21 +232,29 @@ class SessionKeeper(
      * then checks again that the same sign-in is still saved before it writes a
      * key, so a sign-out or Forget this device can never be followed by a late key.
      */
-    private fun createDeviceKeyInBackground(accessToken: String, accountId: String) {
+    private fun createDeviceKeyInBackground(
+        accessToken: String,
+        accountId: String,
+        replaceKey: Boolean = false
+    ) {
         val worker = Thread({
             synchronized(renewLock) {
                 if (!hasSignIn()) return@synchronized
                 val saved = store.read() ?: return@synchronized
                 if (saved.accountId != accountId) return@synchronized
-                if (device.hasKey(accountId)) return@synchronized
+                if (device.hasKey(accountId) && !replaceKey) return@synchronized
                 val expectedRefresh = saved.epicRefreshToken
-                device.ensure(accessToken, accountId, expectedRefresh)
+                device.ensure(accessToken, accountId, expectedRefresh, replaceKey)
                 // The sign-in may have ended while the key was being made. A key
                 // left for an account with no live sign-in is removed again.
                 val live = synchronized(tokenStoreLock) { store.read() }
                 val sameAccount = live?.accountId == accountId &&
                     !live.epicRefreshToken.isNullOrBlank()
-                if (!sameAccount) device.clearFor(accountId)
+                if (!sameAccount) {
+                    device.clearFor(accountId)
+                } else if (device.hasKey(accountId)) {
+                    keyClearPending = false
+                }
             }
         }, "device-key-create")
         worker.isDaemon = true
@@ -250,7 +266,6 @@ class SessionKeeper(
      * clears both, and the next launch shows the sign-in screen.
      */
     fun forgetDevice(): String {
-        device.clear()
         val cleared = signOut()
         if (!cleared) {
             throw java.io.IOException("the saved sign-in could not be cleared")
@@ -298,11 +313,53 @@ class SessionKeeper(
         }
         if (!finished) {
             // A late answer is thrown away, and nothing it says may clear the sign-in.
-            abandoned.set(true)
+            // The flag is set under the token lock, so a clear that is already
+            // checking the saved sign-in cannot start after this point.
+            synchronized(tokenStoreLock) { abandoned.set(true) }
             log("Launch check: Epic did not answer in ${proveLimitMs / 1000} seconds.")
             return SignInProof.UNREACHABLE
         }
         return answer.get() ?: SignInProof.UNREACHABLE
+    }
+
+    private enum class ClearOutcome { CLEARED, CHANGED, ABANDONED, FAILED }
+
+    /**
+     * Clear the saved sign-in only while it is still the one this check started
+     * with. The check, the clear and the abandoned flag share one lock, so a new
+     * sign-in or a sign-out that lands during the check is never cleared here.
+     */
+    private fun clearSavedIfCurrent(
+        account: String?,
+        refresh: String?,
+        abandoned: AtomicBoolean
+    ): ClearOutcome {
+        if (account.isNullOrBlank() || refresh.isNullOrBlank()) return ClearOutcome.CHANGED
+        return synchronized(tokenStoreLock) {
+            if (abandoned.get()) return@synchronized ClearOutcome.ABANDONED
+            val saved = try {
+                store.read()
+            } catch (e: Exception) {
+                null
+            }
+            if (saved == null || saved.accountId != account || saved.epicRefreshToken != refresh) {
+                return@synchronized ClearOutcome.CHANGED
+            }
+            if (abandoned.get()) return@synchronized ClearOutcome.ABANDONED
+            val cleared = try {
+                store.write(SavedTokens())
+                val check = store.read()
+                check == null ||
+                    (check.accountId.isNullOrBlank() && check.epicRefreshToken.isNullOrBlank())
+            } catch (e: Exception) {
+                log("Sign-out could not clear the saved tokens: " +
+                    (e.message ?: e::class.java.simpleName))
+                false
+            }
+            if (!cleared) return@synchronized ClearOutcome.FAILED
+            finishSignOut()
+            ClearOutcome.CLEARED
+        }
     }
 
     /** True when the store still holds the sign-in this check is about. */
@@ -322,15 +379,19 @@ class SessionKeeper(
         }
         val token = epicToken() ?: return when (lastFailure) {
             SIGN_IN_AGAIN, SIGN_IN_DEVICE_DEAD -> {
+                val reason = lastFailure
                 if (abandoned.get()) return SignInProof.UNREACHABLE
-                // A new sign-in or a sign-out during the check must not be cleared here.
-                if (!savedStillMatches(start.accountId, start.epicRefreshToken)) {
-                    return SignInProof.UNREACHABLE
+                // The check and the clear happen under one lock, so a new sign-in
+                // or a sign-out during the check is never cleared here.
+                when (clearSavedIfCurrent(start.accountId, start.epicRefreshToken, abandoned)) {
+                    ClearOutcome.CLEARED -> {
+                        // Kept before the clear, so the sign-in screen can say why.
+                        endedSentence = reason
+                        SignInProof.REJECTED
+                    }
+                    ClearOutcome.CHANGED, ClearOutcome.ABANDONED, ClearOutcome.FAILED ->
+                        SignInProof.UNREACHABLE
                 }
-                // Kept before the clear, so the sign-in screen can say why.
-                endedSentence = lastFailure
-                signOut()
-                SignInProof.REJECTED
             }
             else -> SignInProof.UNREACHABLE
         }
@@ -390,16 +451,25 @@ class SessionKeeper(
                     }
                     KeyRenewal.REFUSED -> {
                         if (abandoned.get()) return SignInProof.UNREACHABLE
-                        if (!savedStillMatches(checked.accountId, checkedRefresh)) {
-                            log("Launch check: the saved sign-in changed during the check. It is kept.")
-                            return SignInProof.UNREACHABLE
-                        }
-                        log("Launch check: Epic refused the saved key. The sign-in is cleared.")
                         // Keep the specific reason before the clear, so the sign-in
                         // screen says whether the key was refused or the sign-in expired.
-                        endedSentence = if (device.refused) SIGN_IN_DEVICE_DEAD else SIGN_IN_AGAIN
-                        signOut()
-                        SignInProof.REJECTED
+                        val reason = if (device.refused) SIGN_IN_DEVICE_DEAD else SIGN_IN_AGAIN
+                        when (clearSavedIfCurrent(checked.accountId, checkedRefresh, abandoned)) {
+                            ClearOutcome.CLEARED -> {
+                                log("Launch check: Epic refused the saved key. The sign-in is cleared.")
+                                endedSentence = reason
+                                SignInProof.REJECTED
+                            }
+                            ClearOutcome.CHANGED -> {
+                                log("Launch check: the saved sign-in changed during the check. It is kept.")
+                                SignInProof.UNREACHABLE
+                            }
+                            ClearOutcome.ABANDONED -> SignInProof.UNREACHABLE
+                            ClearOutcome.FAILED -> {
+                                log("Launch check: the sign-in could not be cleared.")
+                                SignInProof.UNREACHABLE
+                            }
+                        }
                     }
                     KeyRenewal.UNREACHABLE -> {
                         log("Launch check: the saved key did not answer. The sign-in is kept.")
@@ -669,19 +739,17 @@ class SessionKeeper(
      * Returns true only when the token store confirmed the clear, so the UI never
      * says "Signed out" while the old tokens are still on disk.
      */
-    fun signOut(): Boolean {
+    fun signOut(): Boolean = synchronized(tokenStoreLock) {
         // Clear the persisted tokens first, without waiting on a network mint or
         // renewal. A sign-out must be on disk before the UI says it finished, even
         // when a renewal is stuck on the network. A late renewal cannot write the
         // old tokens back: every renewal checks the saved account and refresh token
         // before it writes, and the cleared store holds neither.
         val cleared = try {
-            synchronized(tokenStoreLock) {
-                store.write(SavedTokens())
-                val check = store.read()
-                check == null ||
-                    (check.accountId.isNullOrBlank() && check.epicRefreshToken.isNullOrBlank())
-            }
+            store.write(SavedTokens())
+            val check = store.read()
+            check == null ||
+                (check.accountId.isNullOrBlank() && check.epicRefreshToken.isNullOrBlank())
         } catch (e: Exception) {
             // A store that cannot write must not skip the rest of the sign-out:
             // the key, the party token and the in-memory state still go.
@@ -689,7 +757,22 @@ class SessionKeeper(
                 (e.message ?: e::class.java.simpleName))
             false
         }
-        device.clear()
+        val keyCleared = finishSignOut()
+        cleared && keyCleared
+    }
+
+    /**
+     * Drop the device key and every in-memory token after the saved tokens are
+     * cleared. Returns true only when the key store confirmed the clear.
+     */
+    private fun finishSignOut(): Boolean {
+        val keyCleared = device.clear()
+        if (!keyCleared) {
+            keyClearPending = true
+            log("Sign-out could not clear the saved device key.")
+        } else {
+            keyClearPending = false
+        }
         device.reset()
         party.forget()
         renewalFailed = false
@@ -698,7 +781,7 @@ class SessionKeeper(
         partyFailedAtMs = 0L
         partyFailure = null
         lastFailure = null
-        return cleared
+        return keyCleared
     }
 
     /** Nothing is saved, so nothing has ended. Say nothing. */

@@ -45,6 +45,7 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
     // client and timeout policy as every other call.
     private val service = SpritesService(UrlConnectionTransport())
     private var noticeSeq = 0L
+    @Volatile
     private var generation = 0L
     private val jobs = mutableListOf<Job>()
 
@@ -109,7 +110,7 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
                     return@launchTracked
                 }
                 val answer = withContext(Dispatchers.IO) {
-                    service.read(epic, account)
+                    service.read(epic, account) { gen == generation }
                 }
                 if (gen != generation) return@launchTracked
                 reading = answer
