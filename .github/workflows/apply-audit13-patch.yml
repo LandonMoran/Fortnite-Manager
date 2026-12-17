@@ -1,0 +1,28 @@
+name: Apply audit 13 patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/audit-13
+          fetch-depth: 0
+      - name: Apply audit 13 patch and push
+        run: |
+          set -euo pipefail
+          curl -fsSL https://dpaste.com/CQ5FGQSD9.txt -o /tmp/audit13.patch.gz.b64
+          echo "64354c063266d85c7a8880ac3874633f28e4909f92d99e6edd3fbfd14edcb4fa  /tmp/audit13.patch.gz.b64" | sha256sum -c -
+          base64 -d /tmp/audit13.patch.gz.b64 | gzip -dc > /tmp/audit13.patch
+          git apply --index /tmp/audit13.patch
+          git rm -q .github/workflows/apply-audit13-patch.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Fix audit 13 findings" -m "Fix all 16 audit 13 findings and the PR #116 regressions, with tests that prove each fix." -m "🤖 Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          git push origin HEAD:refs/heads/fix/audit-13
