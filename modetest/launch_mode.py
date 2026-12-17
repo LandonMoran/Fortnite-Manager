@@ -297,7 +297,12 @@ def send(
         with opener(message, timeout=TIMEOUT_SECONDS) as response:
             return response.status, response.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
-        return error.code, error.read().decode("utf-8", "replace")
+        try:
+            return error.code, error.read().decode("utf-8", "replace")
+        except (OSError, http.client.HTTPException) as read_error:
+            raise ToolError(
+                f"cannot reach the content service: {read_error}. Nothing was sent."
+            ) from None
     except urllib.error.URLError as error:
         raise ToolError(f"cannot reach the content service: {error.reason}. Nothing was sent.") from error
     except TimeoutError as error:
