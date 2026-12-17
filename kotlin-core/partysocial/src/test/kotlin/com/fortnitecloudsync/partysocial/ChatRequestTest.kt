@@ -108,6 +108,30 @@ class ChatRequestTest {
     }
 
     @Test
+    fun aMalformedConversationEntryIsAnUnreadableChat() {
+        val transport = FakeTransport(
+            PartyResponse(200, """{"conversations":[123]}""")
+        )
+        try {
+            chat(transport).conversations()
+            fail("expected a ChatException")
+        } catch (e: ChatException) {
+            assertEquals("I could not load your messages.", e.speakable)
+        }
+    }
+
+    @Test
+    fun aMalformedMessageEntryIsAnUnreadableChat() {
+        val transport = FakeTransport(PartyResponse(200, """{"page":[123]}"""))
+        try {
+            chat(transport).messages(CONV)
+            fail("expected a ChatException")
+        } catch (e: ChatException) {
+            assertEquals("I could not load your messages.", e.speakable)
+        }
+    }
+
+    @Test
     fun aDirectConversationIsLookedUpOnceThenRemembered() {
         val transport = FakeTransport(PartyResponse(200, """{"conversationId":"$CONV"}"""))
         val epicChat = chat(transport)
