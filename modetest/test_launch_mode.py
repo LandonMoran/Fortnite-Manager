@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import sys
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -297,3 +299,26 @@ def test_a_non_json_200_is_a_failure(tmp_path, monkeypatch, capsys):
     code = lm.main(["--mode", "br", "--session", str(session)])
     assert code == 1
     assert "did not change" in capsys.readouterr().out
+
+
+def test_a_truncated_error_reply_is_a_tool_error():
+    class Truncated(urllib.error.HTTPError):
+        def read(self):
+            raise http.client.IncompleteRead(b"partial")
+
+    def opener(*_args, **_kwargs):
+        raise Truncated("https://example.test/path", 500, "bad", {}, None)
+
+    with pytest.raises(lm.ToolError, match="cannot reach the content service"):
+        lm.send(lm.LaunchRequest("experience_br", "TOKEN"), opener)
+
+
+def test_a_truncated_success_reply_is_a_tool_error():
+    class Reply(io.BytesIO):
+        status = 200
+
+        def read(self):
+            raise http.client.IncompleteRead(b"partial")
+
+    with pytest.raises(lm.ToolError, match="cannot reach the content service"):
+        lm.send(lm.LaunchRequest("experience_br", "TOKEN"), lambda *_a, **_k: Reply())
