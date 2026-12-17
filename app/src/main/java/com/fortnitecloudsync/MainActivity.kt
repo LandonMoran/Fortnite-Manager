@@ -216,7 +216,9 @@ class MainActivity : ComponentActivity() {
                                 SignInProof.NO_SIGN_IN -> {
                                     // The store never opened: keep its real sentence for
                                     // the login screen instead of hiding it behind "not signed in".
-                                    sessionSentence = check.sentence
+                                    // A rejected saved sign-in sets its sentence first; a null
+                                    // check sentence must not wipe it.
+                                    sessionSentence = check.sentence ?: sessionSentence
                                 }
                                 null -> Unit
                             }
