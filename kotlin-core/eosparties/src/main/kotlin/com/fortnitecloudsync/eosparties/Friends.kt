@@ -88,7 +88,14 @@ class Friends(
         // without that key is not "you have no friends": it is a reply this app
         // could not read, so the list route is tried instead.
         if (root != null && Json.listOrNull(root["friends"]) != null) {
-            return named(friendsIn(root["friends"]), token)
+            val friends = friendsIn(root["friends"])
+            if (friends == null) {
+                lastReadFailed = true
+                lastReadStatus = null
+                log("Friends: $READING failed. An entry was not readable.")
+                return emptyList()
+            }
+            return named(friends, token)
         }
         val list = readFriendList(token)
         // Neither route gave a list. An unreadable answer is a failed read, never
@@ -190,21 +197,32 @@ class Friends(
             log("Friends: $READING failed. The answer was not a list.")
             return null
         }
-        return friendsIn(list)
+        val friends = friendsIn(list)
+        if (friends == null) {
+            lastReadFailed = true
+            lastReadStatus = null
+            log("Friends: $READING failed. An entry was not readable.")
+            return null
+        }
+        return friends
     }
 
-    /** The friends in a list answer, with presence when an entry carries it. */
-    private fun friendsIn(items: Any?): List<Friend> =
-        Json.listOrNull(items).orEmpty().mapNotNull { item ->
-            val record = Json.mapOrNull(item) ?: return@mapNotNull null
+    /** The friends in a list answer, or null when any entry is malformed. */
+    private fun friendsIn(items: Any?): List<Friend>? {
+        val list = Json.listOrNull(items) ?: return null
+        val out = ArrayList<Friend>(list.size)
+        for (item in list) {
+            val record = Json.mapOrNull(item) ?: return null
             val id = Json.text(record["accountId"]).orEmpty()
-            if (id.isBlank()) return@mapNotNull null
-            if (blocked(record)) return@mapNotNull null
+            if (id.isBlank()) return null
+            if (blocked(record)) continue
             val name = Json.text(record["displayName"])
                 ?: Json.text(record["alias"])
                 ?: ""
-            Friend(id, name, presence(record))
+            out.add(Friend(id, name, presence(record)))
         }
+        return out
+    }
 
     /** `online`, `away` or `offline`, only when the entry says one of them. */
     private fun presence(record: Map<String, Any?>): String {
@@ -270,17 +288,25 @@ class Friends(
             throw PartyException.fromMessage(READING_REQUESTS, response.status, REQUESTS_UNREADABLE)
         }
 
-        val mapped = list.mapNotNull { item ->
-            val record = Json.mapOrNull(item) ?: return@mapNotNull null
+        val mapped = ArrayList<FriendRequest>(list.size)
+        for (item in list) {
+            val record = Json.mapOrNull(item) ?: unreadableRequests(response.status)
             val id = Json.text(record["accountId"]).orEmpty()
-            if (id.isBlank()) return@mapNotNull null
+            if (id.isBlank()) unreadableRequests(response.status)
             // The live entry carries no name; an alias is used when one is there.
             val name = Json.text(record["displayName"])
                 ?: Json.text(record["alias"])
                 ?: ""
-            FriendRequest(id, name)
+            mapped.add(FriendRequest(id, name))
         }
         return namedRequests(mapped, token)
+    }
+
+    /** Any malformed request entry fails the whole read, never a partial list. */
+    private fun unreadableRequests(status: Int): Nothing {
+        lastReadFailed = true
+        log("Friends: $READING_REQUESTS failed. An entry was not readable.")
+        throw PartyException.fromMessage(READING_REQUESTS, status, REQUESTS_UNREADABLE)
     }
 
     /** Resolve missing request names through the same account lookup as friends. */
