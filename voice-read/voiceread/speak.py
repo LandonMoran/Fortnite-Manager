@@ -92,6 +92,7 @@ def party(data: dict) -> str:
         return sentence(f"Your party is {privacy} and nobody else has joined yet")
     ready = [member for member in others if member.get("ready") is True]
     waiting = [member for member in others if member.get("ready") is False]
+    unknown = [member for member in others if member.get("ready") not in (True, False)]
     if not ready and not waiting:
         tail = "the ready state is not shown yet"
     elif len(ready) == len(others):
@@ -99,7 +100,13 @@ def party(data: dict) -> str:
         tail = f"{join_names(names)} {'is' if len(names) == 1 else 'are'} ready"
     elif ready:
         names = [member["name"] for member in ready][:2]
-        tail = f"{join_names(names)} {'is' if len(names) == 1 else 'are'} ready, the rest are not"
+        if unknown:
+            tail = (f"{join_names(names)} {'is' if len(names) == 1 else 'are'} ready, "
+                    "and not all ready states are shown yet")
+        else:
+            tail = f"{join_names(names)} {'is' if len(names) == 1 else 'are'} ready, the rest are not"
+    elif unknown:
+        tail = "nobody is shown as ready yet"
     else:
         tail = "nobody is ready yet"
     size_text = f"{size} of {limit} members" if limit else f"{size} members"

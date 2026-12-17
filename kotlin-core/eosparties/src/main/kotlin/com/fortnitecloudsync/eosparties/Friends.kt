@@ -267,7 +267,7 @@ class Friends(
         if (list == null) {
             lastReadFailed = true
             log("Friends: $READING_REQUESTS failed. The answer was not a list.")
-            throw PartyException.fromMessage(READING_REQUESTS, response.status, READ_FAILED)
+            throw PartyException.fromMessage(READING_REQUESTS, response.status, REQUESTS_UNREADABLE)
         }
 
         val mapped = list.mapNotNull { item ->
@@ -418,7 +418,17 @@ class Friends(
      * A failed read says plainly that the list did not load and that it will try
      * again. No sign-in line: the friends list uses the Epic token, which works.
      */
-    private fun readSentence(status: Int, what: String = "friend list"): String = READ_FAILED
+    private fun readSentence(status: Int, what: String = "friend list"): String =
+        if (what == "friend requests") requestsReadSentence(status) else READ_FAILED
+
+    /** A friend-request read that failed names requests and never promises a retry. */
+    private fun requestsReadSentence(status: Int): String = when (status) {
+        401 -> "Epic refused your friend requests. Sign in again."
+        403 -> "Epic refused your friend requests. A new sign-in will not help."
+        429 -> "Epic is busy. Try again in a moment."
+        in 500..599 -> "Epic had a problem reading your friend requests. Try again in a moment."
+        else -> "Epic refused your friend requests. It sent code $status."
+    }
 
     /**
      * The friends service is not the party service, so its refusals say friends.
@@ -467,6 +477,10 @@ class Friends(
 
         /** Said when the friends list did not answer. The app tries again once. */
         const val READ_FAILED = "The friends list did not load. It will try again."
+
+        /** Said when a friend-request answer is not the list it should be. */
+        const val REQUESTS_UNREADABLE =
+            "Epic sent an answer I could not read for your friend requests."
 
         private const val READING = "reading your friends"
         private const val READING_REQUESTS = "reading your friend requests"

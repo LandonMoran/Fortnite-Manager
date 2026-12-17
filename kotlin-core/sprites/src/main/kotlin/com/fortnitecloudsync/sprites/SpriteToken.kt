@@ -118,15 +118,19 @@ class SpriteToken(
             ?: throw SpriteException(response.status, SpritesText.NO_TOKEN)
         val seconds = field(response.body, "expires_in")?.toLongOrNull()
         val stored = synchronized(lock) {
-            // A clear, or a newer mint, wins over this late answer.
-            if (generation == startGeneration && mintSeq == ticket && isCurrent()) {
-                accessToken = token
-                expiresAtMs = Clock.System.now().toEpochMilliseconds() +
-                    (seconds?.times(1_000L) ?: DEFAULT_TWO_HOURS_MS)
-                this.owner = owner
-                true
-            } else {
+            // A clear, or a cancelled read, wins over this late answer.
+            if (generation != startGeneration || !isCurrent()) {
                 false
+            } else {
+                // Only the newest mint updates the cached token. An older mint that
+                // overlapped it still returns its own valid token.
+                if (mintSeq == ticket) {
+                    accessToken = token
+                    expiresAtMs = Clock.System.now().toEpochMilliseconds() +
+                        (seconds?.times(1_000L) ?: DEFAULT_TWO_HOURS_MS)
+                    this.owner = owner
+                }
+                true
             }
         }
         if (!stored) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)

@@ -275,9 +275,10 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 // A solo target has no fill, so the state line does not speak one.
                 if (!pending.hasFillStep) now = now.copy(fill = null)
                 // His answer wins, then the live party, then the value he chose to save.
-                // Only a change with a fill step is refused when Fill is unknown: a solo
-                // match has no fill step, so it must not be blocked by an unknown fill.
-                val chosenFill = FillForChange.of(pending.fill, _state.value.partyFill, usual.fill)
+                // A solo target has no fill step, so it never sends or speaks Fill.
+                val chosenFill = if (pending.hasFillStep) {
+                    FillForChange.of(pending.fill, _state.value.partyFill, usual.fill)
+                } else null
                 if (chosenFill == null && pending.hasFillStep) {
                     if (!fillControlVisible(_state.value)) {
                         // No Home Fill switch is on screen (no party, or a Solo party).

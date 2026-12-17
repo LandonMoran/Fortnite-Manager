@@ -48,6 +48,24 @@ private fun liveSaved(now: Long) = SavedTokens(
     epicRefreshExpiresAtMs = now + 7_200_000L
 )
 
+/** A store whose clear blocks while holding the token lock, as a slow disk write does. */
+private class BlockingClearStore(initial: SavedTokens) : TokenStore {
+    @Volatile
+    private var held: SavedTokens? = initial
+    val inClear = java.util.concurrent.CountDownLatch(1)
+    val releaseClear = java.util.concurrent.CountDownLatch(1)
+
+    override fun read(): SavedTokens? = held
+
+    override fun write(tokens: SavedTokens) {
+        if (tokens.accountId.isNullOrBlank() && tokens.epicRefreshToken.isNullOrBlank()) {
+            inClear.countDown()
+            releaseClear.await(2, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        held = tokens
+    }
+}
+
 class ProveLimitTest {
 
     @Test
@@ -73,6 +91,36 @@ class ProveLimitTest {
         assertTrue("the saved sign-in must be kept", session.hasSignIn())
         assertNotNull("the saved token must still be there", store.read()?.epicAccessToken)
         assertNull("nothing may be named ended", session.endedSentence)
+    }
+
+    @Test
+    fun aCheckThatClearedJustBeforeTheTimeoutIsRejectedNotUnreachable() {
+        val now = 1_000_000L
+        val store = BlockingClearStore(liveSaved(now))
+        val refused = object : EpicTransport {
+            override fun send(request: EpicRequest): EpicResponse = EpicResponse(401, "{}")
+        }
+        val session = SessionKeeper(
+            store = store,
+            epicTransport = refused,
+            partyTransport = SilentParty(),
+            now = { now },
+            log = {},
+            proveLimitMs = 50L
+        )
+        var answer: SignInProof? = null
+        val caller = Thread { answer = session.prove() }
+        caller.start()
+        assertTrue("the worker did not reach the clear", store.inClear.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        // Let the 50 ms prove limit pass while the worker holds the token lock
+        // inside the clear. The prove caller now waits for that same lock.
+        Thread.sleep(150L)
+        store.releaseClear.countDown()
+        caller.join(3_000)
+
+        assertEquals("a clear that succeeded before the timeout is REJECTED", SignInProof.REJECTED, answer)
+        assertEquals("the sentence that explains the ended sign-in is kept", SessionKeeper.SIGN_IN_AGAIN, session.endedSentence)
+        assertTrue("the saved tokens are cleared", store.read()?.accountId.isNullOrBlank())
     }
 
     @Test

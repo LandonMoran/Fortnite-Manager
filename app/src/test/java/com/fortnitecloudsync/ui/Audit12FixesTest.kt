@@ -30,7 +30,8 @@ class Audit12FixesTest {
         val connect = repoSource("kotlin-core/locker/src/main/kotlin/com/fortnitecloudsync/locker/ConnectToken.kt")
         assertTrue(connect.contains("private var owner: String?"))
         assertTrue(connect.contains("private var generation = 0L"))
-        assertTrue(connect.contains("generation == startGeneration && mintSeq == ticket && isCurrent()"))
+        assertTrue(connect.contains("if (generation != startGeneration || !isCurrent())"))
+        assertTrue(connect.contains("if (mintSeq == ticket)"))
         assertTrue(connect.contains("if (!stored)"))
 
         val access = source("ui/LockerAccess.kt")
@@ -74,7 +75,13 @@ class Audit12FixesTest {
         val keeper = source("data/token/SessionKeeper.kt")
         assertTrue(keeper.contains("private var keyClearPending = false"))
         assertTrue(keeper.contains("val keyCleared = device.clear()"))
-        assertTrue(keeper.contains("cleared && keyCleared"))
+        assertTrue(keeper.contains("setKeyClearPending(true)"))
+        assertTrue(keeper.contains("synchronized(tokenStoreLock) { signOutLocked().tokensCleared }"))
+        assertTrue(keeper.contains("val cleared = result.tokensCleared && result.keyCleared"))
+        val tokens = source("data/token/TokenStore.kt")
+        assertTrue(tokens.contains("val deviceKeyClearPending: Boolean = false"))
+        val prefs = source("data/token/SharedPreferencesTokenStore.kt")
+        assertTrue(prefs.contains("\"deviceKeyClearPending\""))
         val forget = keeper.substringAfter("fun forgetDevice()").substringBefore("/** Restore")
         assertFalse("forgetDevice still clears the key separately", forget.contains("device.clear()"))
     }
@@ -134,9 +141,10 @@ class Audit12FixesTest {
     fun finding_11_fill_setting_does_not_guess_on_a_member_disagreement() {
         val line = source("data/StatusLine.kt")
         val fill = line.substringAfter("fun fillSetting(").substringBefore("private fun nestedFill")
-        assertTrue(fill.contains("val direct = party.members.mapNotNull"))
+        assertTrue(fill.contains("val direct = party.members"))
+        assertTrue(fill.contains(".mapNotNull { fillWord(it) }"))
         assertTrue(fill.contains("if (direct.isNotEmpty())"))
-        assertTrue(fill.contains("return direct.map { fillWord(it) }.distinct().singleOrNull()"))
+        assertTrue(fill.contains("return direct.distinct().singleOrNull()"))
     }
 
     @Test
@@ -174,7 +182,11 @@ class Audit12FixesTest {
     fun finding_16_signed_out_session_check_is_settled() {
         val gate = source("ui/SessionGate.kt")
         val inactive = gate.substringAfter("if (!active)").substringBefore("return@LaunchedEffect")
-        assertTrue(inactive.contains("SessionCheck(SignInProof.NO_SIGN_IN)"))
+        assertTrue(inactive.contains("signedOutSessionCheck(initialProof)"))
+        assertTrue(gate.contains("SignInProof.NO_SIGN_IN, SignInProof.REJECTED -> SessionCheck(SignInProof.NO_SIGN_IN)"))
+        assertTrue(gate.contains("SignInProof.UNREACHABLE -> SessionCheck(SignInProof.UNREACHABLE)"))
+        assertTrue(gate.contains("SessionCheck()"))
+        assertTrue(gate.contains("LaunchedEffect(active, attempt, initialProof)"))
     }
 
     @Test

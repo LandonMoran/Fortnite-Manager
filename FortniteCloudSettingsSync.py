@@ -206,7 +206,7 @@ class FortniteCloudStorage:
             elif file_size > 1024:
                 size_str = f"{file_size / 1024:.1f} KB"
             else:
-                size_str = f"{size} bytes"
+                size_str = f"{file_size} bytes"
                 
             return True, f"Downloaded {unique_filename} ({size_str})\nSaved to: {local_path}"
             

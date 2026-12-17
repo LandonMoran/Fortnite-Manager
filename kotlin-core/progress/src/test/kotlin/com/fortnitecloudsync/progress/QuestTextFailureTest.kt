@@ -50,6 +50,33 @@ private class RateLimitedTransport : PartyTransport {
     }
 }
 
+private val ONE_LIST = """
+{"data":{"quests":{"quest:quest_s44_bp_br_c2_02":{
+ "name":"Emote near Wall Wardens","description":"Emote near Wall Warden Peely or Brite Warden",
+ "objectives":{"quest_s44_bp_br_c2_02_obj0":{"description":"Emote near Wall Wardens","count":1}},
+ "tags":["Season44"],"subtype":"None"}}}}
+""".trimIndent()
+
+private class ListRateLimitedTransport : PartyTransport {
+    var listCalls = 0
+        private set
+    var singleCalls = 0
+        private set
+
+    override fun send(request: PartyRequest): PartyResponse {
+        if (request.url.endsWith("/quests?lang=en")) {
+            listCalls += 1
+            return if (listCalls == 1) {
+                PartyResponse(429, "{}", mapOf("Retry-After" to "30"))
+            } else {
+                PartyResponse(200, ONE_LIST)
+            }
+        }
+        singleCalls += 1
+        return PartyResponse(500, "{}")
+    }
+}
+
 private class CountingStore : QuestTextStore {
     var reads = 0
         private set
@@ -168,6 +195,33 @@ class QuestTextFailureTest {
         assertEquals("the remaining quests are read after the wait", 8, rest)
         assertEquals(11, transport.singleUrls.size)
         for (id in ids) assertNotNull(api.cached(id))
+    }
+
+    @Test
+    fun a_list_429_holds_the_fallback_and_the_list_retry_until_retry_after() {
+        var now = 1_000_000L
+        val transport = ListRateLimitedTransport()
+        val api = QuestTextApi(
+            transport,
+            listTransport = transport,
+            log = {},
+            listRetryMs = 1_000L,
+            clock = { now }
+        )
+        assertFalse(api.fetchAll())
+        assertTrue(api.isRateLimited())
+        assertEquals("a 429 list read must block the single-quest fallback", 0, api.fetchMissing(listOf("Quest:quest_s44_bp_br_c2_02")))
+        assertEquals(0, transport.singleCalls)
+
+        // The list retry window has passed, but the server wait has not.
+        now += 2_000L
+        assertFalse(api.fetchAll())
+        assertEquals("the list must not retry before Retry-After", 1, transport.listCalls)
+
+        now += 30_000L
+        assertTrue(api.fetchAll())
+        assertEquals(2, transport.listCalls)
+        assertNotNull(api.cached("Quest:quest_s44_bp_br_c2_02"))
     }
 
     @Test

@@ -107,6 +107,10 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     /** True only while the app is in front. A watch never restarts behind another app. */
     private var shellInFront = false
 
+    /** Bumped on every pause, so a read that overlapped a pause drops its result. */
+    @Volatile
+    private var pauseEpoch = 0L
+
     /** One party read at a time, so a double tap cannot let an older failure wipe a newer answer. */
     private var partyReadInFlight = false
     private var partyReadGeneration = -1L
@@ -190,6 +194,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             return
         }
         val readToken = ++partyReadToken
+        val pauseAtStart = pauseEpoch
+        fun liveRead(): Boolean = gen == sessionGeneration && pauseEpoch == pauseAtStart
         if (partyReadGeneration != gen) {
             pendingRefresh = false
             pendingRefreshAnnounce = false
@@ -199,17 +205,17 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         _state.value = _state.value.copy(partyBusy = true)
         try {
             val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
-            if (gen != sessionGeneration) return
+            if (!liveRead()) return
             try {
             // The game-facing party service carries the real live party. It
             // takes the Epic eg1 token, never the EAS token.
             val token = withContext(Dispatchers.IO) { Session.launchToken() }
-            if (gen != sessionGeneration) return
+            if (!liveRead()) return
             if (token == null) {
                 val failure = withContext(Dispatchers.IO) {
                     Session.launchFailureSentence() ?: Session.lastFailureSentence()
                 }
-                if (gen != sessionGeneration) return
+                if (!liveRead()) return
                 val reason = failure
                     ?: "Not signed in to Epic. Sign in to Epic, then open the Party tab."
                 clearPartyAfterFailedRead()
@@ -226,14 +232,14 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                     renewToken = { Session.freshEpicToken() }
                 ).state()
             }
-            if (gen != sessionGeneration) return
+            if (!liveRead()) return
             partyState = state
             val privacy = withContext(Dispatchers.IO) {
                 runCatching {
                     PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()
                 }.getOrNull()
             }
-            if (gen != sessionGeneration) return
+            if (!liveRead()) return
             invitePermission = privacy?.invitePermission
             // One builder for the read and the watch, so the two can never show
             // two different parties.
@@ -280,14 +286,14 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             // The Party tab is open, so the watch keeps reading it after this one.
             if (_state.value.shell.tab == ShellTab.PARTY) startPartyWatch()
         } catch (e: PartyException) {
-            if (gen != sessionGeneration) return
+            if (!liveRead()) return
             // A failed read is not the old party. Epic's own sentence is spoken,
             // so 429 and 500 stay different from "not answering".
             clearPartyAfterFailedRead()
             _state.value = _state.value.copy(partyFailure = e.speakable)
             speak(e.speakable)
             } catch (e: Exception) {
-                if (gen != sessionGeneration) return
+                if (!liveRead()) return
                 val reason = "Your party could not be read. Check your connection, then refresh the party."
                 clearPartyAfterFailedRead()
                 _state.value = _state.value.copy(partyFailure = reason)
@@ -386,6 +392,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     /** The app went behind another app: no party read runs while he cannot see it. */
     fun shellPaused() {
         shellInFront = false
+        pauseEpoch += 1
         stopPartyWatch()
     }
 
@@ -400,6 +407,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         val gen = sessionGeneration
         if ((partyReadInFlight && partyReadGeneration == gen) || _state.value.partyBusy) return
         val readToken = ++partyReadToken
+        val pauseAtStart = pauseEpoch
+        fun liveRead(): Boolean = gen == sessionGeneration && pauseEpoch == pauseAtStart
         if (partyReadGeneration != gen) {
             pendingRefresh = false
             pendingRefreshAnnounce = false
@@ -408,9 +417,9 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         partyReadGeneration = gen
         try {
         val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
-        if (gen != sessionGeneration) return
+        if (!liveRead()) return
         val token = withContext(Dispatchers.IO) { Session.launchToken() } ?: return
-        if (gen != sessionGeneration) return
+        if (!liveRead()) return
         val state = withContext(Dispatchers.IO) {
             runCatching {
                 LegacyPartyRead(
@@ -422,14 +431,14 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 ).state()
             }.getOrNull()
         } ?: return
-        if (gen != sessionGeneration) return
+        if (!liveRead()) return
         partyState = state
         val privacy = withContext(Dispatchers.IO) {
             runCatching {
                 PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()
             }.getOrNull()
         }
-        if (gen != sessionGeneration) return
+        if (!liveRead()) return
         invitePermission = privacy?.invitePermission
         val changes = partyChanges.observe(PartyChanges.snapshot(state, account))
         val facts = PartyScreenFacts.of(state, account, usual, settings.wording)
@@ -540,6 +549,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      */
     internal fun sayPartyChanges(lines: List<String>) {
         if (lines.isEmpty()) return
+        if (!shellInFront) return
         if (_state.value.shell.tab != ShellTab.PARTY && PresenceController.state.value.inMatch) return
         speak(lines.joinToString(" "))
     }

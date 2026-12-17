@@ -43,7 +43,9 @@ object SpriteInventoryParser {
         val module = modules.firstOrNull { moduleId(it) == SpriteCall.SPRITE_MODULE_ID }
             ?: return SpriteInventory(emptyList(), null, null)
 
-        val counts = Json.mapOrNull(module["counts"]).orEmpty()
+        // A Sprite module with no readable counts is a failed read, not an empty
+        // collection. Only a real answer with no Sprite module entry is empty.
+        val counts = Json.mapOrNull(module["counts"]) ?: return null
         var dust: Int? = null
         val keys = ArrayList<String>()
         for ((key, raw) in counts) {

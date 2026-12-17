@@ -138,6 +138,48 @@ class SpriteTokenTest {
     }
 
     @Test
+    fun two_concurrent_mints_both_return_a_token_and_only_the_newest_is_stored() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var calls = 0
+        val transport = object : PartyTransport {
+            override fun send(request: PartyRequest): PartyResponse {
+                calls += 1
+                val number = calls
+                if (number == 1) {
+                    started.countDown()
+                    release.await(2, TimeUnit.SECONDS)
+                }
+                return PartyResponse(
+                    200,
+                    "{\"access_token\":\"eos-$number\",\"expires_in\":7200}"
+                )
+            }
+        }
+        val token = SpriteToken(transport = transport, newNonce = { nonce })
+        var firstResult: String? = null
+        var firstFailure: Throwable? = null
+        val worker = Thread {
+            try {
+                firstResult = token.valid("eg1~a", "account-a")
+            } catch (t: Throwable) {
+                firstFailure = t
+            }
+        }
+        worker.start()
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+        val second = token.valid("eg1~a", "account-a")
+        release.countDown()
+        worker.join(2000)
+        assertEquals("eos-2", second)
+        assertNull("the older concurrent mint must not throw", firstFailure)
+        assertEquals("the older mint still returns its own token", "eos-1", firstResult)
+        assertEquals("only the newest mint is stored", "eos-2", token.accessToken)
+        assertEquals("the stored newest token is reused", "eos-2", token.valid("eg1~a", "account-a"))
+        assertEquals(2, calls)
+    }
+
+    @Test
     fun a_mint_whose_read_was_cancelled_throws_and_stores_nothing() {
         val transport = answers(anyUrl(PartyResponse(200, TOKEN_ANSWER)))
         val token = SpriteToken(transport = transport, newNonce = { nonce })

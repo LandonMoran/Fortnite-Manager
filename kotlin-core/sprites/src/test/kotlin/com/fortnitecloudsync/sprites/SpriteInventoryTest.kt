@@ -105,6 +105,20 @@ class SpriteInventoryTest {
     }
 
     @Test
+    fun a_sprite_module_with_missing_or_malformed_counts_is_unreadable() {
+        assertNull(
+            SpriteInventoryParser.parse(
+                """{"inventory":[{"moduleId":"70329e8f-f377-4a73-90cf-76b7ace87a07"}]}"""
+            )
+        )
+        assertNull(
+            SpriteInventoryParser.parse(
+                """{"inventory":[{"moduleId":"70329e8f-f377-4a73-90cf-76b7ace87a07","counts":"none"}]}"""
+            )
+        )
+    }
+
+    @Test
     fun extra_fields_and_missing_variants_do_not_change_the_read() {
         // The answer carries far more than this reader needs: an unknown field
         // and a record with no XP and no mastery are both normal.

@@ -75,7 +75,7 @@ private fun auditSaved(account: String = AUDIT_ACCOUNT, refresh: String = "rt-ol
 class SessionKeeperAudit12Test {
 
     @Test
-    fun sign_out_reports_false_when_the_device_key_clear_is_not_confirmed() {
+    fun sign_out_reports_token_clear_and_remembers_the_failed_key_clear() {
         val logs = mutableListOf<String>()
         val store = MemoryTokenStore(auditSaved())
         val keys = AuditKeyStore(DeviceKey(AUDIT_DEVICE, AUDIT_ACCOUNT, AUDIT_SECRET), failClear = true)
@@ -88,9 +88,46 @@ class SessionKeeperAudit12Test {
             log = { logs.add(it) }
         )
 
-        assertFalse("a failed key clear must report false", keeper.signOut())
+        assertTrue("the tokens were cleared, so sign-out is reported true", keeper.signOut())
+        assertTrue("the tokens are gone from the store", store.read()?.accountId.isNullOrBlank())
         assertNotNull("the key is still on the phone", keys.read())
+        assertTrue("the failed key clear is pending for the next sign-in", store.read()?.deviceKeyClearPending == true)
         assertTrue(logs.any { it.contains("could not clear the saved device key") })
+    }
+
+    @Test
+    fun a_pending_key_clear_survives_a_restart_and_is_finished_by_the_next_sign_in() {
+        val store = MemoryTokenStore(auditSaved())
+        val keys = AuditKeyStore(DeviceKey(AUDIT_DEVICE, AUDIT_ACCOUNT, AUDIT_SECRET), failClear = true)
+        val first = SessionKeeper(
+            store = store,
+            deviceKeyStore = keys,
+            epicTransport = AuditKeyEpic(),
+            partyTransport = AuditNoParty(),
+            now = { 1_000L },
+            log = {}
+        )
+        assertTrue(first.signOut())
+        assertTrue("the pending flag is saved with the token record", store.read()?.deviceKeyClearPending == true)
+
+        // A new launch builds a new keeper from the same saved record.
+        val second = SessionKeeper(
+            store = store,
+            deviceKeyStore = keys,
+            epicTransport = AuditKeyEpic(),
+            partyTransport = AuditNoParty(),
+            now = { 1_000L },
+            log = {}
+        )
+        assertTrue(second.saveSignIn("eg1~old", "rt-1", AUDIT_ACCOUNT))
+        val deadline = System.currentTimeMillis() + 3_000
+        while ((keys.read()?.deviceId != "dev-new" || store.read()?.deviceKeyClearPending == true) &&
+            System.currentTimeMillis() < deadline
+        ) {
+            Thread.sleep(10)
+        }
+        assertEquals("the old key was replaced after the restart", "dev-new", keys.read()?.deviceId)
+        assertFalse("the pending flag is cleared after the key is replaced", store.read()?.deviceKeyClearPending == true)
     }
 
     @Test
@@ -129,13 +166,16 @@ class SessionKeeperAudit12Test {
             log = {}
         )
 
-        assertFalse("the sign-out reports the failed key clear", keeper.signOut())
+        assertTrue("the sign-out clears the tokens", keeper.signOut())
         assertTrue(keeper.saveSignIn("eg1~old", "rt-1", AUDIT_ACCOUNT))
         val deadline = System.currentTimeMillis() + 3_000
-        while (keys.read()?.deviceId != "dev-new" && System.currentTimeMillis() < deadline) {
+        while ((keys.read()?.deviceId != "dev-new" || store.read()?.deviceKeyClearPending == true) &&
+            System.currentTimeMillis() < deadline
+        ) {
             Thread.sleep(10)
         }
         assertEquals("the old key was replaced on the next sign-in", "dev-new", keys.read()?.deviceId)
+        assertFalse("the pending flag ends after the replace", store.read()?.deviceKeyClearPending == true)
     }
 
     @Test

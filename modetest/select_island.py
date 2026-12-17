@@ -378,10 +378,10 @@ def parse_args(argv=None):
 
 def main(argv=None, transport=None, session=None, now_fn=time.time, sleep_fn=time.sleep):
     args = parse_args(argv)
-    if transport is None or session is None:
-        session = session or load_session(args.session_file or session_file())
-        transport = transport or LiveTransport(session["access_token"])
     try:
+        if transport is None or session is None:
+            session = session or load_session(args.session_file or session_file())
+            transport = transport or LiveTransport(session["access_token"])
         return run(args, transport, session["account_id"], now_fn=now_fn, sleep_fn=sleep_fn)
     except ToolError as exc:
         print(f"stopped: {exc}")

@@ -55,7 +55,8 @@ class RealTokenStoreTest {
         androidAccessToken = "android-1",
         androidRefreshToken = "android-refresh-1",
         androidExpiresAtMs = 4_000L,
-        androidRefreshExpiresAtMs = 5_000L
+        androidRefreshExpiresAtMs = 5_000L,
+        deviceKeyClearPending = true
     )
 
     @Test

@@ -76,9 +76,9 @@ class ChangeStepsTest {
         assertEquals(listOf(ModeChange.FILL_REQUIRED), outcome.sentences)
     }
 
-    /** A solo match has no fill step, but the change still carries the value. */
+    /** A solo match has no fill step, so Fill is ignored and never spoken. */
     @Test
-    fun a_solo_change_still_carries_fill_and_says_it_before_it_sends() {
+    fun a_solo_change_ignores_fill_and_still_sends_privacy() {
         val pending = chooseTeam("solo")
         assertFalse("solo still has no fill step of its own", pending.hasFillStep)
         val calls = mutableListOf<String>()
@@ -91,7 +91,7 @@ class ChangeStepsTest {
             setPrivacy = { calls += "privacy"; PrivacyReport(true, "kept", "privacy") },
             readBack = {
                 calls += "read-back"
-                PartyNow("Zero Build", "Solo", Fill.ON, Joinability.INVITE_ONLY)
+                PartyNow("Zero Build", "Solo", fill = null, joinability = Joinability.INVITE_ONLY)
             }
         )
         val outcome = runner.run(
@@ -105,13 +105,17 @@ class ChangeStepsTest {
             PartyNow("Zero Build", "Solo")
         )
 
-        assertEquals(listOf("launch", "fill", "privacy", "read-back"), calls)
+        assertEquals(listOf("launch", "privacy", "read-back"), calls)
         assertTrue(outcome.ok)
         assertTrue(
-            "the change is named before it is sent: ${outcome.sentences}",
-            outcome.sentences.any { it.contains("Zero Build, Solo, Fill on. Sending that now.") }
+            "the change is named before it is sent without Fill: ${outcome.sentences}",
+            outcome.sentences.any { it == "Zero Build, Solo. Sending that now." }
         )
-        assertEquals("Zero Build, Solo, fill on.", outcome.sentences.last())
+        assertEquals("Zero Build, Solo.", outcome.sentences.last())
+        assertTrue(
+            "no sentence may speak fill for Solo: ${outcome.sentences}",
+            outcome.sentences.none { it.contains("fill", ignoreCase = true) }
+        )
     }
 
     @Test

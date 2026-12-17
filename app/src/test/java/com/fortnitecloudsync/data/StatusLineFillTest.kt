@@ -47,6 +47,29 @@ class StatusLineFillTest {
     }
 
     @Test
+    fun an_invalid_member_value_does_not_hide_a_valid_member_value() {
+        val info = party(
+            meta = emptyMap(),
+            member(SELF, mapOf("Default:PreferredPrivacy_s" to "NotAValue")),
+            member(OTHER, mapOf("Default:PreferredPrivacy_s" to "NoFill"))
+        )
+        assertEquals(false, PartyStatusLine.fillSetting(info, SELF))
+    }
+
+    @Test
+    fun invalid_direct_values_fall_through_to_the_nested_record() {
+        val nested = """{"MatchmakingInfo":{"islandSelection":{"island":{"MatchmakingSettingsV2":{"/Fortnite.com/Matchmaking:SquadFill":"Fill"}}}}}""".trimIndent()
+        val info = party(
+            meta = emptyMap(),
+            member(SELF, mapOf(
+                "Default:PreferredPrivacy_s" to "NotAValue",
+                "Default:MatchmakingInfo_j" to nested
+            ))
+        )
+        assertEquals(true, PartyStatusLine.fillSetting(info, SELF))
+    }
+
+    @Test
     fun agreed_member_values_are_used_before_the_nested_record() {
         val nested = """{"MatchmakingInfo":{"islandSelection":{"island":{"MatchmakingSettingsV2":{"/Fortnite.com/Matchmaking:SquadFill":"NoFill"}}}}}"""
         val info = party(

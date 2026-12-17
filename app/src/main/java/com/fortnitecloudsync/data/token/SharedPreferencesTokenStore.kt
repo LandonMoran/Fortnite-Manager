@@ -68,7 +68,8 @@ class SharedPreferencesTokenStore(
                 androidAccessToken = json.optString("androidAccessToken").takeIf { it.isNotBlank() },
                 androidRefreshToken = json.optString("androidRefreshToken").takeIf { it.isNotBlank() },
                 androidExpiresAtMs = json.optLong("androidExpiresAtMs", 0L),
-                androidRefreshExpiresAtMs = json.optLong("androidRefreshExpiresAtMs", 0L)
+                androidRefreshExpiresAtMs = json.optLong("androidRefreshExpiresAtMs", 0L),
+                deviceKeyClearPending = json.optBoolean("deviceKeyClearPending", false)
             )
         } catch (e: Exception) {
             // No saved session is drawn; the reason is kept for the copy log.
@@ -97,6 +98,7 @@ class SharedPreferencesTokenStore(
             .put("androidRefreshToken", tokens.androidRefreshToken ?: "")
             .put("androidExpiresAtMs", tokens.androidExpiresAtMs)
             .put("androidRefreshExpiresAtMs", tokens.androidRefreshExpiresAtMs)
+            .put("deviceKeyClearPending", tokens.deviceKeyClearPending)
             .toString()
         writeEncrypted(json)
     }

@@ -270,12 +270,16 @@ object PartyStatusLine {
     fun fillSetting(party: PartyInfo, selfAccountId: String): Boolean? {
         // An invalid party value falls through to the member records.
         value(party.meta, fillKeys)?.let { raw -> fillWord(raw)?.let { return it } }
-        val direct = party.members.mapNotNull { value(it.meta, fillKeys) }
+        // Only recognizable Fill values count. An invalid value next to a valid
+        // one never hides it, and an invalid value alone falls through to nested.
+        val direct = party.members
+            .mapNotNull { value(it.meta, fillKeys) }
+            .mapNotNull { fillWord(it) }
         if (direct.isNotEmpty()) {
             // When the member records name Fill, their agreement is the answer.
             // A disagreement stays unknown and never falls through to the nested
             // matchmaking record, which could hide it.
-            return direct.map { fillWord(it) }.distinct().singleOrNull()
+            return direct.distinct().singleOrNull()
         }
         // The same matchmaking record names Fill as `SquadFill` (Fill or NoFill)
         // inside the island's MatchmakingSettingsV2, proved live on 2026-12-15.

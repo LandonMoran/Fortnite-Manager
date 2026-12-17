@@ -489,6 +489,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = _state.value.copy(askingBuy = false, buying = true)
         ownedRequest += 1
         launchTracked { gen ->
+            var ownedAccount: String? = null
             try {
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
                 if (gen != generation) return@launchTracked
@@ -496,6 +497,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                     speak("You are not signed in to Epic, so nothing was bought.")
                     return@launchTracked
                 }
+                ownedAccount = account
                 // epicToken speaks its own sentence when the sign-in has failed.
                 val token = withContext(Dispatchers.IO) { epicToken(gen) }
                 if (gen != generation) return@launchTracked
@@ -546,9 +548,15 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 if (gen == generation) {
                     _state.value = _state.value.copy(buying = false)
+                    restartOwnedRead(ownedAccount)
                 }
             }
         }
+    }
+
+    /** Restart an owned-items read that a buy or refund cancelled. */
+    private fun restartOwnedRead(account: String?) {
+        if (account != null && !ownedRead) readOwned(account)
     }
 
     // Refunding ---------------------------------------------------------------
@@ -593,6 +601,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         ownedRequest += 1
         launchTracked { gen ->
             var refunded = false
+            var ownedAccount: String? = null
             try {
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
                 if (gen != generation) return@launchTracked
@@ -600,6 +609,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                     speak("You are not signed in to Epic, so nothing was refunded.")
                     return@launchTracked
                 }
+                ownedAccount = account
                 // epicToken speaks its own sentence when the sign-in has failed.
                 val token = withContext(Dispatchers.IO) { epicToken(gen) }
                 if (gen != generation) return@launchTracked
@@ -652,6 +662,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                         refundingBusy = false,
                         purchases = if (restore) rowsBefore else current.purchases
                     )
+                    restartOwnedRead(ownedAccount)
                 }
             }
         }

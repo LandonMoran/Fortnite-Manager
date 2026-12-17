@@ -71,7 +71,7 @@ class Audit10PartyRefreshTest {
     @Test
     fun solo_change_is_not_refused_for_unknown_fill_but_a_fill_step_still_is() {
         val shell = source("ui/MainViewModelShell.kt")
-        val block = shell.substringAfter("val chosenFill = FillForChange.of")
+        val block = shell.substringAfter("val chosenFill = if (pending.hasFillStep) {")
             .substringBefore("// A privacy write")
         assertTrue(
             "only a change with a fill step may stop for an unknown Fill",

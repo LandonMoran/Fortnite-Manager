@@ -33,7 +33,9 @@ data class SavedTokens(
     /** Its refresh token. Bound to the Android client, so never sent with the PC client. */
     val androidRefreshToken: String? = null,
     val androidExpiresAtMs: Long = 0L,
-    val androidRefreshExpiresAtMs: Long = 0L
+    val androidRefreshExpiresAtMs: Long = 0L,
+    /** True when a sign-out could not clear the device key, so the next sign-in replaces it. */
+    val deviceKeyClearPending: Boolean = false
 )
 
 /** Where [SavedTokens] lives. The Android app uses app-private storage; tests use memory. */

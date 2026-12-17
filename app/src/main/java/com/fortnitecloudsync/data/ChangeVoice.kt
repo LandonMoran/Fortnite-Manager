@@ -38,11 +38,8 @@ object ChangeVoice {
      */
     fun willChange(request: ChangeRequest): String {
         val team = teamWord(request.teamKey)
-        val fill = if (request.fill == null && isSolo(request.teamKey)) {
-            ""
-        } else {
-            ", ${fillWord(request.fill)}"
-        }
+        // A solo target has no fill step, so it never says a fill value.
+        val fill = if (isSolo(request.teamKey)) "" else ", ${fillWord(request.fill)}"
         return sentence("${request.modeName}, $team$fill. Sending that now")
     }
 

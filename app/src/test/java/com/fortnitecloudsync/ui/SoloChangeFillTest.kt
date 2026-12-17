@@ -10,7 +10,6 @@ import com.fortnitecloudsync.data.PrivacyReport
 import com.fortnitecloudsync.data.SearchRow
 import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.SwitchReport
-import com.fortnitecloudsync.data.TargetKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -19,30 +18,33 @@ import org.junit.Test
 import java.io.File
 
 /**
- * A Solo mode change has no fill step, but it still sends and speaks.
+ * A Solo mode change has no fill step, so it never sends, speaks, or waits for Fill.
  *
- * The fill value is taken from the live party or the saved mode, and the
- * refusal sentence is kept inside the fill-step branch only.
+ * Fill is resolved only when the pending change has a fill step. ModeChange and
+ * ChangeVoice also ignore any fill on a Solo request, as a second guard.
  */
 class SoloChangeFillTest {
 
     private val shell: String
         get() = File("src/main/java/com/fortnitecloudsync/ui/MainViewModelShell.kt").readText()
+    private val modeChange: String
+        get() = File("src/main/java/com/fortnitecloudsync/data/ModeChange.kt").readText()
+    private val voice: String
+        get() = File("src/main/java/com/fortnitecloudsync/data/ChangeVoice.kt").readText()
 
     @Test
-    fun a_solo_change_always_gets_fill_from_the_party_or_saved_mode() {
+    fun a_solo_change_never_gets_or_waits_for_fill() {
         val block = shell
             .substringAfter("// His answer wins")
             .substringBefore("// A privacy write")
         assertTrue(
-            "the fill value is not taken for every change",
-            block.contains(
-                "val chosenFill = FillForChange.of(pending.fill, _state.value.partyFill, usual.fill)"
-            )
+            "fill is not resolved only for a change with a fill step",
+            block.contains("val chosenFill = if (pending.hasFillStep) {")
         )
+        assertTrue("a change with no fill step sets Fill to null", block.contains("} else null"))
         assertFalse(
-            "solo still sets its fill value to null",
-            Regex("""val chosenFill = if \(pending\.hasFillStep\)""").containsMatchIn(block)
+            "solo still resolves Fill unconditionally",
+            block.contains("val chosenFill = FillForChange.of(pending.fill, _state.value.partyFill, usual.fill)\n")
         )
         assertTrue(
             "only a change with a fill step may stop for an unknown fill",
@@ -63,10 +65,18 @@ class SoloChangeFillTest {
             "the spoken fill must stay null for a solo target",
             shell.contains("if (!pending.hasFillStep) now = now.copy(fill = null)")
         )
+        assertTrue(
+            "ModeChange must ignore fill for Solo",
+            modeChange.contains("val fill = if (solo) null else request.fill")
+        )
+        assertTrue(
+            "ChangeVoice must omit fill for Solo",
+            voice.contains("val fill = if (isSolo(request.teamKey)) \"\" else \", \${fillWord(request.fill)}\"")
+        )
     }
 
     @Test
-    fun a_solo_change_with_no_fill_answer_sends_with_the_live_party_fill() {
+    fun a_solo_change_ignores_fill_and_sends_only_the_launch() {
         val target = ChangeTarget.row(
             SearchRow("playlist_nobuildbr_squad", "Zero Build", teamSize = 4)
         )
@@ -76,9 +86,6 @@ class SoloChangeFillTest {
             .pendingChange!!
         assertFalse(pending.hasFillStep)
         assertNull(pending.fill)
-
-        val chosenFill = FillForChange.of(pending.fill, Fill.ON, false)
-        assertEquals(Fill.ON, chosenFill)
 
         val calls = mutableListOf<String>()
         val outcome = ModeChange(
@@ -90,25 +97,28 @@ class SoloChangeFillTest {
             setPrivacy = { calls += "privacy"; PrivacyReport(true, "kept", "privacy") },
             readBack = {
                 calls += "read-back"
-                PartyNow("Zero Build", "Solo", Fill.ON, null)
+                PartyNow("Zero Build", "Solo", fill = null)
             }
         ).run(
             ChangeRequest(
                 modeKey = target.code.orEmpty(),
                 modeName = target.name,
                 teamKey = "solo",
-                fill = chosenFill,
+                // A Solo request still carries a fill from an older caller: ignore it.
+                fill = Fill.ON,
                 privacy = null
             ),
             PartyNow("Zero Build", "Solo", fill = null)
         )
 
-        assertEquals(listOf("launch", "fill", "read-back"), calls)
+        assertEquals(listOf("launch", "read-back"), calls)
         assertTrue("solo change did not send or report: ${outcome.sentences}", outcome.ok)
+        assertEquals("Now: Zero Build, Solo.", outcome.sentences.first())
+        assertEquals("Zero Build, Solo. Sending that now.", outcome.sentences[1])
+        assertEquals("Zero Build, Solo.", outcome.sentences.last())
         assertTrue(
-            "the change did not say the mode before sending: ${outcome.sentences}",
-            outcome.sentences.first().startsWith("Now: Zero Build, Solo")
+            "no sentence may speak fill for Solo: ${outcome.sentences}",
+            outcome.sentences.none { it.contains("fill", ignoreCase = true) }
         )
-        assertEquals("Zero Build, Solo, fill on.", outcome.sentences.last())
     }
 }

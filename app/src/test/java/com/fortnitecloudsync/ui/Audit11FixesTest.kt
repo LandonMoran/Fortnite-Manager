@@ -40,7 +40,7 @@ class Audit11FixesTest {
     @Test
     fun an_unknown_fill_without_a_visible_home_switch_asks_fill_instead_of_dead_ending() {
         val shell = source("ui/MainViewModelShell.kt")
-        val change = shell.substringAfter("val chosenFill = FillForChange.of")
+        val change = shell.substringAfter("val chosenFill = if (pending.hasFillStep) {")
             .substringBefore("// A privacy write")
         assertTrue(
             "runChange still refuses without a visible Fill switch",
