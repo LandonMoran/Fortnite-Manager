@@ -87,6 +87,12 @@ def live_taken_back_sentence(tries: int) -> str:
                     "your lobby kept its own mode")
 
 
+def readback_failed_sentence(name: str) -> str:
+    """Say the link went out, but the saved mode could not be checked."""
+    return sentence(f"The link for {name} was sent, but the saved mode could not "
+                    "be checked; it may be set")
+
+
 def clear_sentence(status: str) -> str:
     """Say what plain Battle Royale will do after a clear."""
     if status == "notified":

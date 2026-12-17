@@ -370,6 +370,29 @@ fun WebLoginScreen(
         }
     }
 
+    suspend fun startSignIn() {
+        step("Sign-in opened. Epic's page is loading.")
+        loading = true
+        val urls = try {
+            withContext(Dispatchers.IO) { AppBackend.signInStart() }
+        } catch (e: Exception) {
+            step("The sign-in reader failed: ${e.message ?: "unknown reason"}")
+            banner = "The app could not start the sign-in reader. Reinstall the app."
+            showRetry = true
+            loading = false
+            return
+        }
+        if (urls.loginUrl.isBlank()) {
+            step("The sign-in page address was empty.")
+            banner = "Epic's sign-in page did not open. Check your connection, then try again."
+            showRetry = true
+            loading = false
+            return
+        }
+        loginUrl = urls.loginUrl
+        webView.loadUrl(urls.loginUrl)
+    }
+
     LaunchedEffect(Unit) {
         // A recreated screen loads the page it already started, so a rotation
         // never throws away the WebView page or restarts the sign-in backend.
@@ -377,17 +400,7 @@ fun WebLoginScreen(
             webView.loadUrl(loginUrl)
             return@LaunchedEffect
         }
-        step("Sign-in opened. Epic's page is loading.")
-        val urls = try {
-            withContext(Dispatchers.IO) { AppBackend.signInStart() }
-        } catch (e: Exception) {
-            step("The sign-in reader failed: ${e.message ?: "unknown reason"}")
-            banner = "The app could not start the sign-in reader. Reinstall the app."
-            showRetry = true
-            return@LaunchedEffect
-        }
-        loginUrl = urls.loginUrl
-        webView.loadUrl(urls.loginUrl)
+        startSignIn()
     }
 
     DisposableEffect(Unit) {
@@ -457,7 +470,14 @@ fun WebLoginScreen(
                                     runCatching {
                                         withContext(Dispatchers.IO) { AppBackend.resetSignIn() }
                                     }
-                                    if (loginUrl.isNotBlank()) webView.loadUrl(loginUrl)
+                                    if (loginUrl.isNotBlank()) {
+                                        webView.loadUrl(loginUrl)
+                                    } else {
+                                        // The first start never gave a page address:
+                                        // start the sign-in reader again and say
+                                        // what happened if it fails.
+                                        startSignIn()
+                                    }
                                 }
                             }) { Text("Sign in again") }
                         }

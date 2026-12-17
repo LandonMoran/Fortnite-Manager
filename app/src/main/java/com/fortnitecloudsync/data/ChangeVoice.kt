@@ -111,10 +111,9 @@ object ChangeVoice {
         null -> ", fill not known"
     }
 
-    /** Fill is left out only where it has no meaning: no team size, or Solo with no known Fill. */
+    /** Fill is left out only where it has no meaning: no team size, or Solo. */
     private fun fillPartFor(state: PartyNow): String =
-        if (state.teamWord.isBlank() || (state.fill == null && isSoloState(state))) ""
-        else fillPart(state.fill)
+        if (state.teamWord.isBlank() || isSoloState(state)) "" else fillPart(state.fill)
 
     private fun isSolo(teamKey: String?): Boolean =
         teamKey?.trim()?.equals("solo", ignoreCase = true) == true

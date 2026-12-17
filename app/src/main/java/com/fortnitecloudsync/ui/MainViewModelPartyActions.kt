@@ -81,16 +81,16 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
             }
             try {
                 withContext(Dispatchers.IO) { PromotePartyMember(api).promote(partyId, accountId) }
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !partyShellInFront()) return@runPartyAction
                 speak("$name is now the leader.")
                 // He already heard this change; the read that follows says nothing.
                 partyChanges.reset()
                 refreshPartyInternal()
             } catch (e: PartyException) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !partyShellInFront()) return@runPartyAction
                 speak(e.speakable)
             } catch (e: Exception) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !partyShellInFront()) return@runPartyAction
                 speak("$name did not become the leader. Check your connection, then try again.")
             }
         }
@@ -106,16 +106,16 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
             }
             try {
                 withContext(Dispatchers.IO) { KickPartyMember(api).kick(partyId, accountId) }
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !partyShellInFront()) return@runPartyAction
                 speak("$name is no longer in your party.")
                 // He already heard this change; the read that follows says nothing.
                 partyChanges.reset()
                 refreshPartyInternal()
             } catch (e: PartyException) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !partyShellInFront()) return@runPartyAction
                 speak(e.speakable)
             } catch (e: Exception) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !partyShellInFront()) return@runPartyAction
                 speak("$name is still in your party. Check your connection, then try again.")
             }
         }
@@ -139,15 +139,15 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
                 val response = withContext(Dispatchers.IO) {
                     InvitePartyMember(api).invite(friend.accountId)
                 }
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !partyShellInFront()) return@runPartyAction
                 // 409 proves an invite is already waiting, so say that, not "invited".
                 speak(inviteResultLine(friend, response.status))
                 refreshPartyInternal()
             } catch (e: PartyException) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !partyShellInFront()) return@runPartyAction
                 speak(inviteSentence(e, friendName(friend)))
             } catch (e: Exception) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !partyShellInFront()) return@runPartyAction
                 speak("The invite was not sent. Check your connection, then try again.")
             }
         }

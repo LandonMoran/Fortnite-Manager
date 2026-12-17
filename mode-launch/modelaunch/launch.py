@@ -142,11 +142,19 @@ class Launcher:
         except ModeLaunchError as err:
             raise ModeLaunchError(f"{err} Nothing was set.", status=err.status) from None
         status = self.push(mode.code)
-        saved = self.record()
+        try:
+            saved = self.record()
+        except ModeLaunchError as err:
+            # The push already went out, so the link may be set on Epic's side.
+            return {"mode": mode, "link_type": kind, "status": status,
+                    "saved": None, "read_failed": str(err)}
         return {"mode": mode, "link_type": kind, "status": status, "saved": saved}
 
     def clear(self) -> dict:
         """Push plain Battle Royale and read the record back."""
         status = self.push(routes.PLAIN_BATTLE_ROYALE)
-        saved = self.record()
+        try:
+            saved = self.record()
+        except ModeLaunchError as err:
+            return {"status": status, "saved": None, "read_failed": str(err)}
         return {"status": status, "saved": saved}

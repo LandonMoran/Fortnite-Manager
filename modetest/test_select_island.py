@@ -295,3 +295,119 @@ def test_good_session_loads(tmp_path):
     path.write_text(json.dumps({"access_token": "x", "account_id": ACCOUNT,
                                 "expires_at": 9999999999}))
     assert tool.load_session(path)["account_id"] == ACCOUNT
+
+
+def test_bad_expires_at_session_is_a_tool_error(tmp_path):
+    path = tmp_path / "session.json"
+    path.write_text(json.dumps({"access_token": "x", "account_id": ACCOUNT,
+                                "expires_at": "not-a-number"}))
+    with pytest.raises(tool.ToolError):
+        tool.load_session(path)
+
+
+def test_bad_member_meta_stops_with_a_message(capsys):
+    payload = user_payload()
+    payload["current"][0]["members"][0]["meta"][tool.KEY] = "{not json"
+    transport = FakeTransport([(200, json.dumps(payload))])
+    code = tool.main(["--link", "playlist_defaultsquad"], transport=transport,
+                     session={"account_id": ACCOUNT}, now_fn=lambda: NOW,
+                     sleep_fn=lambda _: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "stopped: " in out
+    assert "Traceback" not in out
+
+
+def test_member_meta_without_matchmaking_info_stops(capsys):
+    payload = user_payload()
+    payload["current"][0]["members"][0]["meta"][tool.KEY] = json.dumps({"other": 1})
+    transport = FakeTransport([(200, json.dumps(payload))])
+    code = tool.main(["--link", "playlist_defaultsquad"], transport=transport,
+                     session={"account_id": ACCOUNT}, now_fn=lambda: NOW,
+                     sleep_fn=lambda _: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "stopped: " in out
+
+
+def test_bad_user_json_stops_with_a_message(capsys):
+    transport = FakeTransport([(200, "<html>not json")])
+    code = tool.main(["--link", "playlist_defaultsquad"], transport=transport,
+                     session={"account_id": ACCOUNT}, now_fn=lambda: NOW,
+                     sleep_fn=lambda _: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "stopped: " in out
+
+
+def test_missing_member_revision_stops_with_a_message(capsys):
+    payload = user_payload()
+    payload["current"][0]["members"][0]["revision"] = "not-a-number"
+    transport = FakeTransport([(200, json.dumps(payload))])
+    code = tool.main(["--link", "playlist_defaultsquad"], transport=transport,
+                     session={"account_id": ACCOUNT}, now_fn=lambda: NOW,
+                     sleep_fn=lambda _: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "stopped: " in out
+    assert "revision" in out
+
+
+def test_bad_team_value_stops_with_a_message(capsys):
+    transport = FakeTransport([(200, json.dumps(user_payload()))])
+    code = tool.main(["--link", "playlist_defaultsquad", "--team", "abc"],
+                     transport=transport, session={"account_id": ACCOUNT},
+                     now_fn=lambda: NOW, sleep_fn=lambda _: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "stopped: " in out
+    assert "TeamSize" in out
+
+
+def test_bad_read_back_json_stops_with_a_message(capsys):
+    transport = FakeTransport([
+        (200, json.dumps(user_payload())),
+        (204, ""),
+        (200, "not json"),
+    ])
+    code = tool.main(["--link", "playlist_defaultsquad", "--live"],
+                     transport=transport, session={"account_id": ACCOUNT},
+                     now_fn=lambda: NOW, sleep_fn=lambda _: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "stopped: " in out
+
+
+def test_bad_rejoin_meta_stops_with_a_message(capsys):
+    changed = build()["record"]
+    readback = user_payload(record=changed, revision=8)
+    readback["current"][0]["meta"][tool.PARTY_KEY] = "{not json"
+    transport = FakeTransport([
+        (200, json.dumps(user_payload())),
+        (204, ""),
+        (200, json.dumps(readback)),
+    ])
+    code = tool.main(["--link", "playlist_defaultsquad", "--live", "--rejoin"],
+                     transport=transport, session={"account_id": ACCOUNT},
+                     now_fn=lambda: NOW, sleep_fn=lambda _: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "stopped: " in out
+
+
+def test_bad_poll_json_stops_with_a_message(capsys):
+    changed = build()["record"]
+    transport = FakeTransport([
+        (200, json.dumps(user_payload())),
+        (204, ""),
+        (200, json.dumps(user_payload(record=changed, revision=8))),
+        (204, ""),
+        (204, ""),
+        (200, "not json"),
+    ])
+    code = tool.main(["--link", "playlist_defaultsquad", "--live", "--rejoin"],
+                     transport=transport, session={"account_id": ACCOUNT},
+                     now_fn=lambda: NOW, sleep_fn=lambda _: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "stopped: " in out

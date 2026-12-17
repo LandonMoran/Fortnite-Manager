@@ -246,7 +246,7 @@ class Friends(
             throw PartyException.fromMessage(
                 operation = READING_REQUESTS,
                 status = null,
-                message = "The connection failed during $READING_REQUESTS. Check your connection."
+                message = REQUESTS_CONNECTION_FAILED
             )
         }
 
@@ -330,7 +330,7 @@ class Friends(
             throw PartyException.fromMessage(
                 operation = READING,
                 status = null,
-                message = "The connection failed during $READING. Check your connection."
+                message = FRIENDS_CONNECTION_FAILED
             )
         }
 
@@ -369,7 +369,7 @@ class Friends(
             throw PartyException.fromMessage(
                 operation = operation,
                 status = null,
-                message = "The connection failed during $operation. Check your connection."
+                message = connectionFailed(operation)
             )
         }
 
@@ -384,10 +384,26 @@ class Friends(
             throw PartyException.fromMessage(
                 operation = operation,
                 status = null,
-                message = "You are not signed in, so I cannot do $operation."
+                message = notSignedIn(operation)
             )
         }
         return token
+    }
+
+    /** One grammatical sentence for a missing sign-in, named for the action it stopped. */
+    private fun notSignedIn(operation: String): String = when (operation) {
+        READING_REQUESTS -> "You are not signed in, so I cannot read your friend requests."
+        ACCEPTING -> "You are not signed in, so I cannot accept the friend request."
+        DECLINING -> "You are not signed in, so I cannot decline the friend request."
+        else -> "You are not signed in, so I cannot read your friends."
+    }
+
+    /** One grammatical sentence for a connection that failed during a friend action. */
+    private fun connectionFailed(operation: String): String = when (operation) {
+        READING_REQUESTS -> REQUESTS_CONNECTION_FAILED
+        ACCEPTING -> "The connection failed while accepting the friend request. Check your connection."
+        DECLINING -> "The connection failed while declining the friend request. Check your connection."
+        else -> FRIENDS_CONNECTION_FAILED
     }
 
     private fun headers(token: String): Map<String, String> = mapOf(
@@ -482,6 +498,10 @@ class Friends(
         const val REQUESTS_UNREADABLE =
             "Epic sent an answer I could not read for your friend requests."
 
+        private const val FRIENDS_CONNECTION_FAILED =
+            "The connection failed while reading your friends. Check your connection."
+        private const val REQUESTS_CONNECTION_FAILED =
+            "The connection failed while reading your friend requests. Check your connection."
         private const val READING = "reading your friends"
         private const val READING_REQUESTS = "reading your friend requests"
         private const val ACCEPTING = "accepting the friend request"

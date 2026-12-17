@@ -42,6 +42,7 @@ class MockEpic:
         self.pushes: list = []
         self.launch_status = "queued"
         self.record: dict = {}
+        self.record_fails = False
         self._server = None
 
     # -- setup ------------------------------------------------------------
@@ -98,7 +99,10 @@ class MockEpic:
             self._send(handler, 200, {"namespace": "fn", "mnemonic": code,
                                       "linkType": kind, "active": True})
         elif path == "/api/content/v2/launch-data":
-            self._send(handler, 200, self.record)
+            if self.record_fails:
+                self._send(handler, 500, {"errorCode": "errors.com.epicgames.common.server_error"})
+            else:
+                self._send(handler, 200, self.record)
         else:
             self._send(handler, 404, {"errorCode": "errors.com.epicgames.common.not_found"})
 

@@ -44,6 +44,9 @@ const val MAX_REPLY_BYTES: Int = 16 * 1024 * 1024
 /** One plain sentence for a reply over [MAX_REPLY_BYTES]. */
 const val REPLY_TOO_LARGE: String = "The reply from Epic was too large to read."
 
+/** One plain sentence for a reply whose gzip or deflate body cannot be read. */
+const val REPLY_DECOMPRESS_FAILED: String = "The reply from Epic could not be decompressed."
+
 // The User-Agent is epic-auth's PYTHON_REQUESTS_USER_AGENT: one place for the whole port.
 
 class CloudHttpResponse(
@@ -512,7 +515,7 @@ class CloudHttpClient(
             } catch (exc: CloudRequestException) {
                 throw exc
             } catch (_: IOException) {
-                raw
+                throw CloudConnectionError(REPLY_DECOMPRESS_FAILED, transient = false)
             }
             encoding.contains("deflate") -> try {
                 InflaterInputStream(raw.inputStream()).use { readLimited(it, limit) }
@@ -524,7 +527,7 @@ class CloudHttpClient(
                 } catch (exc: CloudRequestException) {
                     throw exc
                 } catch (_: IOException) {
-                    raw
+                    throw CloudConnectionError(REPLY_DECOMPRESS_FAILED, transient = false)
                 }
             }
             else -> raw

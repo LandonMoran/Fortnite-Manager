@@ -135,7 +135,7 @@ class LiveSwitch(
         val code = linkCode.trim()
         require(code.isNotEmpty()) { "The link code is empty." }
 
-        val party = parties.requireCurrentParty(accountId)
+        var party = parties.requireCurrentParty(accountId)
         requireSolo(party)
         val member = party.member(accountId)
             ?: throw PartyNotFoundException("The account is not a member of this party.")
@@ -145,7 +145,7 @@ class LiveSwitch(
         val firstTimestampMillis = clock.millis()
         val firstTimestamp = MatchmakingMeta.timestamp(Instant.ofEpochMilli(firstTimestampMillis))
 
-        writeMember(
+        party = writeMember(
             accountId = accountId,
             party = party,
             updates = mapOf(
@@ -153,7 +153,7 @@ class LiveSwitch(
                     MatchmakingMeta.memberInfo(code, matchmakingId, firstTimestamp),
             ),
         )
-        writeParty(
+        party = writeParty(
             accountId = accountId,
             party = party,
             updates = mapOf(MatchmakingMeta.PARTY_KEY to MatchmakingMeta.partyInfo(code)),
@@ -276,12 +276,13 @@ class LiveSwitch(
     private fun memberValue(party: Party, accountId: String): String? =
         party.member(accountId)?.meta?.stringOrNull(MatchmakingMeta.MEMBER_KEY)
 
-    /** Writes the member meta with the member revision, and retries one time on a stale one. */
-    private fun writeMember(accountId: String, party: Party, updates: Map<String, String>) {
+    /** Writes the member meta with the member revision, and returns the party that was used. */
+    private fun writeMember(accountId: String, party: Party, updates: Map<String, String>): Party {
         val member = party.member(accountId)
             ?: throw PartyNotFoundException("The account is not a member of this party.")
         try {
             parties.patchMemberMeta(party.id, member.accountId, member.revision, updates)
+            return party
         } catch (error: EpicApiException) {
             if (!error.isStaleRevision) throw error
             EpicLog.warn("The member revision was stale. Retrying once with the fresh revision.")
@@ -289,18 +290,21 @@ class LiveSwitch(
             val freshMember = fresh.member(accountId)
                 ?: throw PartyNotFoundException("The account is not a member of this party.")
             parties.patchMemberMeta(fresh.id, freshMember.accountId, freshMember.revision, updates)
+            return fresh
         }
     }
 
-    /** Writes the party meta and the config in one PATCH, and retries one time on a stale revision. */
-    private fun writeParty(accountId: String, party: Party, updates: Map<String, String>) {
+    /** Writes the party meta and config in one PATCH, and returns the party that was used. */
+    private fun writeParty(accountId: String, party: Party, updates: Map<String, String>): Party {
         try {
             parties.patchPartyConfig(party.id, party.revision, party.config, updates)
+            return party
         } catch (error: EpicApiException) {
             if (!error.isStaleRevision) throw error
             EpicLog.warn("The party revision was stale. Retrying once with the fresh revision.")
             val fresh = parties.requireCurrentParty(accountId)
             parties.patchPartyConfig(fresh.id, fresh.revision, fresh.config, updates)
+            return fresh
         }
     }
 

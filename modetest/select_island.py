@@ -39,8 +39,34 @@ class ToolError(Exception):
 def decode(value):
     """The party service stores JSON objects as JSON strings."""
     if isinstance(value, str):
-        return json.loads(value)
+        try:
+            return json.loads(value)
+        except (TypeError, ValueError):
+            raise ToolError("a party record is not valid JSON") from None
     return value
+
+
+def _record_parts(record):
+    """Return (MatchmakingInfo, islandSelection), or refuse malformed input."""
+    if not isinstance(record, dict):
+        raise ToolError("the member MatchmakingInfo is not an object")
+    info = record.get("MatchmakingInfo")
+    if not isinstance(info, dict):
+        raise ToolError("MatchmakingInfo is missing from his member record")
+    sel = info.get("islandSelection")
+    if not isinstance(sel, dict):
+        raise ToolError("MatchmakingInfo.islandSelection is missing")
+    return info, sel
+
+
+def _island(sel):
+    """The island object inside islandSelection, or refuse malformed input."""
+    if not isinstance(sel, dict):
+        raise ToolError("MatchmakingInfo.islandSelection is missing")
+    island = decode(sel.get("island", "{}"))
+    if not isinstance(island, dict):
+        raise ToolError("islandSelection.island is not an object")
+    return island
 
 
 def new_matchmaking_id() -> str:
@@ -48,14 +74,21 @@ def new_matchmaking_id() -> str:
     return secrets.token_hex(16).upper()
 
 
-def _coerce(old, new):
+def _coerce(old, new, name="setting"):
     """Keep the type his record already uses for this setting."""
     if isinstance(old, bool):
-        return new.strip().lower() in ("1", "true", "yes", "on")
+        text = new if isinstance(new, str) else str(new)
+        return text.strip().lower() in ("1", "true", "yes", "on")
     if isinstance(old, int):
-        return int(new)
+        try:
+            return int(new)
+        except (TypeError, ValueError):
+            raise ToolError(f"{name} must be a whole number, not {new!r}") from None
     if isinstance(old, float):
-        return float(new)
+        try:
+            return float(new)
+        except (TypeError, ValueError):
+            raise ToolError(f"{name} must be a number, not {new!r}") from None
     return new
 
 
@@ -79,13 +112,10 @@ def build_member_record(record, link_id, settings, now, lead, matchmaking_id=Non
     Returns a dict with ``record`` (the new value), ``changed`` (what moved),
     ``settings_path`` and ``skipped`` (settings his record does not carry).
     """
+    if not isinstance(record, dict):
+        raise ToolError("the member MatchmakingInfo is not an object")
     rec = copy.deepcopy(record)
-    info = rec.get("MatchmakingInfo")
-    if not isinstance(info, dict):
-        raise ToolError("MatchmakingInfo is missing from his member record")
-    sel = info.get("islandSelection")
-    if not isinstance(sel, dict):
-        raise ToolError("MatchmakingInfo.islandSelection is missing")
+    info, sel = _record_parts(rec)
 
     island_raw = sel.get("island")
     if island_raw is None:
@@ -107,7 +137,7 @@ def build_member_record(record, link_id, settings, now, lead, matchmaking_id=Non
     else:
         for name, value in settings.items():
             if name in container:
-                container[name] = _coerce(container[name], value)
+                container[name] = _coerce(container[name], value, name)
                 changed[f"{path}.{name}"] = container[name]
             else:
                 skipped.append(name)
@@ -130,7 +160,11 @@ def build_member_record(record, link_id, settings, now, lead, matchmaking_id=Non
 
 def build_patch_body(record, revision):
     """The member meta PATCH body. No meta wrapper, flat update, delete empty."""
-    return {"delete": [], "revision": int(revision), "update": {KEY: json.dumps(record)}}
+    try:
+        number = int(revision)
+    except (TypeError, ValueError):
+        raise ToolError("the member revision is missing or not a number") from None
+    return {"delete": [], "revision": number, "update": {KEY: json.dumps(record)}}
 
 
 def summarise(payload, account_id):
@@ -138,29 +172,47 @@ def summarise(payload, account_id):
     if not isinstance(payload, dict):
         raise ToolError("user payload is not an object")
     parties = payload.get("current") or []
+    if not isinstance(parties, list):
+        raise ToolError("the party reply has a malformed current list")
     for party in parties:
+        if not isinstance(party, dict):
+            raise ToolError("a party in the reply is not an object")
         members = party.get("members") or []
+        if not isinstance(members, list):
+            raise ToolError("a party member list is malformed")
+        for member in members:
+            if not isinstance(member, dict):
+                raise ToolError("a party member is not an object")
         for member in members:
             if member.get("account_id") == account_id:
                 rows = []
                 for other in members:
                     row = {"id": other.get("account_id"), "role": other.get("role")}
-                    raw = (other.get("meta") or {}).get(KEY)
+                    meta = other.get("meta")
+                    if meta is not None and not isinstance(meta, dict):
+                        raise ToolError("a member meta is not an object")
+                    raw = (meta or {}).get(KEY)
                     if raw:
                         obj = decode(raw)
-                        sel = obj["MatchmakingInfo"]["islandSelection"]
+                        if not isinstance(obj, dict):
+                            raise ToolError("a member MatchmakingInfo is not an object")
+                        info = obj.get("MatchmakingInfo")
+                        if not isinstance(info, dict):
+                            raise ToolError("MatchmakingInfo is missing from a member record")
+                        sel = info.get("islandSelection")
+                        if not isinstance(sel, dict):
+                            raise ToolError("MatchmakingInfo.islandSelection is missing")
                         row["timestamp"] = sel.get("timestamp")
                         row["matchmakingId"] = sel.get("matchmakingId")
-                        row["link"] = decode(sel.get("island", "{}")).get("LinkId")
+                        row["link"] = _island(sel).get("LinkId")
                     rows.append(row)
                 return party, rows
     return None, []
 
 
 def print_member_record(record, label):
-    info = record["MatchmakingInfo"]
-    sel = info["islandSelection"]
-    island = decode(sel["island"])
+    info, sel = _record_parts(record)
+    island = _island(sel)
     print(f"  {label}: MatchmakingInfo keys {sorted(info)}")
     print(f"  {label}: islandSelection keys {sorted(sel)}")
     print(f"  {label}: island.LinkId {island.get('LinkId')!r}")
@@ -209,11 +261,15 @@ def load_session(path=None):
         raise ToolError(f"no session file at {path}; run: {LOGIN_COMMAND}")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError:
+    except (OSError, ValueError):
         raise ToolError(f"the session file at {path} is damaged; run: {LOGIN_COMMAND}") from None
     if not isinstance(data, dict) or not data.get("access_token") or not data.get("account_id"):
         raise ToolError(f"the session file has no sign-in; run: {LOGIN_COMMAND}")
-    if float(data.get("expires_at") or 0) - REFRESH_MARGIN_SECONDS <= time.time():
+    try:
+        expires_at = float(data.get("expires_at") or 0)
+    except (TypeError, ValueError):
+        raise ToolError(f"the session file at {path} is damaged; run: {LOGIN_COMMAND}") from None
+    if expires_at - REFRESH_MARGIN_SECONDS <= time.time():
         raise ToolError(f"the session is expired; run: {LOGIN_COMMAND}")
     return data
 
@@ -232,6 +288,43 @@ def _revision_from_error(text):
     return None
 
 
+def _user_reply(text):
+    """Parse one user reply, or raise ToolError for malformed JSON."""
+    try:
+        payload = json.loads(text)
+    except (TypeError, ValueError):
+        raise ToolError("the party reply is not valid JSON") from None
+    if not isinstance(payload, dict):
+        raise ToolError("the party reply is not a JSON object")
+    return payload
+
+
+def _my_member(party, account_id):
+    """His own member record in the party, or refuse malformed input."""
+    members = party.get("members") if isinstance(party, dict) else None
+    if not isinstance(members, list):
+        raise ToolError("the party has no member list")
+    for member in members:
+        if isinstance(member, dict) and member.get("account_id") == account_id:
+            return member
+    raise ToolError("your member record is missing from the party")
+
+
+def _member_record(member):
+    """His member MatchmakingInfo value, or refuse malformed input."""
+    meta = member.get("meta") if isinstance(member, dict) else None
+    if not isinstance(meta, dict) or not meta.get(KEY):
+        raise ToolError("your member record has no MatchmakingInfo")
+    return decode(meta[KEY])
+
+
+def _timestamp_value(value):
+    """A timestamp safe to compare, even when malformed input has another type."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    return value
+
+
 def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
     """Do the five steps in order and print every one."""
     print("step 1: read the party")
@@ -239,22 +332,24 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
     print(f"  GET user -> HTTP {status}")
     if status != 200:
         raise ToolError(f"cannot read the party: HTTP {status} {text[:300]}")
-    party, rows = summarise(json.loads(text), account_id)
+    party, rows = summarise(_user_reply(text), account_id)
     if party is None:
         raise ToolError("not in a party; open the lobby or create a party first")
 
     print(f"  party id: {party.get('id')}")
     print(f"  party revision: {party.get('revision')}")
-    mine = [r for r in rows if r["id"] == account_id][0]
+    mine = [r for r in rows if r["id"] == account_id]
+    if not mine:
+        raise ToolError("your member record is missing from the party")
     print(f"  members: {len(rows)}")
-    best = max((r.get("timestamp") or 0) for r in rows)
+    best = max((_timestamp_value(r.get("timestamp")) for r in rows), default=0)
     for row in rows:
-        mark = " <- winner" if row.get("timestamp") == best else ""
+        mark = " <- winner" if _timestamp_value(row.get("timestamp")) == best else ""
         print(f"  member {row['id']} role {row.get('role')} link {row.get('link')!r} "
               f"timestamp {row.get('timestamp')} matchmakingId {row.get('matchmakingId')}{mark}")
 
-    member = [m for m in party["members"] if m["account_id"] == account_id][0]
-    record = decode((member.get("meta") or {})[KEY])
+    member = _my_member(party, account_id)
+    record = _member_record(member)
     member_revision = member.get("revision")
     print(f"  your member revision: {member_revision}")
     print_member_record(record, "yours now")
@@ -304,23 +399,31 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
     print(f"  GET user -> HTTP {status}")
     if status != 200:
         raise ToolError(f"cannot read back: HTTP {status} {text[:300]}")
-    party, rows = summarise(json.loads(text), account_id)
+    party, rows = summarise(_user_reply(text), account_id)
     if party is None:
         raise ToolError("your party is gone after the write")
-    member = [m for m in party["members"] if m["account_id"] == account_id][0]
-    back = decode((member.get("meta") or {})[KEY])
-    sel = back["MatchmakingInfo"]["islandSelection"]
+    member = _my_member(party, account_id)
+    back = _member_record(member)
+    _, sel = _record_parts(back)
     print_member_record(back, "read back")
-    stable = "kept" if decode(sel["island"]).get("LinkId") == args.link else "CHANGED"
+    stable = "kept" if _island(sel).get("LinkId") == args.link else "CHANGED"
     kept_id = "kept" if sel.get("matchmakingId") == built["changed"]["islandSelection.matchmakingId"] else "CHANGED"
     print(f"  LinkId {stable} | new matchmakingId {kept_id} | timestamp {sel.get('timestamp')}")
 
     if args.rejoin:
         print("step 5: rejoin")
-        meta = dict(party.get("meta") or {})
+        raw_meta = party.get("meta")
+        if raw_meta is not None and not isinstance(raw_meta, dict):
+            raise ToolError("the party meta is not an object")
+        meta = dict(raw_meta or {})
         if PARTY_KEY in meta:
             pmi = decode(meta[PARTY_KEY])
-            pmi["PartyMatchmakingInfo"]["playlistName"] = args.link
+            if not isinstance(pmi, dict):
+                raise ToolError("the party PartyMatchmakingInfo is not an object")
+            entry = pmi.get("PartyMatchmakingInfo")
+            if not isinstance(entry, dict):
+                raise ToolError("the party PartyMatchmakingInfo is missing")
+            entry["playlistName"] = args.link
             meta[PARTY_KEY] = json.dumps(pmi)
             status, text = transport.request(
                 "PATCH", f"/party/api/v1/Fortnite/parties/{party['id']}",
@@ -344,7 +447,7 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
             if status != 200:
                 print(f"  +{(i + 1) * 5}s: GET {status}")
                 continue
-            party, rows = summarise(json.loads(text), account_id)
+            party, rows = summarise(_user_reply(text), account_id)
             if party is None:
                 print(f"  +{(i + 1) * 5}s: no party")
                 continue

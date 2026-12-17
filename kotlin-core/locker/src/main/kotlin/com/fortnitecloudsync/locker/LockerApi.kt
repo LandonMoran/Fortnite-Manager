@@ -401,8 +401,8 @@ data class CatalogRead(
         stoppedEarly -> PARTIAL
         pageUnreadable -> LockerCatalog.PAGE_UNREADABLE
         failedStatus == null -> ""
-        failedStatus == 0 -> PAGE_FAILED
         !failureSentence.isNullOrBlank() -> partialSentence(failureSentence)
+        failedStatus == 0 -> PAGE_FAILED
         else -> partialSentence(
             "Epic answered $failedStatus when I read your items."
         )

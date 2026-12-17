@@ -210,6 +210,15 @@ class SetTests(ServerCase):
         self.assertEqual(self.epic.pushes, [])
         self.assertFalse(self.session_path.exists())
 
+    def test_a_failed_read_after_the_push_says_the_link_may_be_set(self) -> None:
+        self.sign_in()
+        self.epic.record_fails = True
+        code, out, err = run_cli(["set", "zero build solo"])
+        self.assertEqual(code, 1)
+        self.assertIn("may be set", out)
+        self.assertNotIn("Traceback", out + err)
+        self.assertEqual(self.epic.pushes, ["playlist_blastberrynobuildsolo"])
+
 
 class ClearTests(ServerCase):
     def test_clear_sets_plain_battle_royale(self) -> None:
@@ -235,6 +244,15 @@ class ClearTests(ServerCase):
         self.assertEqual(code, 2)
         self.assertIn("no session", err.lower())
         self.assertEqual(self.epic.pushes, [])
+
+    def test_a_failed_read_after_clear_says_the_link_may_be_set(self) -> None:
+        self.sign_in()
+        self.epic.record_fails = True
+        code, out, err = run_cli(["clear"])
+        self.assertEqual(code, 1)
+        self.assertIn("may be set", out)
+        self.assertNotIn("Traceback", out + err)
+        self.assertEqual(self.epic.pushes, ["experience_br"])
 
 
 class StatusTests(ServerCase):
@@ -304,6 +322,22 @@ class SessionTests(ServerCase):
         text = (FOLDER / ".gitignore").read_text(encoding="utf-8")
         self.assertIn(".session/", text)
 
+    def test_a_bad_expires_at_is_a_clean_error(self) -> None:
+        self.session_path.write_text(json.dumps({
+            "refresh_token": "x", "access_token": "x", "account_id": "owner",
+            "expires_at": "not-a-number"}), encoding="utf-8")
+        code, out, err = run_cli(["status"])
+        self.assertEqual(code, 1)
+        self.assertIn("damaged", err.lower())
+        self.assertNotIn("Traceback", out + err)
+
+    def test_non_object_session_json_is_a_clean_error(self) -> None:
+        self.session_path.write_text(json.dumps(["not", "an", "object"]), encoding="utf-8")
+        code, out, err = run_cli(["status"])
+        self.assertEqual(code, 1)
+        self.assertIn("damaged", err.lower())
+        self.assertNotIn("Traceback", out + err)
+
 
 class ModesTests(unittest.TestCase):
     def test_a_name_and_an_alias_resolve(self) -> None:
@@ -351,6 +385,14 @@ class SpeechTests(unittest.TestCase):
     def test_redaction_removes_a_token(self) -> None:
         self.assertEqual(redact("got eg1~abcdef123456 back"), "got [redacted] back")
         self.assertNotIn("eg1~", redact('{"access_token": "eg1~abcdef123456"}'))
+
+    def test_readback_failure_sentence_is_short_and_says_may_be_set(self) -> None:
+        table = modes.load()
+        for mode in table:
+            line = speak.readback_failed_sentence(mode.name)
+            self.assertIn("may be set", line)
+            self.assertLess(speak.words(line), speak.MAX_WORDS, line)
+            self.assertTrue(line.endswith("."), line)
 
 
 class ZZNetworkGuardTests(unittest.TestCase):

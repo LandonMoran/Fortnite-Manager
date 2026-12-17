@@ -215,6 +215,8 @@ def load_token(path: Path | str) -> str:
         raise ToolError(f"cannot read the session file {file}: {error}") from error
     except ValueError as error:
         raise ToolError(f"the session file {file} is not JSON: {error}") from error
+    if not isinstance(data, dict):
+        raise ToolError(f"the session file {file} is not a JSON object.")
     for key in ("access_token", "accessToken", "token"):
         value = data.get(key)
         if isinstance(value, str) and value:

@@ -60,6 +60,76 @@ class DownloadMessageTest(unittest.TestCase):
             with open(target, "rb") as handle:
                 self.assertEqual(handle.read(), b"hello")
 
+    def test_a_malformed_list_reply_is_a_failed_list(self):
+        auth = sync.EpicGamesAuth()
+        auth.access_token = "test-token"
+        auth.account_id = "test-account"
+        cloud = sync.FortniteCloudStorage(auth)
+        response = mock.Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"unexpected": []}
+
+        with mock.patch.object(sync.requests, "get", return_value=response):
+            ok, message, files = cloud.list_files()
+        self.assertFalse(ok)
+        self.assertIn("Unexpected", message)
+        self.assertEqual(files, [])
+
+    def test_upload_fails_when_the_file_list_fails(self):
+        auth = sync.EpicGamesAuth()
+        auth.access_token = "test-token"
+        auth.account_id = "test-account"
+        cloud = sync.FortniteCloudStorage(auth)
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, "ClientSettings.sav")
+            with open(source, "wb") as handle:
+                handle.write(b"hello")
+            with mock.patch.object(cloud, "list_files",
+                                   return_value=(False, "Failed to list cloud storage files", [])):
+                with mock.patch.object(sync.requests, "put", create=True) as put:
+                    ok, message = cloud.upload_file(source, "ClientSettings.sav")
+            self.assertFalse(ok)
+            self.assertIn("could not be checked", message)
+            put.assert_not_called()
+
+    def test_upload_fails_on_a_malformed_list_reply(self):
+        auth = sync.EpicGamesAuth()
+        auth.access_token = "test-token"
+        auth.account_id = "test-account"
+        cloud = sync.FortniteCloudStorage(auth)
+        response = mock.Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"files": [{"not_a_name": 1}]}
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, "ClientSettings.sav")
+            with open(source, "wb") as handle:
+                handle.write(b"hello")
+            with mock.patch.object(sync.requests, "get", return_value=response):
+                with mock.patch.object(sync.requests, "put", create=True) as put:
+                    ok, message = cloud.upload_file(source, "ClientSettings.sav")
+            self.assertFalse(ok)
+            self.assertIn("could not be checked", message)
+            put.assert_not_called()
+
+    def test_upload_reports_a_replacement_when_the_list_succeeds(self):
+        auth = sync.EpicGamesAuth()
+        auth.access_token = "test-token"
+        auth.account_id = "test-account"
+        cloud = sync.FortniteCloudStorage(auth)
+        response = mock.Mock()
+        response.status_code = 204
+        response.raise_for_status.return_value = None
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, "ClientSettings.sav")
+            with open(source, "wb") as handle:
+                handle.write(b"hello")
+            with mock.patch.object(cloud, "list_files",
+                                   return_value=(True, "Found 1 files", [{"uniqueFilename": "ClientSettings.sav"}])):
+                with mock.patch.object(sync.requests, "put", create=True, return_value=response):
+                    ok, message = cloud.upload_file(source, "ClientSettings.sav")
+            self.assertTrue(ok, message)
+            self.assertIn("Replaced", message)
+
 
 if __name__ == "__main__":
     unittest.main()

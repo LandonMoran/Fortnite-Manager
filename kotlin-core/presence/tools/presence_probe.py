@@ -203,7 +203,15 @@ def main(argv):
         if status != 200:
             sys.stderr.write("The exchange code call returned " + str(status) + ".\n")
             return 1
-        code = (json.loads(data.decode("utf-8")) or {}).get("code")
+        try:
+            exchange = json.loads(data.decode("utf-8"))
+        except ValueError:
+            sys.stderr.write("The exchange answer is not JSON.\n")
+            return 1
+        if not isinstance(exchange, dict):
+            sys.stderr.write("The exchange answer is not a JSON object.\n")
+            return 1
+        code = exchange.get("code")
         if not code:
             sys.stderr.write("Epic did not return an exchange code. Sign in again.\n")
             return 1
@@ -220,7 +228,14 @@ def main(argv):
         if status != 200:
             sys.stderr.write("The token call returned " + str(status) + ".\n")
             return 1
-        reply = json.loads(data.decode("utf-8")) or {}
+        try:
+            reply = json.loads(data.decode("utf-8"))
+        except ValueError:
+            sys.stderr.write("The token answer is not JSON.\n")
+            return 1
+        if not isinstance(reply, dict):
+            sys.stderr.write("The token answer is not a JSON object.\n")
+            return 1
         presence_token = reply.get("access_token")
         if not presence_token:
             sys.stderr.write("Epic did not return an access token. Sign in again.\n")

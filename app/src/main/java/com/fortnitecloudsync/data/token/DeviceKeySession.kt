@@ -39,6 +39,11 @@ internal class DeviceKeySession(
     var refused = false
         private set
 
+    /** Forget an old key refusal after another renewal path succeeds. */
+    fun clearRefused() {
+        refused = false
+    }
+
     /** The one line about the saved key, held until it is said. */
     private var line: String? = null
 

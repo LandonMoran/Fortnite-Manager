@@ -134,10 +134,23 @@ class SessionKeeper(
     private var keyClearPending = false
 
     init {
-        // The pending clear survives a restart in the saved token record.
+        // The pending clear survives a restart in the saved token record, and
+        // launch finishes it before any sign-in can use an old key.
         keyClearPending = runCatching {
             store.read()?.deviceKeyClearPending == true
         }.getOrDefault(false)
+        retryPendingKeyClear()
+    }
+
+    /** Clear a key whose sign-out clear failed, at launch, without a new sign-in. */
+    private fun retryPendingKeyClear() {
+        if (!keyClearPending) return
+        if (device.clear()) {
+            setKeyClearPending(false)
+            log("Device key: the pending key clear finished at launch.")
+        } else {
+            log("Sign-out could not clear the saved device key.")
+        }
     }
 
     /** The Epic renewal failed, and when. It never asks for a new sign-in. */
@@ -226,6 +239,7 @@ class SessionKeeper(
         partyFailedAtMs = 0L
         partyFailure = null
         lastFailure = null
+        device.clearRefused()
         // A key whose clear could not be confirmed is replaced on this sign-in.
         if (keyClearPending && device.clear()) setKeyClearPending(false)
         // Key creation is slow network work, so it never holds the sign-in exchange.
@@ -682,6 +696,8 @@ class SessionKeeper(
             return null
         }
         lastFailure = null
+        // Epic accepted the saved refresh token, so an old key refusal is stale.
+        device.clearRefused()
         // A sign-in from before the device key existed gets its key here, so the
         // next renewal needs no browser and no code. The key is made in the
         // background, so a slow create never holds up this renewal.
@@ -855,9 +871,11 @@ class SessionKeeper(
      * again, because a timeout is not a refusal.
      */
     private fun fail(dead: Boolean): String? {
-        val keyRefused = device.refused
+        // A stale key refusal from an earlier renewal is not a dead sign-in
+        // when this failure came from the network, not from Epic's refusal.
+        val keyRefused = dead && device.refused
         val keyMayWork = keyTried && !keyRefused && device.hasKey()
-        if (dead && keyRefused) device.clear()
+        if (keyRefused) device.clear()
         // Only a dead sign-in stops renewing. A timeout, a 500 or our own date that
         // has passed proves nothing, so the next call tries again instead of
         // waiting out the rest of the run.
@@ -865,8 +883,8 @@ class SessionKeeper(
         failedAtMs = now()
         lastFailure = when {
             keyRefused -> SIGN_IN_DEVICE_DEAD
-            keyMayWork -> SIGN_IN_UNPROVED
             !dead -> SIGN_IN_UNPROVED
+            keyMayWork -> SIGN_IN_UNPROVED
             else -> SIGN_IN_AGAIN
         }
         return null

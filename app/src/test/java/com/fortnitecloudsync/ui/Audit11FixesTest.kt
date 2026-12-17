@@ -4,6 +4,7 @@ import com.fortnitecloudsync.data.ChangeStep
 import com.fortnitecloudsync.data.ChangeTarget
 import com.fortnitecloudsync.data.SearchRow
 import com.fortnitecloudsync.data.ShellState
+import com.fortnitecloudsync.data.SignInWords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -90,15 +91,28 @@ class Audit11FixesTest {
     }
 
     @Test
-    fun forget_this_device_leaves_the_signed_in_shell_and_says_sign_out_did_not_finish() {
+    fun forget_this_device_failure_says_the_key_is_still_on_the_phone() {
         val auth = source("ui/MainViewModelAuth.kt")
         val forget = auth.substringAfter("fun forgetDevice()").substringBefore("private var signOutKeepMessage")
-        assertTrue("a failed forget does not go through logout", forget.contains("logout()"))
-        assertFalse("a failed forget still claims the device key was not removed", forget.contains("DEVICE_KEY_NOT_REMOVED"))
-        assertFalse("a failed forget still sets a sign-in error no signed-in screen shows", forget.contains("signInError ="))
         assertTrue(
-            "the failure path does not say sign-out did not finish",
-            auth.contains("Sign-out did not finish. The saved sign-in is still on this phone.")
+            "a failed forget must pass the key-not-removed sentence to logout",
+            forget.contains("logout(keepMessage = SignInWords.DEVICE_KEY_NOT_REMOVED)")
+        )
+        assertFalse(
+            "a failed forget must not call logout with no message",
+            Regex("""logout\(\)""").containsMatchIn(forget)
+        )
+        assertFalse(
+            "the backwards comment still claims the key was removed",
+            forget.contains("The key was removed, but the saved sign-in could not be cleared")
+        )
+        assertTrue(
+            "the failure sentence must say the key was not removed",
+            SignInWords.DEVICE_KEY_NOT_REMOVED.contains("not be removed")
+        )
+        assertTrue(
+            "the failure sentence must say the key is still on this phone",
+            SignInWords.DEVICE_KEY_NOT_REMOVED.contains("still on this phone")
         )
     }
 

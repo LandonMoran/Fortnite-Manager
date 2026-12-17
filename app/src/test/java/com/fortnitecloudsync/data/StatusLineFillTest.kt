@@ -70,6 +70,25 @@ class StatusLineFillTest {
     }
 
     @Test
+    fun nested_fill_reads_every_matchmaking_key_and_its_own_wrapper() {
+        for ((key, wrapper) in listOf(
+            "Default:MatchmakingData1_j" to "MatchmakingData1",
+            "Default:MatchmakingData2_j" to "MatchmakingData2"
+        )) {
+            val nested = """{"$wrapper":{"islandSelection":{"island":{"MatchmakingSettingsV2":{"/Fortnite.com/Matchmaking:SquadFill":"Fill"}}}}}"""
+            val info = party(
+                meta = emptyMap(),
+                member(SELF, mapOf(key to nested))
+            )
+            assertEquals(
+                "nested Fill in $key was not read",
+                true,
+                PartyStatusLine.fillSetting(info, SELF)
+            )
+        }
+    }
+
+    @Test
     fun agreed_member_values_are_used_before_the_nested_record() {
         val nested = """{"MatchmakingInfo":{"islandSelection":{"island":{"MatchmakingSettingsV2":{"/Fortnite.com/Matchmaking:SquadFill":"NoFill"}}}}}"""
         val info = party(

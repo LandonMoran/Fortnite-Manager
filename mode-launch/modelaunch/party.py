@@ -225,3 +225,23 @@ def build_matchmaking_info(member, code: str, *, when: datetime | None = None) -
     info["timestamp"] = format_timestamp(
         when or datetime.now(timezone.utc).astimezone(timezone.utc))
     return info
+
+
+def build_party_matchmaking_info(code: str) -> dict:
+    """The party matchmaking record, with the link code filled in.
+
+    The shape is the default party matchmaking record, matching the app's
+    ``MatchmakingMeta.partyInfo``.
+    """
+    return {
+        "PartyMatchmakingInfo": {
+            "buildId": -1,
+            "hotfixVersion": -1,
+            "regionId": "",
+            "playlistName": "None",
+            "playlistRevision": 0,
+            "tournamentId": "",
+            "eventWindowId": "",
+            "linkCode": code,
+        }
+    }

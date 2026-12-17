@@ -67,6 +67,32 @@ class SpritesServiceTest {
     }
 
     @Test
+    fun a_read_that_is_no_longer_current_after_the_catalogue_throws() {
+        var current = true
+        val transport = answers(
+            answersTo(SpriteToken.DEFAULT_BASE_URL + SpriteToken.TOKEN_PATH, PartyResponse(200, TOKEN_ANSWER)),
+            answersTo(SpriteCall.inventoryUrl(ACCOUNT), PartyResponse(200, HIS_INVENTORY)),
+            Pair(
+                { request: com.fortnitecloudsync.eosparties.PartyRequest ->
+                    if (request.url == SpriteCatalog.url()) {
+                        current = false
+                        true
+                    } else {
+                        false
+                    }
+                },
+                PartyResponse(200, TWO_NAMES)
+            )
+        )
+        try {
+            service(transport).read("eg1~abc", ACCOUNT) { current }
+            fail("expected a SpriteException")
+        } catch (e: SpriteException) {
+            assertEquals(SpritesText.NOT_SIGNED_IN, e.spoken)
+        }
+    }
+
+    @Test
     fun no_sentence_carries_a_raw_key() {
         val reading = service(fullRead()).read("eg1~abc", ACCOUNT)
         val lines = reading.sprites.map { it.sentence } +

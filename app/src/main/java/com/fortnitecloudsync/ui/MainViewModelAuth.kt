@@ -257,6 +257,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                                 if (keyLine != null) speak(keyLine)
                                 refreshFilesInternal()
                                 refreshPartyInternal()
+                                prefetchModeNames()
                             }
                         }
                     }
@@ -354,11 +355,11 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                 log(line)
                 logout(keepMessage = line)
             }.onFailure { error ->
-                // The key was removed, but the saved sign-in could not be cleared.
-                // Leave the signed-in shell through the normal sign-out path: it says
-                // that sign-out did not finish and offers retry when no marker was saved.
-                log("Forget this device could not finish the sign-out: " + error.javaClass.simpleName)
-                logout()
+                // The device key is still on the phone, so the sign-in cannot stay
+                // as if Forget this device worked. Sign out truthfully and say the
+                // key was not removed; a pending key clear is retried at launch.
+                log("Forget this device could not remove the key: " + error.javaClass.simpleName)
+                logout(keepMessage = SignInWords.DEVICE_KEY_NOT_REMOVED)
             }
         }
     }

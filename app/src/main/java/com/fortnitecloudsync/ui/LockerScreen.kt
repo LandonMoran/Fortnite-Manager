@@ -30,6 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -72,8 +76,12 @@ fun LockerTab(state: LockerUiState, actions: LockerActions) {
     // Read the group and the presets the first time the tab is shown.
     LaunchedEffect(Unit) { actions.load() }
 
+    var lastNoticeId by remember { mutableStateOf(state.noticeId) }
     LaunchedEffect(state.noticeId) {
-        if (state.notice.isNotBlank()) view.announceForAccessibility(state.notice)
+        if (state.noticeId > lastNoticeId) {
+            lastNoticeId = state.noticeId
+            if (state.notice.isNotBlank()) view.announceForAccessibility(state.notice)
+        }
     }
 
     BackHandler(enabled = state.stylesFor != null || state.openKey != null) {

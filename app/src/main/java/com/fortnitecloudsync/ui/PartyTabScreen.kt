@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -170,9 +171,9 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
             ) {
                 Text(
                     if (on) {
-                        "Party link, $stateWord. The connection notice stays in the notification shade."
+                        "Party link. The connection notice stays in the notification shade."
                     } else {
-                        "Party link, $stateWord. The connection notice is gone."
+                        "Party link. The connection notice is gone."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -183,10 +184,11 @@ internal fun PartyTab(state: AppState, actions: ShellActions) {
                     onCheckedChange = { next -> actions.partyLink(next) },
                     modifier = Modifier.semantics {
                         contentDescription = if (on) {
-                            "Party link, $stateWord. Turn it off to stop the connection notice."
+                            "Party link. Turn it off to stop the connection notice."
                         } else {
-                            "Party link, $stateWord. Turn it on to keep the connection notice."
+                            "Party link. Turn it on to keep the connection notice."
                         }
+                        stateDescription = stateWord
                     }
                 )
             }

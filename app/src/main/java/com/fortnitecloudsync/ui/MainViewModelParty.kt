@@ -107,6 +107,9 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     /** True only while the app is in front. A watch never restarts behind another app. */
     private var shellInFront = false
 
+    /** True only while the app is in front, for subclasses that own party actions. */
+    internal fun partyShellInFront(): Boolean = shellInFront
+
     /** Bumped on every pause, so a read that overlapped a pause drops its result. */
     @Volatile
     private var pauseEpoch = 0L
@@ -161,6 +164,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         if (account == null) return null
         if (token == null) {
             if (guard != null && !guard.current()) return null
+            if (!shellInFront) return null
             speak(
                 failure
                     ?: "Not signed in to Epic. Sign in to Epic, then open the Party tab."
@@ -559,6 +563,8 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     /** One party action at a time, so a double tap cannot send the same request twice. */
     internal fun runPartyAction(block: suspend (SessionGuard) -> Unit) {
         if (partyActionBusy) return
+        // A party action never speaks or writes state while the app is paused.
+        if (!shellInFront) return
         partyActionBusy = true
         val gen = sessionGeneration
         launchWithLoading {
@@ -579,16 +585,16 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 withContext(Dispatchers.IO) {
                     AcceptPartyInvite(api).accept(invite) { !guard.generationCurrent() }
                 }
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !shellInFront) return@runPartyAction
                 speak("You joined the party.")
                 // A new party is said by that sentence; the read that follows says nothing.
                 partyChanges.reset()
                 refreshPartyInternal()
             } catch (e: PartyException) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !shellInFront) return@runPartyAction
                 speak(e.speakable)
             } catch (e: Exception) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !shellInFront) return@runPartyAction
                 speak("You did not join the party. Check your connection, then try again.")
             }
         }
@@ -603,14 +609,14 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 val response = withContext(Dispatchers.IO) {
                     InvitePartyMember(api).decline(invite.inviterId)
                 }
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !shellInFront) return@runPartyAction
                 speak(PartySpeechTruth.declinedInvite(response.status))
                 refreshPartyInternal()
             } catch (e: PartyException) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !shellInFront) return@runPartyAction
                 speak(e.speakable)
             } catch (e: Exception) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !shellInFront) return@runPartyAction
                 speak("The invite could not be declined. Check your connection, then try again.")
             }
         }
@@ -621,15 +627,15 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             val api = partyApi(guard) ?: return@runPartyAction
             try {
                 withContext(Dispatchers.IO) { InvitePartyMember(api).acceptJoinRequest(request.requesterId) }
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !shellInFront) return@runPartyAction
                 val name = request.requesterName.ifBlank { "The player" }
                 speak("$name can now join the party.")
                 refreshPartyInternal()
             } catch (e: PartyException) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !shellInFront) return@runPartyAction
                 speak(e.speakable)
             } catch (e: Exception) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !shellInFront) return@runPartyAction
                 speak("The join request could not be accepted. Check your connection, then try again.")
             }
         }
@@ -642,7 +648,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 val response = withContext(Dispatchers.IO) {
                     RequestToJoinParty(api).decline(request.requesterId)
                 }
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !shellInFront) return@runPartyAction
                 // A 404 means the request was already gone. It was not declined.
                 speak(
                     if (response.status == 404) {
@@ -653,10 +659,10 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 )
                 refreshPartyInternal()
             } catch (e: PartyException) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !shellInFront) return@runPartyAction
                 speak(e.speakable)
             } catch (e: Exception) {
-                if (!guard.current()) return@runPartyAction
+                if (!guard.current() || !shellInFront) return@runPartyAction
                 speak("The join request could not be declined. Check your connection, then try again.")
             }
         }
@@ -677,11 +683,11 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
                     ?: return@launchWithLoading
                 val guard = sessionGuard(gen, account)
-                if (!guard.current()) return@launchWithLoading
+                if (!guard.current() || !shellInFront) return@launchWithLoading
                 val report = withContext(Dispatchers.IO) {
                     PartyFill({ Session.epicToken() }, { account }).set(fill)
                 }
-                if (!guard.current()) return@launchWithLoading
+                if (!guard.current() || !shellInFront) return@launchWithLoading
                 speak(report.spoken)
                 if (report.ok) usual = usual.copy(fill = fill.on)
                 refreshPartyInternal()
@@ -710,10 +716,10 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
                     ?: return@launchWithLoading
                 val guard = sessionGuard(gen, account)
-                if (!guard.current()) return@launchWithLoading
+                if (!guard.current() || !shellInFront) return@launchWithLoading
                 // Always read the other permission fresh: a cached value may be stale.
                 val invite = readInvitePermission(account)
-                if (!guard.current()) return@launchWithLoading
+                if (!guard.current() || !shellInFront) return@launchWithLoading
                 if (invite == null) {
                     speak(PartyPrivacy.INVITE_NOT_READ)
                     return@launchWithLoading
@@ -741,10 +747,10 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
                     ?: return@launchWithLoading
                 val guard = sessionGuard(gen, account)
-                if (!guard.current()) return@launchWithLoading
+                if (!guard.current() || !shellInFront) return@launchWithLoading
                 // Always read the other permission fresh: a cached value may be stale.
                 val join = readJoinability(account)
-                if (!guard.current()) return@launchWithLoading
+                if (!guard.current() || !shellInFront) return@launchWithLoading
                 if (join == null) {
                     speak(PartyPrivacy.JOIN_NOT_READ)
                     return@launchWithLoading
@@ -763,11 +769,11 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         join: Joinability,
         invite: InvitePermission
     ) {
-        if (!guard.current()) return
+        if (!guard.current() || !shellInFront) return
         val report = withContext(Dispatchers.IO) {
             PartyPrivacy({ Session.epicToken() }, { account }).set(join, invite)
         }
-        if (!guard.current()) return
+        if (!guard.current() || !shellInFront) return
         speak(report.spoken)
         refreshPartyInternal()
     }
