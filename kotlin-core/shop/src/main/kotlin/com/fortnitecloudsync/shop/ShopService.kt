@@ -153,7 +153,7 @@ data class PurchaseHistory(
             var found = false
             var total = 0
             for ((_, raw) in items) {
-                val item = Json.mapOrNull(raw) ?: continue
+                val item = Json.mapOrNull(raw) ?: return null
                 if (Json.text(item["templateId"]) != CURRENCY_ITEM) continue
                 // A currency item without a readable quantity makes the balance
                 // unreadable, never zero.

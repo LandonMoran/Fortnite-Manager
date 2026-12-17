@@ -145,15 +145,29 @@ class CloudHttpClient(
             redirects += 1
             if (redirects > 30) throw CloudTooManyRedirectsException()
 
-            val nextUrl = try {
-                URI(currentUrl).resolve(location).toString()
-            } catch (_: Exception) {
-                location
+            val oldUri = try {
+                URI(currentUrl)
+            } catch (exc: Exception) {
+                throw CloudConnectionError(
+                    "Invalid URL $currentUrl: ${exc.message}",
+                    transient = false,
+                )
             }
-            val nextHost = URI(nextUrl).host ?: ""
-            val oldHost = URI(currentUrl).host ?: ""
-            val nextPort = effectivePort(URI(nextUrl))
-            val oldPort = effectivePort(URI(currentUrl))
+            val nextUri = try {
+                oldUri.resolve(location)
+            } catch (exc: Exception) {
+                throw CloudConnectionError(
+                    "Invalid redirect URL $location: ${exc.message}",
+                    transient = false,
+                )
+            }
+            val nextUrl = nextUri.toString()
+            val nextHost = nextUri.host ?: ""
+            val oldHost = oldUri.host ?: ""
+            val nextPort = effectivePort(nextUri)
+            val oldPort = effectivePort(oldUri)
+            val nextScheme = nextUri.scheme ?: ""
+            val oldScheme = oldUri.scheme ?: ""
 
             val rewriteToGet = when (response.status) {
                 303, 302 -> currentMethod != "HEAD"
@@ -167,7 +181,9 @@ class CloudHttpClient(
                 currentHeaders.remove("Content-Type")
                 currentHeaders.remove("Transfer-Encoding")
             }
-            if (!nextHost.equals(oldHost, ignoreCase = true) || nextPort != oldPort) {
+            if (!nextHost.equals(oldHost, ignoreCase = true) || nextPort != oldPort ||
+                !nextScheme.equals(oldScheme, ignoreCase = true)
+            ) {
                 currentHeaders.remove("Authorization")
             }
             currentUrl = nextUrl

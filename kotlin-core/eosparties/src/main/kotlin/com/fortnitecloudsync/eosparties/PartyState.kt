@@ -91,6 +91,14 @@ object PartyStateParser {
         message = PartyException.PARTY_READ_FAILED
     )
 
+    /** A present meta must be an object. Missing meta is an empty map. */
+    private fun metaOf(record: Map<String, Any?>): Map<String, Any?> =
+        if (record.containsKey("meta")) {
+            Json.mapOrNull(record["meta"]) ?: unreadable()
+        } else {
+            emptyMap()
+        }
+
     // "current" is an object, a one-item list, or missing.
     fun parsePartyRecord(value: Any?): PartyInfo? {
         if (value == null) return null
@@ -120,7 +128,7 @@ object PartyStateParser {
             memberIds = members.map { it.accountId }.filter { it.isNotEmpty() }.distinct(),
             chatConversationId = Json.text(record["chat_conversation_id"]).orEmpty(),
             members = members,
-            meta = Json.mapOrNull(record["meta"]).orEmpty()
+            meta = metaOf(record)
         )
     }
 
@@ -128,10 +136,10 @@ object PartyStateParser {
         val member = Json.mapOrNull(value) ?: unreadable()
         val accountId = Json.text(member["account_id"]).orEmpty()
         if (accountId.isEmpty()) unreadable()
-        val meta = Json.mapOrNull(member["meta"])
+        val meta = metaOf(member)
         val name = Json.text(member["account_dn"])
             ?: Json.text(member["display_name"])
-            ?: Json.text(meta?.get("urn:epic:member:dn_s"))
+            ?: Json.text(meta["urn:epic:member:dn_s"])
             ?: ""
         val rawConnections = member["connections"] ?: emptyList<Any?>()
         val connectionList = Json.listOrNull(rawConnections) ?: unreadable()
@@ -140,8 +148,8 @@ object PartyStateParser {
             displayName = name,
             connections = connectionList.map { parseConnection(it) },
             role = Json.text(member["role"]).orEmpty(),
-            meta = meta.orEmpty(),
-            ready = readyOf(meta.orEmpty())
+            meta = meta,
+            ready = readyOf(meta)
         )
     }
 
@@ -204,13 +212,13 @@ object PartyStateParser {
         return PartyConnection(
             id = id,
             deploymentId = Json.text(connection["deployment_id"]) ?: EosPartyApi.FORTNITE_DEPLOYMENT_ID,
-            meta = Json.mapOrNull(connection["meta"]).orEmpty()
+            meta = metaOf(connection)
         )
     }
 
     private fun parseInvite(value: Any?): PartyInvite {
         val invite = Json.mapOrNull(value) ?: unreadable()
-        val meta = Json.mapOrNull(invite["meta"]).orEmpty()
+        val meta = metaOf(invite)
         val inviter = Json.text(invite["sent_by"])
             ?: Json.text(invite["inviter_id"])
             ?: Json.text(invite["inviter"])

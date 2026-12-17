@@ -398,7 +398,9 @@ class QuestTextApi(
                 // A malformed quest entry fails the whole answer; a valid quest
                 // that carries no words is simply omitted.
                 val quest = Json.mapOrNull(raw) ?: return null
-                val text = read(quest) ?: continue
+                val outcome = readOutcome(quest)
+                if (outcome.malformed) return null
+                val text = outcome.text ?: continue
                 out[key(id)] = text
             }
             // A non-empty list that parses to nothing is a failed answer, not
@@ -421,17 +423,28 @@ class QuestTextApi(
             // answers `{"status":200,"data":{...}}`, so the quest is unwrapped
             // when the bare shape carries no words. Without this the fallback
             // read every single-quest answer as no text.
-            read(root)?.let { return it }
+            val rootOutcome = readOutcome(root)
+            if (rootOutcome.malformed) return null
+            rootOutcome.text?.let { return it }
             val data = Json.mapOrNull(root["data"]) ?: return null
-            return read(data)
+            val dataOutcome = readOutcome(data)
+            if (dataOutcome.malformed) return null
+            return dataOutcome.text
         }
 
-        private fun read(root: Map<String, Any?>): QuestText? {
+        private data class ReadOutcome(val text: QuestText?, val malformed: Boolean)
+
+        private fun readOutcome(root: Map<String, Any?>): ReadOutcome {
             val name = plain(Json.text(root["name"]).orEmpty())
             val description = plain(Json.text(root["description"]).orEmpty())
+            val objectivesMap = if (root.containsKey("objectives")) {
+                Json.mapOrNull(root["objectives"]) ?: return ReadOutcome(null, true)
+            } else {
+                emptyMap()
+            }
             val objectives = LinkedHashMap<String, QuestObjective>()
-            for ((id, raw) in Json.mapOrNull(root["objectives"]).orEmpty()) {
-                val objective = Json.mapOrNull(raw) ?: continue
+            for ((id, raw) in objectivesMap) {
+                val objective = Json.mapOrNull(raw) ?: return ReadOutcome(null, true)
                 objectives[id] = QuestObjective(
                     id = id,
                     description = plain(Json.text(objective["description"]).orEmpty()),
@@ -446,14 +459,23 @@ class QuestTextApi(
             if (name.isBlank() && description.isBlank() &&
                 objectives.values.none { it.description.isNotBlank() }
             ) {
-                return null
+                return ReadOutcome(null, false)
             }
-            return QuestText(
-                name = name,
-                description = description,
-                objectives = objectives,
-                tags = Json.listOrNull(root["tags"]).orEmpty().mapNotNull { Json.text(it) },
-                subtype = Json.text(root["subtype"]).orEmpty()
+            val tags = if (root.containsKey("tags")) {
+                val rawTags = Json.listOrNull(root["tags"]) ?: return ReadOutcome(null, true)
+                rawTags.map { tag -> Json.text(tag) ?: return ReadOutcome(null, true) }
+            } else {
+                emptyList()
+            }
+            return ReadOutcome(
+                QuestText(
+                    name = name,
+                    description = description,
+                    objectives = objectives,
+                    tags = tags,
+                    subtype = Json.text(root["subtype"]).orEmpty()
+                ),
+                false
             )
         }
 

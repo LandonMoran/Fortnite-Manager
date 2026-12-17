@@ -406,19 +406,25 @@ object BattleRoyaleLinks {
             ?: return emptyList()
         val out = mutableListOf<ReloadSlot>()
         for (element in entries) {
-            if (!element.isJsonObject) continue
+            // Any malformed slot fails the whole rotation, so the failure note
+            // shows instead of a partial or zero-code rotation.
+            if (!element.isJsonObject) return emptyList()
             val entry = element.asJsonObject
-            val map = entry.string("subtitle")?.trim().orEmpty()
-            val duration = entry.get("duration")
+            val map = entry.string("subtitle")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return emptyList()
+            val durationElement = entry.get("duration")
                 ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
-                ?.asInt ?: 0
+                ?: return emptyList()
+            val duration = runCatching { durationElement.asInt }.getOrNull()
+                ?.takeIf { it > 0 } ?: return emptyList()
             val codes = entry.get("sub_link_codes")?.takeIf { it.isJsonObject }?.asJsonObject
-                ?: continue
+                ?: return emptyList()
+            if (codes.size() == 0) return emptyList()
             val rows = mutableListOf<BrPlaylist>()
             for ((_, value) in codes.entrySet()) {
                 val code = value.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
                     ?.asString?.trim().orEmpty()
-                if (code.isEmpty()) continue
+                if (code.isEmpty()) return emptyList()
                 val playlist = BrPlaylist(
                     mnemonic = code,
                     title = "",
@@ -430,6 +436,7 @@ object BattleRoyaleLinks {
                 if (playlist.teamKey == null) continue
                 rows += playlist
             }
+            if (rows.isEmpty()) return emptyList()
             out += ReloadSlot(map, duration, place(rows))
         }
         return out

@@ -152,14 +152,32 @@ class AthenaProgress(
         /** Read a QueryProfile answer on athena. */
         fun parse(text: String): AthenaProgress? {
             val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull() ?: return null
-            val profile = Json.listOrNull(root["profileChanges"]).orEmpty()
-                .mapNotNull { Json.mapOrNull(it) }
-                .mapNotNull { change -> Json.mapOrNull(change["profile"]) }
-                .firstOrNull() ?: return null
+            val changes = Json.listOrNull(root["profileChanges"]) ?: return null
+            val profiles = changes.map { rawChange ->
+                val change = Json.mapOrNull(rawChange) ?: return null
+                Json.mapOrNull(change["profile"]) ?: return null
+            }
+            val profile = profiles.firstOrNull() ?: return null
 
-            val stats = Json.mapOrNull(profile["stats"])
-            val attributes = stats?.let { Json.mapOrNull(it["attributes"]) }.orEmpty()
-            val season = Json.mapOrNull(attributes["season"])
+            val stats = if (profile.containsKey("stats")) {
+                Json.mapOrNull(profile["stats"]) ?: return null
+            } else {
+                null
+            }
+            val attributes = if (stats != null) {
+                if (stats.containsKey("attributes")) {
+                    Json.mapOrNull(stats["attributes"]) ?: return null
+                } else {
+                    emptyMap()
+                }
+            } else {
+                emptyMap()
+            }
+            val season = if (attributes.containsKey("season")) {
+                Json.mapOrNull(attributes["season"]) ?: return null
+            } else {
+                null
+            }
 
             val quests = ArrayList<QuestProgress>()
             val bundles = LinkedHashMap<String, String>()
@@ -171,7 +189,11 @@ class AthenaProgress(
             for ((guid, raw) in items) {
                 val item = Json.mapOrNull(raw) ?: return null
                 val templateId = Json.text(item["templateId"]) ?: return null
-                val itemAttributes = Json.mapOrNull(item["attributes"]).orEmpty()
+                val itemAttributes = if (item.containsKey("attributes")) {
+                    Json.mapOrNull(item["attributes"]) ?: return null
+                } else {
+                    emptyMap()
+                }
                 val itemId = Json.text(item["itemId"]).orEmpty().ifBlank { guid }
 
                 when {
@@ -194,9 +216,17 @@ class AthenaProgress(
                             itemId = itemId,
                             level = Numbers.int(itemAttributes["level"]),
                             seasonTotal = Numbers.int(itemAttributes["currency_season_total"]),
-                            purchasedOffers = Json.listOrNull(itemAttributes["purchased_offers"])
-                                .orEmpty()
-                                .mapNotNull { offer -> Json.mapOrNull(offer)?.let { Json.text(it["offerId"]) } }
+                            purchasedOffers = if (itemAttributes.containsKey("purchased_offers")) {
+                                val rawOffers = Json.listOrNull(itemAttributes["purchased_offers"])
+                                    ?: return null
+                                rawOffers.map { offer ->
+                                    val offerMap = Json.mapOrNull(offer) ?: return null
+                                    Json.text(offerMap["offerId"])?.takeIf { it.isNotBlank() }
+                                        ?: return null
+                                }
+                            } else {
+                                emptyList()
+                            }
                         )
                     )
                 }
@@ -210,8 +240,13 @@ class AthenaProgress(
                 accountLevel = Numbers.int(attributes["accountLevel"]),
                 seasonNumber = Numbers.int(attributes["season_num"]),
                 seasonWins = season?.let { Numbers.int(it["numWins"]) },
-                trackedQuests = Json.listOrNull(attributes["tracked_quests"]).orEmpty()
-                    .mapNotNull { Json.text(it) },
+                trackedQuests = if (attributes.containsKey("tracked_quests")) {
+                    val rawTracked = Json.listOrNull(attributes["tracked_quests"])
+                        ?: return null
+                    rawTracked.map { Json.text(it) ?: return null }
+                } else {
+                    emptyList()
+                },
                 quests = quests,
                 bundles = bundles,
                 bookPurchased = Numbers.flag(attributes["book_purchased"]),

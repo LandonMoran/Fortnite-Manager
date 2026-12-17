@@ -172,12 +172,12 @@ class EpicAuth(
     }
 
     private fun sessionFrom(response: JsonObject, previous: EpicSession?): EpicSession {
-        val accessToken = response.stringOrNull("access_token")
+        val accessToken = response.stringOrNull("access_token")?.takeIf { it.isNotBlank() }
             ?: throw MalformedResponseException("The token response has no access_token.")
-        val refreshToken = response.stringOrNull("refresh_token")
+        val refreshToken = response.stringOrNull("refresh_token")?.takeIf { it.isNotBlank() }
             ?: previous?.refreshToken
             ?: throw MalformedResponseException("The token response has no refresh_token.")
-        val accountId = response.stringOrNull("account_id")
+        val accountId = response.stringOrNull("account_id")?.takeIf { it.isNotBlank() }
             ?: previous?.accountId
             ?: throw MalformedResponseException("The token response has no account_id.")
 

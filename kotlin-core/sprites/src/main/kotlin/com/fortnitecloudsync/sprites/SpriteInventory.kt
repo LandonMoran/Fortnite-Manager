@@ -60,7 +60,9 @@ object SpriteInventoryParser {
             if (count > 0) keys.add(key)
         }
 
-        val metadata = Json.mapOrNull(module["entitlementMetadata"]).orEmpty()
+        val metadataValue = module["entitlementMetadata"]
+        val metadata = if (metadataValue == null) emptyMap()
+            else record(metadataValue) ?: return null
         val sprites = keys.map { key ->
             val record = record(metadata[key])
             // The XP and the mastery flag sit on the record itself, and some
@@ -74,7 +76,9 @@ object SpriteInventoryParser {
             )
         }
 
-        val inner = record(module["metadata"])
+        val metadataField = module["metadata"]
+        val inner = if (metadataField == null) null
+            else record(metadataField) ?: return null
         val starter = Json.text(inner?.get("StarterRelic"))
             ?.takeIf { it.isNotBlank() && !it.equals("None", ignoreCase = true) }
 

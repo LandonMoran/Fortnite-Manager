@@ -103,6 +103,18 @@ class MatchmakingMetaTest {
     }
 
     @Test
+    fun `valid shape requires the wrapper or legacy island selection`() {
+        assertTrue(MatchmakingMeta.hasValidShape(realRecord))
+        assertTrue(MatchmakingMeta.hasValidShape("""{"islandSelection":{}}"""))
+        assertFalse(MatchmakingMeta.hasValidShape(null))
+        assertFalse(MatchmakingMeta.hasValidShape(""))
+        assertFalse(MatchmakingMeta.hasValidShape("not json"))
+        assertFalse(MatchmakingMeta.hasValidShape("{}"))
+        assertFalse(MatchmakingMeta.hasValidShape("""{"MatchmakingInfo":"bad"}"""))
+        assertFalse(MatchmakingMeta.hasValidShape("""{"islandSelection":17}"""))
+    }
+
+    @Test
     fun `missing or broken values read as null`() {
         assertNull(MatchmakingMeta.linkIdOf(null))
         assertNull(MatchmakingMeta.linkIdOf(""))

@@ -163,8 +163,10 @@ def build_patch_body(record, revision):
     """The member meta PATCH body. No meta wrapper, flat update, delete empty."""
     try:
         number = int(revision)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ToolError("the member revision is missing or not a number") from None
+    if isinstance(revision, bool) or not isinstance(revision, (int, float)) or number != revision:
+        raise ToolError("the member revision is missing or not a number")
     return {"delete": [], "revision": number, "update": {KEY: json.dumps(record)}}
 
 

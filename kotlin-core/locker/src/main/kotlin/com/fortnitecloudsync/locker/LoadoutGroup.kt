@@ -164,8 +164,12 @@ class LockerGroup(
                     continue
                 }
                 // His shuffle choice is kept as the reply sent it, never reset.
-                Json.text(loadout["shuffleType"])?.takeIf { it.isNotBlank() }
-                    ?.let { shuffles[schema] = it }
+                // A present shuffleType that is not a nonblank string is damage:
+                // writing DISABLED over it would turn shuffle off by mistake.
+                if (loadout.containsKey("shuffleType")) {
+                    val shuffle = Json.text(loadout["shuffleType"])
+                    if (shuffle.isNullOrBlank()) damaged = true else shuffles[schema] = shuffle
+                }
                 // A present slot list or style list that is not a list, or holds a
                 // malformed entry, marks the whole read damaged: a write built from
                 // a shortened list would delete his styles on Epic.

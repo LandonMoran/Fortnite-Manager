@@ -143,7 +143,7 @@ class LiveSwitch(
         var matchmakingId = MatchmakingMeta.newMatchmakingId(random)
         val firstTimestampSeconds = MatchmakingMeta.timestampSeconds(clock.instant())
         val firstTimestampMillis = firstTimestampSeconds * 1_000L
-        val firstStored = member.meta.stringOrNull(MatchmakingMeta.MEMBER_KEY)
+        val firstStored = storedMemberValue(member)
 
         party = writeMember(
             accountId = accountId,
@@ -285,8 +285,32 @@ class LiveSwitch(
     }
 
     /** The stored member matchmaking value of [accountId] in [party], or null. */
-    private fun memberValue(party: Party, accountId: String): String? =
-        party.member(accountId)?.meta?.stringOrNull(MatchmakingMeta.MEMBER_KEY)
+    private fun memberValue(party: Party, accountId: String): String? {
+        val member = party.member(accountId) ?: return null
+        return storedMemberValue(member)
+    }
+
+    /**
+     * The member matchmaking value, or null when the key is absent.
+     *
+     * Refuses a present key that is not a string with a valid stored JSON shape,
+     * so a malformed value is never silently replaced.
+     */
+    private fun storedMemberValue(member: PartyMember): String? {
+        if (!member.meta.has(MatchmakingMeta.MEMBER_KEY)) return null
+        val element = member.meta.get(MatchmakingMeta.MEMBER_KEY)
+        val value = if (element.isJsonPrimitive && element.asJsonPrimitive.isString) {
+            element.asString
+        } else {
+            null
+        }
+        if (!MatchmakingMeta.hasValidShape(value)) {
+            throw LiveSwitchRefusedException(
+                "The member matchmaking meta is malformed. Nothing was changed.",
+            )
+        }
+        return value
+    }
 
     /** Writes the member meta with the member revision, and returns the party that was used. */
     private fun writeMember(accountId: String, party: Party, updates: Map<String, String>): Party {

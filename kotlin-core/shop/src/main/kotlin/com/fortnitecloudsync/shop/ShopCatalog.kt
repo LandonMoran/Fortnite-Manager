@@ -145,9 +145,19 @@ class ShopCatalog(val storefronts: List<ShopStorefront>) {
                 offerType = Json.text(entry["offerType"]).orEmpty(),
                 prices = prices(entry) ?: return null,
                 itemIds = (grants(entry) ?: return null).map { it.lowercase(Locale.US) }.distinct(),
-                categories = Json.listOrNull(entry["categories"]).orEmpty()
-                    .mapNotNull { Json.text(it) }
+                categories = categories(entry) ?: return null
             )
+        }
+
+        /** A present category list must be a list of strings. */
+        private fun categories(entry: Map<String, Any?>): List<String>? {
+            if (!entry.containsKey("categories")) return emptyList()
+            val raw = Json.listOrNull(entry["categories"]) ?: return null
+            val out = ArrayList<String>(raw.size)
+            for (value in raw) {
+                out.add(Json.text(value) ?: return null)
+            }
+            return out
         }
 
         /** A present price list must be a list with no malformed entry. */

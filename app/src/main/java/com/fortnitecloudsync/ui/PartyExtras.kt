@@ -228,7 +228,8 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         val gen = generation
         val pauseAtStart = pauseEpoch
         busyOperation = BusyOperation.REQUESTS
-        _state.value = _state.value.copy(busy = true)
+        // A new read has not answered yet, even if an older read once did.
+        _state.value = _state.value.copy(busy = true, requestsRead = false)
         viewModelScope.launch {
             var result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -408,6 +409,9 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         }
         // A load dropped by pause was never read: run it again on resume.
         if (operation == BusyOperation.REQUESTS) requestsLoadPending = true
+        // A pause and resume can both happen while the old load was in flight.
+        // In that case the app is already in front, so run the queued read now.
+        if (inFront && !_state.value.busy) drainPendingRequestsLoad()
     }
 
     private fun accountId(): String =
@@ -726,11 +730,7 @@ private fun FriendRequestsDialog(
                     // not finish says it is not read yet.
                     if (state.notice.isBlank()) {
                         Text(
-                            if (state.requestsRead) {
-                                "Friend requests. None."
-                            } else {
-                                "The friend requests are not read yet. Close this window and open it again."
-                            },
+                            friendRequestsNoneLine(state.requestsRead),
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -801,6 +801,13 @@ private fun FriendRequestsDialog(
  * list he saw last stays under it. Null means the window draws the friends it has.
  * He is blind, so this sentence is what he hears.
  */
+internal fun friendRequestsNoneLine(requestsRead: Boolean): String =
+    if (requestsRead) {
+        "Friend requests. None."
+    } else {
+        "The friend requests are not read yet. Close this window and open it again."
+    }
+
 internal fun askToJoinLine(
     busy: Boolean,
     failed: Boolean,

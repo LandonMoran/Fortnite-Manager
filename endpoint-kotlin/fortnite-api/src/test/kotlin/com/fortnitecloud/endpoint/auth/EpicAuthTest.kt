@@ -124,6 +124,52 @@ class EpicAuthTest {
     }
 
     @Test
+    fun `a blank access token is rejected`() {
+        server.on(
+            "POST",
+            TOKEN_PATH,
+            MockResponse(200, TestTokens.tokenResponse("   ", "refresh-1")),
+        )
+
+        org.junit.jupiter.api.assertThrows<com.fortnitecloud.endpoint.http.MalformedResponseException> {
+            auth().loginWithCode("code-blank-access")
+        }
+    }
+
+    @Test
+    fun `blank refresh token and account id fall back to the saved session`() {
+        store.save(
+            EpicSession(
+                accountId = "account-old",
+                displayName = "Blind Player",
+                accessToken = TestTokens.jwt(),
+                refreshToken = "refresh-old",
+                accessTokenExpiresAt = now.plusSeconds(30),
+                refreshTokenExpiresAt = now.plusSeconds(86400),
+            ),
+        )
+        val newAccess = TestTokens.jwt(listOf("social:party"))
+        server.on(
+            "POST",
+            TOKEN_PATH,
+            MockResponse(
+                200,
+                TestTokens.tokenResponse(
+                    accessToken = newAccess,
+                    refreshToken = "  ",
+                    accountId = " ",
+                ),
+            ),
+        )
+
+        val session = auth().refresh()
+
+        assertEquals(newAccess, session.accessToken)
+        assertEquals("refresh-old", session.refreshToken)
+        assertEquals("account-old", session.accountId)
+    }
+
+    @Test
     fun `the session file is owner read and write only`() {
         assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"))
         server.on(

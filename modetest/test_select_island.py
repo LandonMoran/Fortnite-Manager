@@ -476,6 +476,18 @@ def test_missing_party_id_stops_with_a_message(capsys):
     assert "Traceback" not in out
 
 
+@pytest.mark.parametrize("revision", [None, "3", True, False, 3.5, float("nan")])
+def test_member_with_a_bad_revision_is_refused(revision):
+    with pytest.raises(tool.ToolError, match="member revision"):
+        tool.build_patch_body(build()["record"], revision)
+
+
+def test_member_with_an_integral_float_revision_is_accepted():
+    body = tool.build_patch_body(build()["record"], 7.0)
+    assert body["revision"] == 7
+    assert isinstance(body["revision"], int)
+
+
 @pytest.mark.parametrize("revision", [None, "3", True, 3.5])
 def test_party_with_a_bad_revision_is_refused(revision):
     payload = user_payload()
