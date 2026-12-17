@@ -61,7 +61,11 @@ class EpicAuth(
         )
         val session = sessionFrom(response, previous = null)
         store.save(session)
-        EpicLog.info("Saved a new session for ${session.displayName.ifBlank { session.accountId }}.")
+        if (session.displayName.isBlank()) {
+            EpicLog.info("Saved a new session.")
+        } else {
+            EpicLog.info("Saved a new session for ${session.displayName}.")
+        }
         return session
     }
 

@@ -25,6 +25,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       # The app version lives in two places. This stops them drifting: the newest
       # CHANGELOG heading must be the versionName in app/build.gradle.kts, and the
@@ -45,6 +48,22 @@ jobs:
           case "$CODE" in
             ''|*[!0-9]*) echo "versionCode is not a number"; exit 1 ;;
           esac
+          PREV_TAG=$(git tag --list 'v*' --sort=-version:refname | head -1)
+          if [ -n "$PREV_TAG" ]; then
+            PREV_CODE=$(git show "$PREV_TAG:app/build.gradle.kts" 2>/dev/null | grep -oE 'versionCode = [0-9]+' | head -1 | sed -E 's/.*= //')
+            echo "previous tag: $PREV_TAG (versionCode: ${PREV_CODE:-none})"
+            if [ -n "$PREV_CODE" ]; then
+              if [ "$PREV_TAG" = "v$VERSION" ]; then
+                if [ "$CODE" != "$PREV_CODE" ]; then
+                  echo "versionCode $CODE must stay $PREV_CODE for the already tagged version $VERSION"
+                  exit 1
+                fi
+              elif [ "$CODE" -le "$PREV_CODE" ]; then
+                echo "versionCode $CODE must be greater than $PREV_CODE from $PREV_TAG"
+                exit 1
+              fi
+            fi
+          fi
           if [ "$VERSION" != "$TOP" ]; then
             echo "versionName $VERSION does not match the newest CHANGELOG entry ${TOP:-none}; add one [1.0.x] entry and keep them equal"
             exit 1
@@ -144,6 +163,15 @@ jobs:
 
       - name: Run cloud sync download tests
         run: python3 -m unittest discover -s test -p 'test_cloud_sync_download.py' -v
+
+      - name: Run release signer tests
+        run: python3 -m unittest discover -s test -p 'test_release_signer.py' -v
+
+      - name: Run mode experiments tests
+        run: python3 -m unittest discover -s test -p 'test_mode_experiments_audit19.py' -v
+
+      - name: Run endpoint-leader tests
+        run: python3 -m unittest discover -s endpoint-leader/tests -p 'test_*.py' -v
 
   build:
     name: Build APKs
