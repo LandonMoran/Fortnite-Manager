@@ -68,7 +68,7 @@ def run(args, transport):
 def test_body_matches_recorded_expectation():
     body = tool.build_patch_body(build()["record"], EXPECTED["member_revision"])
     assert body == EXPECTED["body"]
-    assert body["update"][tool.KEY] == EXPECTED["body"][tool.KEY]
+    assert body["update"][tool.KEY] == EXPECTED["body"]["update"][tool.KEY]
 
 
 def test_body_text_is_stable_and_reparses():
@@ -435,7 +435,7 @@ def test_bad_poll_json_stops_with_a_message(capsys):
     ])
     code = tool.main(["--link", "playlist_defaultsquad", "--live", "--rejoin"],
                      transport=transport, session={"account_id": ACCOUNT},
-                     now_fn=lambda: NOW, sleep_fn=lambda: None)
+                     now_fn=lambda: NOW, sleep_fn=lambda _: None)
     out = capsys.readouterr().out
     assert code == 1
     assert "stopped: " in out
