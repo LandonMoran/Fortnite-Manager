@@ -287,8 +287,12 @@ class ParserTests(unittest.TestCase):
             5,
             {"current": {}},
             {"current": [5]},
-            {"current": [{"members": {}}]},
-            {"current": [{"members": [5]}]},
+            {"current": [{}]},
+            {"current": [{"id": "", "members": []}]},
+            {"current": [{"id": "p1", "members": {}}]},
+            {"current": [{"id": "p1", "members": [5]}]},
+            {"current": [{"id": "p1", "members": [
+                {"account_id": "abc", "meta": "bad"}]}]},
         ):
             with self.assertRaises(VoiceReadError, msg=repr(payload)):
                 parse.party(payload)
@@ -533,22 +537,22 @@ class SessionFileTests(ServerCase):
 
 
 class RedactionTests(unittest.TestCase):
-    def test_access_token_is_removed(self) -> None:
+    def test_access_token_is_removed(self):
         self.assertEqual(redact("got eg1~abcdef123456 back"), "got [redacted] back")
 
-    def test_refresh_token_field_is_removed(self) -> None:
+    def test_refresh_token_field_is_removed(self):
         text = redact('{"refresh_token": "eg1~abcdef123456"}')
         self.assertIn("[redacted]", text)
         self.assertNotIn("eg1~", text)
 
-    def test_bearer_header_is_removed(self) -> None:
+    def test_bearer_header_is_removed(self):
         self.assertEqual(redact("bearer abcdef123456"), "bearer [redacted]")
 
-    def test_form_field_is_removed(self) -> None:
+    def test_form_field_is_removed(self):
         self.assertEqual(redact("refresh_token=abc123&token_type=eg1"),
                          "refresh_token=[redacted]&token_type=eg1")
 
-    def test_the_session_folder_is_git_ignored(self) -> None:
+    def test_the_session_folder_is_git_ignored(self):
         text = (FOLDER / ".gitignore").read_text(encoding="utf-8")
         self.assertIn(".session/", text)
 
