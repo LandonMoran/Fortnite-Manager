@@ -307,6 +307,24 @@ class FortniteCloudStorage:
             return False, error_msg
 
 
+def _safe_size(value):
+    """A file length from the API as a non-negative integer, or zero."""
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, str):
+        try:
+            value = int(value.strip())
+        except ValueError:
+            return 0
+    if isinstance(value, (int, float)):
+        try:
+            size = int(value)
+        except (ValueError, OverflowError):
+            return 0
+        return size if size >= 0 else 0
+    return 0
+
+
 class FortniteCloudApp(wx.Frame):
     """Main application window"""
     
@@ -553,7 +571,7 @@ class FortniteCloudApp(wx.Frame):
     
     def format_date(self, date_str):
         """Format the date string from API response"""
-        if not date_str or date_str == 'Unknown':
+        if not isinstance(date_str, str) or not date_str or date_str == 'Unknown':
             return 'Unknown'
         
         try:
@@ -583,7 +601,9 @@ class FortniteCloudApp(wx.Frame):
         # Add new items
         for i, file_info in enumerate(files):
             filename = file_info.get('uniqueFilename', 'Unknown')
-            size = file_info.get('length', 0)
+            if not isinstance(filename, str) or not filename:
+                filename = 'Unknown'
+            size = _safe_size(file_info.get('length', 0))
             
             # Get modified date - properly extract from different possible fields
             modified = 'Unknown'
