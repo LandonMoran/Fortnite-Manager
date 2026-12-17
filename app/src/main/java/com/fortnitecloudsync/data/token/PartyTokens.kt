@@ -65,7 +65,9 @@ internal class PartyTokens(
             // One line for the log, then one fresh exchange code. The Epic sign-in
             // is still good, so nothing here touches it.
             log("Party token: " + e.logLine + ". Minting a fresh one.")
-            clearSaved(startedAccount, startedRefresh)
+            if (!startedAccount.isNullOrBlank() && !startedRefresh.isNullOrBlank()) {
+                clearSaved(startedAccount, startedRefresh)
+            }
             token.forget()
             token.exchange(epicAccessToken).accessToken
                 ?: throw PartyException.fromMessage(

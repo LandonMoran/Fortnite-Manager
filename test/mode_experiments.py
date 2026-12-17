@@ -57,6 +57,40 @@ def _dict(value):
     return value if isinstance(value, dict) else {}
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Keep Authorization only on the same origin, and never downgrade to HTTP."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        if old.scheme.lower() == "https" and new.scheme.lower() != "https":
+            return None
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is None:
+            return None
+
+        def origin(parts):
+            scheme = parts.scheme.lower()
+            port = parts.port or (443 if scheme == "https" else 80 if scheme == "http" else None)
+            return (parts.hostname or "", port, scheme)
+
+        if origin(old) != origin(new):
+            for store in (redirected.headers, redirected.unredirected_hdrs):
+                for key in list(store):
+                    if key.lower() == "authorization":
+                        del store[key]
+        return redirected
+
+
+def _install_safe_redirects() -> None:
+    if not getattr(urllib.request, "_fortnite_safe_redirects", False):
+        urllib.request.install_opener(urllib.request.build_opener(_SafeRedirectHandler()))
+        urllib.request._fortnite_safe_redirects = True
+
+
+_install_safe_redirects()
+
+
 def call(token, method, path, body=None):
     data = None if body is None else json.dumps(body).encode()
     headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
@@ -258,9 +292,18 @@ def cmd_snapshot(session):
         "party_meta": party_meta or {},
     }
     try:
-        with open(SAVE, "w", encoding="utf-8") as handle:
-            json.dump(save, handle, indent=1, sort_keys=True)
-        os.chmod(SAVE, 0o600)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(SAVE, flags, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                fd = -1
+                json.dump(save, handle, indent=1, sort_keys=True)
+        finally:
+            if fd != -1:
+                os.close(fd)
     except (OSError, ValueError) as exc:
         raise SystemExit(f"cannot save originals to {SAVE}: {exc}") from None
     print(f"saved originals to {SAVE} (party {party['id']})")

@@ -89,10 +89,13 @@ class PresenceRest(
         val entries = circles.mapNotNull { Json.mapOrNull(it) }
         val self = entries.firstOrNull { Json.text(it["circle"]) == "self" }
             ?: return null
-        val presences = Json.listOrNull(self["presences"])
-            .orEmpty()
-            .mapNotNull { Json.mapOrNull(it) }
-            .map { PresenceUpdate.parsePresence(it, deploymentId) }
+        val presenceEntries = if (self.containsKey("presences")) {
+            val list = Json.listOrNull(self["presences"]) ?: return null
+            list.map { Json.mapOrNull(it) ?: return null }
+        } else {
+            emptyList()
+        }
+        val presences = presenceEntries.map { PresenceUpdate.parsePresence(it, deploymentId) }
         val named = presences.filter { it.accountId.isNotBlank() }
         // His own record, matched by account id exactly. No other id will do.
         named.firstOrNull { it.accountId == accountId }?.let { return it }

@@ -127,7 +127,7 @@ class ConnectToken(
         }
         if (!response.isSuccess) throw failure(response)
 
-        val token = field(response.body, "access_token")
+        val token = field(response.body, "access_token")?.takeIf { it.isNotBlank() }
             ?: throw LockerException.fromMessage(
                 response.status,
                 "Epic did not give a locker token. Please sign in again."

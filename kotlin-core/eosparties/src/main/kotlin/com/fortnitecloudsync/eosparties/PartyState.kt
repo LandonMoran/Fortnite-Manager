@@ -80,7 +80,8 @@ object PartyStateParser {
         key: String,
         parse: (Any?) -> T
     ): List<T> {
-        val raw = root[key] ?: return emptyList()
+        if (!root.containsKey(key)) return emptyList()
+        val raw = root[key]
         val list = Json.listOrNull(raw) ?: unreadable()
         return list.map { parse(it) }
     }
@@ -114,8 +115,11 @@ object PartyStateParser {
         // with a blank id.
         val id = Json.text(record["id"]).orEmpty()
         if (id.isBlank()) return null
-        val rawMembers = record["members"] ?: emptyList<Any?>()
-        val memberList = Json.listOrNull(rawMembers) ?: unreadable()
+        val memberList = if (record.containsKey("members")) {
+            Json.listOrNull(record["members"]) ?: unreadable()
+        } else {
+            emptyList()
+        }
         val members = memberList.map { parseMember(it) }
         val leader = Json.text(record["party_lead"])
             ?: members.firstOrNull { it.role == "CAPTAIN" }?.accountId
@@ -141,8 +145,11 @@ object PartyStateParser {
             ?: Json.text(member["display_name"])
             ?: Json.text(meta["urn:epic:member:dn_s"])
             ?: ""
-        val rawConnections = member["connections"] ?: emptyList<Any?>()
-        val connectionList = Json.listOrNull(rawConnections) ?: unreadable()
+        val connectionList = if (member.containsKey("connections")) {
+            Json.listOrNull(member["connections"]) ?: unreadable()
+        } else {
+            emptyList()
+        }
         return PartyMember(
             accountId = accountId,
             displayName = name,

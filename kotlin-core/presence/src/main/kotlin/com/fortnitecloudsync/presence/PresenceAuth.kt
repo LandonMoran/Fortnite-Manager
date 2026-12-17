@@ -107,7 +107,7 @@ class PresenceAuth(
 
         if (!response.isSuccess) throw PresenceException.refusal(response.status, "reading the exchange code")
 
-        return field(response.body, "code")
+        return field(response.body, "code")?.takeIf { it.isNotBlank() }
             ?: throw PresenceException(
                 response.status,
                 "Epic did not return an exchange code. Please sign in again."
@@ -134,7 +134,7 @@ class PresenceAuth(
 
         if (!response.isSuccess) throw PresenceException.refusal(response.status, "getting the presence token")
 
-        val token = field(response.body, "access_token")
+        val token = field(response.body, "access_token")?.takeIf { it.isNotBlank() }
             ?: throw PresenceException(
                 response.status,
                 "Epic did not return a presence token. Please sign in again."

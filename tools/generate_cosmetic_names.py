@@ -63,14 +63,23 @@ def rows_from_catalogue() -> dict:
         data = json.load(response)["data"]
     rows = {}
     for item in data:
-        backend = (item.get("type") or {}).get("backendValue")
+        if not isinstance(item, dict):
+            continue
+        item_type = item.get("type")
+        if not isinstance(item_type, dict):
+            continue
+        backend = item_type.get("backendValue")
         if backend not in TYPES:
             continue
-        name = (item.get("name") or "").strip()
+        raw_id = item.get("id")
+        if not isinstance(raw_id, str) or not raw_id.strip():
+            continue
+        raw_name = item.get("name")
+        name = raw_name.strip() if isinstance(raw_name, str) else ""
         if not name or name.lower() in ("null", "none", "tbd"):
             continue
         prefix = ALIASES.get(backend, backend)
-        rows[f"{prefix}:{item['id']}".lower()] = name
+        rows[f"{prefix}:{raw_id.strip()}".lower()] = name
     return rows
 
 

@@ -130,31 +130,30 @@ class EasToken(
     // failed inside its five minutes, and dropped as soon as Epic accepts it.
     fun exchange(epicAccessToken: String): EasToken = apply {
         val code = workingExchangeCode(epicAccessToken)
-        val response = transport.send(
-            PartyRequest(
-                method = "POST",
-                url = easBaseUrl + EAS_TOKEN_PATH,
-                headers = mapOf(
-                    "Authorization" to "Basic " + basic(clientId, clientSecret),
-                    "Content-Type" to "application/x-www-form-urlencoded",
-                    "Accept" to "application/json"
-                ),
-                body = "grant_type=exchange_code" +
-                    "&exchange_code=" + formValue(code) +
-                    "&deployment_id=" + formValue(deploymentId) +
-                    "&scope=" + formValue(scope)
+        try {
+            val response = transport.send(
+                PartyRequest(
+                    method = "POST",
+                    url = easBaseUrl + EAS_TOKEN_PATH,
+                    headers = mapOf(
+                        "Authorization" to "Basic " + basic(clientId, clientSecret),
+                        "Content-Type" to "application/x-www-form-urlencoded",
+                        "Accept" to "application/json"
+                    ),
+                    body = "grant_type=exchange_code" +
+                        "&exchange_code=" + formValue(code) +
+                        "&deployment_id=" + formValue(deploymentId) +
+                        "&scope=" + formValue(scope)
+                )
             )
-        )
-        if (!response.isSuccess) {
-            // A refused or failed exchange can spend the one-time code on Epic's
-            // side. Clear it so the next try asks for a fresh code.
+            if (!response.isSuccess) throw failure("the token exchange", response)
+            read(response.body, defaultExpiresInMs = TWO_HOURS_MS)
+        } finally {
+            // A failed or unanswered exchange can spend the one-time code on
+            // Epic's side. Clear it so the next try asks for a fresh code.
             exchangeCode = null
             exchangeCodeExpiresAtMs = 0L
-            throw failure("the token exchange", response)
         }
-        exchangeCode = null
-        exchangeCodeExpiresAtMs = 0L
-        read(response.body, defaultExpiresInMs = TWO_HOURS_MS)
     }
 
     // Uses the refresh token instead of spending a new exchange code.
@@ -204,7 +203,7 @@ class EasToken(
             )
         )
         if (!response.isSuccess) throw failure("reading the exchange code", response)
-        val code = field(response.body, "code")
+        val code = field(response.body, "code")?.takeIf { it.isNotBlank() }
             ?: throw PartyException.fromMessage(
                 operation = "reading the exchange code",
                 status = response.status,
@@ -217,15 +216,15 @@ class EasToken(
     }
 
     private fun read(body: String, defaultExpiresInMs: Long): EasToken {
-        val token = field(body, "access_token")
+        val token = field(body, "access_token")?.takeIf { it.isNotBlank() }
             ?: throw PartyException.fromMessage(
                 operation = "the party token",
                 status = null,
                 message = "Epic did not return a party token. Try the Party tab again."
             )
         accessToken = token
-        refreshToken = field(body, "refresh_token") ?: refreshToken
-        accountId = field(body, "account_id") ?: accountId
+        refreshToken = field(body, "refresh_token")?.takeIf { it.isNotBlank() } ?: refreshToken
+        accountId = field(body, "account_id")?.takeIf { it.isNotBlank() } ?: accountId
         grantedScope = field(body, "scope") ?: grantedScope
         val seconds = field(body, "expires_in")?.toLongOrNull()
         accessExpiresAtMs = nowMs() + (seconds?.times(1000L) ?: defaultExpiresInMs)

@@ -103,10 +103,13 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
 
     fun onForeground() {
         inFront = true
-        // A requests load dropped by pause runs again now that the app is in front.
-        if (requestsLoadPending && !_state.value.busy) {
-            requestsLoadPending = false
-            startRequestsLoad()
+        // A requests or list load dropped by pause runs again now that the app is in front.
+        if (!_state.value.busy) {
+            if (requestsLoadPending) {
+                requestsLoadPending = false
+                startRequestsLoad()
+            }
+            if (!_state.value.busy) drainPendingRequestsLoad()
         }
     }
 
@@ -409,6 +412,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
         }
         // A load dropped by pause was never read: run it again on resume.
         if (operation == BusyOperation.REQUESTS) requestsLoadPending = true
+        if (operation == BusyOperation.LIST) listLoadPending = true
         // A pause and resume can both happen while the old load was in flight.
         // In that case the app is already in front, so run the queued read now.
         if (inFront && !_state.value.busy) drainPendingRequestsLoad()

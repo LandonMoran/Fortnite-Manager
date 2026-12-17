@@ -49,10 +49,13 @@ def session_from_token_reply(reply: dict, previous: Session | None = None,
         expires_in = int(reply.get("expires_in") or 0)
     except (TypeError, ValueError):
         expires_in = 0
+    def clean(value) -> str:
+        return value.strip() if isinstance(value, str) else ""
+
     return Session(
-        refresh_token=str(reply.get("refresh_token") or previous.refresh_token or ""),
-        access_token=str(reply.get("access_token") or ""),
-        account_id=str(reply.get("account_id") or previous.account_id or ""),
+        refresh_token=clean(reply.get("refresh_token")) or previous.refresh_token or "",
+        access_token=clean(reply.get("access_token")),
+        account_id=clean(reply.get("account_id")) or previous.account_id or "",
         display_name=str(
             reply.get("displayName")
             or reply.get("display_name")

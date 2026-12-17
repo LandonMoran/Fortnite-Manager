@@ -114,7 +114,7 @@ class SpriteToken(
             throw SpriteException(response.status, SpritesText.refused(response.status))
         }
 
-        val token = field(response.body, "access_token")
+        val token = field(response.body, "access_token")?.takeIf { it.isNotBlank() }
             ?: throw SpriteException(response.status, SpritesText.NO_TOKEN)
         val seconds = field(response.body, "expires_in")?.toLongOrNull()
         val stored = synchronized(lock) {

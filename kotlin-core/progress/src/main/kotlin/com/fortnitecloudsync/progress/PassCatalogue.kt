@@ -102,7 +102,11 @@ object SeasonPassCatalogue {
                     else Json.listOrNull(rawEntries) ?: return null
                 for (entry in entries) {
                     val entryMap = Json.mapOrNull(entry) ?: return null
-                    val type = Json.text(entryMap["type"]).orEmpty()
+                    val type = if (entryMap.containsKey("type")) {
+                        Json.text(entryMap["type"])?.takeIf { it.isNotBlank() } ?: return null
+                    } else {
+                        ""
+                    }
                     if (type.isNotBlank() && !type.equals("Reward", ignoreCase = true)) continue
                     val parsedReward = reward(entryMap) ?: return null
                     rewards.add(parsedReward)
