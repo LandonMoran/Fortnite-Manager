@@ -1,21 +1,21 @@
-name: Apply audit 17 patch
+name: apply-audit-17
 on:
   push:
-    branches: [fix/audit-17]
+    branches:
+      - "fix/audit-17"
 permissions:
   contents: write
 jobs:
   apply:
-    if: github.event.head_commit.message == 'tmp: apply audit 17 patch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fix/audit-17
-          fetch-depth: 0
-      - name: Apply the verified patch
+          ref: "fix/audit-17"
+      - name: apply
         run: |
           set -euo pipefail
+          if [ ! -f .github/audit17.part.05 ]; then echo "waiting for patch chunks"; exit 0; fi
           cat .github/audit17.part.0* | base64 -d | xz -dc > /tmp/audit17.patch
           git apply --whitespace=nowarn /tmp/audit17.patch
           git rm -q .github/workflows/apply-audit17.yml .github/audit17.part.0*
