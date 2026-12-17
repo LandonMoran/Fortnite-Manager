@@ -45,14 +45,23 @@ class BackupRulesTest {
     }
 
     @Test
-    fun the_token_store_is_excluded_from_a_cloud_backup_and_a_transfer() {
-        // Both halves of the Android 12 file must name both stores.
+    fun the_chat_key_is_excluded_from_a_backup() {
+        assertTrue(
+            fullRules,
+            fullRules.contains("domain=\"file\" path=\"chat-key.json\""),
+        )
+    }
+
+    @Test
+    fun the_token_store_and_chat_key_are_excluded_from_a_cloud_backup_and_a_transfer() {
+        // Both halves of the Android 12 file must name every secret store.
         val cloud = extraction.substringAfter("<cloud-backup>").substringBefore("</cloud-backup>")
         val transfer = extraction.substringAfter("<device-transfer>")
             .substringBefore("</device-transfer>")
         for (part in listOf(cloud, transfer)) {
             assertTrue(part.contains("path=\"epic-session.xml\""))
             assertTrue(part.contains("path=\"epic-device-key.xml\""))
+            assertTrue(part.contains("domain=\"file\" path=\"chat-key.json\""))
         }
     }
 
@@ -72,7 +81,7 @@ class BackupRulesTest {
 
     /** The repo file, found from the module folder (Gradle) or the repo root (IDE). */
     private fun repoFile(path: String): File {
-        var folder: File? = File(System.getProperty("user.dir"))
+        var folder: File? = File(System.getProperty("user.dir") ?: ".")
         var steps = 0
         while (folder != null && steps < 5) {
             val direct = File(folder, path)

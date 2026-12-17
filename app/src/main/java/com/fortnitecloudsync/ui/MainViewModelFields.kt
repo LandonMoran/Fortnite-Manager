@@ -29,6 +29,7 @@ import com.fortnitecloudsync.data.ShellState
 import com.fortnitecloudsync.data.ShellTab
 import com.fortnitecloudsync.data.StatusCache
 import com.fortnitecloudsync.data.StatusLines
+import com.fortnitecloudsync.data.StatusLog
 import com.fortnitecloudsync.data.TeamSize
 import com.fortnitecloudsync.data.UsualMode
 import com.fortnitecloudsync.data.Wording
@@ -264,7 +265,8 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
         SessionLog.add(message)
     }
 
-    internal fun log(message: String) = log(message, logGeneration.get() ?: sessionGeneration)
+    internal fun log(message: String) =
+        log(message, logGeneration.get() ?: StatusLog.currentGeneration() ?: sessionGeneration)
 
     /**
      * Add one log line for the session [gen]. A worker that finishes after a
