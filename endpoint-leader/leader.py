@@ -564,9 +564,10 @@ class Leader:
     def patch_member_meta(self, update: dict) -> dict:
         """PATCH /party/api/v1/Fortnite/parties/{partyId}/members/{accountId}/meta
 
-        Body is {revision, update} with the MEMBER revision and no meta wrapper.
-        Source: EpicGames/PartyService/Party/UpdatePartyMember.md, plus the
-        working kit's proven call. One rerun is allowed after stale_revision.
+        Body is {delete: [], revision, update} with the MEMBER revision and no
+        meta wrapper. Source: EpicGames/PartyService/Party/UpdatePartyMember.md,
+        plus the working kit's proven call. One rerun is allowed after
+        stale_revision.
         """
         party_id = self.session.data.get("party_id")
         if not party_id:
@@ -576,7 +577,11 @@ class Leader:
             member = self.my_member(party)
             if not member:
                 raise LeaderError("this account is not in the party. Run: create")
-            body = {"revision": int(member.get("revision", 0)), "update": update}
+            body = {
+                "delete": [],
+                "revision": int(member.get("revision", 0)),
+                "update": update,
+            }
             status, payload = _request(
                 "PATCH",
                 "%s/party/api/v1/Fortnite/parties/%s/members/%s/meta"
@@ -595,8 +600,9 @@ class Leader:
     def patch_party_meta(self, update: dict) -> dict:
         """PATCH /party/api/v1/Fortnite/parties/{partyId}
 
-        Body is {revision, meta: {update: {...}}} with the PARTY revision.
-        Source: EpicGames/PartyService/Party/UpdateParty.md. One rerun only.
+        Body is {revision, config, meta: {update: {...}}} with the PARTY revision
+        and its full config. Source: EpicGames/PartyService/Party/UpdateParty.md.
+        One rerun only.
         """
         party_id = self.session.data.get("party_id")
         if not party_id:
@@ -605,6 +611,7 @@ class Leader:
             party = self.get_party(party_id)
             body = {
                 "revision": int(party.get("revision", 0)),
+                "config": party.get("config") or {},
                 "meta": {"update": update},
             }
             status, payload = _request(
