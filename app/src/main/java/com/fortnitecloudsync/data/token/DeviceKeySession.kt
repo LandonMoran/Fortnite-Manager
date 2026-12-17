@@ -293,7 +293,7 @@ internal class DeviceKeySession(
                     bearer = field(answered.body, "access_token")?.takeIf { it.isNotBlank() }
                     refreshToken = field(answered.body, "refresh_token") ?: refreshToken
                     bearerExpiresAtMs = now() + secondsOr(answered.body, "expires_in") * 1000L
-                    refreshExpiresAtMs = seconds(answered.body, "refresh_expires_in").let {
+                    refreshExpiresAtMs = refreshSeconds(answered.body).let {
                         if (it > 0) now() + it * 1000L else refreshExpiresAtMs
                     }
                 } else if (answered != null) {
@@ -411,7 +411,7 @@ internal class DeviceKeySession(
             bearer = bearer,
             refresh = field(response.body, "refresh_token"),
             expiresAtMs = nowMs + secondsOr(response.body, "expires_in") * 1000L,
-            refreshExpiresAtMs = seconds(response.body, "refresh_expires_in").let {
+            refreshExpiresAtMs = refreshSeconds(response.body).let {
                 if (it > 0) nowMs + it * 1000L else null
             }
         )
@@ -477,6 +477,14 @@ internal class DeviceKeySession(
     private fun seconds(body: String, name: String): Long =
         Regex("\"" + Regex.escape(name) + "\":\\s*([0-9]+)")
             .find(body)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+
+    /**
+     * The refresh lifetime: Epic's real reply uses refresh_expires, and
+     * refresh_expires_in is the old name kept for older replies.
+     */
+    private fun refreshSeconds(body: String): Long =
+        seconds(body, "refresh_expires").takeIf { it > 0 }
+            ?: seconds(body, "refresh_expires_in")
 
     /** The same number, with the two hours Epic always sends when it is absent. */
     private fun secondsOr(body: String, name: String): Long =
