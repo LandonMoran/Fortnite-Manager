@@ -537,22 +537,22 @@ class SessionFileTests(ServerCase):
 
 
 class RedactionTests(unittest.TestCase):
-    def test_access_token_is_removed(self):
+    def test_access_token_is_removed(self) -> None:
         self.assertEqual(redact("got eg1~abcdef123456 back"), "got [redacted] back")
 
-    def test_refresh_token_field_is_removed(self):
+    def test_refresh_token_field_is_removed(self) -> None:
         text = redact('{"refresh_token": "eg1~abcdef123456"}')
         self.assertIn("[redacted]", text)
         self.assertNotIn("eg1~", text)
 
-    def test_bearer_header_is_removed(self):
+    def test_bearer_header_is_removed(self) -> None:
         self.assertEqual(redact("bearer abcdef123456"), "bearer [redacted]")
 
-    def test_form_field_is_removed(self):
+    def test_form_field_is_removed(self) -> None:
         self.assertEqual(redact("refresh_token=abc123&token_type=eg1"),
                          "refresh_token=[redacted]&token_type=eg1")
 
-    def test_the_session_folder_is_git_ignored(self):
+    def test_the_session_folder_is_git_ignored(self) -> None:
         text = (FOLDER / ".gitignore").read_text(encoding="utf-8")
         self.assertIn(".session/", text)
 
