@@ -66,23 +66,52 @@ class PresenceException(
 
     companion object {
         fun refusal(status: Int, operation: String, errorCode: String? = null): PresenceException {
+            val action = actionLabel(operation)
             val sentence = when (status) {
-                401 -> "Epic refused $operation. Please sign in again."
-                403 -> "Epic refused $operation. Your account does not have permission for it."
+                401 -> "Epic refused $action. Please sign in again."
+                403 -> "Epic refused $action. Your account does not have permission for it."
                 404 -> "Epic has no presence for that account."
-                405 -> "Epic does not offer $operation at this address."
+                405 -> "Epic does not offer $action at this address."
                 429 -> "Epic is busy. Wait a moment and try again."
-                in 500..599 -> "Epic had a problem with $operation. Try again in a moment."
-                else -> "Epic refused $operation. It sent code $status."
+                in 500..599 -> "Epic had a problem with $action. Try again in a moment."
+                else -> "Epic refused $action. It sent code $status."
             }
             return PresenceException(status, sentence, errorCode)
         }
 
-        fun noSignIn(operation: String): PresenceException =
-            PresenceException(null, "You are not signed in, so I cannot do $operation.")
+        fun noSignIn(operation: String): PresenceException = PresenceException(
+            null,
+            when (operation) {
+                "read presence", "reading presence" ->
+                    "You are not signed in, so I cannot read your presence."
+                "reading the exchange code" ->
+                    "You are not signed in, so I cannot read the exchange code."
+                "getting the presence token" ->
+                    "You are not signed in, so I cannot get the presence token."
+                else -> "You are not signed in, so I cannot do that."
+            }
+        )
 
-        fun connection(operation: String): PresenceException =
-            PresenceException(null, "The connection failed during $operation. Check your connection.")
+        fun connection(operation: String): PresenceException = PresenceException(
+            null,
+            when (operation) {
+                "read presence", "reading presence" ->
+                    "The connection failed while reading your presence. Check your connection."
+                "reading the exchange code" ->
+                    "The connection failed while reading the exchange code. Check your connection."
+                "getting the presence token" ->
+                    "The connection failed while getting the presence token. Check your connection."
+                else -> "The connection failed. Check your connection."
+            }
+        )
+
+        /** A grammatical name for the operation, for the status sentences above. */
+        private fun actionLabel(operation: String): String = when (operation) {
+            "read presence", "reading presence" -> "the presence read"
+            "reading the exchange code" -> "the exchange code read"
+            "getting the presence token" -> "the presence token request"
+            else -> "that request"
+        }
     }
 }
 

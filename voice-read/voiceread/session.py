@@ -103,17 +103,26 @@ def save_session(session: Session, path: Path | None = None) -> Path:
         "expires_at": round(float(session.expires_at), 3),
         "saved_at": round(time.time(), 3),
     }
-    handle_fd, temporary = tempfile.mkstemp(prefix=".session-", dir=str(target.parent))
+    handle_fd = None
+    temporary = None
     try:
+        handle_fd, temporary = tempfile.mkstemp(prefix=".session-", dir=str(target.parent))
         with os.fdopen(handle_fd, "w", encoding="utf-8") as handle:
+            handle_fd = None
             json.dump(payload, handle)
         os.chmod(temporary, 0o600)
         os.replace(temporary, target)
     except OSError as err:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
+        if handle_fd is not None:
+            try:
+                os.close(handle_fd)
+            except OSError:
+                pass
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
         raise VoiceReadError(f"The session file cannot be saved: {err.strerror or err}") from None
     _private(target)
     return target

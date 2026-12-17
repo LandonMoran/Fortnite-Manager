@@ -18,6 +18,18 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
+/** Forget this device could not clear one or both saved credentials. */
+class ForgetDeviceClearException(
+    val tokensCleared: Boolean,
+    val keyCleared: Boolean
+) : java.io.IOException(
+    when {
+        !tokensCleared && !keyCleared -> "the saved sign-in and device key could not be cleared"
+        !tokensCleared -> "the saved sign-in could not be cleared"
+        else -> "the device key could not be cleared"
+    }
+)
+
 /** What a saved sign-in turned out to be. */
 enum class SignInProof {
     /** Nothing is saved: he has never signed in, or he signed out. Never an error. */
@@ -305,9 +317,8 @@ class SessionKeeper(
      */
     fun forgetDevice(): String {
         val result = synchronized(tokenStoreLock) { signOutLocked() }
-        val cleared = result.tokensCleared && result.keyCleared
-        if (!cleared) {
-            throw java.io.IOException("the saved sign-in could not be cleared")
+        if (!result.tokensCleared || !result.keyCleared) {
+            throw ForgetDeviceClearException(result.tokensCleared, result.keyCleared)
         }
         return DEVICE_KEY_REMOVED
     }
@@ -511,7 +522,11 @@ class SessionKeeper(
                         if (abandoned.get()) return SignInProof.UNREACHABLE
                         // Keep the specific reason before the clear, so the sign-in
                         // screen says whether the key was refused or the sign-in expired.
-                        val reason = if (device.refused) SIGN_IN_DEVICE_DEAD else SIGN_IN_AGAIN
+                        val reason = if (keyTried && device.refused) {
+                            SIGN_IN_DEVICE_DEAD
+                        } else {
+                            SIGN_IN_AGAIN
+                        }
                         when (
                             clearSavedIfCurrent(
                                 checked.accountId,
@@ -566,6 +581,7 @@ class SessionKeeper(
     ): KeyRenewal = synchronized(renewLock) {
         val saved = store.read()
         val account = saved?.accountId
+        keyTried = false
         if (account == null ||
             (expectedAccount != null && account != expectedAccount) ||
             (expectedRefresh != null && saved?.epicRefreshToken != expectedRefresh)
@@ -871,9 +887,9 @@ class SessionKeeper(
      * again, because a timeout is not a refusal.
      */
     private fun fail(dead: Boolean): String? {
-        // A stale key refusal from an earlier renewal is not a dead sign-in
-        // when this failure came from the network, not from Epic's refusal.
-        val keyRefused = dead && device.refused
+        // A stale key refusal is not a dead sign-in, and a refresh failure on
+        // an attempt that did not try the key does not blame the key either.
+        val keyRefused = dead && keyTried && device.refused
         val keyMayWork = keyTried && !keyRefused && device.hasKey()
         if (keyRefused) device.clear()
         // Only a dead sign-in stops renewing. A timeout, a 500 or our own date that

@@ -84,12 +84,17 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     private val transport = UrlConnectionTransport()
     private var generation = 0L
     private var noticeSeq = 0L
+    private enum class BusyOperation { ASK, REQUESTS, RESPOND, LIST }
+    private var busyOperation: BusyOperation? = null
     private var requestsLoadPending = false
+    private var listLoadPending = false
 
     /** Sign-out or account change: forget the last account's friends and requests. */
     fun reset() {
         generation += 1
+        busyOperation = null
         requestsLoadPending = false
+        listLoadPending = false
         _state.value = PartyExtrasState()
     }
 
@@ -123,6 +128,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     fun ask(friend: Friend) {
         if (_state.value.busy) return
         val gen = generation
+        busyOperation = BusyOperation.ASK
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -142,12 +148,13 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                             accessToken = { token },
                             selfAccountId = account,
                             renewToken = { Session.renewPartyToken() },
-                            log = StatusLog::add
+                            log = { line -> if (gen == generation) StatusLog.add(line) }
                         )
                     ).send(friend.accountId)
                 }
             }
             if (gen != generation) return@launch
+            busyOperation = null
             _state.value = _state.value.copy(busy = false)
             result.onSuccess { response ->
                 val name = friendName(friend)
@@ -173,7 +180,9 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     fun loadRequests() {
         clearNotice()
         if (_state.value.busy) {
-            requestsLoadPending = true
+            // A requests load that is already running speaks the fresh count once.
+            // Only another operation needs a requests load queued after it.
+            if (busyOperation != BusyOperation.REQUESTS) requestsLoadPending = true
             return
         }
         requestsLoadPending = false
@@ -182,6 +191,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun startRequestsLoad() {
         val gen = generation
+        busyOperation = BusyOperation.REQUESTS
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
             var result = withContext(Dispatchers.IO) {
@@ -198,6 +208,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
             if (gen != generation) return@launch
+            busyOperation = null
             _state.value = _state.value.copy(busy = false, requestsRead = true)
             result.onSuccess { requests ->
                 _state.value = _state.value.copy(requests = requests)
@@ -218,11 +229,18 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun drainPendingRequestsLoad() {
-        if (!requestsLoadPending || _state.value.busy) return
-        requestsLoadPending = false
-        // The stale notice was cleared when the window opened. Keep any new
-        // result from the action that just ended, then load the requests.
-        startRequestsLoad()
+        if (_state.value.busy) return
+        if (requestsLoadPending) {
+            requestsLoadPending = false
+            // The stale notice was cleared when the window opened. Keep any new
+            // result from the action that just ended, then load the requests.
+            startRequestsLoad()
+            return
+        }
+        if (listLoadPending) {
+            listLoadPending = false
+            startListLoad()
+        }
     }
 
     /** Accept one request. Nothing is said to have worked until the reply says so. */
@@ -234,6 +252,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     private fun respond(request: FriendRequest, accept: Boolean) {
         if (_state.value.busy) return
         val gen = generation
+        busyOperation = BusyOperation.RESPOND
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
             var result = withContext(Dispatchers.IO) {
@@ -270,6 +289,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
             if (gen != generation) return@launch
+            busyOperation = null
             _state.value = _state.value.copy(busy = false)
             result.onSuccess {
                 _state.value = _state.value.copy(
@@ -336,8 +356,19 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
 
     /** Read the whole list once, when the window opens. */
     fun openList() {
-        if (_state.value.busy) return
+        if (_state.value.busy) {
+            // Ask-to-join opened during another action: run the list read as soon
+            // as that action ends, instead of leaving the window unread.
+            if (busyOperation != BusyOperation.LIST) listLoadPending = true
+            return
+        }
+        listLoadPending = false
+        startListLoad()
+    }
+
+    private fun startListLoad() {
         val gen = generation
+        busyOperation = BusyOperation.LIST
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
             var read = withContext(Dispatchers.IO) {
@@ -356,6 +387,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
             if (list == null) {
                 // A failed read is never an empty list or the last account's list:
                 // nothing can be tapped, and the window says the read failed.
+                busyOperation = null
                 _state.value = _state.value.copy(
                     busy = false,
                     searched = true,
@@ -369,6 +401,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 return@launch
             }
             clearNotice()
+            busyOperation = null
             _state.value = _state.value.copy(
                 busy = false,
                 searched = true,
@@ -382,9 +415,10 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun readList(token: () -> String?): Pair<List<Friend>?, Int?> {
+        val gen = generation
         var status: Int? = null
         val list = runCatching {
-            val reader = Friends(transport, token, accountId(), log = StatusLog::add)
+            val reader = Friends(transport, token, accountId(), log = { line -> if (gen == generation) StatusLog.add(line) })
             val friends = reader.all()
             status = reader.lastReadStatus
             friends.takeIf { !reader.lastReadFailed }

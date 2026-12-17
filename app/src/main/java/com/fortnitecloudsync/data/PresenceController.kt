@@ -187,6 +187,10 @@ object PresenceController {
     @Volatile
     private var polling = false
 
+    /** True after a sign-out reset until the next sign-in, so stale reads stop. */
+    @Volatile
+    private var blocked = false
+
     private var pollThread: Thread? = null
     private val gate = PollGate()
     private val authCache = PresenceAuthCache { PresenceAuth(UrlConnectionTransport()) }
@@ -219,6 +223,7 @@ object PresenceController {
     /** Sign-out or account change: stop polling and forget every read and countdown. */
     fun reset() {
         synchronized(stateLock) {
+            blocked = true
             generation.incrementAndGet()
             stopPolling()
             lastChangeAt.set(0L)
@@ -228,9 +233,22 @@ object PresenceController {
         }
     }
 
+    /** A new sign-in or account change: clear old reads and allow fresh ones. */
+    fun signedIn() {
+        synchronized(stateLock) {
+            blocked = false
+            generation.incrementAndGet()
+            lastChangeAt.set(EpicTime.nowMillis())
+            countdown.reset()
+            authCache.clear()
+            _state.value = PresenceUiState()
+        }
+    }
+
     /** One read now, for the Refresh control. It says so while it runs. */
     fun refresh() {
         synchronized(stateLock) {
+            if (blocked || !Session.hasSignIn()) return
             if (reading.getAndSet(true)) return
             _state.value = _state.value.copy(busy = true)
         }
@@ -290,7 +308,9 @@ object PresenceController {
         val gen = generation.get()
         val account = Session.accountId()
         val epic = Session.epicToken()
-        fun current(): Boolean = generation.get() == gen && Session.accountId() == account
+        fun current(): Boolean = generation.get() == gen && !blocked &&
+            Session.hasSignIn() && Session.accountId() == account
+        if (blocked) return
         if (account.isNullOrBlank() || epic.isNullOrBlank()) {
             // A sign-out or a new sign-in while this read was deciding must not
             // let the blank-account result overwrite the newer presence state.

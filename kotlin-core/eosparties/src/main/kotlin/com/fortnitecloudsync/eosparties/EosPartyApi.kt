@@ -50,7 +50,7 @@ class EosPartyApi(
             throw PartyException.fromMessage(
                 operation = operation,
                 status = null,
-                message = "You are not signed in, so I cannot do $operation."
+                message = notSignedIn(operation)
             )
         }
 
@@ -104,9 +104,45 @@ class EosPartyApi(
             throw PartyException.fromMessage(
                 operation = operation,
                 status = null,
-                message = "The connection failed during $operation. Check your connection."
+                message = connectionFailed(operation)
             )
         }
+    }
+
+    /** One complete sentence for a missing sign-in, named for the action it stopped. */
+    private fun notSignedIn(operation: String): String = when (operation) {
+        "reading your party" -> "You are not signed in, so I cannot read your party."
+        "reading the party" -> "You are not signed in, so I cannot read the party."
+        "the party invite" -> "You are not signed in, so I cannot send the party invite."
+        "declining the party invite" -> "You are not signed in, so I cannot decline the party invite."
+        "joining the party" -> "You are not signed in, so I cannot join the party."
+        "staying in the party" -> "You are not signed in, so I cannot stay in the party."
+        "removing the party member" -> "You are not signed in, so I cannot remove the party member."
+        "promoting the party member" -> "You are not signed in, so I cannot promote the party member."
+        "the request to join" -> "You are not signed in, so I cannot send the request to join."
+        "declining the request to join" ->
+            "You are not signed in, so I cannot decline the request to join."
+        else -> "You are not signed in, so I cannot do that."
+    }
+
+    /** One complete sentence for a connection that failed during a party action. */
+    private fun connectionFailed(operation: String): String = when (operation) {
+        "reading your party" -> "The connection failed while reading your party. Check your connection."
+        "reading the party" -> "The connection failed while reading the party. Check your connection."
+        "the party invite" -> "The connection failed while sending the party invite. Check your connection."
+        "declining the party invite" ->
+            "The connection failed while declining the party invite. Check your connection."
+        "joining the party" -> "The connection failed while joining the party. Check your connection."
+        "staying in the party" -> "The connection failed while staying in the party. Check your connection."
+        "removing the party member" ->
+            "The connection failed while removing the party member. Check your connection."
+        "promoting the party member" ->
+            "The connection failed while promoting the party member. Check your connection."
+        "the request to join" ->
+            "The connection failed while sending the request to join. Check your connection."
+        "declining the request to join" ->
+            "The connection failed while declining the request to join. Check your connection."
+        else -> "The connection failed. Check your connection."
     }
 
     private fun epicCode(response: PartyResponse): String {

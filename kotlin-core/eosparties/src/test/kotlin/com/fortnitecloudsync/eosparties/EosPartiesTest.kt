@@ -497,7 +497,7 @@ class EosPartiesErrorTest {
             fail("expected a PartyException")
         } catch (e: PartyException) {
             assertEquals(
-                "The connection failed during the party invite. Check your connection.",
+                "The connection failed while sending the party invite. Check your connection.",
                 e.speakable
             )
         }

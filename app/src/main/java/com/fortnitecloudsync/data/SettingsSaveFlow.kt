@@ -77,8 +77,12 @@ class SettingsSaveFlow {
                 path = filePath(fileName),
                 status = 200,
                 source = "SettingsSaveFlow.run step 1 -> SettingsSaveGuard.refusal",
-                detail = "Epic hash ${cloudSha1 ?: "none"} does not match the loaded hash " +
-                    "${loadedSha1 ?: "none"}",
+                detail = if (loadedSha1.isNullOrBlank() || cloudSha1.isNullOrBlank()) {
+                    "the settings hash could not be checked: Epic hash ${cloudSha1 ?: "none"}, " +
+                        "loaded hash ${loadedSha1 ?: "none"}"
+                } else {
+                    "Epic hash $cloudSha1 does not match the loaded hash $loadedSha1"
+                },
             )
             return SettingsSaveOutcome(
                 saved = false,

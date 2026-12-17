@@ -128,6 +128,8 @@ data class PassesUiState(
     val questAgeText: String = "",
     /** One short sentence when the quest text did not load. Otherwise blank. */
     val questNotice: String = "",
+    /** Bumped each time a quest notice is set, so the same sentence twice is said twice. */
+    val questNoticeId: Long = 0L,
     /** True while the quest text is still being read. */
     val questsBusy: Boolean = false,
     /** The offer id waiting for a yes, or null. */

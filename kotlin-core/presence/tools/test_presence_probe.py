@@ -102,6 +102,25 @@ class AnswerTest(unittest.TestCase):
         self.assertIsNone(probe.typed_value("m{\"players\":4}"))
         self.assertEqual("49", probe.typed_value(49))
 
+    def test_json_booleans_stay_booleans(self):
+        self.assertEqual("true", probe.typed_value(True))
+        self.assertEqual("false", probe.typed_value(False))
+
+    def test_players_left_ignores_props_that_are_not_an_object(self):
+        self.assertIsNone(probe.players_left([]))
+        self.assertIsNone(probe.players_left("not a map"))
+
+    def test_wrong_field_types_raise_a_value_error(self):
+        for document in (
+            5,
+            {"circle": "self", "presences": 5},
+            [{"circle": "self", "presences": [5]}],
+            [{"circle": "self", "presences": [{"perNs": {}}]}],
+            [{"circle": "self", "presences": [{"perNs": [{"ns": DEPLOYMENT, "props": []}]}]}],
+        ):
+            with self.assertRaises(ValueError):
+                probe.self_props(document)
+
 
 class BadReplyTest(unittest.TestCase):
     def run_probe(self, replies):
@@ -133,6 +152,48 @@ class BadReplyTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("JSON object", err)
         self.assertNotIn("Traceback", out + err)
+
+    def test_a_non_string_exchange_code_is_reported_cleanly(self):
+        code, out, err = self.run_probe([(200, b'{"code": 123}')])
+        self.assertEqual(code, 1)
+        self.assertIn("exchange code", err)
+        self.assertNotIn("Traceback", out + err)
+
+    def test_a_non_string_access_token_is_reported_cleanly(self):
+        code, out, err = self.run_probe([
+            (200, b'{"code":"abcdef0123456789"}'),
+            (200, b'{"access_token": 123}'),
+        ])
+        self.assertEqual(code, 1)
+        self.assertIn("access token", err)
+        self.assertNotIn("Traceback", out + err)
+
+    def test_a_non_string_scope_is_reported_cleanly(self):
+        code, out, err = self.run_probe([
+            (200, b'{"code":"abcdef0123456789"}'),
+            (200, b'{"access_token":"token","scope": 5}'),
+        ])
+        self.assertEqual(code, 1)
+        self.assertIn("invalid scope", err)
+        self.assertNotIn("Traceback", out + err)
+
+    def test_wrong_presence_field_types_are_reported_cleanly(self):
+        bodies = (
+            b'{"circle":"self","presences":5}',
+            b'[{"circle":"self","presences":[5]}]',
+            b'[{"circle":"self","presences":[{"perNs":{}}]}]',
+            b'[{"circle":"self","presences":[{"perNs":[{"ns":"62a9473a2dca46b29ccf17577fcf42d7","props":[]}]}]}]',
+            b'[5]',
+        )
+        for body in bodies:
+            code, out, err = self.run_probe([
+                (200, b'{"code":"abcdef0123456789"}'),
+                (200, b'{"access_token":"token","scope":"basic"}'),
+                (200, body),
+            ])
+            self.assertEqual(code, 1, body)
+            self.assertIn("expected format", err, body)
+            self.assertNotIn("Traceback", out + err, body)
 
 
 if __name__ == "__main__":

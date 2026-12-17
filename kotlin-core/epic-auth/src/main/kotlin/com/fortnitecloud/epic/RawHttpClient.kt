@@ -76,7 +76,7 @@ class RawResponse(
                 "gzip", "x-gzip" -> try {
                     GZIPInputStream(ByteArrayInputStream(out)).use { it.readBytes() }
                 } catch (error: Exception) {
-                    out
+                    throw EpicNetworkError("The reply could not be decompressed.", error)
                 }
                 "deflate" -> inflate(out)
                 else -> out
@@ -86,28 +86,33 @@ class RawResponse(
     }
 
     private fun inflate(raw: ByteArray): ByteArray {
-        try {
+        val firstError = try {
             return InflaterInputStream(ByteArrayInputStream(raw)).use { it.readBytes() }
         } catch (error: Exception) {
-            // Some servers send raw deflate without the zlib wrapper.
-            try {
-                val inflater = Inflater(true)
-                try {
-                    inflater.setInput(raw)
-                    val out = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    while (!inflater.finished()) {
-                        val n = inflater.inflate(buffer)
-                        if (n == 0) break
-                        out.write(buffer, 0, n)
-                    }
-                    return out.toByteArray()
-                } finally {
-                    inflater.end()
+            error
+        }
+        // Some servers send raw deflate without the zlib wrapper.
+        val inflater = Inflater(true)
+        try {
+            inflater.setInput(raw)
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (!inflater.finished()) {
+                val n = inflater.inflate(buffer)
+                if (n > 0) {
+                    out.write(buffer, 0, n)
+                } else if (inflater.needsInput() || inflater.needsDictionary()) {
+                    break
                 }
-            } catch (second: Exception) {
-                return raw
             }
+            if (!inflater.finished()) throw EpicNetworkError("The reply could not be decompressed.", firstError)
+            return out.toByteArray()
+        } catch (error: EpicNetworkError) {
+            throw error
+        } catch (second: Exception) {
+            throw EpicNetworkError("The reply could not be decompressed.", firstError)
+        } finally {
+            inflater.end()
         }
     }
 }
@@ -366,7 +371,6 @@ object RawHttpClient {
     }
 
     private fun portOf(url: String): Int {
-        val parsed = PyText.urlParse(url)
         val text = url
         val schemeEnd = text.indexOf("://")
         if (schemeEnd < 0) return -1

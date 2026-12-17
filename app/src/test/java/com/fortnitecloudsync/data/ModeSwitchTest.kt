@@ -134,6 +134,44 @@ class ModeSwitchTest {
     }
 
     @Test
+    fun a_switch_that_sends_nothing_does_not_start_the_quiet_period() {
+        val failedChecks = listOf(
+            "no token" to { ModeSwitch({ null }, FakeTransport()).launchCode("experience_br", "solo") },
+            "empty code" to { ModeSwitch({ TOKEN }, FakeTransport()).launchCode("   ", "solo") },
+            "bad team" to { ModeSwitch({ TOKEN }, FakeTransport()).launchCode("experience_br", "five") },
+            "failed links" to {
+                ModeSwitch({ TOKEN }, FakeTransport(500 to "")).launchCode("experience_br", "solo")
+            },
+            "missing team size" to {
+                ModeSwitch({ TOKEN }, FakeTransport(200 to "{}")).launchCode("experience_br", "solo")
+            },
+            "wrong pair team" to {
+                ModeSwitch({ TOKEN }, FakeTransport()).launchCode("playlist_nobuildbr_squad", "solo")
+            },
+        )
+        for ((name, attempt) in failedChecks) {
+            LaunchGuard.clear()
+            val result = attempt()
+            assertFalse("$name must fail", result.ok)
+            assertFalse("$name must not hold the gate", LaunchGuard.isHeld())
+            assertFalse("$name must not start the quiet period", LaunchGuard.isHeld(1_000_000_000_000L))
+        }
+    }
+
+    @Test
+    fun a_real_switch_still_starts_the_quiet_period_after_a_failed_check() {
+        val transport = FakeTransport(500 to "", 200 to LINKS_SOLO, 200 to NOTIFIED)
+        val first = ModeSwitch({ TOKEN }, transport).launchCode("experience_br", "solo")
+        assertFalse(first.ok)
+        assertFalse("a failed check left the gate held", LaunchGuard.isHeld())
+
+        val second = ModeSwitch({ TOKEN }, transport).launchCode("experience_br", "solo")
+        assertTrue(second.ok)
+        assertEquals(3, transport.requests.size)
+        assertTrue("a real send must hold the gate", LaunchGuard.isHeld())
+    }
+
+    @Test
     fun a_queued_reply_says_it_waits_for_the_next_start() {
         val transport = FakeTransport(200 to LINKS_SOLO, 200 to """{"status":"queued"}""")
         val result = ModeSwitch({ TOKEN }, transport).launchCode("experience_reload", "solo")

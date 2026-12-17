@@ -54,7 +54,7 @@ class ShopApi(
         if (token.isNullOrBlank()) {
             // Nothing goes out here, so the outcome is known: nothing changed. It
             // is not an unknown outcome, and must not be said as one.
-            throw ShopNothingSent("You are not signed in, so I cannot do $operation.")
+            throw ShopNothingSent(notSignedIn(operation))
         }
         val request = PartyRequest(
             method = method,
@@ -72,11 +72,27 @@ class ShopApi(
         return try {
             transport.send(request)
         } catch (e: Exception) {
-            throw ShopException.fromMessage(
-                null,
-                "I could not reach the item shop for $operation. Check your connection."
-            )
+            throw ShopException.fromMessage(null, connectionFailed(operation))
         }
+    }
+
+    /** One complete sentence for a missing sign-in, named for the action it stopped. */
+    private fun notSignedIn(operation: String): String = when (operation) {
+        "reading the item shop" -> "You are not signed in, so I cannot read the item shop."
+        "reading your purchases" -> "You are not signed in, so I cannot read your purchases."
+        "buying that item" -> "You are not signed in, so I cannot buy that item."
+        "refunding that purchase" -> "You are not signed in, so I cannot refund that purchase."
+        else -> "You are not signed in, so I cannot do that."
+    }
+
+    /** One complete sentence for a connection failure, named for the action it stopped. */
+    private fun connectionFailed(operation: String): String = when (operation) {
+        "reading the item shop" -> "The connection failed while reading the item shop. Check your connection."
+        "reading your purchases" -> "The connection failed while reading your purchases. Check your connection."
+        "buying that item" -> "The connection failed while buying that item. Check your connection."
+        "refunding that purchase" ->
+            "The connection failed while refunding that purchase. Check your connection."
+        else -> "The connection failed while contacting the item shop. Check your connection."
     }
 
     /** Send the call and treat any status outside 2xx as a failure. */

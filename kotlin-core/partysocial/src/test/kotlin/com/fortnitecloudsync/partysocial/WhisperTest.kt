@@ -46,6 +46,9 @@ private class MemoryKeyStore(private val text: String?) : ChatKeyStore {
     override fun write(json: String) {
         written = json
     }
+    override fun clear() {
+        written = null
+    }
 }
 
 // The stored key: the same raw private key, a JWT that does not expire, and the

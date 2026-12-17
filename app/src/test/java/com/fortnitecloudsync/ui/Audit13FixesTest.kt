@@ -86,7 +86,7 @@ class Audit13FixesTest {
         assertTrue(keeper.contains("val ensured = device.ensure(accessToken, accountId, expectedRefresh, replaceKey)"))
         assertTrue(keeper.contains("} else if (ensured && device.hasKey(accountId)) {"))
         assertTrue(keeper.contains("synchronized(tokenStoreLock) { signOutLocked().tokensCleared }"))
-        assertTrue(keeper.contains("val cleared = result.tokensCleared && result.keyCleared"))
+        assertTrue(keeper.contains("if (!result.tokensCleared || !result.keyCleared)"))
         val device = source("data/token/DeviceKeySession.kt")
         assertTrue(device.contains("): Boolean {"))
         val forget = keeper.substringAfter("fun forgetDevice()").substringBefore("/** Restore")

@@ -193,6 +193,9 @@ internal class FileChatKeyStore(context: Context) : ChatKeyStore {
     override fun write(json: String) {
         runCatching { file.writeText(json) }
     }
+    override fun clear() {
+        runCatching { file.delete() }
+    }
 }
 
 data class AppState(

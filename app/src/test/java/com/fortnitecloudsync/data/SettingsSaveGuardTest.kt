@@ -75,14 +75,33 @@ class SettingsSaveGuardTest {
     }
 
     @Test
-    fun a_hash_missing_on_either_side_stops_the_save() {
+    fun a_hash_missing_on_either_side_stops_the_save_with_the_not_checked_sentence() {
         assertEquals(
-            SettingsSaveGuard.CHANGED_ON_CLOUD,
+            SettingsSaveGuard.HASH_NOT_CHECKED,
             SettingsSaveGuard.refusal(fortniteRunning = false, loadedSha1 = null, cloudSha1 = sha)
         )
         assertEquals(
-            SettingsSaveGuard.CHANGED_ON_CLOUD,
+            SettingsSaveGuard.HASH_NOT_CHECKED,
             SettingsSaveGuard.refusal(fortniteRunning = false, loadedSha1 = sha, cloudSha1 = null)
+        )
+        assertEquals(
+            SettingsSaveGuard.HASH_NOT_CHECKED,
+            SettingsSaveGuard.refusal(fortniteRunning = false, loadedSha1 = "  ", cloudSha1 = sha)
+        )
+        assertFalse(
+            "a missing hash must not claim the settings changed",
+            SettingsSaveGuard.HASH_NOT_CHECKED == SettingsSaveGuard.CHANGED_ON_CLOUD ||
+                SettingsSaveGuard.HASH_NOT_CHECKED.contains("changed since")
+        )
+    }
+
+    @Test
+    fun the_missing_hash_sentence_is_distinct_and_says_nothing_was_saved() {
+        assertTrue(SettingsSaveGuard.HASH_NOT_CHECKED.contains("could not be checked"))
+        assertTrue(SettingsSaveGuard.HASH_NOT_CHECKED.contains("nothing was saved"))
+        assertEquals(
+            SettingsSaveGuard.CHANGED_ON_CLOUD,
+            SettingsSaveGuard.refusal(fortniteRunning = false, loadedSha1 = sha, cloudSha1 = other)
         )
     }
 

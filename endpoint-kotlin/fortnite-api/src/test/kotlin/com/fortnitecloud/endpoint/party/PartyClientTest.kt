@@ -104,8 +104,10 @@ class PartyClientTest {
 
         val patch = server.requestsTo("PATCH", MEMBER_PATH).single()
         val body = JsonParser.parseString(patch.body).asJsonObject
-        assertEquals(setOf("revision", "update"), body.keySet())
+        assertEquals(setOf("delete", "revision", "update"), body.keySet())
         assertFalse(body.has("meta"))
+        assertTrue(body["delete"].isJsonArray)
+        assertEquals(0, body["delete"].asJsonArray.size())
         assertEquals(4L, body["revision"].asLong)
         assertEquals(setOf("Default:Key_j"), body["update"].asJsonObject.keySet())
         assertEquals("\"playlist_defaultsolo\"", body["update"].asJsonObject["Default:Key_j"].asString)

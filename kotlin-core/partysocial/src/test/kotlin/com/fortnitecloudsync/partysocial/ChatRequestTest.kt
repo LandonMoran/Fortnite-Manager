@@ -37,6 +37,9 @@ private class MemoryStore(var value: String? = null) : ChatKeyStore {
     override fun write(json: String) {
         value = json
     }
+    override fun clear() {
+        value = null
+    }
 }
 
 private fun storedKey(jwt: String = "test.jwt.value", account: String = ME) =

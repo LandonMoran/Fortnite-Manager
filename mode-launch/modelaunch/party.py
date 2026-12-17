@@ -74,30 +74,53 @@ def find_member(party, account_id: str):
 
 # -- the member mode info --------------------------------------------------
 
-def decode_matchmaking_info(member) -> dict:
-    """The member's mode info, as a fresh dict. Epic sends it as JSON text."""
-    raw = _dict(_dict(member).get("meta")).get(MEMBER_META_KEY)
-    if isinstance(raw, dict):
-        return copy.deepcopy(raw)
-    if isinstance(raw, str):
+def _parse_json(value):
+    if isinstance(value, dict):
+        return copy.deepcopy(value)
+    if isinstance(value, str):
         try:
-            value = json.loads(raw)
+            parsed = json.loads(value)
         except ValueError:
             return {}
-        return copy.deepcopy(value) if isinstance(value, dict) else {}
+        return copy.deepcopy(parsed) if isinstance(parsed, dict) else {}
     return {}
+
+
+def decode_matchmaking_info(member) -> dict:
+    """The member's MatchmakingInfo record, as a fresh dict.
+
+    Epic stores the value as JSON text with a ``MatchmakingInfo`` wrapper.
+    The old simplified shape without the wrapper is still read for safety.
+    """
+    raw = _dict(_dict(member).get("meta")).get(MEMBER_META_KEY)
+    value = _parse_json(raw)
+    inner = value.get("MatchmakingInfo")
+    if isinstance(inner, dict):
+        return copy.deepcopy(inner)
+    if "islandSelection" in value:
+        return value
+    return {}
+
+
+def _island_of(info: dict) -> dict:
+    selection = _dict(_dict(info).get("islandSelection"))
+    raw = selection.get("island")
+    if isinstance(raw, dict):
+        return copy.deepcopy(raw)
+    return _parse_json(raw)
 
 
 def link_id(member):
     """The link the member record holds, or ``None``."""
-    island = _dict(_dict(decode_matchmaking_info(member).get("islandSelection")).get("island"))
+    island = _island_of(decode_matchmaking_info(member))
     value = island.get("LinkId")
     return value if isinstance(value, str) and value else None
 
 
 def member_timestamp(member):
-    """The timestamp the member record holds, exactly as it was written."""
-    return decode_matchmaking_info(member).get("timestamp")
+    """The timestamp inside islandSelection, exactly as it was written."""
+    info = decode_matchmaking_info(member)
+    return _dict(info.get("islandSelection")).get("timestamp")
 
 
 def busy_reason(party):
@@ -212,19 +235,27 @@ def new_matchmaking_id() -> str:
 def build_matchmaking_info(member, code: str, *, when: datetime | None = None) -> dict:
     """Copy his own info and change only the link, the id and the timestamp.
 
-    The nested shape (``MatchmakingSettingsV1``, ``Session``) is kept as it is,
-    so the client keeps his own settings.
+    The real ``MatchmakingInfo`` wrapper, the island JSON text, every setting
+    (``MatchmakingSettingsV2`` / ``V1``, ``Session``) and every other field are
+    kept as they are. The timestamp is Unix seconds and the matchmaking id sits
+    inside ``islandSelection``, where the client reads them.
     """
     info = decode_matchmaking_info(member)
-    island_selection = _dict(info.get("islandSelection"))
-    island = _dict(island_selection.get("island"))
+    island_selection = copy.deepcopy(_dict(info.get("islandSelection")))
+    island = _island_of(info)
     island["LinkId"] = code
-    island_selection["island"] = island
+    island_selection["island"] = json.dumps(island, separators=(",", ":"))
+    moment = when or datetime.now(timezone.utc)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    island_selection["timestamp"] = int(moment.timestamp())
+    island_selection["matchmakingId"] = new_matchmaking_id()
+    island_selection.setdefault("bUsingGracefulUpgrade", True)
     info["islandSelection"] = island_selection
-    info["matchmakingId"] = new_matchmaking_id()
-    info["timestamp"] = format_timestamp(
-        when or datetime.now(timezone.utc).astimezone(timezone.utc))
-    return info
+    # The old simplified shape put these at the top level.
+    info.pop("matchmakingId", None)
+    info.pop("timestamp", None)
+    return {"MatchmakingInfo": info}
 
 
 def build_party_matchmaking_info(code: str) -> dict:

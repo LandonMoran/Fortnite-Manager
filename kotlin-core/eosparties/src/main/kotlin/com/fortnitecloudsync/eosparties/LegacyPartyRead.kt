@@ -41,7 +41,7 @@ class LegacyPartyRead(
         throw PartyException.fromMessage(
             operation = "reading your party",
             status = null,
-            message = "The connection failed during reading your party. Check your connection."
+            message = "The connection failed while reading your party. Check your connection."
         )
     }
 

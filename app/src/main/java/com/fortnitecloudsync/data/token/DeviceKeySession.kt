@@ -95,7 +95,7 @@ internal class DeviceKeySession(
             }
             val existing = store.read()
             if (existing != null && existing.accountId == accountId && !replaceKey) return true
-            if (existing != null) store.clear()
+            if (existing != null && store.clear()) refused = false
         }
         // One retry only. A failure is said in one plain sentence after the second
         // try, so a sign-in never ends because the key could not be made. A sign-in
@@ -444,11 +444,15 @@ internal class DeviceKeySession(
     }
 
     /** Drop the stored key. True only when the store confirmed the clear. */
-    fun clear(): Boolean = keys?.clear() ?: true
+    fun clear(): Boolean {
+        val cleared = keys?.clear() ?: true
+        if (cleared) refused = false
+        return cleared
+    }
 
     /** Drop the stored key only when it belongs to [accountId]. */
     fun clearFor(accountId: String): Boolean {
-        if (keys?.read()?.accountId == accountId) return keys?.clear() ?: true
+        if (keys?.read()?.accountId == accountId) return clear()
         return true
     }
 

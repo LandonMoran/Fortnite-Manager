@@ -156,8 +156,8 @@ class FortniteCloudStorage(
             response.raiseForStatus()
             val data = JsonValue.parse(response.text)
 
-            // Python keeps whatever the response put in `files`, then asks for its length
-            // before it filters it, so a number here is a TypeError and not an empty list.
+            // Python reads the list from the reply, then validates the whole list before
+            // filtering it. A malformed list is a failure result, not an exception.
             val filesValue: Any? = when (data) {
                 is List<*> -> data
                 is Map<*, *> -> when {
@@ -188,21 +188,26 @@ class FortniteCloudStorage(
                 )
             }
 
-            val originalCount = pyLen(filesValue)
-            val entries = pySequence(filesValue)
+            // Validate the whole list before filtering, as the fixed Python does:
+            // every entry must be an object with a string uniqueFilename. A malformed
+            // list is a failure, never a partial list or a raised exception.
+            if (filesValue !is List<*> || filesValue.any { entry ->
+                    entry !is Map<*, *> || entry["uniqueFilename"] !is String
+                }
+            ) {
+                return ListFilesResult(
+                    false,
+                    "Unexpected response format: the file list is malformed",
+                    emptyList(),
+                    0,
+                )
+            }
+            val entries: List<Any?> = filesValue
+            val originalCount = entries.size
             val filtered: List<Any?> = if (filterRestricted) {
                 entries.filter { entry ->
-                    val file = entry as? Map<*, *>
-                        ?: throw PythonFailure(
-                            "'${PyCompat.jsonTypeName(entry)}' object has no attribute 'get'",
-                        )
-                    // Python's `f.get("uniqueFilename", "")`: the default only when the key
-                    // is missing, so a null name is a TypeError from the pattern match.
-                    val name = if (file.containsKey("uniqueFilename")) file["uniqueFilename"] else ""
-                    if (name !is String) throw PythonFailure(
-                        "expected string or bytes-like object, got '${PyCompat.jsonTypeName(name)}'",
-                    )
-                    isFileAllowed(name)
+                    val file = entry as Map<*, *>
+                    isFileAllowed(file["uniqueFilename"] as String)
                 }
             } else {
                 entries
@@ -269,26 +274,6 @@ class FortniteCloudStorage(
     fun listFiles(filterRestricted: Boolean = true): Triple<Boolean, String, List<Any?>> {
         val result = listFilesData(filterRestricted)
         return Triple(result.success, result.message, result.files)
-    }
-
-    /** Python `len(files)`: the count it uses before it filters. */
-    private fun pyLen(files: Any?): Int = when (files) {
-        is List<*> -> files.size
-        is Map<*, *> -> files.size
-        is String -> files.codePointCount(0, files.length)
-        else -> throw PythonFailure(
-            "object of type '${PyCompat.jsonTypeName(files)}' has no len()",
-        )
-    }
-
-    /** Python's iteration over `files`: a list's items, a string's characters, a dict's keys. */
-    private fun pySequence(files: Any?): List<Any?> = when (files) {
-        is List<*> -> files
-        is Map<*, *> -> files.keys.toList()
-        is String -> files.map { it.toString() }
-        else -> throw PythonFailure(
-            "object of type '${PyCompat.jsonTypeName(files)}' has no len()",
-        )
     }
 
     /** `download_file_to_bytes` on top of the same private download the Python module has. */
@@ -457,9 +442,18 @@ class FortniteCloudStorage(
         val url = "$baseUrl/fortnite/api/cloudstorage/user/$accountId/$encodedFilename"
 
         return try {
-            // Python ignores a failure of this list call: it gets an empty list back and still
-            // sends the PUT. The port must do that too, or it would send fewer requests.
-            val fileExists = listFilesData(false).files.any { entry ->
+            // A failed list check stops the upload before the PUT, as the fixed Python
+            // does, so a replacement is never reported from an unknown file list.
+            val listed = listFilesData(false)
+            if (!listed.success) {
+                return UploadOutcome(
+                    false,
+                    "Upload failed before replacing $uniqueFilename: " +
+                        "the cloud file list could not be checked. ${listed.message}",
+                    listed.failure,
+                )
+            }
+            val fileExists = listed.files.any { entry ->
                 entry is Map<*, *> && JsonValue.stringOrNull(entry["uniqueFilename"]) == uniqueFilename
             }
             // The list call may have renewed the token; use the newest one for the PUT.

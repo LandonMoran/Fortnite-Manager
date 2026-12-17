@@ -148,11 +148,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         val pending = _state.value.shell.pendingChange ?: return
         val fill = FillForChange.of(null, _state.value.partyFill, usual.fill)
         if (fill == null) {
-            // Point to Home only when its Fill switch is really on screen.
-            speak(
-                if (fillControlVisible(_state.value)) FillForChange.MISSING
-                else FillForChange.CHOOSE
-            )
+            // The Fill question offers Fill on and No fill directly, so keep it
+            // open and explain that both answers are available.
+            speak(FillForChange.CHOOSE)
             return
         }
         if (pending.fillOnly) {
@@ -253,11 +251,20 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             return
         }
         val gen = sessionGeneration
+        val pauseAtStart = partyPauseEpoch()
+        if (!partyShellInFront()) {
+            // The app is paused: refuse the change before it speaks or sends.
+            changeGate.end()
+            return
+        }
+        fun live(): Boolean =
+            gen == sessionGeneration && partyShellInFront() && partyPauseEpoch() == pauseAtStart
         launchWithLoading {
             try {
                 val target = pending.target
                 val team = pending.teamKey?.let { TeamSize.byKey(it) }
                 if (team == null) {
+                    if (!live()) return@launchWithLoading
                     speak("That team size is not in the app's list. Nothing was sent.")
                     return@launchWithLoading
                 }
@@ -269,7 +276,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     ?.let { ModeNames.title(it) } ?: target.name
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
                 if (gen != sessionGeneration) return@launchWithLoading
-                var now = PartyNowReader.of(
+                if (!live()) return@launchWithLoading
+                val now = PartyNowReader.of(
                     partyState, usual, account.orEmpty(), _state.value.joinability
                 )
                 // Keep the live party's Fill for the "Now" line, even when the
@@ -280,6 +288,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     FillForChange.of(pending.fill, _state.value.partyFill, usual.fill)
                 } else null
                 if (chosenFill == null && pending.hasFillStep) {
+                    if (!live()) return@launchWithLoading
                     if (!fillControlVisible(_state.value)) {
                         // No Home Fill switch is on screen (no party, or a Solo party).
                         // Ask Fill with the existing question instead of dead-ending.
@@ -290,9 +299,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     }
                     return@launchWithLoading
                 }
-                if (pending.hasFillStep) {
-                    now = now.copy(fill = chosenFill)
-                }
+                // Keep the live party's Fill for the "Now" line. The chosen Fill
+                // is used only for the write and the after-state.
                 // A privacy write always carries a fresh invite permission: the
                 // cached value may be stale, and an unknown value sends nothing.
                 val invite = if (privacy != null) {
@@ -301,6 +309,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     null
                 }
                 if (gen != sessionGeneration) return@launchWithLoading
+                if (!live()) return@launchWithLoading
                 if (privacy != null && invite == null) {
                     speak(PartyPrivacy.INVITE_NOT_READ)
                     return@launchWithLoading
@@ -309,6 +318,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 // Let the sentence be read before the first request starts.
                 delay(1_200)
                 if (gen != sessionGeneration) return@launchWithLoading
+                if (!live()) return@launchWithLoading
 
                 val runner = ModeChange(
                     launch = { key, chosenTeam ->
@@ -328,7 +338,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     },
                     readBack = {
                         readBackNow(modeName, target.code, team.key, chosenFill, privacy) {
-                            gen != sessionGeneration
+                            !live()
                         }
                     }
                 )
@@ -342,16 +352,18 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                             privacy = privacy
                         ),
                         now,
-                        abort = { gen != sessionGeneration }
+                        abort = { !live() }
                     )
                 }
                 if (gen != sessionGeneration) return@launchWithLoading
+                if (!live()) return@launchWithLoading
                 // The "Now" sentence was spoken before the change; the rest is new.
                 speak(outcome.sentences.drop(1).joinToString(" "))
                 if (!outcome.ok) {
                     log(outcome.detail)
                     return@launchWithLoading
                 }
+                if (!live()) return@launchWithLoading
                 val acceptedPartyId = partyState.party?.id.orEmpty()
                 if (acceptedPartyId.isNotBlank()) {
                     PartyTeamMemory.remember(acceptedPartyId, target.code, team.key)
@@ -367,7 +379,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     _state.value = _state.value.copy(usualMode = usual)
                 }
                 if (settings.vibrateOnSwitch) vibrate()
-                afterModeSwitch(gen)
+                afterModeSwitch(gen, live = { live() })
             } finally {
                 changeGate.end()
             }
@@ -388,6 +400,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     ): PartyNow? {
         // Runs on the worker thread inside ModeChange.run, so the token read here
         // is off the UI thread.
+        val gen = sessionGeneration
         if (aborted()) return null
         val account = Session.accountId() ?: return null
         val token = Session.launchToken() ?: return null
@@ -399,7 +412,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     transport = UrlConnectionTransport(),
                     accessToken = { token },
                     selfAccountId = account,
-                    log = StatusLog::add,
+                    log = { line -> log(line, gen) },
                     renewToken = { Session.freshEpicToken() }
                 ).state()
             }.getOrNull() ?: return@repeat
@@ -464,12 +477,24 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         openTarget(searchRow(result))
     }
 
-    internal suspend fun afterModeSwitch(gen: Long = sessionGeneration) {
+    internal suspend fun afterModeSwitch(
+        gen: Long = sessionGeneration,
+        live: () -> Boolean = { true }
+    ) {
+        val pauseAtStart = partyPauseEpoch()
+        fun stillLive(): Boolean =
+            gen == sessionGeneration && live() && partyShellInFront() &&
+                partyPauseEpoch() == pauseAtStart
+        if (gen != sessionGeneration) return
+        if (!stillLive()) return
         val account = withContext(Dispatchers.IO) { Session.accountId().orEmpty() }
         if (gen != sessionGeneration) return
+        if (!stillLive()) return
         val line = PartyStatusLine.text(partyState, account, usual, settings.wording)
         StatusCache.save(getApplication(), line, usual)
+        if (!stillLive()) return
         _state.value = _state.value.copy(usualMode = usual, statusLine = line)
+        if (!stillLive()) return
         refreshPartyInternal()
     }
 
@@ -689,13 +714,14 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         expected: String,
         aborted: () -> Boolean = { false }
     ): String? {
+        val gen = sessionGeneration
         if (aborted()) return null
         val token = Session.launchToken() ?: return null
         val reader = LegacyPartyRead(
             transport = UrlConnectionTransport(),
             accessToken = { token },
             selfAccountId = account.orEmpty(),
-            log = StatusLog::add,
+            log = { line -> log(line, gen) },
             renewToken = { Session.freshEpicToken() }
         )
         var last: String? = null

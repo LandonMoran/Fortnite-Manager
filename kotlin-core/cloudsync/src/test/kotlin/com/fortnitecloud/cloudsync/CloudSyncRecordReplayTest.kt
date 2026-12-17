@@ -68,7 +68,7 @@ class CloudSyncRecordReplayTest {
     @Test
     fun `list_numbers_kept`() = check("list_numbers_kept")
 
-    // Shapes Python cannot read stop the call with its TypeError or AttributeError.
+    // The fixed Python returns a failure result for malformed file lists.
     @Test
     fun `list_entry_not_object`() = check("list_entry_not_object")
 
@@ -173,12 +173,15 @@ class CloudSyncRecordReplayTest {
 
     private fun check(name: String) {
         val case = recordings.cases[name] ?: error("no recording named $name")
+        // The old Python ignored a failed list check and still sent the PUT. The fixed
+        // Python stops after the failed list read, so this case sends one request.
+        val expectedRequests = if (name in UPLOAD_ABORT_ON_LIST_FAILURE) 1 else case.requests.size
         StubServer(case.script).use { server ->
             val base = "http://127.0.0.1:${server.port}"
             prepare(base, authenticated = name != "list_without_token")
 
             val actual = runAction(name)
-            server.awaitRequests(case.requests.size)
+            server.awaitRequests(expectedRequests)
 
             when (case.expected.type) {
                 "message_prefix" -> assertTrue(
@@ -193,11 +196,11 @@ class CloudSyncRecordReplayTest {
             }
 
             assertEquals(
-                case.requests.size,
+                expectedRequests,
                 server.requests.size,
-                "$name sent ${server.requests.size} requests, Python sent ${case.requests.size}",
+                "$name sent ${server.requests.size} requests, expected $expectedRequests",
             )
-            for (index in case.requests.indices) {
+            for (index in 0 until expectedRequests) {
                 val expected = case.requests[index]
                 val sent = server.requests[index]
                 assertEquals(expected.compare, sent.compare, "$name request $index compare mode")
@@ -233,9 +236,10 @@ class CloudSyncRecordReplayTest {
         "list_unexpected_keys", "list_numbers_kept",
         -> CloudSyncBackend.listFilesJson()
 
-        // Python lets these two exceptions out of the module, so the call fails.
+        // The fixed Python returns a failure result for these malformed lists instead of
+        // letting an exception out. Kotlin returns the same failure JSON.
         "list_entry_not_object", "list_entries_not_list", "list_entry_name_number" ->
-            messageOf { CloudSyncBackend.listFilesJson() }
+            CloudSyncBackend.listFilesJson()
 
         "download_file" ->
             Base64.getEncoder().encodeToString(
@@ -294,8 +298,20 @@ class CloudSyncRecordReplayTest {
      * so the app shows "0 files" for an account it could not read. The port keeps Python's
      * message text and sends `success: false` instead, so the screen says the read failed.
      */
-    private fun expectedText(name: String, text: String): String =
-        if (name in UNREADABLE_REPLIES) text.replace("\"success\": true", "\"success\": false") else text
+    private fun expectedText(name: String, text: String): String = when {
+        name in MALFORMED_LIST_REPLIES ->
+            """{"success": false, "message": "Unexpected response format: the file list is malformed", "files": [], "filtered_count": 0}"""
+        name in UPLOAD_ABORT_ON_LIST_FAILURE ->
+            "Upload failed before replacing ClientSettings.Sav: " +
+                "the cloud file list could not be checked. " +
+                "Failed to list cloud storage files: 401 Client Error: Unauthorized " +
+                "for url: http://127.0.0.1:PORT/fortnite/api/cloudstorage/user/account-1234\n" +
+                "Status: 401\n" +
+                "Response: {\"errorMessage\": \"Token is expired\", " +
+                "\"errorCode\": \"errors.com.epicgames.account.auth_token.need_to_refresh\"}"
+        name in UNREADABLE_REPLIES -> text.replace("\"success\": true", "\"success\": false")
+        else -> text
+    }
 
     /**
      * The answer without the two token lifetimes.
@@ -319,6 +335,16 @@ class CloudSyncRecordReplayTest {
         )
 
         val EXPIRY_KEYS = Regex(""", "expires_in": -?\d+, "refresh_expires_in": -?\d+""")
+
+        /** Upload cases where the fixed Python aborts on the failed file-list read. */
+        val UPLOAD_ABORT_ON_LIST_FAILURE = setOf("upload_expired_token_401")
+
+        /** The cases whose reply has a file list that is not objects with string names. */
+        val MALFORMED_LIST_REPLIES = setOf(
+            "list_entry_not_object",
+            "list_entries_not_list",
+            "list_entry_name_number",
+        )
 
         /** The cases whose reply names none of the keys the reader knows. */
         val UNREADABLE_REPLIES = setOf(

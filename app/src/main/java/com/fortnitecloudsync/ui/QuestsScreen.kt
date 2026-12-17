@@ -17,6 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -51,8 +55,14 @@ fun QuestsTab(state: PassesUiState, actions: PassesActions) {
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(Unit) { actions.load() }
-    LaunchedEffect(state.questNotice) {
-        if (state.questNotice.isNotBlank()) view.announceForAccessibility(state.questNotice)
+    // Only a new quest notice is said. Reopening the tab never repeats an old
+    // one, and the same failure text twice gets a new id and is said twice.
+    var lastQuestNoticeId by remember { mutableStateOf(state.questNoticeId) }
+    LaunchedEffect(state.questNoticeId) {
+        if (state.questNoticeId > lastQuestNoticeId) {
+            lastQuestNoticeId = state.questNoticeId
+            if (state.questNotice.isNotBlank()) view.announceForAccessibility(state.questNotice)
+        }
     }
 
     DisposableEffect(lifecycleOwner) {

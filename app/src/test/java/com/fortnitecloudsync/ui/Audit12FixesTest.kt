@@ -77,7 +77,7 @@ class Audit12FixesTest {
         assertTrue(keeper.contains("val keyCleared = device.clear()"))
         assertTrue(keeper.contains("setKeyClearPending(true)"))
         assertTrue(keeper.contains("synchronized(tokenStoreLock) { signOutLocked().tokensCleared }"))
-        assertTrue(keeper.contains("val cleared = result.tokensCleared && result.keyCleared"))
+        assertTrue(keeper.contains("if (!result.tokensCleared || !result.keyCleared)"))
         val tokens = source("data/token/TokenStore.kt")
         assertTrue(tokens.contains("val deviceKeyClearPending: Boolean = false"))
         val prefs = source("data/token/SharedPreferencesTokenStore.kt")
@@ -218,7 +218,7 @@ class Audit12FixesTest {
         assertTrue(keep.contains("val pending = _state.value.shell.pendingChange ?: return"))
         assertTrue(keep.contains("if (pending.fillOnly)"))
         assertTrue(keep.contains("runChange(answered, privacy = null)"))
-        assertTrue(keep.contains("fillControlVisible(_state.value)"))
+        assertTrue(keep.contains("FillForChange.CHOOSE"))
     }
 
     @Test

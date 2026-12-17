@@ -62,7 +62,7 @@ class LockerApi(
     ): PartyResponse {
         val token = accessToken()
         if (token.isNullOrBlank()) {
-            throw LockerException.fromMessage(null, "You are not signed in, so I cannot do $operation.")
+            throw LockerException.fromMessage(null, notSignedIn(operation))
         }
         val request = PartyRequest(
             method = method,
@@ -85,7 +85,7 @@ class LockerApi(
         var response = try {
             sender.send(request)
         } catch (e: Exception) {
-            throw LockerException.fromMessage(null, "I could not reach the locker service for $operation. Check your connection.")
+            throw LockerException.fromMessage(null, connectionFailed(operation))
         }
 
         // A 401 means the locker token is not accepted any more. The token is
@@ -105,7 +105,7 @@ class LockerApi(
                 response = try {
                     sender.send(retry)
                 } catch (e: Exception) {
-                    throw LockerException.fromMessage(null, "I could not reach the locker service for $operation. Check your connection.")
+                    throw LockerException.fromMessage(null, connectionFailed(operation))
                 }
                 if (response.status == 401) {
                     throw LockerException.fromMessage(401, LOCKER_REFUSED_AGAIN)
@@ -113,6 +113,25 @@ class LockerApi(
             }
         }
         return response
+    }
+
+    /** One complete sentence for a missing sign-in, named for the action it stopped. */
+    private fun notSignedIn(operation: String): String = when (operation) {
+        "reading your locker" -> "You are not signed in, so I cannot read your locker."
+        "reading your presets" -> "You are not signed in, so I cannot read your presets."
+        "saving your locker" -> "You are not signed in, so I cannot save your locker."
+        "reading what you own" -> "You are not signed in, so I cannot read what you own."
+        else -> "You are not signed in, so I cannot do that."
+    }
+
+    /** One complete sentence for a connection failure, named for the action it stopped. */
+    private fun connectionFailed(operation: String): String = when (operation) {
+        "reading your locker" -> "The connection failed while reading your locker. Check your connection."
+        "reading your presets" -> "The connection failed while reading your presets. Check your connection."
+        "saving your locker" -> "The connection failed while saving your locker. Check your connection."
+        "reading what you own" ->
+            "The connection failed while reading what you own from the locker service. Check your connection."
+        else -> "The connection failed while contacting the locker service. Check your connection."
     }
 
     /** Send the call and treat any status outside 2xx as a failure. */

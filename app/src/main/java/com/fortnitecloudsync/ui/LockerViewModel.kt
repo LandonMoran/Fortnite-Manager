@@ -250,21 +250,26 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             )
             refreshOpenSlot()
             writeCache(account)
-            if (freshPresets.isSuccess) {
+            val readLine: String? = if (freshPresets.isSuccess) {
                 // An automatic read says nothing when nothing changed.
-                if (!quiet || changed) speak(presetSpeech(groups))
+                if (!quiet || changed) presetSpeech(groups) else null
             } else {
-                speak(com.fortnitecloudsync.locker.PresetWords.READ_FAILED)
+                com.fortnitecloudsync.locker.PresetWords.READ_FAILED
             }
             // The item names follow on their own, so the slots never wait for them.
+            // One state change carries the preset sentence and the item read sentence,
+            // so the first sentence is never lost to StateFlow conflation.
             val open = _state.value.openKey
-            if (open != null) {
-                ensureSlotItems(LockerSlots.byKey(open))
+            val startedItems = if (open != null) {
+                ensureSlotItems(LockerSlots.byKey(open), opening = readLine)
             } else if (cosmetics == null && !quiet) {
                 // A first read: the item list is fetched in the background, so the
                 // first slot he opens already has its names.
-                ensureSlotItems(LockerSlots.all.firstOrNull())
+                ensureSlotItems(LockerSlots.all.firstOrNull(), opening = readLine)
+            } else {
+                false
             }
+            if (!startedItems && !readLine.isNullOrBlank()) speak(readLine)
         }
     }
 
@@ -351,19 +356,26 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** Read the owned items and the profile, then show this slot's list. */
-    private fun ensureSlotItems(kind: LockerSlotKind?, force: Boolean = false) {
-        if (kind == null) return
+    private fun ensureSlotItems(
+        kind: LockerSlotKind?,
+        force: Boolean = false,
+        opening: String? = null
+    ): Boolean {
+        if (kind == null) return false
         if (!force && cosmetics != null) {
             rebuildItems()
-            return
+            return false
         }
         // One item read at a time, so a double tap cannot start two reads.
         // A write is not overlapped: an old item read could replace its profile
         // and cache when it finishes.
-        if (_state.value.itemsBusy || _state.value.writeBusy) return
+        if (_state.value.itemsBusy || _state.value.writeBusy) return false
         val writeAtStart = writeEpoch
         _state.value = _state.value.copy(itemsBusy = true, itemsFailed = false)
-        speak(LockerWords.ITEMS_STARTED)
+        speak(
+            listOfNotNull(opening?.takeIf { it.isNotBlank() }, LockerWords.ITEMS_STARTED)
+                .joinToString(" ")
+        )
         launchTracked { gen ->
             fun stale(): Boolean = gen != generation || writeAtStart != writeEpoch
             fun dropStale() {
@@ -475,6 +487,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 count != before -> speak(LockerWords.itemsLoaded(count))
             }
         }
+        return true
     }
 
     /** He pressed Try again after a page did not arrive. */
@@ -637,13 +650,14 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 speak("Could not open the styles of $name. This item has none.")
                 return@launchTracked
             }
-            speak("Opening the styles of $name.")
             _state.value = _state.value.copy(
                 stylesFor = templateId,
                 stylesForName = name,
                 styles = choices
             )
-            speak(stylesReadySentence(name, choices.size))
+            // One state change carries both sentences, so TalkBack never loses the
+            // "Opening the styles" line before the ready line replaces it.
+            speak("Opening the styles of $name. " + stylesReadySentence(name, choices.size))
         }
     }
 

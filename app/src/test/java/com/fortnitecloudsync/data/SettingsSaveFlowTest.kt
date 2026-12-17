@@ -204,6 +204,27 @@ class SettingsSaveFlowTest {
     }
 
     @Test
+    fun a_missing_cloud_hash_refuses_with_not_checked_and_sends_no_put() {
+        var uploads = 0
+        val outcome = runSave(
+            beforeHash = null,
+            afterHash = newHash,
+            upload = { _, _ ->
+                uploads += 1
+                Result.success("Replaced $fileName\nStatus: 200")
+            },
+        )
+
+        assertEquals("the save sent a PUT without a cloud hash", 0, uploads)
+        assertFalse(outcome.saved)
+        assertEquals(SettingsSaveGuard.HASH_NOT_CHECKED, outcome.sentence)
+        assertTrue(
+            "the refused step is not in the log: ${outcome.logLines}",
+            outcome.logLines.single().contains("step 1"),
+        )
+    }
+
+    @Test
     fun the_bytes_sent_are_the_bytes_the_editor_built_byte_for_byte() {
         var sent: ByteArray? = null
         val built = ByteArray(257) { index -> (index % 251).toByte() }

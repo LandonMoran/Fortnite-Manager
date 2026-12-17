@@ -31,8 +31,9 @@ class Audit14FixesTest {
         val auth = source("ui/MainViewModelAuth.kt")
         val forget = auth.substringAfter("fun forgetDevice()").substringBefore("private var signOutKeepMessage")
         assertTrue(
-            "forget failure must hand the not-removed sentence to logout",
-            forget.contains("logout(keepMessage = SignInWords.DEVICE_KEY_NOT_REMOVED)")
+            "forget failure must hand a truth sentence to logout",
+            forget.contains("logout(keepMessage = sentence)") &&
+                forget.contains("SignInWords.forgetDeviceFailure(")
         )
         assertFalse("forget failure still logs out silently", Regex("""logout\(\)""").containsMatchIn(forget))
         assertFalse(
@@ -58,10 +59,8 @@ class Audit14FixesTest {
             keeper.contains("device.clearRefused()")
         )
         assertTrue(
-            "a network failure can still report the device key as dead",
-            keeper.contains("val keyRefused = dead && device.refused") ||
-                Regex("""(?s)val keyRefused = dead && device\.refused.*?!dead -> SIGN_IN_UNPROVED""")
-                    .containsMatchIn(keeper)
+            "a key refusal is ignored unless this attempt tried the key",
+            keeper.contains("val keyRefused = dead && keyTried && device.refused")
         )
         assertTrue(savedRefresh.isNotEmpty() || keeper.contains("device.clearRefused()"))
     }

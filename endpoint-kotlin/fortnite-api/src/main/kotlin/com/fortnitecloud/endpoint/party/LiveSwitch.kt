@@ -10,7 +10,6 @@ import com.fortnitecloud.endpoint.http.stringOrNull
 import java.security.SecureRandom
 import java.time.Clock
 import java.time.Duration
-import java.time.Instant
 
 /**
  * One read of the member meta during a switch.
@@ -142,15 +141,21 @@ class LiveSwitch(
         requireInLobby(party, member)
 
         val matchmakingId = MatchmakingMeta.newMatchmakingId(random)
-        val firstTimestampMillis = clock.millis()
-        val firstTimestamp = MatchmakingMeta.timestamp(Instant.ofEpochMilli(firstTimestampMillis))
+        val firstTimestampSeconds = MatchmakingMeta.timestampSeconds(clock.instant())
+        val firstTimestampMillis = firstTimestampSeconds * 1_000L
+        val firstStored = member.meta.stringOrNull(MatchmakingMeta.MEMBER_KEY)
 
         party = writeMember(
             accountId = accountId,
             party = party,
             updates = mapOf(
                 MatchmakingMeta.MEMBER_KEY to
-                    MatchmakingMeta.memberInfo(code, matchmakingId, firstTimestamp),
+                    MatchmakingMeta.memberInfo(
+                        code,
+                        matchmakingId,
+                        firstTimestampSeconds,
+                        firstStored,
+                    ),
             ),
         )
         party = writeParty(
@@ -182,7 +187,7 @@ class LiveSwitch(
             retries += 1
             val seenMillis = MatchmakingMeta.timestampMillisOf(stored)
             val retryMillis = (seenMillis ?: writtenMillis) + 1_000L
-            val retryTimestamp = MatchmakingMeta.timestamp(Instant.ofEpochMilli(retryMillis))
+            val retrySeconds = retryMillis / 1_000L
             EpicLog.info(
                 "The member link is ${link ?: "not set"} at ${seenMillis ?: "no"} ms. " +
                     "Retry $retries of $MAX_RETRIES writes the link at $retryMillis ms.",
@@ -193,10 +198,15 @@ class LiveSwitch(
                 party = current,
                 updates = mapOf(
                     MatchmakingMeta.MEMBER_KEY to
-                        MatchmakingMeta.memberInfo(code, matchmakingId, retryTimestamp),
+                        MatchmakingMeta.memberInfo(
+                            code,
+                            matchmakingId,
+                            retrySeconds,
+                            stored,
+                        ),
                 ),
             )
-            writtenMillis = retryMillis
+            writtenMillis = retrySeconds * 1_000L
 
             val poll = awaitParty(accountId) ?: throw timeout(retries)
             checks += poll.second

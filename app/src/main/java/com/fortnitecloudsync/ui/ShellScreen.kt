@@ -295,7 +295,9 @@ fun ShellScreen(
         when {
             pending.step == ChangeStep.FILL -> FillDialog(
                 mode = pending.spoken,
-                current = state.partyFill,
+                // Start from the live Fill, then the value he chose to save.
+                // Both null means unknown, and the dialog offers both answers.
+                current = FillForChange.of(null, state.partyFill, state.usualMode.fill),
                 onPick = actions.chooseFill,
                 onKeep = actions.keepFill,
                 onDismiss = actions.cancelChange

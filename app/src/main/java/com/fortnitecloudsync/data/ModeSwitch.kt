@@ -1,9 +1,15 @@
 package com.fortnitecloudsync.data
 
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.util.Locale
 import java.util.zip.GZIPInputStream
+import java.util.zip.Inflater
+import java.util.zip.InflaterInputStream
 
 /**
  * One request, in the shape the Python tool builds.
@@ -30,6 +36,63 @@ data class EpicRequest(
 }
 
 data class EpicResponse(val status: Int, val body: String)
+
+/**
+ * Decode an HTTP body for the encodings the requests advertise: `gzip, deflate`.
+ *
+ * `deflate` can carry the zlib wrapper or raw deflate bytes, so both are tried.
+ * A reply that cannot be decoded fails instead of reaching the caller as binary.
+ */
+internal fun decodeBody(bytes: ByteArray, contentEncoding: String?): ByteArray {
+    if (contentEncoding.isNullOrBlank()) return bytes
+    val encodings = contentEncoding.split(',')
+        .map { it.trim().lowercase(Locale.ROOT) }
+        .filter { it.isNotEmpty() }
+    var out = bytes
+    for (encoding in encodings.asReversed()) {
+        out = when (encoding) {
+            "gzip", "x-gzip" -> try {
+                GZIPInputStream(ByteArrayInputStream(out)).use { it.readBytes() }
+            } catch (error: Exception) {
+                throw IOException("The reply could not be decompressed.", error)
+            }
+            "deflate" -> inflateBody(out)
+            else -> out
+        }
+    }
+    return out
+}
+
+private fun inflateBody(raw: ByteArray): ByteArray {
+    val firstError = try {
+        return InflaterInputStream(ByteArrayInputStream(raw)).use { it.readBytes() }
+    } catch (error: Exception) {
+        error
+    }
+    // Some servers send raw deflate without the zlib wrapper.
+    val inflater = Inflater(true)
+    try {
+        inflater.setInput(raw)
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (!inflater.finished()) {
+            val n = inflater.inflate(buffer)
+            if (n > 0) {
+                out.write(buffer, 0, n)
+            } else if (inflater.needsInput() || inflater.needsDictionary()) {
+                break
+            }
+        }
+        if (!inflater.finished()) throw IOException("The reply could not be decompressed.", firstError)
+        return out.toByteArray()
+    } catch (error: IOException) {
+        throw error
+    } catch (error: Exception) {
+        throw IOException("The reply could not be decompressed.", firstError)
+    } finally {
+        inflater.end()
+    }
+}
 
 /** Sends one request. Tests use a fake; the app uses [HttpUrlConnectionTransport]. */
 interface EpicTransport {
@@ -77,14 +140,14 @@ class HttpUrlConnectionTransport : EpicTransport {
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             // The launch and sign-in requests ask for `gzip, deflate`, so Epic may
-            // answer compressed. The stream is unzipped here: read raw, the token
+            // answer compressed. Both encodings are decoded here: read raw, the token
             // fields were never found and the app said Epic could not confirm a
             // sign-in that Epic had answered.
-            val compressed = connection.contentEncoding?.contains("gzip", ignoreCase = true) == true
-            val text = when {
-                stream == null -> ""
-                compressed -> GZIPInputStream(stream).bufferedReader().use { it.readText() }
-                else -> stream.bufferedReader().use { it.readText() }
+            val text = if (stream == null) {
+                ""
+            } else {
+                val bytes = stream.use { it.readBytes() }
+                String(decodeBody(bytes, connection.contentEncoding), Charsets.UTF_8)
             }
             return EpicResponse(status, text)
         } finally {
@@ -188,7 +251,7 @@ class ModeSwitch(
      * links service refuses the team size, so the words can name the mode.
      */
     fun launchCode(code: String, teamKey: String?, name: String? = null): SwitchReport =
-        guarded { launchCodeNow(code, teamKey, name) }
+        launchCodeNow(code, teamKey, name)
 
     private fun launchCodeNow(code: String, teamKey: String?, name: String?): SwitchReport {
         val trimmed = code.trim()
@@ -209,24 +272,6 @@ class ModeSwitch(
         }
         val label = name?.trim()?.takeIf { it.isNotEmpty() } ?: "This mode"
         return send(trimmed, label, team)
-    }
-
-    /**
-     * One launch in flight at a time.
-     *
-     * A second send while the game is loading is what killed the client, so every
-     * playlist switch shares this one gate. Nothing is sent and nothing is
-     * retried: the gate is released once, when the send answers.
-     */
-    private inline fun guarded(block: () -> SwitchReport): SwitchReport {
-        if (!LaunchGuard.take()) {
-            return SwitchReport(false, LaunchGuard.BUSY_SENTENCE, "guard held, nothing sent")
-        }
-        return try {
-            block()
-        } finally {
-            LaunchGuard.release()
-        }
     }
 
     private fun send(
@@ -290,6 +335,12 @@ class ModeSwitch(
             }
         }
 
+        // Every check that can stop the switch has run. Only now, right before the
+        // launch POST, is the gate taken, so a switch that sends nothing never
+        // starts the 20 second quiet period.
+        if (!LaunchGuard.take()) {
+            return SwitchReport(false, LaunchGuard.BUSY_SENTENCE, "guard held, nothing sent")
+        }
         val response = try {
             transport.send(requestFor(code, token))
         } catch (e: Exception) {
@@ -298,6 +349,8 @@ class ModeSwitch(
                 "The mode did not change. The request failed: " + reason(e),
                 "code=$code error=${reason(e)}"
             )
+        } finally {
+            LaunchGuard.release()
         }
 
         val detail = "code=$code HTTP ${response.status} ${response.body.take(300)}"
