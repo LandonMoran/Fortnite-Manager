@@ -160,6 +160,9 @@ def party(payload, me: str = "") -> dict:
     if not isinstance(current[0], dict):
         raise VoiceReadError("Epic's party answer is not in the expected format.")
     current_party = current[0]
+    party_id = current_party.get("id")
+    if not isinstance(party_id, str) or not party_id:
+        raise VoiceReadError("Epic's party answer is not in the expected format.")
     config = current_party.get("config")
     if config is None:
         config = {}
@@ -175,7 +178,13 @@ def party(payload, me: str = "") -> dict:
         if not isinstance(member, dict) or not isinstance(member.get("account_id"), str) \
                 or not member["account_id"]:
             raise VoiceReadError("Epic's party answer is not in the expected format.")
-        meta = member.get("meta") if isinstance(member.get("meta"), dict) else {}
+        raw_meta = member.get("meta")
+        if raw_meta is None:
+            meta = {}
+        elif isinstance(raw_meta, dict):
+            meta = raw_meta
+        else:
+            raise VoiceReadError("Epic's party answer is not in the expected format.")
         members.append({
             "account_id": str(member["account_id"]),
             "ready": _ready(meta),
@@ -184,7 +193,7 @@ def party(payload, me: str = "") -> dict:
     joinability = str(config.get("joinability") or "")
     return {
         "in_party": True,
-        "party_id": str(current_party.get("id") or ""),
+        "party_id": party_id,
         "size": len(members),
         "max_size": _count(config.get("max_size")),
         "joinability": joinability,

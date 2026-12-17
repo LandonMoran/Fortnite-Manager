@@ -34,7 +34,13 @@ class LockerGroup(
      * The `shuffleType` each schema had when it was read, so a write hands it
      * back unchanged. Defaulting every write to DISABLED turned his shuffle off.
      */
-    val shuffles: Map<String, String> = emptyMap()
+    val shuffles: Map<String, String> = emptyMap(),
+    /**
+     * True when any present schema, slot list or style list was malformed. A
+     * write built from a damaged group would delete what it could not read, so
+     * every write is refused.
+     */
+    val damaged: Boolean = false
 ) {
 
     /** The shuffle a schema holds now, or the service's own default when it was not read. */
@@ -97,7 +103,7 @@ class LockerGroup(
     }
 
     fun withSchema(kind: LockerSlotKind, slots: List<LockerSlot>): LockerGroup =
-        LockerGroup(schemas + (kind.schema to slots), shuffles)
+        LockerGroup(schemas + (kind.schema to slots), shuffles, damaged)
 
     companion object {
         /**
@@ -147,45 +153,89 @@ class LockerGroup(
             val loadouts = Json.mapOrNull(root["loadouts"]) ?: return null
             val schemas = LinkedHashMap<String, List<LockerSlot>>()
             val shuffles = LinkedHashMap<String, String>()
+            var damaged = false
             for ((schema, raw) in loadouts) {
                 val loadout = Json.mapOrNull(raw)
                 if (loadout == null) {
                     // The schema is present but unreadable, so it is a partial
                     // read, not an absent schema that may be rebuilt.
                     schemas[schema] = emptyList()
+                    damaged = true
                     continue
                 }
                 // His shuffle choice is kept as the reply sent it, never reset.
                 Json.text(loadout["shuffleType"])?.takeIf { it.isNotBlank() }
                     ?.let { shuffles[schema] = it }
-                schemas[schema] = Json.listOrNull(loadout["loadoutSlots"]).orEmpty().mapNotNull { item ->
-                    val slot = Json.mapOrNull(item) ?: return@mapNotNull null
-                    val template = Json.text(slot["slotTemplate"]).orEmpty()
-                    if (template.isBlank()) return@mapNotNull null
-                    LockerSlot(
-                        slotTemplate = template,
-                        equippedItemId = Json.text(slot["equippedItemId"]).orEmpty(),
-                        customizations = Json.listOrNull(slot["itemCustomizations"]).orEmpty().mapNotNull { entry ->
-                            val variant = Json.mapOrNull(entry) ?: return@mapNotNull null
-                            val channel = Json.text(variant["channelTag"]).orEmpty()
-                            if (channel.isBlank()) return@mapNotNull null
-                            LockerVariant(channel, Json.text(variant["variantTag"]).orEmpty())
+                // A present slot list or style list that is not a list, or holds a
+                // malformed entry, marks the whole read damaged: a write built from
+                // a shortened list would delete his styles on Epic.
+                val rawSlots = if (loadout.containsKey("loadoutSlots")) {
+                    Json.listOrNull(loadout["loadoutSlots"])
+                } else {
+                    emptyList()
+                }
+                if (rawSlots == null) {
+                    damaged = true
+                    schemas[schema] = emptyList()
+                    continue
+                }
+                val slots = ArrayList<LockerSlot>(rawSlots.size)
+                var badSlots = false
+                for (item in rawSlots) {
+                    val slot = Json.mapOrNull(item)
+                    val template = Json.text(slot?.get("slotTemplate")).orEmpty()
+                    if (slot == null || template.isBlank()) {
+                        badSlots = true
+                        break
+                    }
+                    val rawCustomizations = if (slot.containsKey("itemCustomizations")) {
+                        Json.listOrNull(slot["itemCustomizations"])
+                    } else {
+                        emptyList()
+                    }
+                    if (rawCustomizations == null) {
+                        badSlots = true
+                        break
+                    }
+                    val customizations = ArrayList<LockerVariant>(rawCustomizations.size)
+                    for (entry in rawCustomizations) {
+                        val variant = Json.mapOrNull(entry)
+                        val channel = Json.text(variant?.get("channelTag")).orEmpty()
+                        if (variant == null || channel.isBlank()) {
+                            badSlots = true
+                            break
                         }
+                        customizations.add(LockerVariant(channel, Json.text(variant["variantTag"]).orEmpty()))
+                    }
+                    if (badSlots) break
+                    slots.add(
+                        LockerSlot(
+                            slotTemplate = template,
+                            equippedItemId = Json.text(slot["equippedItemId"]).orEmpty(),
+                            customizations = customizations
+                        )
                     )
                 }
+                if (badSlots) {
+                    damaged = true
+                    schemas[schema] = emptyList()
+                } else {
+                    schemas[schema] = slots
+                }
             }
-            return LockerGroup(schemas, shuffles)
+            return LockerGroup(schemas, shuffles, damaged)
         }
 
         /**
          * The same read, for a caller that will write.
          *
-         * A write replaces a whole schema, so an unreadable answer is refused with
-         * one sentence here, before a slot list is built from it and before the
-         * backup is saved. Nothing is sent.
+         * A write replaces a whole schema, so an unreadable or damaged answer is
+         * refused with one sentence here, before a slot list is built from it and
+         * before the backup is saved. Nothing is sent.
          */
         fun parse(text: String): LockerGroup =
-            parseAnswer(text) ?: throw LockerException.fromMessage(null, NOT_READ)
+            parseAnswer(text)?.takeIf { !it.damaged }
+                ?: throw LockerException.fromMessage(null, NOT_READ)
 
         /**
          * The PUT body for one schema. The service replaces that schema whole, so
