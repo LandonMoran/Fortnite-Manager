@@ -131,9 +131,15 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         _state.value = _state.value.copy(shell = _state.value.shell.startChange(team.key))
     }
 
-    /** Fill was answered: ask privacy next. */
+    /** Fill was answered: ask privacy next, or send at once when a shortcut asked only Fill. */
     fun chooseFill(fill: Fill) {
-        if (_state.value.shell.pendingChange == null) return
+        val pending = _state.value.shell.pendingChange ?: return
+        if (pending.fillOnly) {
+            val answered = pending.withFill(fill)
+            _state.value = _state.value.copy(shell = _state.value.shell.stopChange())
+            runChange(answered, privacy = null)
+            return
+        }
         _state.value = _state.value.copy(shell = _state.value.shell.withFill(fill))
     }
 
@@ -142,7 +148,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         if (_state.value.shell.pendingChange == null) return
         val fill = FillForChange.of(null, _state.value.partyFill, usual.fill)
         if (fill == null) {
-            speak(FillForChange.MISSING)
+            // Point to Home only when its Fill switch is really on screen.
+            speak(
+                if (fillControlVisible(_state.value)) FillForChange.MISSING
+                else FillForChange.CHOOSE
+            )
             return
         }
         _state.value = _state.value.copy(shell = _state.value.shell.withFill(fill))
@@ -263,7 +273,14 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 // match has no fill step, so it must not be blocked by an unknown fill.
                 val chosenFill = FillForChange.of(pending.fill, _state.value.partyFill, usual.fill)
                 if (chosenFill == null && pending.hasFillStep) {
-                    speak(FillForChange.MISSING)
+                    if (!fillControlVisible(_state.value)) {
+                        // No Home Fill switch is on screen (no party, or a Solo party).
+                        // Ask Fill with the existing question instead of dead-ending.
+                        _state.value = _state.value.copy(shell = _state.value.shell.askFill(pending))
+                        speak(FillForChange.ASK)
+                    } else {
+                        speak(FillForChange.MISSING)
+                    }
                     return@launchWithLoading
                 }
                 if (pending.hasFillStep) {
