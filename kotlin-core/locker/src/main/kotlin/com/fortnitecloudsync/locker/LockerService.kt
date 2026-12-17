@@ -80,7 +80,9 @@ class LockerService(private val api: LockerApi) {
         // presets" told him the game holds none, which is a fact it never sent.
         val root = Json.mapOrNull(runCatching { Json.parse(response.body) }.getOrNull())
             ?: throw LockerException.fromMessage(null, PresetWords.READ_FAILED)
-        return Json.listOrNull(root["loadoutPresets"]).orEmpty().mapNotNull { entry ->
+        val rawPresets = Json.listOrNull(root["loadoutPresets"])
+            ?: throw LockerException.fromMessage(null, PresetWords.READ_FAILED)
+        return rawPresets.mapNotNull { entry ->
             val preset = Json.mapOrNull(entry) ?: return@mapNotNull null
             val type = Json.text(preset["loadoutType"]).orEmpty()
             if (type.isBlank()) return@mapNotNull null

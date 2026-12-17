@@ -125,6 +125,10 @@ class MockParty:
 
     # -- endpoints --------------------------------------------------------
     def _user(self):
+        if self.scenario == "user_fails":
+            return 500, {"errorCode": "errors.com.epicgames.common.server_error"}
+        if self.scenario == "poll_fails" and self.removed:
+            return 500, {"errorCode": "errors.com.epicgames.common.server_error"}
         if self.removed and self.scenario == "no_rejoin":
             # The client never comes back.
             return 200, {"current": [], "pending": []}
@@ -148,10 +152,23 @@ class MockParty:
 
     def _patch_member(self, body):
         self.member_patches += 1
-        if int((body or {}).get("revision") or 0) != self.member_revision:
+        body = body if isinstance(body, dict) else {}
+        if set(body) != {"delete", "revision", "update"} or body.get("delete") != []:
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        if int(body.get("revision") or 0) != self.member_revision:
             return 409, {"errorCode": "errors.com.epicgames.common.version_check"}
-        raw = (body or {}).get("Default:MatchmakingInfo_j")
-        info = json.loads(raw) if isinstance(raw, str) else (raw or {})
+        update = body.get("update")
+        if not isinstance(update, dict) or set(update) != {"Default:MatchmakingInfo_j"}:
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        raw = update.get("Default:MatchmakingInfo_j")
+        if not isinstance(raw, str):
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        try:
+            info = json.loads(raw)
+        except (TypeError, ValueError):
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        if not isinstance(info, dict):
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
         island = (info.get("islandSelection") or {}).get("island") or {}
         written = info.get("timestamp")
         try:
@@ -178,10 +195,26 @@ class MockParty:
 
     def _patch_party(self, body):
         self.party_patches += 1
-        value = (body or {}).get("Default:PartyMatchmakingInfo_j")
-        if not value:
+        body = body if isinstance(body, dict) else {}
+        if set(body) != {"config", "revision", "meta"}:
             return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
-        if (body or {}).get("config") != self._party()["config"]:
+        meta = body.get("meta")
+        if not isinstance(meta, dict) or set(meta) != {"update"}:
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        update = meta.get("update")
+        if not isinstance(update, dict) or set(update) != {"Default:PartyMatchmakingInfo_j"}:
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        raw = update.get("Default:PartyMatchmakingInfo_j")
+        if not isinstance(raw, str):
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        try:
+            info = json.loads(raw)
+        except (TypeError, ValueError):
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        entry = info.get("PartyMatchmakingInfo") if isinstance(info, dict) else None
+        if not isinstance(entry, dict) or not entry.get("linkCode"):
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        if body.get("config") != self._party()["config"]:
             return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
         self.party_revision += 1
         return 204, None

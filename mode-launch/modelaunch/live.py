@@ -99,71 +99,82 @@ def run_live(launcher, mode, *, clock=time.monotonic, sleep=time.sleep,
     except Refused as err:
         logger(f"refused: {err.message}")
         return finish(False, err.message, err.exit_code, err.message)
-
-    party_id = str(party.get("id") or "")
-    logger(f"party {party_id} has {len(party_table.members(party))} member(s)")
-
-    # Write 1: his own member meta.
-    if not _write_member(launcher, party_id, account_id, member, target, logger):
-        return finish(False, speak.live_failure_sentence(), 1, "the member write failed")
-
-    # Write 2: the party meta with his exact config, read fresh so it is current.
-    fresh = party_table.refresh_party(launcher, account_id, party_id) or party
-    if not _write_party(launcher, party_id, fresh, target, logger):
-        return finish(False, speak.live_failure_sentence(), 1, "the party write failed")
-
-    # Write 3: his own membership, once. The party itself is never deleted.
-    if not _remove_member(launcher, party_id, account_id, logger):
-        return finish(False, speak.live_failure_sentence(), 1, "the removal failed")
-
-    # The client rejoins with its own member meta. Read what it wrote.
-    current = _wait_for_party(launcher, account_id, clock, sleep,
-                              poll_interval, rejoin_timeout, logger)
-    if current is None:
+    except ModeLaunchError as err:
+        logger(f"error: {err.status or 'failed'}: {err}")
         return finish(False, speak.live_failure_sentence(), 1,
-                      f"no party came back in {rejoin_timeout:g} s")
-    party_id = _party_id(current, party_id)
+                      f"the party read failed: {err.status or 'failed'}")
 
-    attempts = 0
-    while True:
-        member_now = party_table.find_member(current, account_id)
-        value = party_table.link_id(member_now)
-        raw = party_table.member_timestamp(member_now)
-        logger(_attempt_line(attempts, member_now, value, raw))
+    try:
+        party_id = str(party.get("id") or "")
+        logger(f"party {party_id} has {len(party_table.members(party))} member(s)")
 
-        if value == target:
-            kept, current = _still_ours(launcher, account_id, target, clock, sleep,
-                                        poll_interval, confirm_reads, logger)
-            party_id = _party_id(current, party_id)
-            if kept:
-                return finish(True, speak.live_success_sentence(mode), 0)
-            member_now = party_table.find_member(current, account_id)
-            raw = party_table.member_timestamp(member_now)
-            logger("the client changed the value after it was ours")
+        # Write 1: his own member meta.
+        if not _write_member(launcher, party_id, account_id, member, target, logger):
+            return finish(False, speak.live_failure_sentence(), 1, "the member write failed")
 
-        if attempts >= max_retries:
-            logger(f"stop: the client took its own value back after {attempts} tries")
-            return finish(False, speak.live_taken_back_sentence(attempts), 1,
-                          "the client took its own value back")
+        # Write 2: the party meta with his exact config, read fresh so it is current.
+        fresh = party_table.refresh_party(launcher, account_id, party_id) or party
+        if not _write_party(launcher, party_id, fresh, target, logger):
+            return finish(False, speak.live_failure_sentence(), 1, "the party write failed")
 
-        when = party_table.one_second_later(raw)
-        if when is None:
-            logger(f"no usable client timestamp: {raw!r}")
+        # Write 3: his own membership, once. The party itself is never deleted.
+        if not _remove_member(launcher, party_id, account_id, logger):
+            return finish(False, speak.live_failure_sentence(), 1, "the removal failed")
+
+        # The client rejoins with its own member meta. Read what it wrote.
+        current = _wait_for_party(launcher, account_id, clock, sleep,
+                                  poll_interval, rejoin_timeout, logger)
+        if current is None:
             return finish(False, speak.live_failure_sentence(), 1,
-                          "the client left no usable timestamp")
-
-        attempts += 1
-        logger(f"retry {attempts}: write timestamp "
-               f"{party_table.format_timestamp(when)} "
-               f"({party_table.to_milliseconds(when)} ms)")
-        if not _write_member(launcher, party_id, account_id, member_now, target,
-                             logger, when=when):
-            return finish(False, speak.live_failure_sentence(), 1,
-                          f"the member write failed on try {attempts}")
-
-        current = _wait_for_value(launcher, account_id, target, clock, sleep,
-                                  poll_interval, rejoin_timeout, logger) or current
+                          f"no party came back in {rejoin_timeout:g} s")
         party_id = _party_id(current, party_id)
+
+        attempts = 0
+        while True:
+            member_now = party_table.find_member(current, account_id)
+            value = party_table.link_id(member_now)
+            raw = party_table.member_timestamp(member_now)
+            logger(_attempt_line(attempts, member_now, value, raw))
+
+            if value == target:
+                kept, current = _still_ours(launcher, account_id, target, clock, sleep,
+                                            poll_interval, confirm_reads, logger)
+                party_id = _party_id(current, party_id)
+                if kept:
+                    return finish(True, speak.live_success_sentence(mode), 0)
+                member_now = party_table.find_member(current, account_id)
+                raw = party_table.member_timestamp(member_now)
+                logger("the client changed the value after it was ours")
+
+            if attempts >= max_retries:
+                logger(f"stop: the client took its own value back after {attempts} tries")
+                return finish(False, speak.live_taken_back_sentence(attempts), 1,
+                              "the client took its own value back")
+
+            when = party_table.one_second_later(raw)
+            if when is None:
+                logger(f"no usable client timestamp: {raw!r}")
+                return finish(False, speak.live_failure_sentence(), 1,
+                              "the client left no usable timestamp")
+
+            attempts += 1
+            logger(f"retry {attempts}: write timestamp "
+                   f"{party_table.format_timestamp(when)} "
+                   f"({party_table.to_milliseconds(when)} ms)")
+            if not _write_member(launcher, party_id, account_id, member_now, target,
+                                 logger, when=when):
+                return finish(False, speak.live_failure_sentence(), 1,
+                              f"the member write failed on try {attempts}")
+
+            current = _wait_for_value(launcher, account_id, target, clock, sleep,
+                                      poll_interval, rejoin_timeout, logger) or current
+            party_id = _party_id(current, party_id)
+    except ModeLaunchError as err:
+        # A read or write failed while the command was running. Say one short
+        # sentence instead of letting the error escape with no spoken result.
+        logger(f"error: {err.status or 'failed'}: {err}")
+        return finish(False, speak.live_failure_sentence(), 1,
+                      f"a party call failed: {err.status or 'failed'}")
 
 
 # -- the three writes ------------------------------------------------------
@@ -183,8 +194,9 @@ def _send_member(launcher, party_id: str, account_id: str, member, code: str,
                  when: datetime | None) -> None:
     info = party_table.build_matchmaking_info(member, code, when=when)
     body = {
+        "delete": [],
         "revision": int(member.get("revision") or 0),
-        MEMBER_META_KEY: json.dumps(info, separators=(",", ":")),
+        "update": {MEMBER_META_KEY: json.dumps(info, separators=(",", ":"))},
     }
     launcher.call(routes.party_member_meta(launcher.hosts, party_id, account_id),
                   method="PATCH", json_body=body)
@@ -215,10 +227,15 @@ def _write_member(launcher, party_id: str, account_id: str, member, code: str,
 
 
 def _send_party(launcher, party_id: str, party, code: str) -> None:
+    info = party_table.build_party_matchmaking_info(code)
     body = {
         "config": _dict(party).get("config") or {},
         "revision": int(_dict(party).get("revision") or 0),
-        PARTY_META_KEY: code,
+        "meta": {
+            "update": {
+                PARTY_META_KEY: json.dumps(info, separators=(",", ":")),
+            }
+        },
     }
     launcher.call(routes.party(launcher.hosts, party_id),
                   method="PATCH", json_body=body)

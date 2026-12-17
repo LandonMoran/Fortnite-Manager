@@ -74,12 +74,17 @@ def load_session(path: Path | None = None) -> Session:
         raise VoiceReadError("The session file is damaged. Run login again.") from None
     if not isinstance(data, dict):
         raise VoiceReadError("The session file is damaged. Run login again.")
+    raw_expires = data.get("expires_at")
+    try:
+        expires_at = 0.0 if raw_expires in (None, "") else float(raw_expires)
+    except (TypeError, ValueError):
+        raise VoiceReadError("The session file is damaged. Run login again.") from None
     return Session(
         refresh_token=str(data.get("refresh_token") or ""),
         access_token=str(data.get("access_token") or ""),
         account_id=str(data.get("account_id") or ""),
         display_name=str(data.get("display_name") or ""),
-        expires_at=float(data.get("expires_at") or 0.0),
+        expires_at=expires_at,
     )
 
 

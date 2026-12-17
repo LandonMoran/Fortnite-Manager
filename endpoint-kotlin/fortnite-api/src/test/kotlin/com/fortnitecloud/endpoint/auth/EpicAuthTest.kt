@@ -22,6 +22,10 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class EpicAuthTest {
 
@@ -200,6 +204,99 @@ class EpicAuthTest {
         assertEquals(400, error.statusCode)
         assertTrue(error.message.orEmpty().contains("Log in again"))
         assertFalse(error.message.orEmpty().contains("expired-refresh"))
+    }
+
+    @Test
+    fun `two callers that need a refresh together spend the refresh token once`() {
+        val oldAccess = TestTokens.jwt()
+        store.save(
+            EpicSession(
+                accountId = "account-1",
+                displayName = "Blind Player",
+                accessToken = oldAccess,
+                refreshToken = "refresh-old",
+                accessTokenExpiresAt = now.plusSeconds(30),
+                refreshTokenExpiresAt = now.plusSeconds(86400),
+            ),
+        )
+        val newAccess = TestTokens.jwt(listOf("social:party"))
+        val firstStarted = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val calls = AtomicInteger(0)
+        val bodies = CopyOnWriteArrayList<String>()
+        val transport = com.fortnitecloud.endpoint.http.EpicTransport { request ->
+            val number = calls.incrementAndGet()
+            bodies += request.body.orEmpty()
+            if (number == 1) {
+                firstStarted.countDown()
+                assertTrue(release.await(2, TimeUnit.SECONDS))
+            }
+            com.fortnitecloud.endpoint.http.EpicResponse(
+                200,
+                TestTokens.tokenResponse(newAccess, "refresh-new"),
+            )
+        }
+        val auth = EpicAuth(store = store, transport = transport, clock = clock)
+        val results = arrayOfNulls<String>(2)
+        val first = Thread { results[0] = auth.accessToken() }
+        first.start()
+        assertTrue(firstStarted.await(2, TimeUnit.SECONDS))
+        val second = Thread { results[1] = auth.accessToken() }
+        second.start()
+        Thread.sleep(150)
+        release.countDown()
+        first.join(3_000)
+        second.join(3_000)
+
+        assertEquals(1, calls.get())
+        assertEquals(listOf(newAccess, newAccess), results.toList())
+        assertTrue(bodies.single().contains("refresh_token=refresh-old"))
+        assertEquals("refresh-new", store.load()!!.refreshToken)
+    }
+
+    @Test
+    fun `concurrent explicit refreshes each use the newest refresh token`() {
+        store.save(
+            EpicSession(
+                accountId = "account-1",
+                displayName = "Blind Player",
+                accessToken = TestTokens.jwt(),
+                refreshToken = "refresh-old",
+                accessTokenExpiresAt = now.plusSeconds(30),
+                refreshTokenExpiresAt = now.plusSeconds(86400),
+            ),
+        )
+        val firstStarted = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val calls = AtomicInteger(0)
+        val used = CopyOnWriteArrayList<String>()
+        val transport = com.fortnitecloud.endpoint.http.EpicTransport { request ->
+            val number = calls.incrementAndGet()
+            val body = request.body.orEmpty()
+            used += body.substringAfter("refresh_token=").substringBefore("&")
+            if (number == 1) {
+                firstStarted.countDown()
+                assertTrue(release.await(2, TimeUnit.SECONDS))
+            }
+            com.fortnitecloud.endpoint.http.EpicResponse(
+                200,
+                TestTokens.tokenResponse(TestTokens.jwt(), "refresh-$number"),
+            )
+        }
+        val auth = EpicAuth(store = store, transport = transport, clock = clock)
+        val first = Thread { auth.refresh() }
+        first.start()
+        assertTrue(firstStarted.await(2, TimeUnit.SECONDS))
+        val second = Thread { auth.refresh() }
+        second.start()
+        Thread.sleep(150)
+        release.countDown()
+        first.join(3_000)
+        second.join(3_000)
+
+        assertEquals(2, calls.get())
+        assertEquals(listOf("refresh-old", "refresh-1"), used)
+        assertEquals("refresh-2", store.load()!!.refreshToken)
     }
 
     private companion object {

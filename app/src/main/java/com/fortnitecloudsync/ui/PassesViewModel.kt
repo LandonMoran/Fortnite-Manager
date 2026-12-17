@@ -274,11 +274,13 @@ class PassesViewModel(
                 val current = chosen
                 if (current == kind) {
                     publish(kind, season, athena)
-                    if (season == null) {
-                        speak(CATALOGUE_FAILED)
-                    }
-                    // The publish runs before the XP failure, so the XP sentence is said after it.
-                    if (xpFailed) speak(SeasonXpText.FAILED)
+                    // Combine both failure lines into one notice: StateFlow
+                    // conflates two separate speak() calls and drops the first.
+                    val notice = listOfNotNull(
+                        CATALOGUE_FAILED.takeIf { season == null },
+                        SeasonXpText.FAILED.takeIf { xpFailed }
+                    ).joinToString(" ")
+                    if (notice.isNotBlank()) speak(notice)
                 } else {
                     // He chose another pass while the profile was read. Show it
                     // with the fresh profile so its claimed flags and level are
@@ -293,8 +295,11 @@ class PassesViewModel(
                     }
                     if (chosen == current) {
                         publish(current, currentSeason, athena)
-                        if (currentSeason == null) speak(CATALOGUE_FAILED)
-                        if (xpFailed) speak(SeasonXpText.FAILED)
+                        val notice = listOfNotNull(
+                            CATALOGUE_FAILED.takeIf { currentSeason == null },
+                            SeasonXpText.FAILED.takeIf { xpFailed }
+                        ).joinToString(" ")
+                        if (notice.isNotBlank()) speak(notice)
                     }
                 }
                 readQuests(athena, initial = !completeBaseline, gen = gen, epoch = epoch)

@@ -43,7 +43,7 @@ class ModeChangeTest {
         )
         assertEquals(listOf("launch", "fill", "privacy", "read-back"), calls)
         assertTrue(outcome.ok)
-        assertEquals("Now: Zero Build, Solo, no fill.", outcome.sentences.first())
+        assertEquals("Now: Zero Build, Solo.", outcome.sentences.first())
         assertEquals("Zero Build, Squad, fill on.", outcome.sentences.last())
     }
 
@@ -109,7 +109,7 @@ class ModeChangeTest {
         )
         assertFalse(outcome.ok)
         assertEquals(
-            "Mode and fill held, but team size did not. The party says Zero Build, Solo, fill on.",
+            "Mode held, but team size did not. The party says Zero Build, Solo.",
             outcome.sentences.last()
         )
     }

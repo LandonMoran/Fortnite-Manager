@@ -15,7 +15,7 @@ class ChangeVoiceTest {
 
     @Test
     fun the_state_before_a_change_is_one_sentence() {
-        assertEquals("Now: Zero Build, Solo, no fill.", ChangeVoice.now(now()))
+        assertEquals("Now: Zero Build, Solo.", ChangeVoice.now(now()))
         assertEquals(
             "Now: Zero Build, Squad, fill on.",
             ChangeVoice.now(now(team = "Squad", fill = Fill.ON))
@@ -60,7 +60,7 @@ class ChangeVoiceTest {
     fun nothing_holding_is_said_plainly() {
         val after = now()
         assertEquals(
-            "Nothing held; mode did not. The party says Zero Build, Solo, no fill.",
+            "Nothing held; mode did not. The party says Zero Build, Solo.",
             ChangeVoice.partial(emptyList(), listOf("mode"), after)
         )
     }

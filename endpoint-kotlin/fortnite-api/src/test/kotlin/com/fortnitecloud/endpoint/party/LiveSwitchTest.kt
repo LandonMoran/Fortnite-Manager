@@ -386,6 +386,89 @@ class LiveSwitchTest {
     }
 
     @Test
+    fun `a stale member revision uses the fresh party for the party patch and leave`() {
+        val freshPath = "/party/api/v1/Fortnite/parties/party-2"
+        val fresh = freshParty(id = "party-2", revision = 7, memberRevision = 9)
+        server.on("GET", USER_PATH, MockResponse(200, partyJson(revision = 5, memberRevision = 4)))
+        server.on("PATCH", MEMBER_PATH, MockResponse(400, STALE_BODY))
+        server.on("GET", USER_PATH, MockResponse(200, fresh))
+        server.on("PATCH", "$freshPath/members/me/meta", MockResponse(204))
+        server.on("PATCH", freshPath, MockResponse(204))
+        server.on("DELETE", "$freshPath/members/me", MockResponse(204))
+        server.on(
+            "GET",
+            USER_PATH,
+            MockResponse(200, EMPTY_PARTY),
+            MockResponse(
+                200,
+                freshParty(
+                    id = "party-3",
+                    revision = 1,
+                    memberRevision = 1,
+                    memberMatchmaking = MatchmakingMeta.memberInfo(
+                        CODE,
+                        "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+                        "2026-12-11T05:40:00.000Z",
+                    ),
+                ),
+            ),
+        )
+
+        val result = live.switchTo("me", CODE)
+
+        val partyPatch = server.requestsTo("PATCH", freshPath).single()
+        val body = JsonParser.parseString(partyPatch.body).asJsonObject
+        assertEquals(7L, body["revision"].asLong)
+        assertEquals(8, body["config"].asJsonObject["max_size"].asInt)
+        assertEquals(1, server.requestsTo("DELETE", "$freshPath/members/me").size)
+        assertTrue(server.requestsTo("PATCH", PARTY_PATH).isEmpty())
+        assertTrue(server.requestsTo("DELETE", LEAVE_PATH).isEmpty())
+        assertEquals("party-2", result.partyId)
+        assertTrue(result.survived)
+    }
+
+    @Test
+    fun `a stale party revision uses the fresh party for leave and the result`() {
+        val freshPath = "/party/api/v1/Fortnite/parties/party-2"
+        val fresh = freshParty(id = "party-2", revision = 7, memberRevision = 9)
+        server.on("GET", USER_PATH, MockResponse(200, partyJson(revision = 5, memberRevision = 4)))
+        server.on("PATCH", MEMBER_PATH, MockResponse(204))
+        server.on("PATCH", PARTY_PATH, MockResponse(400, STALE_BODY))
+        server.on("GET", USER_PATH, MockResponse(200, fresh))
+        server.on("PATCH", freshPath, MockResponse(204))
+        server.on("DELETE", "$freshPath/members/me", MockResponse(204))
+        server.on(
+            "GET",
+            USER_PATH,
+            MockResponse(200, EMPTY_PARTY),
+            MockResponse(
+                200,
+                freshParty(
+                    id = "party-3",
+                    revision = 1,
+                    memberRevision = 1,
+                    memberMatchmaking = MatchmakingMeta.memberInfo(
+                        CODE,
+                        "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+                        "2026-12-11T05:40:00.000Z",
+                    ),
+                ),
+            ),
+        )
+
+        val result = live.switchTo("me", CODE)
+
+        val partyPatch = server.requestsTo("PATCH", freshPath).single()
+        val body = JsonParser.parseString(partyPatch.body).asJsonObject
+        assertEquals(7L, body["revision"].asLong)
+        assertEquals(8, body["config"].asJsonObject["max_size"].asInt)
+        assertEquals(1, server.requestsTo("DELETE", "$freshPath/members/me").size)
+        assertTrue(server.requestsTo("DELETE", LEAVE_PATH).isEmpty())
+        assertEquals("party-2", result.partyId)
+        assertTrue(result.survived)
+    }
+
+    @Test
     fun `an empty link code is refused before the network`() {
         assertThrows(IllegalArgumentException::class.java) { live.switchTo("me", " ") }
         assertTrue(server.requests.isEmpty())
@@ -449,6 +532,18 @@ class LiveSwitchTest {
             timestamp,
         ),
     )
+
+    private fun freshParty(
+        id: String,
+        revision: Long,
+        memberRevision: Long = 4,
+        memberMatchmaking: String? = null,
+    ): String = partyJson(
+        revision = revision,
+        memberRevision = memberRevision,
+        memberMatchmaking = memberMatchmaking,
+    ).replace("\"id\":\"party-1\"", "\"id\":\"$id\"")
+        .replace("\"max_size\":16", "\"max_size\":8")
 
     private fun partyJson(
         revision: Long,

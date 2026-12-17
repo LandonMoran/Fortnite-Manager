@@ -122,9 +122,11 @@ object PresenceUpdate {
     }
 
     /**
-     * The value with its type prefix removed. `s`, `i` and `b` are stripped; an
-     * `m` map or a collection is not a single value and gives null. A plain value
-     * with no prefix is returned as it is.
+     * The value with its type prefix removed. Only a known typed prefix is
+     * stripped: `btrue`/`bfalse`, `i` and `s` before a number or a non-lowercase
+     * character, and `m{`/`m[` for a map or list (which gives null). Every other
+     * string is a plain value and is returned as it is, even when it starts with
+     * `s`, `i`, `b`, `m`, `{` or `[`.
      */
     fun typedValue(value: Any?): String? {
         return when (value) {
@@ -133,9 +135,14 @@ object PresenceUpdate {
             is String -> {
                 val text = value.trim()
                 if (text.isEmpty()) return null
-                when (text[0]) {
-                    's', 'i', 'b' -> text.substring(1)
-                    'm', '{', '[' -> null
+                when {
+                    text.equals("btrue", ignoreCase = true) ||
+                        text.equals("bfalse", ignoreCase = true) -> text.substring(1)
+                    text.length > 1 && text[0] == 'i' && text.substring(1).toLongOrNull() != null ->
+                        text.substring(1)
+                    text.length > 1 && text[0] == 's' && !text[1].isLowerCase() ->
+                        text.substring(1)
+                    text.startsWith("m{") || text.startsWith("m[") -> null
                     else -> text
                 }
             }

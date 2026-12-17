@@ -54,7 +54,7 @@ class ModeSearch(
     private fun record(code: String, playersNow: Int?): ModeResult? {
         val request = DiscoveryRequest(
             method = "GET",
-            url = "$LINKS_HOST/links/api/fn/mnemonic/$code",
+            url = "$LINKS_HOST/links/api/fn/mnemonic/${encode(code)}",
             headers = listOf("Authorization" to "bearer $accessToken"),
         )
         val response = transport.send(request)

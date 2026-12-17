@@ -46,6 +46,9 @@ class EpicAuth(
     private val clientSecret: String = EpicEndpoints.CLIENT_SECRET,
 ) : AccessTokenProvider {
 
+    /** One lock so two callers never spend the same single-use refresh token twice. */
+    private val refreshLock = Any()
+
     /** Exchanges a one-time authorization code for a session and saves it. */
     fun loginWithCode(code: String): EpicSession {
         require(code.isNotBlank()) { "The authorization code is empty." }
@@ -63,9 +66,9 @@ class EpicAuth(
     }
 
     /** Refreshes the saved session and saves the rotated tokens. */
-    fun refresh(): EpicSession {
+    fun refresh(): EpicSession = synchronized(refreshLock) {
         val previous = store.load() ?: throw NotLoggedInException()
-        return refresh(previous)
+        refresh(previous)
     }
 
     /**
@@ -76,12 +79,21 @@ class EpicAuth(
      * @throws NotLoggedInException when there is no saved session.
      */
     override fun accessToken(): String {
-        val session = store.load() ?: throw NotLoggedInException()
-        if (!session.isAccessTokenExpiring(Instant.now(clock), REFRESH_WINDOW)) {
-            return session.accessToken
+        val initial = store.load() ?: throw NotLoggedInException()
+        if (!initial.isAccessTokenExpiring(Instant.now(clock), REFRESH_WINDOW)) {
+            return initial.accessToken
         }
-        EpicLog.info("The access token is close to expiry. Refreshing.")
-        return refresh(session).accessToken
+        return synchronized(refreshLock) {
+            // Another caller may have refreshed while this one waited. Read the
+            // saved session again so one refresh token is never spent twice.
+            val session = store.load() ?: throw NotLoggedInException()
+            if (!session.isAccessTokenExpiring(Instant.now(clock), REFRESH_WINDOW)) {
+                session.accessToken
+            } else {
+                EpicLog.info("The access token is close to expiry. Refreshing.")
+                refresh(session).accessToken
+            }
+        }
     }
 
     /** Returns the saved session. */

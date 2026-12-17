@@ -87,6 +87,9 @@ def _set(name: str) -> int:
         print(_LOGIN_HINT, file=sys.stderr)
         return 2
     done = launcher.set_mode(mode)
+    if done.get("read_failed"):
+        print(speak.readback_failed_sentence(done["mode"].name))
+        return 1
     print(speak.set_sentence(done["mode"], done["status"], done["saved"]))
     return 0
 
@@ -99,7 +102,12 @@ def _live(name: str) -> int:
     if not launcher.has_session():
         print(_LOGIN_HINT, file=sys.stderr)
         return 2
-    done = run_live(launcher, mode)
+    try:
+        done = run_live(launcher, mode)
+    except ModeLaunchError:
+        # Never leave a live failure with no spoken sentence on stdout.
+        print(speak.live_failure_sentence())
+        return 1
     print(done.spoken)
     if not done.ok and done.log_path:
         print(f"The race log is at {done.log_path}.", file=sys.stderr)
@@ -122,5 +130,8 @@ def _clear() -> int:
         print(_LOGIN_HINT, file=sys.stderr)
         return 2
     done = launcher.clear()
+    if done.get("read_failed"):
+        print(speak.readback_failed_sentence("plain Battle Royale"))
+        return 1
     print(speak.clear_sentence(done["status"]))
     return 0

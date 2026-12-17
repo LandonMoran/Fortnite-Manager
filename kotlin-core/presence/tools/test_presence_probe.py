@@ -5,7 +5,10 @@ Run from this folder:
     python3 -m unittest -v
 """
 
+import io
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 import presence_probe as probe
 
@@ -98,6 +101,38 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual("true", probe.typed_value("btrue"))
         self.assertIsNone(probe.typed_value("m{\"players\":4}"))
         self.assertEqual("49", probe.typed_value(49))
+
+
+class BadReplyTest(unittest.TestCase):
+    def run_probe(self, replies):
+        out, err = io.StringIO(), io.StringIO()
+        argv = ["--token", "session-token", "--account", ACCOUNT]
+        with mock.patch.object(probe, "http_request", side_effect=replies):
+            with redirect_stdout(out), redirect_stderr(err):
+                code = probe.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_non_json_exchange_reply_is_reported_cleanly(self):
+        code, out, err = self.run_probe([(200, b"<html>not json")])
+        self.assertEqual(code, 1)
+        self.assertIn("not JSON", err)
+        self.assertNotIn("Traceback", out + err)
+        self.assertEqual(out, "")
+
+    def test_a_non_json_token_reply_is_reported_cleanly(self):
+        code, out, err = self.run_probe([
+            (200, b'{"code":"abcdef0123456789"}'),
+            (200, b"<html>not json"),
+        ])
+        self.assertEqual(code, 1)
+        self.assertIn("not JSON", err)
+        self.assertNotIn("Traceback", out + err)
+
+    def test_a_non_object_json_reply_is_reported_cleanly(self):
+        code, out, err = self.run_probe([(200, b"[]")])
+        self.assertEqual(code, 1)
+        self.assertIn("JSON object", err)
+        self.assertNotIn("Traceback", out + err)
 
 
 if __name__ == "__main__":

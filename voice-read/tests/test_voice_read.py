@@ -444,6 +444,24 @@ class SpeechTests(unittest.TestCase):
             self.assertEqual(line[0], line[0].upper(), line)
 
 
+class SessionFileTests(ServerCase):
+    def test_a_bad_expires_at_is_a_clean_error(self) -> None:
+        self.session_path.write_text(json.dumps({
+            "refresh_token": "x", "access_token": "x", "account_id": "owner",
+            "expires_at": "not-a-number"}), encoding="utf-8")
+        code, out, err = run_cli(["friends"])
+        self.assertEqual(code, 1)
+        self.assertIn("damaged", err.lower())
+        self.assertNotIn("Traceback", out + err)
+
+    def test_non_object_session_json_is_a_clean_error(self) -> None:
+        self.session_path.write_text(json.dumps(["not", "an", "object"]), encoding="utf-8")
+        code, out, err = run_cli(["friends"])
+        self.assertEqual(code, 1)
+        self.assertIn("damaged", err.lower())
+        self.assertNotIn("Traceback", out + err)
+
+
 class RedactionTests(unittest.TestCase):
     def test_access_token_is_removed(self) -> None:
         self.assertEqual(redact("got eg1~abcdef123456 back"), "got [redacted] back")

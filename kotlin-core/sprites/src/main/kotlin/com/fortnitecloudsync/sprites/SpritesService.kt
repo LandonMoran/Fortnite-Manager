@@ -102,6 +102,7 @@ class SpritesService(
         val inventory = readInventory(accountId, epicAccessToken, ::live)
         if (!live()) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
         val names = catalogue()
+        if (!live()) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
         val currentCode = names?.currentSeasonCode
         val currentName = SpriteSeasons.gameName(currentCode, names?.seasonLabel(currentCode))
         val sprites = inventory.sprites.map { owned ->

@@ -127,7 +127,13 @@ class LiveSuccessTests(PartyCase):
     def test_the_member_meta_keeps_his_shape_and_gets_the_island_link(self) -> None:
         self.run_live()
         body = self.party.member_writes()[0]["body"]
-        info = json.loads(body["Default:MatchmakingInfo_j"])
+        self.assertEqual(set(body), {"delete", "revision", "update"})
+        self.assertEqual(body["delete"], [])
+        self.assertEqual(body["revision"], 2)
+        self.assertEqual(set(body["update"]), {"Default:MatchmakingInfo_j"})
+        raw = body["update"]["Default:MatchmakingInfo_j"]
+        self.assertIsInstance(raw, str)
+        info = json.loads(raw)
 
         self.assertEqual(info["islandSelection"]["island"]["LinkId"],
                          mock_party.TARGET)
@@ -135,15 +141,19 @@ class LiveSuccessTests(PartyCase):
         self.assertIn("Session", info)
         self.assertRegex(info["matchmakingId"], r"^[0-9A-F]{32}$")
         self.assertRegex(info["timestamp"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
-        self.assertEqual(body["revision"], 2)
 
     def test_the_party_meta_gets_his_exact_config(self) -> None:
         self.run_live()
         body = next(row for row in self.party.requests
                     if row["method"] == "PATCH" and "/parties/" in row["path"]
                     and not row["path"].endswith("/meta"))["body"]
+        self.assertEqual(set(body), {"config", "revision", "meta"})
         self.assertEqual(body["config"], self.party._party()["config"] | {})
-        self.assertEqual(body["Default:PartyMatchmakingInfo_j"], mock_party.TARGET)
+        self.assertEqual(set(body["meta"]), {"update"})
+        raw = body["meta"]["update"]["Default:PartyMatchmakingInfo_j"]
+        self.assertIsInstance(raw, str)
+        info = json.loads(raw)
+        self.assertEqual(info["PartyMatchmakingInfo"]["linkCode"], mock_party.TARGET)
 
     def test_the_race_log_holds_the_timestamp_in_milliseconds(self) -> None:
         self.run_live()
@@ -160,6 +170,15 @@ class LiveSuccessTests(PartyCase):
         self.assertEqual(len(self.party.member_writes()), 2)
         self.assertIn("409", self.log_text())
 
+    def test_a_poll_error_speaks_one_failure_sentence(self) -> None:
+        self.party.scenario = "poll_fails"
+        code, out, err = run_cli(["live", "zero build solo"])
+
+        self.assertEqual(code, 1)
+        self.assertEqual(out.strip(), FAILURE)
+        self.assertNotIn("Traceback", out + err)
+        self.assertIn("500", self.log_text())
+
 
 class LiveRetryTests(PartyCase):
     def test_one_second_more_than_the_client_wins(self) -> None:
@@ -170,7 +189,8 @@ class LiveRetryTests(PartyCase):
         self.assertEqual(done.spoken, SUCCESS)
         writes = self.party.member_writes()
         self.assertEqual(len(writes), 2)
-        retry = json.loads(writes[1]["body"]["Default:MatchmakingInfo_j"])
+        self.assertEqual(writes[1]["body"]["delete"], [])
+        retry = json.loads(writes[1]["body"]["update"]["Default:MatchmakingInfo_j"])
         self.assertEqual(retry["timestamp"], "2026-12-11T00:00:06.000Z")
         self.assertEqual(retry["islandSelection"]["island"]["LinkId"], mock_party.TARGET)
 

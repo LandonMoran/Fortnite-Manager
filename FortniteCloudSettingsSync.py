@@ -139,9 +139,15 @@ class FortniteCloudStorage:
                     if "uniqueFilename" in data:
                         files = [data]
                     else:
-                        return True, f"Unexpected response format: {list(data.keys())}", []
+                        return False, f"Unexpected response format: {list(data.keys())}", []
             else:
-                return True, f"Unexpected response type: {type(data)}", []
+                return False, f"Unexpected response type: {type(data)}", []
+
+            if not isinstance(files, list) or any(
+                not isinstance(item, dict) or not isinstance(item.get("uniqueFilename"), str)
+                for item in files
+            ):
+                return False, "Unexpected response format: the file list is malformed", []
             
             if filter_restricted:
                 # Filter out restricted files
@@ -249,12 +255,14 @@ class FortniteCloudStorage:
             else:
                 size_str = f"{file_size} bytes"
             
-            # Check if file already exists
-            file_exists = False
-            for file in self.list_files(filter_restricted=False)[2]:
-                if file.get('uniqueFilename') == unique_filename:
-                    file_exists = True
-                    break
+            # Check if file already exists. A failed check must stop the upload,
+            # so a replacement is never reported from an unknown file list.
+            listed, list_message, files = self.list_files(filter_restricted=False)
+            if not listed:
+                return False, (f"Upload failed before replacing {unique_filename}: "
+                               f"the cloud file list could not be checked. {list_message}")
+            file_exists = any(file.get('uniqueFilename') == unique_filename
+                              for file in files)
                 
             response = requests.put(url, headers=headers, data=file_data)
             response.raise_for_status()

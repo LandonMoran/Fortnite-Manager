@@ -152,17 +152,21 @@ class ModeChange(
         } else {
             missed += "team size"
         }
-        if (fill != null) {
+        // A Solo read-back has no fill, so it is never counted or spoken.
+        val readbackSolo = effectiveTeam.equals(TeamSize.SOLO.key, ignoreCase = true)
+        if (fill != null && !readbackSolo) {
             if (effectiveAfter.fill == fill) held += "fill" else missed += "fill"
         }
         request.privacy?.let { joinability ->
             if (effectiveAfter.joinability == joinability) held += "party privacy" else missed += "party privacy"
         }
 
+        // A Solo read-back has no fill: never speak Fill for a Solo party.
+        val voiceAfter = if (readbackSolo) effectiveAfter.copy(fill = null) else effectiveAfter
         sentences += if (missed.isEmpty()) {
-            ChangeVoice.after(effectiveAfter)
+            ChangeVoice.after(voiceAfter)
         } else {
-            ChangeVoice.partial(held, missed, effectiveAfter)
+            ChangeVoice.partial(held, missed, voiceAfter)
         }
         return ChangeOutcome(
             missed.isEmpty() && fillOk && privacyOk,

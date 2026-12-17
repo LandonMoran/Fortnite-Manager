@@ -107,7 +107,9 @@ object SignInWords {
     }
 
     /** Forget this device could not finish removing the key. */
-    const val DEVICE_KEY_NOT_REMOVED = "The device key could not be removed. Try again."
+    const val DEVICE_KEY_NOT_REMOVED =
+        "The device key could not be removed. It is still on this phone. " +
+            "Sign in again, then choose Forget this device again."
 
     /** The sign-in worked but the token store did not keep it. */
     const val SIGN_IN_NOT_SAVED =

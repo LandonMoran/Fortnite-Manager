@@ -209,6 +209,16 @@ def test_dry_run_prints_the_request_and_sends_nothing(tmp_path, monkeypatch, cap
     assert "dry run: nothing was sent." in out
 
 
+def test_a_non_object_session_file_is_refused_cleanly(tmp_path, capsys):
+    session = tmp_path / "session.json"
+    session.write_text(json.dumps(["not", "an", "object"]), encoding="utf-8")
+    code = lm.main(["--mode", "br", "--dry", "--session", str(session)])
+    out, err = capsys.readouterr()
+    assert code == 2
+    assert "JSON object" in err
+    assert "Traceback" not in out + err
+
+
 def test_a_refused_team_sends_nothing(tmp_path, monkeypatch, capsys):
     session = write_session(tmp_path)
     monkeypatch.setattr(lm, "fetch_max_team_size", lambda *_a, **_k: 1)

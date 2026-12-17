@@ -63,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.fortnitecloud.http.EpicTime
@@ -229,14 +230,12 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
         SessionLog.add(message)
         val ts = EpicTime.formatHourMinuteSecond(EpicTime.nowMillis())
         val entry = "[$ts] $message"
-        // One lock around the read and the write: two writers used to read the
-        // same list and the slower one put its copy over the faster one, so a
-        // line was lost.
-        StatusLines.appendTo(
-            read = { _state.value.statusMessages },
-            write = { lines -> _state.value = _state.value.copy(statusMessages = lines) },
-            entry = entry
-        )
+        // One atomic update reads and writes the current state, so a sign-out
+        // that clears the state cannot be overwritten with the last account's
+        // lines by a log call that started just before it.
+        _state.update { current ->
+            current.copy(statusMessages = StatusLines.append(current.statusMessages, entry))
+        }
     }
 
     internal fun getFilenameFromUri(context: Context, uri: Uri): String? {

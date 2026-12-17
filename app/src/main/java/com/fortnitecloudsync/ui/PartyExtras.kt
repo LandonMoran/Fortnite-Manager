@@ -84,10 +84,12 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
     private val transport = UrlConnectionTransport()
     private var generation = 0L
     private var noticeSeq = 0L
+    private var requestsLoadPending = false
 
     /** Sign-out or account change: forget the last account's friends and requests. */
     fun reset() {
         generation += 1
+        requestsLoadPending = false
         _state.value = PartyExtrasState()
     }
 
@@ -160,12 +162,25 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
             result.onFailure { error ->
                 speak(joinSentence(error, friendName(friend)))
             }
+            if (gen == generation) drainPendingRequestsLoad()
         }
     }
 
-    /** Read the friend requests from the route that lists them. */
+    /**
+     * Read the friend requests from the route that lists them. If another
+     * request is still running, clear the stale notice and wait for it to end.
+     */
     fun loadRequests() {
-        if (_state.value.busy) return
+        clearNotice()
+        if (_state.value.busy) {
+            requestsLoadPending = true
+            return
+        }
+        requestsLoadPending = false
+        startRequestsLoad()
+    }
+
+    private fun startRequestsLoad() {
         val gen = generation
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
@@ -198,7 +213,16 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 _state.value = _state.value.copy(requests = emptyList())
                 speak(sentence(error, "friend requests"))
             }
+            if (gen == generation) drainPendingRequestsLoad()
         }
+    }
+
+    private fun drainPendingRequestsLoad() {
+        if (!requestsLoadPending || _state.value.busy) return
+        requestsLoadPending = false
+        // The stale notice was cleared when the window opened. Keep any new
+        // result from the action that just ended, then load the requests.
+        startRequestsLoad()
     }
 
     /** Accept one request. Nothing is said to have worked until the reply says so. */
@@ -279,6 +303,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                     )
                 }
             }
+            if (gen == generation) drainPendingRequestsLoad()
         }
     }
 
@@ -340,6 +365,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                     found = emptyList()
                 )
                 speak(Friends.READ_FAILED)
+                if (gen == generation) drainPendingRequestsLoad()
                 return@launch
             }
             clearNotice()
@@ -351,6 +377,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 all = list,
                 found = filtered(list, _state.value.query)
             )
+            if (gen == generation) drainPendingRequestsLoad()
         }
     }
 

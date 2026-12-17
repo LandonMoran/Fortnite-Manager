@@ -291,13 +291,16 @@ object PartyStatusLine {
 
     /** The Fill value inside one member's matchmaking info, or null. */
     private fun nestedFill(meta: Map<String, Any?>): Boolean? {
-        val outer = objectOf(meta["Default:MatchmakingInfo_j"]) ?: return null
-        val info = objectOf(outer["MatchmakingInfo"]) ?: return null
-        val selection = objectOf(info["islandSelection"]) ?: return null
-        val island = objectOf(selection["island"]) ?: return null
-        val settings = objectOf(island["MatchmakingSettingsV2"]) ?: return null
-        val raw = Json.text(settings["/Fortnite.com/Matchmaking:SquadFill"])?.trim().orEmpty()
-        return fillWord(raw)
+        val choices = mutableListOf<Boolean>()
+        for ((key, containers) in matchmakingKeys) {
+            val outer = objectOf(meta[key]) ?: continue
+            val selection = selectionOf(outer, containers) ?: continue
+            val island = objectOf(selection["island"]) ?: continue
+            val settings = objectOf(island["MatchmakingSettingsV2"]) ?: continue
+            val raw = Json.text(settings["/Fortnite.com/Matchmaking:SquadFill"])?.trim().orEmpty()
+            fillWord(raw)?.let { choices += it }
+        }
+        return choices.distinct().singleOrNull()
     }
 
     private fun fillWord(raw: String): Boolean? = when (raw.trim().lowercase()) {

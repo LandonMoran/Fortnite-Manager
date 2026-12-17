@@ -272,8 +272,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 var now = PartyNowReader.of(
                     partyState, usual, account.orEmpty(), _state.value.joinability
                 )
-                // A solo target has no fill, so the state line does not speak one.
-                if (!pending.hasFillStep) now = now.copy(fill = null)
+                // Keep the live party's Fill for the "Now" line, even when the
+                // target is Solo: the line describes the party before the change.
                 // His answer wins, then the live party, then the value he chose to save.
                 // A solo target has no fill step, so it never sends or speaks Fill.
                 val chosenFill = if (pending.hasFillStep) {
@@ -327,7 +327,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                             .set(joinability, invite ?: InvitePermission.ANY_MEMBER)
                     },
                     readBack = {
-                        readBackNow(modeName, target.code, team.key, pending.fill, privacy) {
+                        readBackNow(modeName, target.code, team.key, chosenFill, privacy) {
                             gen != sessionGeneration
                         }
                     }
