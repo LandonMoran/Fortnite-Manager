@@ -131,11 +131,11 @@ class SpritesService(
      * empty collection.
      */
     private fun readInventory(accountId: String, epicAccessToken: String): SpriteInventory {
-        var response = read(accountId, token.valid(epicAccessToken))
+        var response = read(accountId, token.valid(epicAccessToken, accountId))
         if (response.status == 401) {
             // The saved token is dead. One fresh mint, then one more read.
             token.clear()
-            response = read(accountId, token.valid(epicAccessToken))
+            response = read(accountId, token.valid(epicAccessToken, accountId))
         }
         if (!response.isSuccess) {
             val spoken = if (SpriteCall.isAgentRefusal(response.status, response.body)) {
