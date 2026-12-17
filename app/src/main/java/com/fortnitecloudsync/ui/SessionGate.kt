@@ -72,7 +72,9 @@ fun rememberSessionCheck(active: Boolean, initialProof: SignInProof? = null): Se
     var attempt by remember { mutableStateOf(0) }
     LaunchedEffect(active, attempt) {
         if (!active) {
-            check = SessionCheck()
+            // No sign-in is active, so the session is settled as signed out and
+            // the signed-out link stop branch can run.
+            check = SessionCheck(SignInProof.NO_SIGN_IN)
             return@LaunchedEffect
         }
         // The startup check already proved the sign-in: use that proof, do not

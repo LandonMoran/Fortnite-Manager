@@ -302,6 +302,56 @@ class LiveCommandTests(PartyCase):
         self.assertEqual(self.party.writes(), [])
 
 
+class LivePartyIdTests(PartyCase):
+    scenario = "new_party_rewrite"
+
+    def test_a_retry_writes_to_the_party_that_came_back(self) -> None:
+        done = self.run_live()
+
+        self.assertTrue(done.ok, done.reason)
+        last = self.party.member_writes()[-1]
+        self.assertIn("/parties/party-2/members/", last["path"])
+
+    def test_still_ours_is_false_when_the_member_or_link_is_missing(self) -> None:
+        class FakeLauncher:
+            hosts = dict(routes.DEFAULT_HOSTS)
+
+            def __init__(self, user):
+                self.user = user
+
+            def call(self, url, method="GET", json_body=None):
+                return self.user
+
+        clock = Clock()
+        logs = []
+        missing_member = {"current": [{"id": "party-1", "members": []}]}
+        kept, _ = live._still_ours(
+            FakeLauncher(missing_member), mock_party.ACCOUNT_ID, mock_party.TARGET,
+            clock.now, clock.sleep, 0.1, 1, logs.append
+        )
+        self.assertFalse(kept)
+
+        no_link = {"current": [{"id": "party-1", "members": [{
+            "account_id": mock_party.ACCOUNT_ID, "revision": 1, "meta": {}
+        }]}]}
+        kept, _ = live._still_ours(
+            FakeLauncher(no_link), mock_party.ACCOUNT_ID, mock_party.TARGET,
+            clock.now, clock.sleep, 0.1, 1, logs.append
+        )
+        self.assertFalse(kept)
+
+        info = json.dumps({"islandSelection": {"island": {"LinkId": mock_party.TARGET}}})
+        ours = {"current": [{"id": "party-1", "members": [{
+            "account_id": mock_party.ACCOUNT_ID, "revision": 1,
+            "meta": {"Default:MatchmakingInfo_j": info}
+        }]}]}
+        kept, _ = live._still_ours(
+            FakeLauncher(ours), mock_party.ACCOUNT_ID, mock_party.TARGET,
+            clock.now, clock.sleep, 0.1, 1, logs.append
+        )
+        self.assertTrue(kept)
+
+
 class LiveNameTests(unittest.TestCase):
     def test_live_uses_the_same_names_as_set(self) -> None:
         table = modes.load()

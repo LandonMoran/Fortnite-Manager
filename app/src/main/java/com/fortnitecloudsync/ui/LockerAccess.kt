@@ -41,14 +41,15 @@ internal class LockerAccess(private val say: (String) -> Unit) {
     }
 
     /** A fresh locker token for this call. Null means nothing can be sent. */
-    fun token(): String? {
+    fun token(isCurrent: () -> Boolean = { true }): String? {
         val epic = Session.epicToken()
         if (epic.isNullOrBlank()) {
             say(Session.lastFailureSentence() ?: "Sign in to Epic, then try again.")
             return null
         }
+        val account = Session.accountId()
         return try {
-            connect.validToken(epic)
+            connect.validToken(epic, account, isCurrent)
         } catch (e: LockerException) {
             say(e.speakable)
             null
@@ -59,13 +60,21 @@ internal class LockerAccess(private val say: (String) -> Unit) {
      * Drop the saved locker token and make one from a fresh Epic token, after
      * a 401 refusal. Null means nothing can be retried.
      */
-    fun renew(epic: String?): String? {
+    fun renew(
+        epic: String?,
+        account: String? = null,
+        isCurrent: () -> Boolean = { true }
+    ): String? {
         connect.clear()
         if (epic.isNullOrBlank()) return null
-        return runCatching { connect.validToken(epic) }.getOrNull()
+        return runCatching { connect.validToken(epic, account, isCurrent) }.getOrNull()
     }
 
-    fun api(account: String, bearer: String): LockerApi {
+    fun api(
+        account: String,
+        bearer: String,
+        isCurrent: () -> Boolean = { true }
+    ): LockerApi {
         // One holder for this API object: a renewal updates the token that every
         // later call reads, so the old bearer is never sent again.
         val current = AtomicReference<String?>(bearer)
@@ -85,7 +94,7 @@ internal class LockerAccess(private val say: (String) -> Unit) {
                     runCatching {
                         connect.clear()
                         current.set(null)
-                        val renewed = connect.validToken(fresh)
+                        val renewed = connect.validToken(fresh, account, isCurrent)
                         current.set(renewed)
                         renewed
                     }.getOrNull()

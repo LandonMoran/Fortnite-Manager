@@ -58,6 +58,7 @@ internal fun HomeTab(
     // Quests tab uses, so a read from ten minutes ago never reads as fresh.
     LaunchedEffect(progress.loaded) {
         if (!progress.loaded) return@LaunchedEffect
+        progressActions.refreshAge()
         while (true) {
             delay(30_000)
             progressActions.refreshAge()

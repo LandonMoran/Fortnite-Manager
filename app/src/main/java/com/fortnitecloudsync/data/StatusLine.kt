@@ -268,13 +268,15 @@ object PartyStatusLine {
      * that names fill, is null, so the line says `Fill not known`.
      */
     fun fillSetting(party: PartyInfo, selfAccountId: String): Boolean? {
-        value(party.meta, fillKeys)?.let { return fillWord(it) }
-        party.members
-            .mapNotNull { value(it.meta, fillKeys) }
-            .map { fillWord(it) }
-            .distinct()
-            .singleOrNull()
-            ?.let { return it }
+        // An invalid party value falls through to the member records.
+        value(party.meta, fillKeys)?.let { raw -> fillWord(raw)?.let { return it } }
+        val direct = party.members.mapNotNull { value(it.meta, fillKeys) }
+        if (direct.isNotEmpty()) {
+            // When the member records name Fill, their agreement is the answer.
+            // A disagreement stays unknown and never falls through to the nested
+            // matchmaking record, which could hide it.
+            return direct.map { fillWord(it) }.distinct().singleOrNull()
+        }
         // The same matchmaking record names Fill as `SquadFill` (Fill or NoFill)
         // inside the island's MatchmakingSettingsV2, proved live on 2026-12-15.
         return party.members

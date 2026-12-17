@@ -4,6 +4,7 @@ import com.fortnitecloudsync.eosparties.EpicUserAgent
 import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.eosparties.PartyTransport
+import java.util.concurrent.atomic.AtomicLong
 
 /** One Sprite as the screen says it: a plain name, a level and a mastery. */
 data class SpriteFact(
@@ -79,15 +80,27 @@ class SpritesService(
     )
 
     private var catalog: SpriteCatalog? = null
+    private val readGeneration = AtomicLong(0L)
 
     /** Throw the cached token away, so the next read mints a fresh one. */
-    fun forgetToken() = token.clear()
+    fun forgetToken() {
+        readGeneration.incrementAndGet()
+        token.clear()
+    }
 
-    fun read(epicAccessToken: String?, accountId: String?): SpriteReading {
+    fun read(
+        epicAccessToken: String?,
+        accountId: String?,
+        isCurrent: () -> Boolean = { true }
+    ): SpriteReading {
         if (epicAccessToken.isNullOrBlank() || accountId.isNullOrBlank()) {
             throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
         }
-        val inventory = readInventory(accountId, epicAccessToken)
+        val readAt = readGeneration.get()
+        fun live(): Boolean = readGeneration.get() == readAt && isCurrent()
+        if (!live()) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
+        val inventory = readInventory(accountId, epicAccessToken, ::live)
+        if (!live()) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
         val names = catalogue()
         val currentCode = names?.currentSeasonCode
         val currentName = SpriteSeasons.gameName(currentCode, names?.seasonLabel(currentCode))
@@ -130,12 +143,19 @@ class SpritesService(
      * Any other refusal, and a second refusal, is one true sentence and never an
      * empty collection.
      */
-    private fun readInventory(accountId: String, epicAccessToken: String): SpriteInventory {
-        var response = read(accountId, token.valid(epicAccessToken, accountId))
+    private fun readInventory(
+        accountId: String,
+        epicAccessToken: String,
+        isCurrent: () -> Boolean
+    ): SpriteInventory {
+        if (!isCurrent()) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
+        var response = read(accountId, token.valid(epicAccessToken, accountId, isCurrent))
         if (response.status == 401) {
             // The saved token is dead. One fresh mint, then one more read.
+            if (!isCurrent()) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
             token.clear()
-            response = read(accountId, token.valid(epicAccessToken, accountId))
+            if (!isCurrent()) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
+            response = read(accountId, token.valid(epicAccessToken, accountId, isCurrent))
         }
         if (!response.isSuccess) {
             val spoken = if (SpriteCall.isAgentRefusal(response.status, response.body)) {

@@ -48,6 +48,7 @@ fun ProgressTab(state: ProgressUiState, actions: ProgressActions) {
     // ten minutes ago never says "less than a minute ago".
     LaunchedEffect(state.loaded) {
         if (!state.loaded) return@LaunchedEffect
+        actions.refreshAge()
         while (true) {
             delay(30_000)
             actions.refreshAge()

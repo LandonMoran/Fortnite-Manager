@@ -140,7 +140,7 @@ class Audit11FixesTest {
         ).first { it.isFile }.readText()
         assertTrue(
             "the inventory read does not tie the token to the account",
-            text.contains("token.valid(epicAccessToken, accountId)")
+            text.contains("token.valid(epicAccessToken, accountId, isCurrent)")
         )
         val vm = source("ui/SpritesViewModel.kt")
         val refresh = vm.substringAfter("fun refresh()").substringBefore("private fun present")

@@ -53,16 +53,22 @@ class SpriteToken(
     private var mintSeq = 0L
 
     /** A token the inventory accepts now, or a fresh one when it is about to expire. */
-    fun valid(epicAccessToken: String, owner: String? = null): String {
+    fun valid(
+        epicAccessToken: String,
+        owner: String? = null,
+        isCurrent: () -> Boolean = { true }
+    ): String {
+        if (!isCurrent()) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
         val current = synchronized(lock) {
             val token = accessToken
             if (!token.isNullOrBlank() &&
                 Clock.System.now().toEpochMilliseconds() < expiresAtMs - EXPIRY_MARGIN_MS &&
-                (owner == null || this.owner == owner)
+                (owner == null || this.owner == owner) &&
+                isCurrent()
             ) token else null
         }
         if (current != null) return current
-        return mint(epicAccessToken, owner)
+        return mint(epicAccessToken, owner, isCurrent)
     }
 
     fun clear() {
@@ -75,8 +81,13 @@ class SpriteToken(
     }
 
     /** The one token request. The tests compare this request byte for byte. */
-    fun mint(epicAccessToken: String, owner: String? = null): String {
+    fun mint(
+        epicAccessToken: String,
+        owner: String? = null,
+        isCurrent: () -> Boolean = { true }
+    ): String {
         if (epicAccessToken.isBlank()) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
+        if (!isCurrent()) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
         val nonce = newNonce()
         val (startGeneration, ticket) = synchronized(lock) {
             mintSeq += 1
@@ -106,15 +117,19 @@ class SpriteToken(
         val token = field(response.body, "access_token")
             ?: throw SpriteException(response.status, SpritesText.NO_TOKEN)
         val seconds = field(response.body, "expires_in")?.toLongOrNull()
-        synchronized(lock) {
+        val stored = synchronized(lock) {
             // A clear, or a newer mint, wins over this late answer.
-            if (generation == startGeneration && mintSeq == ticket) {
+            if (generation == startGeneration && mintSeq == ticket && isCurrent()) {
                 accessToken = token
                 expiresAtMs = Clock.System.now().toEpochMilliseconds() +
                     (seconds?.times(1_000L) ?: DEFAULT_TWO_HOURS_MS)
                 this.owner = owner
+                true
+            } else {
+                false
             }
         }
+        if (!stored) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
         return token
     }
 

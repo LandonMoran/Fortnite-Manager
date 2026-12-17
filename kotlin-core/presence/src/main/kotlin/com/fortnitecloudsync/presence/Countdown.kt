@@ -44,7 +44,9 @@ object MatchModes {
         if (key.isEmpty()) return MatchMode.UNKNOWN
         return when {
             key.contains("ropesmile") || key.contains("reload") -> MatchMode.RELOAD
-            key.contains("blitz") -> MatchMode.BLITZ
+            // Live Blitz codes carry `forbiddenfruitnobuildbr`, so Blitz must be
+            // checked before the Zero Build Battle Royale code.
+            key.contains("forbiddenfruit") || key.contains("blitz") -> MatchMode.BLITZ
             key.contains("nobuildbr") -> MatchMode.BATTLE_ROYALE
             key.contains("defaultsolo") -> MatchMode.BATTLE_ROYALE
             key.contains("defaultduo") -> MatchMode.BATTLE_ROYALE

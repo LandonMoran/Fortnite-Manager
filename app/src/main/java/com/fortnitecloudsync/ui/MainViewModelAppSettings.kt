@@ -177,8 +177,8 @@ abstract class MainViewModelAppSettings(application: Application) : MainViewMode
      */
     fun setPartyLink(on: Boolean) {
         val control = object : LinkControl {
-            override fun start() {
-                LinkService.startOffMain(getApplication())
+            override suspend fun start(): Boolean = withContext(Dispatchers.IO) {
+                LinkService.start(getApplication())
             }
 
             override fun stop() {

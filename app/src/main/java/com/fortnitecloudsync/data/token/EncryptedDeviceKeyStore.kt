@@ -108,8 +108,20 @@ class EncryptedDeviceKeyStore(
             false
         }
 
-    override fun clear() {
-        prefs.edit().remove(KEY).remove(PENDING).apply()
+    override fun clear(): Boolean {
+        val previous = runCatching { prefs.getString(KEY, null) }.getOrNull()
+        val previousPending = runCatching { prefs.getBoolean(PENDING, false) }.getOrDefault(false)
+        val cleared = prefs.edit().remove(KEY).remove(PENDING).commit()
+        if (!cleared) {
+            // commit() changes the in-memory map even when the disk write fails.
+            // Put the old values back so a failed clear cannot look cleared.
+            val rollback = prefs.edit()
+            if (previous == null) rollback.remove(KEY) else rollback.putString(KEY, previous)
+            if (previousPending) rollback.putBoolean(PENDING, true) else rollback.remove(PENDING)
+            runCatching { rollback.commit() }
+            StatusLog.detail("device key clear failed: the key store could not be written")
+        }
+        return cleared
     }
 
     /** The encrypted body's text: the three values, never written anywhere else. */
