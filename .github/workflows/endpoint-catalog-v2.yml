@@ -55,6 +55,7 @@ jobs:
           PY
 
       - name: Commit the generated file
+        if: github.ref == 'refs/heads/main'
         run: |
           set -e
           git config user.name 'github-actions[bot]'

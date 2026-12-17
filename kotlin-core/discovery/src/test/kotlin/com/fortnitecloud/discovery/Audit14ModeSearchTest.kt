@@ -1,6 +1,7 @@
 package com.fortnitecloud.discovery
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -34,5 +35,18 @@ class Audit14ModeSearchTest {
             "https://links-public-service-live.ol.epicgames.com/links/api/fn/mnemonic/playlist%20a%2Fb%2Bc",
             lookup.url
         )
+    }
+
+    @Test
+    fun `a missing or non-array results field is a failed search`() {
+        for (body in listOf("""{"results":{"linkCode":"x"}}""", """{"total":1}""", "not json")) {
+            val transport = FakeTransport { DiscoveryResponse(200, body) }
+            val search = ModeSearch(
+                transport = transport,
+                accessToken = Fixtures.USER_TOKEN,
+                accountId = Fixtures.ACCOUNT_ID,
+            )
+            assertThrows(DiscoveryFailure::class.java) { search.search("test") }
+        }
     }
 }
