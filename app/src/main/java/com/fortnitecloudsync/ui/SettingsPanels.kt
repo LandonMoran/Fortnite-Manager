@@ -3,6 +3,8 @@ package com.fortnitecloudsync.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -336,6 +338,7 @@ private fun FortniteSettingsTab(state: AppState, actions: ShellActions) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppSettingsTab(state: AppState, actions: ShellActions) {
     val settings = state.appSettings
@@ -377,7 +380,10 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
 
         item { SettingLabel("Search result detail", settings.resultDetail.spoken) }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 ResultDetail.entries.forEach { detail ->
                     ChoiceButton(
                         text = detail.spoken,
@@ -399,7 +405,10 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
 
         item { SettingLabel("Results per page", settings.pageSize.toString()) }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 AppSettings.PAGE_CHOICES.forEach { size ->
                     ChoiceButton(
                         text = "$size per page",
@@ -471,7 +480,10 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
 
         item { SettingLabel("Wording", settings.wording.label) }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Wording.entries.forEach { wording ->
                     ChoiceButton(
                         text = wording.label,
@@ -534,7 +546,7 @@ private fun SettingLabel(title: String, value: String) {
 
 @Composable
 private fun OnOffRow(name: String, on: Boolean, stored: Boolean, onClick: () -> Unit) {
-    val action = if (on) "Turn off $name" else "Turn on $name"
+    val action = if (on) "Turn on $name" else "Turn off $name"
     // The name, the state, then what this row does: never a row that looks
     // editable and does nothing. A value that was never saved is said as the
     // app's default, not as a state he chose.
