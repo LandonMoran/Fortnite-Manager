@@ -367,7 +367,9 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         Session.retryParty()
         if (_state.value.shell.tab == ShellTab.PARTY) {
             startPartyWatch()
-            if (!_state.value.partyLoaded) refreshParty(announce = true)
+            // Resume is a fresh look at the party: always read and announce it,
+            // whether or not an earlier read is already on screen.
+            refreshParty(announce = true)
         }
     }
 

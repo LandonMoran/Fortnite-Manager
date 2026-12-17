@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.ui
 
 import com.fortnitecloudsync.data.Fill
+import com.fortnitecloudsync.data.FillSwitch
 import com.fortnitecloudsync.data.PartyStatusLine
 import com.fortnitecloudsync.eosparties.PartyState
 
@@ -23,9 +24,21 @@ internal object FillForChange {
     const val MISSING =
         "Fill is not known for this party, so nothing was sent. Turn Fill on or off on Home first."
 
+    /** Said when no Home Fill switch is visible and the Change flow reopens the Fill question. */
+    const val ASK = "Fill is not known for this party. Choose Fill on or off."
+
+    /** Said when Fill was kept in the Fill question while the Home switch is hidden. */
+    const val CHOOSE =
+        "Fill is not known for this party, so nothing was sent. Choose Fill on or off in this question."
+
     fun of(chosen: Fill?, live: Fill?, saved: Boolean?): Fill? =
         chosen ?: live ?: saved?.let { if (it) Fill.ON else Fill.OFF }
 }
+
+/** True only when Home draws its Fill switch for this state. */
+internal fun fillControlVisible(state: AppState): Boolean =
+    state.partyId.isNotBlank() &&
+        (state.partyTeam.isNullOrBlank() || FillSwitch.visible(state.partyTeam))
 
 /** The live party facts Home reads: the playlist, the team size and Fill. */
 data class LivePartyFacts(val playlist: String, val team: String, val fill: Fill?)

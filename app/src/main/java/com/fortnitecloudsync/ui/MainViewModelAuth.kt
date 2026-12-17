@@ -354,10 +354,11 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                 log(line)
                 logout(keepMessage = line)
             }.onFailure { error ->
-                // A failed store write must never close the app. Say it instead.
-                log("The device key could not be removed: " + error.javaClass.simpleName)
-                _state.value = _state.value.copy(signInError = SignInWords.DEVICE_KEY_NOT_REMOVED)
-                speak(SignInWords.DEVICE_KEY_NOT_REMOVED)
+                // The key was removed, but the saved sign-in could not be cleared.
+                // Leave the signed-in shell through the normal sign-out path: it says
+                // that sign-out did not finish and offers retry when no marker was saved.
+                log("Forget this device could not finish the sign-out: " + error.javaClass.simpleName)
+                logout()
             }
         }
     }

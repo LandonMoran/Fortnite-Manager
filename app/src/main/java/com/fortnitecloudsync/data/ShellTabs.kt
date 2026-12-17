@@ -123,7 +123,9 @@ data class PendingChange(
     val target: ChangeTarget,
     val teamKey: String? = null,
     val fill: Fill? = null,
-    val step: ChangeStep = ChangeStep.FILL
+    val step: ChangeStep = ChangeStep.FILL,
+    /** True when Fill was reopened for a shortcut: after the answer the change sends at once. */
+    val fillOnly: Boolean = false
 ) {
     /**
      * Fill only means something from a duo up. A solo match has no teammates, so
@@ -184,6 +186,10 @@ data class ShellState(
 
     /** A fill answer, and the privacy question next. */
     fun withFill(fill: Fill): ShellState = copy(pendingChange = pendingChange?.withFill(fill))
+
+    /** Ask Fill for [pending] again, keeping the target and team so the change can finish. */
+    fun askFill(pending: PendingChange): ShellState =
+        copy(choosingTarget = null, pendingChange = pending.copy(step = ChangeStep.FILL, fillOnly = true))
 
     /** Stop the change, and send nothing. */
     fun stopChange(): ShellState = copy(pendingChange = null)

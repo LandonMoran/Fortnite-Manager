@@ -1,12 +1,17 @@
 package com.fortnitecloudsync.sprites
 
 import com.fortnitecloudsync.eosparties.EpicUserAgent
+import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyResponse
+import com.fortnitecloudsync.eosparties.PartyTransport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class SpriteTokenTest {
 
@@ -72,6 +77,58 @@ class SpriteTokenTest {
         assertEquals("eos-token", token.valid("eg1~abc"))
         assertEquals("eos-token", token.valid("eg1~abc"))
         assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun a_token_minted_for_one_account_is_not_reused_for_another() {
+        var calls = 0
+        val transport = object : PartyTransport {
+            override fun send(request: PartyRequest): PartyResponse {
+                calls += 1
+                return PartyResponse(
+                    200,
+                    "{\"access_token\":\"eos-$calls\",\"expires_in\":7200}"
+                )
+            }
+        }
+        val token = SpriteToken(transport = transport, newNonce = { nonce })
+        assertEquals("eos-1", token.valid("eg1~a", "account-a"))
+        assertEquals("eos-1", token.valid("eg1~a", "account-a"))
+        assertEquals(1, calls)
+        assertEquals("eos-2", token.valid("eg1~b", "account-b"))
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun a_mint_that_finishes_after_clear_does_not_store_its_token() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var calls = 0
+        val transport = object : PartyTransport {
+            override fun send(request: PartyRequest): PartyResponse {
+                calls += 1
+                val number = calls
+                if (number == 1) {
+                    started.countDown()
+                    release.await(2, TimeUnit.SECONDS)
+                }
+                return PartyResponse(
+                    200,
+                    "{\"access_token\":\"eos-$number\",\"expires_in\":7200}"
+                )
+            }
+        }
+        val token = SpriteToken(transport = transport, newNonce = { nonce })
+        var first: String? = null
+        val worker = Thread { first = token.mint("eg1~a", "account-a") }
+        worker.start()
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+        token.clear()
+        release.countDown()
+        worker.join(2000)
+        assertEquals("eos-1", first)
+        assertNull("a token minted before clear survived", token.accessToken)
+        assertEquals("eos-2", token.valid("eg1~b", "account-b"))
     }
 
     @Test

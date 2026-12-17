@@ -169,7 +169,9 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     fun chooseSettingsFile(fileName: String) {
         settingsPickRequest += 1
         val request = settingsPickRequest
+        val gen = sessionGeneration
         launchWithSettingsBusy {
+            if (gen != sessionGeneration) return@launchWithSettingsBusy
             if (request != settingsPickRequest) return@launchWithSettingsBusy
             if (!isSettingsFileName(fileName)) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.ONLY_THIS_FILE)
@@ -183,6 +185,7 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             }
             log("Downloading ${file.uniqueFilename} to edit.")
             val download = cloudRepository.downloadFile(file.uniqueFilename)
+            if (gen != sessionGeneration) return@launchWithSettingsBusy
             if (request != settingsPickRequest) return@launchWithSettingsBusy
             val bytes = download.getOrNull()
             if (bytes == null) {
@@ -195,8 +198,11 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             }
             val size = cloudRepository.formatSize(bytes.size.toLong())
             val result = try {
-                withContext(Dispatchers.IO) { AppBackend.openFortniteSettings(bytes) }
+                withContext(Dispatchers.IO) {
+                    if (gen != sessionGeneration) null else AppBackend.openFortniteSettings(bytes)
+                }
             } catch (e: Exception) {
+                if (gen != sessionGeneration) return@launchWithSettingsBusy
                 if (request != settingsPickRequest) return@launchWithSettingsBusy
                 speak(
                     "${file.uniqueFilename} was not opened. " +
@@ -205,7 +211,13 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 log("The settings editor could not open the file: ${e.message ?: "unknown error"}")
                 return@launchWithSettingsBusy
             }
+            if (gen != sessionGeneration) {
+                // The session ended while the file opened: close the old draft again.
+                if (result != null) runCatching { AppBackend.closeFortniteSettings() }
+                return@launchWithSettingsBusy
+            }
             if (request != settingsPickRequest) return@launchWithSettingsBusy
+            if (result == null) return@launchWithSettingsBusy
             if (!result.ok) {
                 // A bad header or an unknown version stops here. A partial file is
                 // never written back over a good one. Missing app data is its own
@@ -272,19 +284,27 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     fun applySetting(settingId: String, value: String) {
         // A save or load is running: ignore a late tap, so its change cannot miss the saved bytes.
         if (_state.value.settingsBusy) return
+        val gen = sessionGeneration
         launchWithSettingsBusy {
+            if (gen != sessionGeneration) return@launchWithSettingsBusy
             // The old value, read before the change, so the sentence can hold both.
             val before = _state.value.settingsTabs
                 .flatMap { tab -> tab.groups }
                 .flatMap { group -> group.settings }
                 .firstOrNull { it.id == settingId }
             val delta = try {
-                withContext(Dispatchers.IO) { AppBackend.applyFortniteSetting(settingId, value) }
+                withContext(Dispatchers.IO) {
+                    if (gen != sessionGeneration) null
+                    else AppBackend.applyFortniteSetting(settingId, value)
+                }
             } catch (e: Exception) {
+                if (gen != sessionGeneration) return@launchWithSettingsBusy
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.NOT_CHANGED)
                 log("That setting did not change: ${e.message ?: "unknown error"}")
                 return@launchWithSettingsBusy
             }
+            if (gen != sessionGeneration) return@launchWithSettingsBusy
+            if (delta == null) return@launchWithSettingsBusy
             if (!delta.ok) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.NOT_CHANGED)
                 log(delta.error ?: "That setting did not change. Choose the value again.")
@@ -344,14 +364,22 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
     }
 
     fun discardSettings() {
+        val gen = sessionGeneration
         launchWithSettingsBusy {
+            if (gen != sessionGeneration) return@launchWithSettingsBusy
             val result = try {
-                withContext(Dispatchers.IO) { AppBackend.discardFortniteSettings() }
+                withContext(Dispatchers.IO) {
+                    if (gen != sessionGeneration) null
+                    else AppBackend.discardFortniteSettings()
+                }
             } catch (e: Exception) {
+                if (gen != sessionGeneration) return@launchWithSettingsBusy
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.DISCARD_FAILED)
                 log("Your changes were not discarded: ${e.message ?: "unknown error"}")
                 return@launchWithSettingsBusy
             }
+            if (gen != sessionGeneration) return@launchWithSettingsBusy
+            if (result == null) return@launchWithSettingsBusy
             if (!result.ok) {
                 speak(com.fortnitecloudsync.data.SettingsEditorWords.DISCARD_FAILED)
                 log(result.error ?: "Your changes were not discarded. Try again.")
