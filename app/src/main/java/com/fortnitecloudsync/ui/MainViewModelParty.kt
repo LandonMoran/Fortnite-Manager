@@ -387,6 +387,9 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         partyWatchJob = null
     }
 
+    /** Hook for the chat layer to restart a load that pause dropped. */
+    internal open fun chatResumed() {}
+
     /**
      * The app is in front again: the watch runs only while the Party tab is open,
      * and a party failure from before is forgotten so the next try can mint again.
@@ -394,6 +397,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     fun shellResumed() {
         shellInFront = true
         Session.retryParty()
+        chatResumed()
         // A live search that was paused is stale: do not leave Search stuck busy.
         if (_state.value.searchBusy) {
             _state.value = _state.value.copy(searchBusy = false)
@@ -720,7 +724,10 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 }
                 if (!guard.current() || !shellInFront) return@launchWithLoading
                 speak(report.spoken)
-                if (report.ok) usual = usual.copy(fill = fill.on)
+                if (report.ok) {
+                    usual = usual.copy(fill = fill.on)
+                    _state.value = _state.value.copy(usualMode = usual)
+                }
                 refreshPartyInternal()
             } finally {
                 changeGate.end()

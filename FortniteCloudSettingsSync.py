@@ -358,6 +358,7 @@ class FortniteCloudApp(wx.Frame):
         self.auth = EpicGamesAuth()
         self.cloud = FortniteCloudStorage(self.auth)
         self.cloud_files = []
+        self._file_list_generation = 0
         self.filter_restricted = True  # Default to filtering restricted files
         
         # Set app icon
@@ -543,6 +544,9 @@ class FortniteCloudApp(wx.Frame):
         # Show the code that was extracted
         self.log_status(f"🔑 Authorization code extracted: {auth_code[:6]}...{auth_code[-4:]}")
         
+        # The old account's file list must not stay active while the sign-in changes.
+        self._clear_file_list_for_auth_change()
+
         # Start authentication in a separate thread
         self.log_status("🔄 Authenticating with Epic Games...")
         auth_thread = threading.Thread(target=self.do_authenticate, args=(auth_code,))
@@ -556,11 +560,31 @@ class FortniteCloudApp(wx.Frame):
         # Update UI from the main thread
         wx.CallAfter(self.after_authenticate, success, message)
     
+    def _file_generation(self):
+        """The current account's file-list generation."""
+        return getattr(self, "_file_list_generation", 0)
+
+    def _clear_file_list_for_auth_change(self):
+        """Forget the old account's files and disable actions that use them."""
+        self._file_list_generation = self._file_generation() + 1
+        self.cloud_files = []
+        if getattr(self, "files_list", None) is not None:
+            try:
+                self.update_files_list([])
+            except Exception:
+                pass
+        for name in ("download_btn", "download_all_btn", "delete_btn"):
+            button = getattr(self, name, None)
+            if button is not None:
+                button.Disable()
+
     def after_authenticate(self, success, message):
         """Handle authentication result"""
         self.log_status(message)
         
         if success:
+            # A new sign-in starts with an empty list and no old-account actions.
+            self._clear_file_list_for_auth_change()
             self.refresh_btn.Enable()
             self.upload_btn.Enable()
             self.on_refresh_files(None)  # Load files automatically
@@ -568,21 +592,32 @@ class FortniteCloudApp(wx.Frame):
     def on_refresh_files(self, event):
         """Refresh the cloud files list"""
         self.log_status("🔄 Fetching cloud storage file list...")
+        generation = self._file_generation()
+        account = self.auth.account_id
         
         # Start file listing in a separate thread
-        files_thread = threading.Thread(target=self.do_list_files)
+        files_thread = threading.Thread(target=self.do_list_files, args=(generation, account))
         files_thread.daemon = True
         files_thread.start()
     
-    def do_list_files(self):
+    def do_list_files(self, generation=None, account=None):
         """Perform file listing in a separate thread"""
+        if generation is None:
+            generation = self._file_generation()
+        if account is None:
+            account = self.auth.account_id
         success, message, files = self.cloud.list_files(filter_restricted=self.filter_restricted)
         
         # Update UI from the main thread
-        wx.CallAfter(self.after_list_files, success, message, files)
+        wx.CallAfter(self.after_list_files, success, message, files, generation, account)
     
-    def after_list_files(self, success, message, files):
+    def after_list_files(self, success, message, files, generation=None, account=None):
         """Handle file listing result"""
+        if generation is not None and generation != self._file_generation():
+            # A list request from an older sign-in must not replace the new one.
+            return
+        if account is not None and account != self.auth.account_id:
+            return
         self.log_status(message)
         
         if success and files:

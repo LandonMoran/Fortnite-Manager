@@ -53,7 +53,12 @@ def session_from_token_reply(reply: dict, previous: Session | None = None,
         refresh_token=str(reply.get("refresh_token") or previous.refresh_token or ""),
         access_token=str(reply.get("access_token") or ""),
         account_id=str(reply.get("account_id") or previous.account_id or ""),
-        display_name=str(reply.get("display_name") or previous.display_name or ""),
+        display_name=str(
+            reply.get("displayName")
+            or reply.get("display_name")
+            or previous.display_name
+            or ""
+        ),
         expires_at=moment + expires_in if expires_in else 0.0,
     )
 

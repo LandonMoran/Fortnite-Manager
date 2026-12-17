@@ -40,7 +40,18 @@ fi
 # between build-tools versions ("Signer #1 certificate DN:", "Signer
 # (minSdkVersion 24) #1 certificate DN:", ...), so match the words, not the
 # prefix, and keep the reader's own words for the failure message.
-READER_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK" 2>&1 || true)"
+set +e
+READER_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK" 2>&1)"
+READER_STATUS=$?
+set -e
+if [ "$READER_STATUS" -ne 0 ] || printf '%s\n' "$READER_OUTPUT" | grep -q 'DOES NOT VERIFY'; then
+  echo "::error::$APK did not verify (apksigner exit $READER_STATUS)."
+  printf '%s\n' "$READER_OUTPUT" | head -10 | while IFS= read -r line; do
+    echo "::error::reader said: $line"
+  done
+  echo "::error::reader was: $APKSIGNER"
+  exit 1
+fi
 SUBJECT="$(printf '%s\n' "$READER_OUTPUT" | sed -n 's/.*certificate DN: //p' | head -1)"
 DIGEST="$(printf '%s\n' "$READER_OUTPUT" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
 SIGNERS="$(printf '%s\n' "$READER_OUTPUT" | grep -c 'certificate DN:' || true)"

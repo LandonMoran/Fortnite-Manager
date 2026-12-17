@@ -1,6 +1,9 @@
 package com.fortnitecloudsync.data
 
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * The game's own copy of the settings file, at `Saved/Cloud/<account id>/ClientSettings.Sav`.
@@ -17,7 +20,28 @@ object SettingsLocalCache {
         if (!ACCOUNT.matches(accountId)) return false
         val folder = File(File(File(File(root, "FortniteGame"), "Saved"), "Cloud"), accountId)
         if (!folder.isDirectory) return false
-        return runCatching { File(folder, "ClientSettings.Sav").writeBytes(bytes) }.isSuccess
+        val target = File(folder, "ClientSettings.Sav")
+        return runCatching {
+            // Write beside the target, then replace it atomically so a full disk
+            // or an interruption never leaves a truncated game file.
+            val temp = Files.createTempFile(folder.toPath(), "ClientSettings-", ".Sav.tmp")
+            try {
+                Files.write(temp, bytes)
+                try {
+                    Files.move(
+                        temp,
+                        target.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (e: AtomicMoveNotSupportedException) {
+                    Files.move(temp, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+            } catch (e: Exception) {
+                runCatching { Files.deleteIfExists(temp) }
+                throw e
+            }
+        }.isSuccess
     }
 
     /** The PC's local app data folder. Android has none, so this is null there. */

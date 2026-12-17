@@ -87,12 +87,19 @@ class LockerItemShapesTest {
     }
 
     @Test
-    fun anItemWithNoTemplateIdIsLeftOut() {
-        val page = LockerCatalog.parsePage(
-            """{"items":[{"variants":[{"channel":"Material","owned":["x"]}]},{"templateId":""}],"nextToken":null}"""
+    fun anItemWithNoTemplateIdFailsThePage() {
+        val bodies = listOf(
+            """{"items":[{"variants":[{"channel":"Material","owned":["x"]}]}],"nextToken":null}""",
+            """{"items":[{"templateId":""}],"nextToken":null}"""
         )
-
-        assertTrue(page.items.isEmpty())
+        for (body in bodies) {
+            try {
+                LockerCatalog.parsePage(body)
+                fail("an item without a template id was accepted: $body")
+            } catch (e: LockerException) {
+                assertEquals(LockerCatalog.PAGE_UNREADABLE, e.speakable)
+            }
+        }
     }
 
     // The profile shapes: no variants, no series, no styles, no added date.

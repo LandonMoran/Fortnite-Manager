@@ -214,12 +214,24 @@ class SessionKeeper(
         val written = try {
             synchronized(tokenStoreLock) {
                 val saved = store.read() ?: SavedTokens()
+                val incomingRefresh = refreshToken?.takeIf { it.isNotBlank() }
+                // An old refresh token belongs to the old account. Reuse it only
+                // for the same account; a new account with no refresh token is a
+                // failed save, never a mix of account B with account A's token.
+                val effectiveRefresh = incomingRefresh
+                    ?: if (!saved.accountId.isNullOrBlank() && saved.accountId == accountId) {
+                        saved.epicRefreshToken
+                    } else null
+                if (effectiveRefresh.isNullOrBlank()) {
+                    log("Sign-in could not be saved: Epic returned no refresh token for this account.")
+                    return false
+                }
                 val nowMs = now()
                 store.write(
                     saved.copy(
                         accountId = accountId,
                         epicAccessToken = accessToken,
-                        epicRefreshToken = refreshToken?.takeIf { it.isNotBlank() } ?: saved.epicRefreshToken,
+                        epicRefreshToken = effectiveRefresh,
                         epicExpiresAtMs = nowMs + seconds(expiresInSeconds, DEFAULT_ACCESS_SECONDS),
                         epicRefreshExpiresAtMs = if (refreshExpiresInSeconds > 0) {
                             nowMs + refreshExpiresInSeconds * 1000L

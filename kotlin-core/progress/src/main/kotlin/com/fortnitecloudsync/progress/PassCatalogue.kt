@@ -85,21 +85,37 @@ object SeasonPassCatalogue {
     fun parse(body: String): SeasonPass? {
         val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
         val pass = Json.mapOrNull(root["seasonPass"]) ?: root
-        val categories = Json.listOrNull(pass["categories"]).orEmpty().mapIndexedNotNull { index, raw ->
-            val category = Json.mapOrNull(raw) ?: return@mapIndexedNotNull null
+        val rawCategories = pass["categories"]
+        val categoryList = if (rawCategories == null) emptyList()
+            else Json.listOrNull(rawCategories) ?: return null
+        val categories = ArrayList<PassCategory>()
+        categoryList.forEachIndexed { index, raw ->
+            val category = Json.mapOrNull(raw) ?: return null
+            val rawPages = category["pages"]
+            val pageList = if (rawPages == null) emptyList()
+                else Json.listOrNull(rawPages) ?: return null
             val rewards = ArrayList<PassReward>()
-            for (page in Json.listOrNull(category["pages"]).orEmpty()) {
-                val pageMap = Json.mapOrNull(page) ?: continue
-                for (entry in Json.listOrNull(pageMap["entries"]).orEmpty()) {
-                    reward(entry)?.let { rewards.add(it) }
+            for (page in pageList) {
+                val pageMap = Json.mapOrNull(page) ?: return null
+                val rawEntries = pageMap["entries"]
+                val entries = if (rawEntries == null) emptyList()
+                    else Json.listOrNull(rawEntries) ?: return null
+                for (entry in entries) {
+                    val entryMap = Json.mapOrNull(entry) ?: return null
+                    val type = Json.text(entryMap["type"]).orEmpty()
+                    if (type.isNotBlank() && !type.equals("Reward", ignoreCase = true)) continue
+                    val parsedReward = reward(entryMap) ?: return null
+                    rewards.add(parsedReward)
                 }
             }
-            if (rewards.isEmpty()) return@mapIndexedNotNull null
-            PassCategory(
-                id = Json.text(category["id"]).orEmpty(),
-                title = Json.text(category["title"]).orEmpty()
-                    .ifBlank { "Category ${index + 1}" },
-                rewards = rewards
+            if (rewards.isEmpty()) return@forEachIndexed
+            categories.add(
+                PassCategory(
+                    id = Json.text(category["id"]).orEmpty(),
+                    title = Json.text(category["title"]).orEmpty()
+                        .ifBlank { "Category ${index + 1}" },
+                    rewards = rewards
+                )
             )
         }
         if (categories.isEmpty()) return null
@@ -111,15 +127,16 @@ object SeasonPassCatalogue {
         )
     }
 
-    private fun reward(raw: Any?): PassReward? {
-        val entry = Json.mapOrNull(raw) ?: return null
-        val type = Json.text(entry["type"]).orEmpty()
-        if (type.isNotBlank() && !type.equals("Reward", ignoreCase = true)) return null
-        val offer = Json.mapOrNull(entry["offer"]).orEmpty()
-        val offerId = Json.text(offer["id"]).orEmpty()
-        if (offerId.isBlank()) return null
-        val items = Json.listOrNull(entry["rewards"]).orEmpty().mapNotNull { Json.mapOrNull(it) }
-        val item = items.mapNotNull { Json.mapOrNull(it["item"]) }.firstOrNull()
+    private fun reward(entry: Map<String, Any?>): PassReward? {
+        val offer = Json.mapOrNull(entry["offer"]) ?: return null
+        val offerId = Json.text(offer["id"])?.takeIf { it.isNotBlank() } ?: return null
+        val rawRewards = entry["rewards"]
+        val wrappers = if (rawRewards == null) emptyList()
+            else {
+                val list = Json.listOrNull(rawRewards) ?: return null
+                list.map { wrapper -> Json.mapOrNull(wrapper) ?: return null }
+            }
+        val item = wrappers.firstNotNullOfOrNull { Json.mapOrNull(it["item"]) }
             ?: Json.mapOrNull(entry["item"])
             ?: emptyMap()
         val itemType = Json.mapOrNull(item["type"]).orEmpty()

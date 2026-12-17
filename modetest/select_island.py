@@ -168,6 +168,17 @@ def build_patch_body(record, revision):
     return {"delete": [], "revision": number, "update": {KEY: json.dumps(record)}}
 
 
+def _validate_party(party):
+    """A selected party must have a usable id and a numeric revision."""
+    party_id = party.get("id")
+    if not isinstance(party_id, str) or not party_id.strip():
+        raise ToolError("the party has no readable id")
+    revision = party.get("revision")
+    if isinstance(revision, bool) or not isinstance(revision, (int, float)) or int(revision) != revision:
+        raise ToolError("the party revision is missing or not a number")
+    return party_id, int(revision)
+
+
 def summarise(payload, account_id):
     """Pick his party out of the user payload and list every member selection."""
     if not isinstance(payload, dict):
@@ -211,6 +222,7 @@ def summarise(payload, account_id):
                         row["matchmakingId"] = sel.get("matchmakingId")
                         row["link"] = _island(sel).get("LinkId")
                     rows.append(row)
+                _validate_party(party)
                 return party, rows
     return None, []
 
@@ -350,9 +362,10 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
     party, rows = summarise(_user_reply(text), account_id)
     if party is None:
         raise ToolError("not in a party; open the lobby or create a party first")
+    party_id, party_revision = _validate_party(party)
 
-    print(f"  party id: {party.get('id')}")
-    print(f"  party revision: {party.get('revision')}")
+    print(f"  party id: {party_id}")
+    print(f"  party revision: {party_revision}")
     mine = [r for r in rows if r["id"] == account_id]
     if not mine:
         raise ToolError("your member record is missing from the party")
@@ -385,7 +398,7 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
     print_member_record(built["record"], "new value")
 
     body = build_patch_body(built["record"], member_revision)
-    url = f"/party/api/v1/Fortnite/parties/{party['id']}/members/{account_id}/meta"
+    url = f"/party/api/v1/Fortnite/parties/{party_id}/members/{account_id}/meta"
 
     print("step 3: the write")
     if not args.live:
@@ -446,8 +459,8 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
             if not isinstance(config, dict):
                 raise ToolError("the party config is not an object")
             status, text = transport.request(
-                "PATCH", f"/party/api/v1/Fortnite/parties/{party['id']}",
-                {"revision": party.get("revision"), "config": config,
+                "PATCH", f"/party/api/v1/Fortnite/parties/{party_id}",
+                {"revision": party_revision, "config": config,
                  "meta": {"update": {PARTY_KEY: meta[PARTY_KEY]}}})
             print(f"  PATCH party meta + config -> HTTP {status}")
             if status not in (200, 204):
@@ -456,7 +469,7 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
             print(f"  {PARTY_KEY} is not in the party, party write skipped")
 
         status, text = transport.request(
-            "DELETE", f"/party/api/v1/Fortnite/parties/{party['id']}/members/{account_id}")
+            "DELETE", f"/party/api/v1/Fortnite/parties/{party_id}/members/{account_id}")
         print(f"  DELETE own membership -> HTTP {status}")
         if status not in (200, 204):
             raise ToolError(f"removal refused: HTTP {status} {text[:300]}")
@@ -471,6 +484,7 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
             if party is None:
                 print(f"  +{(i + 1) * 5}s: no party")
                 continue
+            party_id, party_revision = _validate_party(party)
             mine = [r for r in rows if r["id"] == account_id]
             if mine:
                 print(f"  +{(i + 1) * 5}s: back, link {mine[0].get('link')!r} "

@@ -1,6 +1,7 @@
 package com.fortnitecloudsync.progress
 
 import com.fortnitecloudsync.eosparties.EpicUserAgent
+import com.fortnitecloudsync.eosparties.Json
 import com.fortnitecloudsync.eosparties.PartyRequest
 import java.util.Locale
 import java.util.UUID
@@ -31,7 +32,9 @@ object SeasonOffers {
     fun url(accountId: String): String = BASE_URL + PATH + accountId + CALL
 
     /** The body carries the offer id list, and nothing else. */
-    fun body(offerId: String): String = "{\"offerItemIdList\":[\"" + offerId + "\"]}"
+    fun body(offerId: String): String = Json.write(
+        linkedMapOf<String, Any?>("offerItemIdList" to listOf(offerId))
+    )
 
     fun request(
         accountId: String,

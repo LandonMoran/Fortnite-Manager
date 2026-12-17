@@ -85,7 +85,9 @@ class LaunchToken(
     private val now: () -> Long = System::currentTimeMillis,
     private val clientId: String = EPIC_CLIENT_ID,
     private val clientSecret: String = EPIC_CLIENT_SECRET,
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    /** Why a saved sign-in gave no token, when the renewal itself failed. */
+    private val signInFailure: () -> String? = { null }
 ) {
 
     /** Why no token was made, in one plain sentence. Null after a good token. */
@@ -100,7 +102,7 @@ class LaunchToken(
         failure = null
         val current = savedToken()
         if (current.isNullOrBlank()) {
-            failure = NO_SIGN_IN
+            failure = signInFailure()?.takeIf { it.isNotBlank() } ?: NO_SIGN_IN
             return null
         }
         // A browser sign-in already gives the token the launch service wants.

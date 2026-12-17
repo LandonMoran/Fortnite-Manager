@@ -6,6 +6,7 @@ import json
 import os
 import time
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 from . import auth, net, parse, routes
 from .errors import VoiceReadError
@@ -81,12 +82,16 @@ class Reader:
                   if value and value not in self._names]
         for start in range(0, len(wanted), 100):
             chunk = wanted[start:start + 100]
-            query = "&".join(f"accountId={value}" for value in chunk)
+            query = "&".join(
+                f"accountId={quote(str(value), safe='')}" for value in chunk
+            )
             try:
                 rows = self._get(f"{routes.accounts(self.hosts)}?{query}")
             except VoiceReadError:
                 break
-            for row in rows or []:
+            if not isinstance(rows, list):
+                break
+            for row in rows:
                 if isinstance(row, dict) and row.get("id"):
                     self._names[str(row["id"])] = str(
                         row.get("displayName") or row.get("display_name") or "")

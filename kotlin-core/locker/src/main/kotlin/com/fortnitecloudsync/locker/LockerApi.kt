@@ -375,10 +375,11 @@ class LockerCatalog(
             }
             val rawList = Json.listOrNull(rawItems)
                 ?: throw LockerException.fromMessage(null, PAGE_UNREADABLE)
-            val items = rawList.mapNotNull { entry ->
-                val item = Json.mapOrNull(entry) ?: return@mapNotNull null
+            val items = rawList.map { entry ->
+                val item = Json.mapOrNull(entry)
+                    ?: throw LockerException.fromMessage(null, PAGE_UNREADABLE)
                 val templateId = Json.text(item["templateId"]).orEmpty()
-                if (templateId.isBlank()) return@mapNotNull null
+                if (templateId.isBlank()) throw LockerException.fromMessage(null, PAGE_UNREADABLE)
                 CosmeticItem(templateId, readVariants(item["ownedVariants"]) + readVariants(item["variants"]))
             }
             return CosmeticPage(items, Json.text(root["nextToken"]))

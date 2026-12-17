@@ -69,22 +69,46 @@ object PartyStateParser {
         )
         return PartyState(
             party = parsePartyRecord(root["current"]),
-            invites = Json.listOrNull(root["invites"]).orEmpty().mapNotNull { parseInvite(it) },
-            joinRequests = Json.listOrNull(root["join_requests"]).orEmpty().mapNotNull { parseJoinRequest(it) }
+            invites = parseEntries(root, "invites") { parseInvite(it) },
+            joinRequests = parseEntries(root, "join_requests") { parseJoinRequest(it) }
         )
     }
 
+    /** A present list must be a real list and every entry must parse. */
+    private fun <T> parseEntries(
+        root: Map<String, Any?>,
+        key: String,
+        parse: (Any?) -> T
+    ): List<T> {
+        val raw = root[key] ?: return emptyList()
+        val list = Json.listOrNull(raw) ?: unreadable()
+        return list.map { parse(it) }
+    }
+
+    private fun unreadable(): Nothing = throw PartyException.fromMessage(
+        operation = "reading your party",
+        status = null,
+        message = PartyException.PARTY_READ_FAILED
+    )
+
     // "current" is an object, a one-item list, or missing.
     fun parsePartyRecord(value: Any?): PartyInfo? {
-        val record = when (value) {
-            is List<*> -> Json.mapOrNull(value.firstOrNull())
-            else -> Json.mapOrNull(value)
-        } ?: return null
+        if (value == null) return null
+        val recordValue = when (value) {
+            is List<*> -> {
+                if (value.isEmpty()) return null
+                value.firstOrNull() ?: unreadable()
+            }
+            else -> value
+        }
+        val record = Json.mapOrNull(recordValue) ?: unreadable()
         // A record with no id is not a party: an empty object is not a party
         // with a blank id.
         val id = Json.text(record["id"]).orEmpty()
         if (id.isBlank()) return null
-        val members = Json.listOrNull(record["members"]).orEmpty().mapNotNull { parseMember(it) }
+        val rawMembers = record["members"] ?: emptyList<Any?>()
+        val memberList = Json.listOrNull(rawMembers) ?: unreadable()
+        val members = memberList.map { parseMember(it) }
         val leader = Json.text(record["party_lead"])
             ?: members.firstOrNull { it.role == "CAPTAIN" }?.accountId
             ?: ""
@@ -100,19 +124,21 @@ object PartyStateParser {
         )
     }
 
-    private fun parseMember(value: Any?): PartyMember? {
-        val member = Json.mapOrNull(value) ?: return null
+    private fun parseMember(value: Any?): PartyMember {
+        val member = Json.mapOrNull(value) ?: unreadable()
         val accountId = Json.text(member["account_id"]).orEmpty()
-        if (accountId.isEmpty()) return null
+        if (accountId.isEmpty()) unreadable()
         val meta = Json.mapOrNull(member["meta"])
         val name = Json.text(member["account_dn"])
             ?: Json.text(member["display_name"])
             ?: Json.text(meta?.get("urn:epic:member:dn_s"))
             ?: ""
+        val rawConnections = member["connections"] ?: emptyList<Any?>()
+        val connectionList = Json.listOrNull(rawConnections) ?: unreadable()
         return PartyMember(
             accountId = accountId,
             displayName = name,
-            connections = Json.listOrNull(member["connections"]).orEmpty().mapNotNull { parseConnection(it) },
+            connections = connectionList.map { parseConnection(it) },
             role = Json.text(member["role"]).orEmpty(),
             meta = meta.orEmpty(),
             ready = readyOf(meta.orEmpty())
@@ -171,10 +197,10 @@ object PartyStateParser {
         else -> null
     }
 
-    private fun parseConnection(value: Any?): PartyConnection? {
-        val connection = Json.mapOrNull(value) ?: return null
+    private fun parseConnection(value: Any?): PartyConnection {
+        val connection = Json.mapOrNull(value) ?: unreadable()
         val id = Json.text(connection["id"]).orEmpty()
-        if (id.isEmpty()) return null
+        if (id.isEmpty()) unreadable()
         return PartyConnection(
             id = id,
             deploymentId = Json.text(connection["deployment_id"]) ?: EosPartyApi.FORTNITE_DEPLOYMENT_ID,
@@ -182,15 +208,15 @@ object PartyStateParser {
         )
     }
 
-    private fun parseInvite(value: Any?): PartyInvite? {
-        val invite = Json.mapOrNull(value) ?: return null
+    private fun parseInvite(value: Any?): PartyInvite {
+        val invite = Json.mapOrNull(value) ?: unreadable()
         val meta = Json.mapOrNull(invite["meta"]).orEmpty()
         val inviter = Json.text(invite["sent_by"])
             ?: Json.text(invite["inviter_id"])
             ?: Json.text(invite["inviter"])
             ?: ""
         val partyId = Json.text(invite["party_id"]) ?: Json.text(invite["partyId"]) ?: ""
-        if (inviter.isEmpty() || partyId.isEmpty()) return null
+        if (inviter.isEmpty() || partyId.isEmpty()) unreadable()
         return PartyInvite(partyId, inviter, inviteName(invite, meta))
     }
 
@@ -201,10 +227,10 @@ object PartyStateParser {
         return ""
     }
 
-    private fun parseJoinRequest(value: Any?): PartyJoinRequest? {
-        val request = Json.mapOrNull(value) ?: return null
+    private fun parseJoinRequest(value: Any?): PartyJoinRequest {
+        val request = Json.mapOrNull(value) ?: unreadable()
         val requester = Json.text(request["requester_id"]).orEmpty()
-        if (requester.isEmpty()) return null
+        if (requester.isEmpty()) unreadable()
         return PartyJoinRequest(requester, Json.text(request["requester_dn"]).orEmpty())
     }
 

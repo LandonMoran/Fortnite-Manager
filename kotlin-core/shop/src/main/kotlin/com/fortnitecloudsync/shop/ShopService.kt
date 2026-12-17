@@ -96,10 +96,14 @@ data class PurchaseHistory(
             val stats = Json.mapOrNull(profile["stats"])
 
             val raw = stats?.get(STAT)
+            val present = stats != null && stats.containsKey(STAT)
             val history = when (raw) {
                 is String -> runCatching { Json.mapOrNull(Json.parse(raw)) }.getOrNull()
                 else -> Json.mapOrNull(raw)
             }
+            // A present history value that is not a map is a malformed history,
+            // not a history with no purchases.
+            if (present && history == null) return null
 
             // A present purchases field that is not a list is a malformed
             // history, not an empty one. Return null so the caller says the
@@ -293,8 +297,17 @@ class ShopService(private val api: ShopApi) {
     /** True when the body carries the change itself, not just a 200 with no proof. */
     private fun proves(body: String): Boolean {
         val text = body.trim()
-        if (text.isEmpty() || text == "{}") return false
-        return text.contains("profileChanges") || text.contains("lootResult")
+        if (text.isEmpty()) return false
+        val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull() ?: return false
+        val changes = Json.listOrNull(root["profileChanges"])
+        if (changes != null && changes.any { change ->
+                Json.mapOrNull(change)?.isNotEmpty() == true
+            }
+        ) return true
+        val loot = Json.mapOrNull(root["lootResult"]) ?: return false
+        return listOf("itemType", "itemGuid", "templateId").any { key ->
+            !Json.text(loot[key]).isNullOrBlank()
+        }
     }
 
     companion object {

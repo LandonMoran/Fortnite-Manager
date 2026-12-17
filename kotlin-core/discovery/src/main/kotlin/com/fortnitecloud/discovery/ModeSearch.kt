@@ -51,8 +51,10 @@ class ModeSearch(
         var looked = 0
         for (result in results) {
             if (looked >= limit) break
-            val row = result.obj() ?: continue
-            val code = row.string("linkCode") ?: continue
+            val row = result.obj()
+                ?: throw DiscoveryFailure(DiscoveryHttpException.sentence(200))
+            val code = row.string("linkCode")?.takeIf { it.isNotBlank() }
+                ?: throw DiscoveryFailure(DiscoveryHttpException.sentence(200))
             val playersNow = row.number("globalCCU")
             val mode = record(code, playersNow) ?: continue
             merged[code] = mode
@@ -128,8 +130,14 @@ class ModeSearch(
     private fun encode(value: String): String =
         URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
-    private fun objectOf(body: String): JsonObject =
-        JsonParser.parseString(body).obj() ?: JsonObject()
+    private fun objectOf(body: String): JsonObject {
+        val parsed = try {
+            JsonParser.parseString(body)
+        } catch (e: Exception) {
+            null
+        }
+        return parsed?.obj() ?: throw DiscoveryFailure(DiscoveryHttpException.sentence(200))
+    }
 
     private fun com.google.gson.JsonElement?.obj(): JsonObject? =
         if (this != null && isJsonObject) asJsonObject else null

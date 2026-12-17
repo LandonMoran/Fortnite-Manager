@@ -147,7 +147,7 @@ class MockEpic:
             "refresh_token": self.refresh_token,
             "refresh_expires_in": 28800,
             "account_id": ACCOUNT_ID,
-            "display_name": "Owner",
+            "displayName": "Owner",
         })
 
     def _rotate(self) -> None:

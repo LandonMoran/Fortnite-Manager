@@ -60,8 +60,11 @@ def current_party(user):
     if not isinstance(current, list):
         raise ModeLaunchError("Epic sent a party list that is not a list.")
     for party in current:
-        if isinstance(party, dict) and party.get("id"):
-            return party
+        if not isinstance(party, dict):
+            raise ModeLaunchError("Epic sent a party entry that is not an object.")
+        if not party.get("id"):
+            raise ModeLaunchError("Epic sent a party entry with no id.")
+        return party
     return None
 
 
@@ -73,7 +76,10 @@ def members(party) -> list:
         return []
     if not isinstance(raw, list):
         raise ModeLaunchError("Epic sent a party member list that is not a list.")
-    return [m for m in raw if isinstance(m, dict)]
+    for member in raw:
+        if not isinstance(member, dict):
+            raise ModeLaunchError("Epic sent a party member that is not an object.")
+    return list(raw)
 
 
 def find_member(party, account_id: str):
@@ -99,20 +105,40 @@ def _parse_json(value):
     return {}
 
 
+def _parse_member_info(value):
+    """Parse a present member mode-info value, refusing malformed text."""
+    if isinstance(value, dict):
+        return copy.deepcopy(value)
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict):
+            return copy.deepcopy(parsed)
+    raise ModeLaunchError(
+        "Epic sent member mode info this app cannot read, so nothing was changed.")
+
+
 def decode_matchmaking_info(member) -> dict:
     """The member's MatchmakingInfo record, as a fresh dict.
 
     Epic stores the value as JSON text with a ``MatchmakingInfo`` wrapper.
     The old simplified shape without the wrapper is still read for safety.
+    A missing value is empty; a present value that is not valid mode info is
+    refused, so a write never replaces the member's real settings.
     """
-    raw = _dict(_dict(member).get("meta")).get(MEMBER_META_KEY)
-    value = _parse_json(raw)
+    meta = _dict(_dict(member).get("meta"))
+    if MEMBER_META_KEY not in meta:
+        return {}
+    value = _parse_member_info(meta.get(MEMBER_META_KEY))
     inner = value.get("MatchmakingInfo")
     if isinstance(inner, dict):
         return copy.deepcopy(inner)
     if "islandSelection" in value:
         return value
-    return {}
+    raise ModeLaunchError(
+        "Epic sent member mode info this app cannot read, so nothing was changed.")
 
 
 def _island_of(info: dict) -> dict:
@@ -254,8 +280,20 @@ def build_matchmaking_info(member, code: str, *, when: datetime | None = None) -
     inside ``islandSelection``, where the client reads them.
     """
     info = decode_matchmaking_info(member)
-    island_selection = copy.deepcopy(_dict(info.get("islandSelection")))
-    island = _island_of(info)
+    raw_selection = info.get("islandSelection")
+    if raw_selection is not None and not isinstance(raw_selection, dict):
+        raise ModeLaunchError(
+            "Epic sent member mode info this app cannot read, so nothing was changed.")
+    island_selection = copy.deepcopy(_dict(raw_selection))
+    if "island" in island_selection:
+        raw_island = island_selection.get("island")
+        try:
+            island = _parse_member_info(raw_island) if not isinstance(raw_island, dict) else copy.deepcopy(raw_island)
+        except ModeLaunchError:
+            raise ModeLaunchError(
+                "Epic sent member mode info this app cannot read, so nothing was changed.") from None
+    else:
+        island = {}
     island["LinkId"] = code
     island_selection["island"] = json.dumps(island, separators=(",", ":"))
     moment = when or datetime.now(timezone.utc)

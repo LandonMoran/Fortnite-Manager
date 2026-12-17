@@ -414,10 +414,6 @@ def cmd_restore(session, args):
         raise SystemExit(f"the party changed ({saved_party_id} -> {party['id']}); not restoring")
     member = my_member(party, account_id)
     update = {k: v for k, v in saved_member_meta.items() if k in (INFO,) + DATA}
-    print(f"restore {sorted(update)} -> one member PATCH")
-    if not patch(token, member_url(party, account_id),
-                 {"delete": [], "revision": member.get("revision"), "update": update}):
-        return 1
     old_party = saved_party_meta
     current = party.get("meta")
     if current is None:
@@ -431,11 +427,17 @@ def cmd_restore(session, args):
                 party_update[key] = old_party[key]
         elif key in current:
             party_delete.append(key)
+    member_body = {"delete": [], "revision": member.get("revision"), "update": update}
+    party_body = None
     if party_update or party_delete:
-        body = {"revision": party.get("revision"),
-                "meta": {"update": party_update, "delete": party_delete}}
+        party_body = {"revision": party.get("revision"),
+                      "meta": {"update": party_update, "delete": party_delete}}
+    print(f"restore {sorted(update)} -> one member PATCH")
+    if not patch(token, member_url(party, account_id), member_body):
+        return 1
+    if party_body is not None:
         print(f"restore party update={sorted(party_update)} delete={party_delete}")
-        if not patch(token, f"/party/api/v1/Fortnite/parties/{party['id']}", body):
+        if not patch(token, f"/party/api/v1/Fortnite/parties/{party['id']}", party_body):
             return 1
     watch(token, account_id, "restored", waits=(0, 5))
     return 0

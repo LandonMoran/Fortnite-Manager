@@ -228,7 +228,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
-                val items = withContext(Dispatchers.IO) {
+                val catalogRead = withContext(Dispatchers.IO) {
                     LockerCatalog(
                         LockerApi(
                             transport = transport,
@@ -236,10 +236,16 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                             accountId = account,
                             renewToken = renew
                         )
-                    ).all()
+                    ).read()
                 }
                 if (gen != generation || request != ownedRequest) return@launchTracked
-                ownedIds = items.map { it.templateId.lowercase(Locale.US) }.toSet()
+                // A read that stopped at the page limit is not his whole locker,
+                // so it cannot mark the rest of the shop as not owned.
+                if (catalogRead.stoppedEarly) {
+                    ownedReadFailed(catalogRead.notice)
+                    return@launchTracked
+                }
+                ownedIds = catalogRead.items.map { it.templateId.lowercase(Locale.US) }.toSet()
                 ownedRead = true
                 showCatalog()
             } catch (e: LockerException) {

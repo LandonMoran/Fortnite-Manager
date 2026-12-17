@@ -310,5 +310,121 @@ class DownloadMessageTest(unittest.TestCase):
             self.assertEqual(final, [(app.after_download_all, 4, 1, 3)])
 
 
+class _FakeButton:
+    def __init__(self):
+        self.enabled = True
+
+    def Enable(self, *_args):
+        self.enabled = True
+
+    def Disable(self):
+        self.enabled = False
+
+
+class _FakeList:
+    def __init__(self):
+        self.items = []
+
+    def DeleteAllItems(self):
+        self.items = []
+
+    def InsertItem(self, index, text):
+        self.items.append([text])
+        return index
+
+    def SetItem(self, index, column, text):
+        while len(self.items[index]) <= column:
+            self.items[index].append("")
+        self.items[index][column] = text
+
+
+def _app_for_auth_tests():
+    auth = sync.EpicGamesAuth()
+    auth.access_token = "new-token"
+    auth.account_id = "new-account"
+    app = object.__new__(sync.FortniteCloudApp)
+    app.auth = auth
+    app.cloud = sync.FortniteCloudStorage(auth)
+    app.cloud_files = [{"uniqueFilename": "old.sav"}]
+    app._file_list_generation = 5
+    app.files_list = _FakeList()
+    app.download_btn = _FakeButton()
+    app.download_all_btn = _FakeButton()
+    app.delete_btn = _FakeButton()
+    app.refresh_btn = _FakeButton()
+    app.upload_btn = _FakeButton()
+    app.log_status = lambda _message: None
+    return app
+
+
+class AccountSwitchFileListTest(unittest.TestCase):
+    def test_new_sign_in_clears_old_files_and_disables_actions(self):
+        app = _app_for_auth_tests()
+        app.on_refresh_files = mock.Mock()
+        app.after_authenticate(True, "ok")
+        self.assertEqual(app.cloud_files, [])
+        self.assertEqual(app.files_list.items, [])
+        self.assertFalse(app.download_btn.enabled)
+        self.assertFalse(app.download_all_btn.enabled)
+        self.assertFalse(app.delete_btn.enabled)
+        self.assertEqual(app._file_list_generation, 6)
+        app.on_refresh_files.assert_called_once_with(None)
+
+    def test_starting_a_new_sign_in_clears_the_old_list_before_auth(self):
+        app = _app_for_auth_tests()
+        app.auth_code_input = mock.Mock()
+        app.auth_code_input.GetValue.return_value = "A" * 30
+        with mock.patch.object(sync.threading, "Thread") as thread_cls:
+            app.on_authenticate(None)
+        self.assertEqual(app.cloud_files, [])
+        self.assertEqual(app.files_list.items, [])
+        self.assertEqual(app._file_list_generation, 6)
+        self.assertFalse(app.delete_btn.enabled)
+        self.assertFalse(app.download_btn.enabled)
+        self.assertFalse(app.download_all_btn.enabled)
+        thread_cls.assert_called_once()
+
+    def test_old_list_result_is_discarded_after_auth_change(self):
+        app = _app_for_auth_tests()
+        logs = []
+        app.log_status = logs.append
+        # The auth change already cleared the list and advanced the generation.
+        app._clear_file_list_for_auth_change()
+        app.after_list_files(
+            True, "Found 1 files", [{"uniqueFilename": "old.sav"}],
+            generation=5, account="new-account",
+        )
+        self.assertEqual(app.cloud_files, [])
+        self.assertEqual(app.files_list.items, [])
+        self.assertEqual(logs, [])
+
+    def test_list_result_for_another_account_is_discarded(self):
+        app = _app_for_auth_tests()
+        logs = []
+        app.log_status = logs.append
+        app.cloud_files = []
+        app.files_list.items = []
+        app.after_list_files(
+            True, "Found 1 files", [{"uniqueFilename": "old.sav"}],
+            generation=5, account="old-account",
+        )
+        self.assertEqual(app.cloud_files, [])
+        self.assertEqual(logs, [])
+
+    def test_list_worker_tags_its_result_with_generation_and_account(self):
+        app = _app_for_auth_tests()
+        app.filter_restricted = True
+        app.cloud = mock.Mock()
+        app.cloud.list_files.return_value = (
+            True, "Found 1 files", [{"uniqueFilename": "a.sav"}],
+        )
+        with mock.patch.object(sync.wx, "CallAfter", create=True) as call_after:
+            app.do_list_files()
+        call_after.assert_called_once_with(
+            app.after_list_files, True, "Found 1 files",
+            [{"uniqueFilename": "a.sav"}], 5, "new-account",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

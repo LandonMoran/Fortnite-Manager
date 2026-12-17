@@ -52,9 +52,9 @@ object TestTokens {
         addProperty("expires_in", expiresIn)
         addProperty("token_type", "bearer")
         addProperty("refresh_token", refreshToken)
-        addProperty("refresh_expires_in", refreshExpiresIn)
+        addProperty("refresh_expires", refreshExpiresIn)
         accountId?.let { addProperty("account_id", it) }
-        displayName?.let { addProperty("display_name", it) }
+        displayName?.let { addProperty("displayName", it) }
         addProperty("app", "fortnite")
     }.toString()
 }

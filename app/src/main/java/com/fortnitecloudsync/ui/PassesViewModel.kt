@@ -90,8 +90,12 @@ class PassesViewModel(
     // the phone, so a failed list still leaves every row with real text.
     private val text = QuestTextApi(
         transport,
-        log = StatusLog::add,
-        logDetail = StatusLog::detail,
+        log = { line ->
+            StatusLog.withGeneration(StatusLog.currentGeneration()) { StatusLog.add(line) }
+        },
+        logDetail = { line ->
+            StatusLog.withGeneration(StatusLog.currentGeneration()) { StatusLog.detail(line) }
+        },
         store = FileQuestTextStore(File(application.filesDir, "quest-text.json")),
         batchPauseMs = QuestTextApi.DEFAULT_BATCH_PAUSE_MS
     )
@@ -145,8 +149,10 @@ class PassesViewModel(
      * A screen says one line for a failure; this keeps the reason for the log, so
      * a caught exception never disappears with no trace of what it was.
      */
-    private fun logFailure(what: String, e: Exception) {
-        StatusLog.detail("$what: ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+    private fun logFailure(what: String, e: Exception, logGen: Long? = StatusLog.currentGeneration()) {
+        StatusLog.withGeneration(logGen) {
+            StatusLog.detail("$what: ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+        }
     }
 
     private fun speak(sentence: String) {
@@ -205,6 +211,7 @@ class PassesViewModel(
         if (loadJob?.isActive == true) return
         val gen = generation
         val epoch = profileEpoch
+        val logGen = StatusLog.currentGeneration()
         _state.value = _state.value.copy(busy = true, questsBusy = true)
         loadJob = viewModelScope.launch {
             // A Refresh he asked for clears the quest-text failures, so a list
@@ -303,12 +310,12 @@ class PassesViewModel(
                         if (notice.isNotBlank()) speak(notice)
                     }
                 }
-                readQuests(athena, initial = !completeBaseline, gen = gen, epoch = epoch)
+                readQuests(athena, initial = !completeBaseline, gen = gen, epoch = epoch, logGen = logGen)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // A caught failure speaks one line, as the other screens do. It never closes.
-                logFailure("passes read failed", e)
+                logFailure("passes read failed", e, logGen)
                 if (gen != generation) return@launch
                 if (epoch != profileEpoch) {
                     _state.value = _state.value.copy(busy = false, questsBusy = false)
@@ -334,6 +341,7 @@ class PassesViewModel(
         publish(kind, catalogues[kind], progress)
         if (catalogues[kind] != null) return
         val gen = generation
+        val logGen = StatusLog.currentGeneration()
         _state.value = _state.value.copy(busy = true)
         chooseJob?.cancel()
         chooseJob = viewModelScope.launch {
@@ -345,7 +353,7 @@ class PassesViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                logFailure("pass catalogue read failed", e)
+                logFailure("pass catalogue read failed", e, logGen)
                 if (gen != generation) return@launch
                 _state.value = _state.value.copy(busy = false)
                 speak(PASSES_FAILED)
@@ -449,7 +457,8 @@ class PassesViewModel(
         athena: AthenaProgress?,
         initial: Boolean,
         gen: Int = generation,
-        epoch: Long = profileEpoch
+        epoch: Long = profileEpoch,
+        logGen: Long? = StatusLog.currentGeneration()
     ) {
         if (athena == null) {
             if (gen == generation && epoch == profileEpoch) {
@@ -457,7 +466,7 @@ class PassesViewModel(
             }
             return
         }
-        ensureQuestTexts()
+        ensureQuestTexts(logGen)
         if (gen != generation || epoch != profileEpoch) {
             if (gen == generation) _state.value = _state.value.copy(questsBusy = false)
             return
@@ -466,7 +475,7 @@ class PassesViewModel(
             athena,
             { id -> text.cached(id) },
             xp,
-            log = StatusLog::add,
+            log = { line -> StatusLog.withGeneration(logGen) { StatusLog.add(line) } },
             dropWithoutText = !textFailed
         )
         lastQuestReadAt = now()
@@ -479,18 +488,22 @@ class PassesViewModel(
         if (watchOpen) startQuestWatch()
     }
 
-    private suspend fun ensureQuestTexts() {
+    private suspend fun ensureQuestTexts(logGen: Long? = StatusLog.currentGeneration()) {
         // A failure is not kept for the whole session. fetchAll waits its own
         // few minutes before it sends the list again, and a failure that is
         // still on its wait costs no call here.
         if (textLoaded) return
         textFailed = false
-        val ok = withContext(Dispatchers.IO) { text.fetchAll() }
+        val ok = withContext(Dispatchers.IO) {
+            StatusLog.withGeneration(logGen) { text.fetchAll() }
+        }
         if (!ok) {
             // One small batch at a time, for the quests he owns only.
             val owned = progress?.orderedQuests()?.map { it.templateId }.orEmpty()
             if (owned.isNotEmpty()) {
-                withContext(Dispatchers.IO) { text.fetchMissing(owned) }
+                withContext(Dispatchers.IO) {
+                    StatusLog.withGeneration(logGen) { text.fetchMissing(owned) }
+                }
             }
         }
         // The rows have text when the list or the fallback read any of it.
@@ -604,13 +617,14 @@ class PassesViewModel(
                     val wait = watchGate.delayUntilRead(now()) ?: break
                     if (wait > 0L) delay(wait)
                     if (!watchGate.beginRead(now())) continue
+                    val logGen = StatusLog.currentGeneration()
                     try {
                         readProfileForQuests()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         // A dropped read leaves the age line to say how old the list is.
-                        logFailure("quest watch read failed", e)
+                        logFailure("quest watch read failed", e, logGen)
                     } finally {
                         watchGate.endRead(now())
                         publishAge()
@@ -627,6 +641,7 @@ class PassesViewModel(
     private suspend fun readProfileForQuests() {
         // A claim bumps profileEpoch and a sign-out bumps generation. A watch
         // read that started before either must not overwrite the newer result.
+        val logGen = StatusLog.currentGeneration()
         val gen = generation
         val epoch = profileEpoch
         val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
@@ -640,13 +655,13 @@ class PassesViewModel(
         if (gen != generation || epoch != profileEpoch) return
 
         progress = athena
-        ensureQuestTexts()
+        ensureQuestTexts(logGen)
         if (gen != generation || epoch != profileEpoch) return
         entries = QuestCatalogue.entries(
             athena,
             { id -> text.cached(id) },
             xp,
-            log = StatusLog::add,
+            log = { line -> StatusLog.withGeneration(logGen) { StatusLog.add(line) } },
             dropWithoutText = !textFailed
         )
         val finished = completeIds() - lastComplete
@@ -769,6 +784,7 @@ class PassesViewModel(
             return
         }
         val gen = generation
+        val logGen = StatusLog.currentGeneration()
         claimJob = viewModelScope.launch {
             try {
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
@@ -819,7 +835,7 @@ class PassesViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                logFailure("claim failed", e)
+                logFailure("claim failed", e, logGen)
                 if (gen != generation) return@launch
                 _state.value = _state.value.copy(claimBusy = false)
                 speak(ClaimText.sentUnread())

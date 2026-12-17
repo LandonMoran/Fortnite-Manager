@@ -24,6 +24,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Base64
 
 /**
@@ -95,6 +98,7 @@ object SettingsDataStore {
     private var writeBatches = 0L
     private var failWritesForTest = 0
     private var failBackupForTest = false
+    private var failBackupMoveForTest = false
 
     /** True when the cache holds the full saved map, so a partial map never replaces the backup. */
     @Volatile
@@ -123,6 +127,7 @@ object SettingsDataStore {
         writeBatches = 0L
         failWritesForTest = 0
         failBackupForTest = false
+        failBackupMoveForTest = false
         loadSucceeded = false
     }
 
@@ -217,13 +222,29 @@ object SettingsDataStore {
                     out.write("\n")
                 }
             }
-            if (!temp.renameTo(file)) {
-                file.delete()
-                if (!temp.renameTo(file)) {
-                    temp.delete()
-                    SessionLog.add("Saved settings backup could not be replaced.")
-                    return
+            // Replace the old backup atomically. Never delete it first: a failed
+            // replacement must leave the last good copy in place.
+            val failMove = synchronized(lock) {
+                val armed = failBackupMoveForTest
+                failBackupMoveForTest = false
+                armed
+            }
+            val moved = if (failMove) false else runCatching {
+                try {
+                    Files.move(
+                        temp.toPath(),
+                        file.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (e: AtomicMoveNotSupportedException) {
+                    Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 }
+            }.isSuccess
+            if (!moved) {
+                temp.delete()
+                SessionLog.add("Saved settings backup could not be replaced.")
+                return
             }
         } catch (e: Exception) {
             SessionLog.add(
@@ -794,6 +815,11 @@ object SettingsDataStore {
     /** Fail the backup step once after a committed write, for the waiter test. */
     internal fun failNextBackupForTest() {
         synchronized(lock) { failBackupForTest = true }
+    }
+
+    /** Fail the backup replacement once, so a test can check the old copy stays. */
+    internal fun failNextBackupMoveForTest() {
+        synchronized(lock) { failBackupMoveForTest = true }
     }
 
     internal fun writeCountForTest(): Long = synchronized(lock) { writeBatches }
