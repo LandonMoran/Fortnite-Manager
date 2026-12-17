@@ -68,7 +68,7 @@ def run(args, transport):
 def test_body_matches_recorded_expectation():
     body = tool.build_patch_body(build()["record"], EXPECTED["member_revision"])
     assert body == EXPECTED["body"]
-    assert body["update"][tool.KEY] == EXPECTED["body"]["update"][tool.KEY]
+    assert body["update"][tool.KEY] == EXPECTED["body"][tool.KEY]
 
 
 def test_body_text_is_stable_and_reparses():
@@ -435,7 +435,7 @@ def test_bad_poll_json_stops_with_a_message(capsys):
     ])
     code = tool.main(["--link", "playlist_defaultsquad", "--live", "--rejoin"],
                      transport=transport, session={"account_id": ACCOUNT},
-                     now_fn=lambda: NOW, sleep_fn=lambda _: None)
+                     now_fn=lambda: NOW, sleep_fn=lambda: None)
     out = capsys.readouterr().out
     assert code == 1
     assert "stopped: " in out
@@ -489,10 +489,12 @@ def test_party_with_a_bad_revision_is_refused(revision):
 
 def test_rejoin_uses_the_validated_party_revision():
     changed = build()["record"]
+    readback = user_payload(record=changed, revision=8)
+    readback["current"][0]["revision"] = 8
     transport = FakeTransport([
         (200, json.dumps(user_payload())),
         (204, ""),
-        (200, json.dumps(user_payload(record=changed, revision=8))),
+        (200, json.dumps(readback)),
         (204, ""),
         (204, ""),
         (200, json.dumps({"current": [], "pending": []})),
@@ -500,7 +502,7 @@ def test_rejoin_uses_the_validated_party_revision():
     ])
     assert run(["--link", "playlist_defaultsquad", "--live", "--rejoin"], transport) == 0
     party_patch = [call for call in transport.calls if call[0] == "PATCH"][1]
-    assert party_patch[2]["revision"] == 3
+    assert party_patch[2]["revision"] == 8
 
 
 def test_rejoin_with_null_party_config_sends_an_empty_object():
