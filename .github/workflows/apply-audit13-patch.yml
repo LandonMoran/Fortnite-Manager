@@ -1,6 +1,8 @@
 name: Apply audit 13 patch
 
 on:
+  push:
+    branches: [ fix/audit-13 ]
   workflow_dispatch:
 
 permissions:
