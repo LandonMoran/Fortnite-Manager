@@ -1,6 +1,8 @@
 name: Publish audit 10 fixes
 on:
-  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/audit10-publish.yml
 permissions:
   contents: write
 jobs:
