@@ -6,6 +6,7 @@ It sends nothing else.
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -35,12 +36,18 @@ def request_json(url: str, *, method: str = "GET", headers: dict | None = None,
         with urllib.request.urlopen(request, timeout=timeout) as reply:
             body = reply.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as err:
-        detail = err.read().decode("utf-8", "replace")
+        try:
+            detail = err.read().decode("utf-8", "replace")
+        except (OSError, http.client.HTTPException):
+            detail = ""
         raise ModeLaunchError(_message(method, err.code, detail), status=err.code) from None
     except urllib.error.URLError as err:
         raise ModeLaunchError(f"Epic could not be reached: {err.reason}") from None
     except OSError as err:
         raise ModeLaunchError(f"Epic could not be reached: {err}") from None
+    except http.client.HTTPException as err:
+        reason = " ".join(str(err).splitlines()) or err.__class__.__name__
+        raise ModeLaunchError(f"Epic could not be reached: {reason}") from None
     if not body.strip():
         return {}
     try:
