@@ -231,17 +231,24 @@ class PassesViewModel(
                     return@launch
                 }
                 if (account == null || bearer == null || answer == null) {
-                    // No signed-in account, no working token or no profile answer:
-                    // never fall through to publish with a null profile, which
-                    // would show every reward and quest as unclaimed.
+                    // No signed-in account or no working token: never fall through
+                    // to publish with a null profile, which would show every reward
+                    // and quest as unclaimed. Keep the real sign-in failure sentence
+                    // instead of calling a missing sign-in a connection problem.
                     profileReadFailed = true
                     progress = null
                     entries = emptyList()
                     _state.value = failedReadState(_state.value)
-                    speak("The passes read failed. " + SignInWords.profileFailure(
-                        refused = false,
-                        unreadable = false
-                    ))
+                    val failure = if (account == null || bearer == null) {
+                        Session.lastFailureSentence()
+                            ?: "Not signed in. Sign in to read your passes."
+                    } else {
+                        SignInWords.profileFailure(
+                            refused = false,
+                            unreadable = false
+                        )
+                    }
+                    speak("The passes read failed. $failure")
                     return@launch
                 }
                 val athena = answer.progress
@@ -599,15 +606,23 @@ class PassesViewModel(
      * says one line per quest. A changed number alone is not spoken.
      */
     private suspend fun readProfileForQuests() {
+        // A claim bumps profileEpoch and a sign-out bumps generation. A watch
+        // read that started before either must not overwrite the newer result.
+        val gen = generation
+        val epoch = profileEpoch
         val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
+        if (gen != generation || epoch != profileEpoch) return
         val bearer = withContext(Dispatchers.IO) { Session.epicToken() }
+        if (gen != generation || epoch != profileEpoch) return
         if (bearer.isNullOrBlank()) return
         val athena = withContext(Dispatchers.IO) {
             AthenaQuery.read(transport, bearer, account)
         } ?: return
+        if (gen != generation || epoch != profileEpoch) return
 
         progress = athena
         ensureQuestTexts()
+        if (gen != generation || epoch != profileEpoch) return
         entries = QuestCatalogue.entries(
             athena,
             { id -> text.cached(id) },

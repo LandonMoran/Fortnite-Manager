@@ -54,6 +54,12 @@ object ShellTabs {
     fun bar(mode: PlayMode): List<ShellTab> =
         ShellTab.values().filter { it.inBar && (it != ShellTab.SPRITES || mode.hasSprites) }
 
+    /**
+     * The tab that carries the selected state in the bar. The Shop is reached
+     * from Home and is not in the bar, so Home stays selected while the Shop is open.
+     */
+    fun barSelection(tab: ShellTab): ShellTab = if (tab == ShellTab.SHOP) ShellTab.HOME else tab
+
     /** Every tab, for the tests and for the router. */
     val all: List<ShellTab> = ShellTab.values().toList()
 

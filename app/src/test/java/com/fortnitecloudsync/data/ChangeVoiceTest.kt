@@ -23,6 +23,23 @@ class ChangeVoiceTest {
     }
 
     @Test
+    fun a_solo_target_with_unknown_fill_does_not_say_a_fill_value() {
+        val solo = PartyNow("Zero Build", "Solo", fill = null, teamKey = "solo")
+        assertEquals("Now: Zero Build, Solo.", ChangeVoice.now(solo))
+        assertEquals(
+            "Zero Build, Solo. Sending that now.",
+            ChangeVoice.willChange(
+                ChangeRequest("zero-build", "Zero Build", "solo", fill = null)
+            )
+        )
+        assertEquals("Zero Build, Solo.", ChangeVoice.after(solo))
+        assertEquals(
+            "Mode held, but fill did not. The party says Zero Build, Solo.",
+            ChangeVoice.partial(listOf("Mode"), listOf("fill"), solo)
+        )
+    }
+
+    @Test
     fun the_state_after_a_change_is_the_partys_own_words() {
         assertEquals(
             "Zero Build, Squad, fill on.",

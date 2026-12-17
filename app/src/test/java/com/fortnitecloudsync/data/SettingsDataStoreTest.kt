@@ -3,6 +3,7 @@ package com.fortnitecloudsync.data
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -271,6 +272,34 @@ class SettingsDataStoreTest {
         }
         assertEquals(false, ok)
         assertEquals(before, SettingsDataStore.readString(app, "app-settings", "wording"))
+    }
+
+    @Test
+    fun a_backup_failure_after_a_committed_write_does_not_hang_the_save_waiter() {
+        runBlocking { SettingsDataStore.preload(app) }
+        SettingsDataStore.failNextBackupForTest()
+        val ok = runBlocking {
+            withTimeout(5_000L) {
+                SettingsDataStore.writeFileAndConfirm(
+                    app,
+                    "app-settings",
+                    mapOf("wording" to "friendly")
+                )
+            }
+        }
+        assertTrue("the committed write must still report success", ok)
+        assertEquals(
+            "the committed batch was retried after its backup step failed",
+            1L,
+            SettingsDataStore.writeCountForTest()
+        )
+        assertEquals("friendly", SettingsDataStore.readString(app, "app-settings", "wording"))
+        val lines = SessionLog.all().map { it.substringAfter("] ") }
+        assertTrue(
+            "the backup failure was not logged",
+            lines.any { it.startsWith("Saved settings backup could not be updated.") }
+        )
+        runBlocking { SettingsDataStore.flush() }
     }
 
     @Test

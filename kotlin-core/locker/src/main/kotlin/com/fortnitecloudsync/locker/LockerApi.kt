@@ -215,6 +215,7 @@ class LockerCatalog(
         var pages = 0
         var stoppedEarly = false
         var failedStatus: Int? = null
+        var failedSentence: String? = null
         var pageUnreadable = false
         while (true) {
             val page = try {
@@ -226,6 +227,7 @@ class LockerCatalog(
                     pageUnreadable = true
                 } else {
                     failedStatus = e.status ?: 0
+                    failedSentence = e.speakable.takeIf { it.isNotBlank() }
                 }
                 break
             } catch (e: Exception) {
@@ -248,7 +250,13 @@ class LockerCatalog(
             }
             token = next
         }
-        return CatalogRead(items.values.toList(), stoppedEarly, failedStatus, pageUnreadable)
+        return CatalogRead(
+            items.values.toList(),
+            stoppedEarly,
+            failedStatus,
+            pageUnreadable,
+            failedSentence
+        )
     }
 
     /** One page added to the map, folded by template id. */
@@ -380,7 +388,9 @@ data class CatalogRead(
     /** Epic's status for the page that failed, `0` when no answer arrived, null when no HTTP status failed. */
     val failedStatus: Int? = null,
     /** True when a 200 page arrived but its body was not a readable locker page. */
-    val pageUnreadable: Boolean = false
+    val pageUnreadable: Boolean = false,
+    /** The service's own failure sentence for the page, when it sent one. */
+    val failureSentence: String? = null
 ) {
 
     /** True when a page failed, so the list he sees may be short. */
@@ -390,9 +400,17 @@ data class CatalogRead(
     val notice: String get() = when {
         stoppedEarly -> PARTIAL
         pageUnreadable -> LockerCatalog.PAGE_UNREADABLE
-        failedStatus != null -> PAGE_FAILED
-        else -> ""
+        failedStatus == null -> ""
+        failedStatus == 0 -> PAGE_FAILED
+        !failureSentence.isNullOrBlank() -> partialSentence(failureSentence)
+        else -> partialSentence(
+            "Epic answered $failedStatus when I read your items."
+        )
     }
+
+    private fun partialSentence(sentence: String): String =
+        if (sentence.contains("may be short", ignoreCase = true)) sentence
+        else "$sentence Your locker list may be short."
 
     companion object {
         /** Said when the read stopped at the page limit. It names no id and no code. */

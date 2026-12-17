@@ -95,5 +95,13 @@ class PassesNullTokenTest {
             "the failure was not spoken: ${after.notice}",
             after.notice.startsWith("The passes read failed.")
         )
+        assertTrue(
+            "a missing sign-in must say the sign-in failed: ${after.notice}",
+            after.notice.contains("Not signed in")
+        )
+        assertFalse(
+            "a missing sign-in must not be called a connection problem: ${after.notice}",
+            after.notice.contains("Epic did not answer")
+        )
     }
 }

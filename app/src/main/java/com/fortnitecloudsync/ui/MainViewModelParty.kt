@@ -106,19 +106,34 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
 
     /** One party read at a time, so a double tap cannot let an older failure wipe a newer answer. */
     private var partyReadInFlight = false
+    private var partyReadGeneration = -1L
+    private var partyReadToken = 0L
 
-    /** A manual Refresh that arrived during the quiet watch read runs once after it. */
+    /** A refresh that arrived during another read runs once after it. */
     private var pendingRefresh = false
     private var pendingRefreshAnnounce = false
 
-    fun refreshParty(announce: Boolean = false) {
-        if (partyReadInFlight || _state.value.partyBusy) {
-            if (partyReadInFlight && !_state.value.partyBusy) {
-                pendingRefresh = true
-                pendingRefreshAnnounce = pendingRefreshAnnounce || announce
-            }
+    fun refreshParty(announce: Boolean = true) {
+        val gen = sessionGeneration
+        if (partyReadInFlight && partyReadGeneration == gen) {
+            pendingRefresh = true
+            pendingRefreshAnnounce = pendingRefreshAnnounce || announce
             return
         }
+        launchWithLoading { refreshPartyInternal(announceResult = announce) }
+    }
+
+    /** Run one queued refresh after the current read finishes, unless the session changed. */
+    private fun drainPendingPartyRefresh(gen: Long) {
+        if (gen != sessionGeneration) {
+            pendingRefresh = false
+            pendingRefreshAnnounce = false
+            return
+        }
+        if (!pendingRefresh) return
+        val announce = pendingRefreshAnnounce
+        pendingRefresh = false
+        pendingRefreshAnnounce = false
         launchWithLoading { refreshPartyInternal(announceResult = announce) }
     }
 
@@ -160,9 +175,19 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     )
 
     internal suspend fun refreshPartyInternal(announceResult: Boolean = false) {
-        if (partyReadInFlight) return
-        partyReadInFlight = true
         val gen = sessionGeneration
+        if (partyReadInFlight && partyReadGeneration == gen) {
+            pendingRefresh = true
+            pendingRefreshAnnounce = pendingRefreshAnnounce || announceResult
+            return
+        }
+        val readToken = ++partyReadToken
+        if (partyReadGeneration != gen) {
+            pendingRefresh = false
+            pendingRefreshAnnounce = false
+        }
+        partyReadInFlight = true
+        partyReadGeneration = gen
         _state.value = _state.value.copy(partyBusy = true)
         try {
             val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
@@ -261,9 +286,13 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 speak(reason)
             }
         } finally {
-            partyReadInFlight = false
-            if (gen == sessionGeneration && _state.value.partyBusy) {
-                _state.value = _state.value.copy(partyBusy = false)
+            if (partyReadToken == readToken) {
+                partyReadInFlight = false
+                partyReadGeneration = -1L
+                if (gen == sessionGeneration && _state.value.partyBusy) {
+                    _state.value = _state.value.copy(partyBusy = false)
+                }
+                drainPendingPartyRefresh(gen)
             }
         }
     }
@@ -338,7 +367,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         Session.retryParty()
         if (_state.value.shell.tab == ShellTab.PARTY) {
             startPartyWatch()
-            if (!_state.value.partyLoaded) refreshParty()
+            if (!_state.value.partyLoaded) refreshParty(announce = true)
         }
     }
 
@@ -355,9 +384,15 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      * while the party changed under it.
      */
     private suspend fun watchPartyOnce() {
-        if (partyReadInFlight || _state.value.partyBusy) return
-        partyReadInFlight = true
         val gen = sessionGeneration
+        if ((partyReadInFlight && partyReadGeneration == gen) || _state.value.partyBusy) return
+        val readToken = ++partyReadToken
+        if (partyReadGeneration != gen) {
+            pendingRefresh = false
+            pendingRefreshAnnounce = false
+        }
+        partyReadInFlight = true
+        partyReadGeneration = gen
         try {
         val account = withContext(Dispatchers.IO) { Session.accountId() } ?: return
         if (gen != sessionGeneration) return
@@ -406,14 +441,10 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 onPartyRead(state, account)
         if (settings.announceJoinLeave) sayPartyChanges(changes)
         } finally {
-            partyReadInFlight = false
-            if (pendingRefresh) {
-                val announce = pendingRefreshAnnounce
-                pendingRefresh = false
-                pendingRefreshAnnounce = false
-                if (gen == sessionGeneration) {
-                    launchWithLoading { refreshPartyInternal(announceResult = announce) }
-                }
+            if (partyReadToken == readToken) {
+                partyReadInFlight = false
+                partyReadGeneration = -1L
+                drainPendingPartyRefresh(gen)
             }
         }
     }

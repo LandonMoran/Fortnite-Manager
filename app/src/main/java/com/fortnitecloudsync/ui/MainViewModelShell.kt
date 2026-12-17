@@ -109,7 +109,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             // The Party tab opened: a party failure from before is forgotten.
             Session.retryParty()
             loadFriends()
-            refreshParty()
+            refreshParty(announce = true)
             // The link is kept by the foreground service, so it stays up when the
             // app is not in front. A phone without a saved sign-in starts nothing.
             LinkService.startOffMain(getApplication())
@@ -258,12 +258,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 )
                 // A solo target has no fill, so the state line does not speak one.
                 if (!pending.hasFillStep) now = now.copy(fill = null)
-                // A change always carries Fill, solo included. His answer wins, then
-                // the live party, then the value he chose to save. Without one, only
-                // a change with a fill step is refused: a party PATCH with no fill
-                // would reset the setting.
+                // His answer wins, then the live party, then the value he chose to save.
+                // Only a change with a fill step is refused when Fill is unknown: a solo
+                // match has no fill step, so it must not be blocked by an unknown fill.
                 val chosenFill = FillForChange.of(pending.fill, _state.value.partyFill, usual.fill)
-                if (chosenFill == null) {
+                if (chosenFill == null && pending.hasFillStep) {
                     speak(FillForChange.MISSING)
                     return@launchWithLoading
                 }
@@ -811,8 +810,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     }
 
     internal fun notePartyFacts(party: PartyState?, accountId: String = Session.accountId().orEmpty()) {
-        val facts = PartyFactsReader.of(party, accountId)
-        if (facts == null) {
+        val liveParty = party?.party?.takeIf { it.id.isNotBlank() }
+        if (liveParty == null) {
             _state.value = _state.value.copy(
                 partyPlaylist = null,
                 partyTeam = null,
@@ -821,11 +820,22 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             )
             return
         }
+        val liveFill = PartyFactsReader.fillOf(party, accountId)
+        val facts = PartyFactsReader.of(party, accountId)
+        if (facts == null) {
+            _state.value = _state.value.copy(
+                partyPlaylist = null,
+                partyTeam = null,
+                partyModeKnown = false,
+                partyFill = liveFill ?: _state.value.partyFill
+            )
+            return
+        }
         _state.value = _state.value.copy(
             partyPlaylist = facts.playlist,
             partyTeam = facts.team,
             partyModeKnown = true,
-            partyFill = facts.fill ?: _state.value.partyFill
+            partyFill = facts.fill ?: liveFill ?: _state.value.partyFill
         )
     }
 }

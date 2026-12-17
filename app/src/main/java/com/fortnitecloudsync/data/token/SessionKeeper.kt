@@ -251,7 +251,10 @@ class SessionKeeper(
      */
     fun forgetDevice(): String {
         device.clear()
-        signOut()
+        val cleared = signOut()
+        if (!cleared) {
+            throw java.io.IOException("the saved sign-in could not be cleared")
+        }
         return DEVICE_KEY_REMOVED
     }
 

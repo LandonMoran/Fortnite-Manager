@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /** A transport that never opens a socket: these tests make no call. */
 private class NoCallTransport : PartyTransport {
@@ -135,6 +136,25 @@ class PresenceControllerTest {
 
         assertFalse("an unknown mode was named: $line", line.contains("Unknown mode"))
         assertTrue(line, line.contains("Mode, not known"))
+    }
+
+    @Test
+    fun the_blank_account_branch_checks_generation_before_writing_state() {
+        val candidates = listOf(
+            File("src/main/java/com/fortnitecloudsync/data/PresenceController.kt"),
+            File("app/src/main/java/com/fortnitecloudsync/data/PresenceController.kt")
+        )
+        val file = candidates.firstOrNull { it.isFile }
+        assertTrue("PresenceController.kt was not found", file != null)
+        val presence = file!!.readText()
+        val branch = presence
+            .substringAfterLast("if (account.isNullOrBlank() || epic.isNullOrBlank()) {")
+            .substringBefore("try {")
+        assertTrue("the blank-account branch must check the generation", branch.contains("if (!current()) return"))
+        assertTrue(
+            "the generation check must come before the state write",
+            branch.indexOf("if (!current()) return") in 0 until branch.indexOf("_state.value =")
+        )
     }
 
     @Test

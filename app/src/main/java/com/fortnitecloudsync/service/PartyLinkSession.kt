@@ -33,6 +33,9 @@ sealed class LinkRead {
  */
 object LinkNotice {
 
+    /** No answer yet, so no party is claimed before the first read. */
+    const val READING = "Party link on. Reading the party."
+
     /** No party, from a real answer. */
     const val NOT_IN_PARTY = "Party link on. Not in a party."
 
@@ -52,13 +55,20 @@ object LinkNotice {
 
     /** The notice for a real answer, or no party when the answer named none. */
     fun text(state: PartyState?): String {
-        val party = state?.party ?: return NOT_IN_PARTY
+        // A missing state means no read has happened yet. Only a real answer can
+        // say there is no party.
+        if (state == null) return READING
+        val party = state.party ?: return NOT_IN_PARTY
         if (party.id.isBlank()) return NOT_IN_PARTY
         // The same union count the status line uses, so the shade never says a
         // different party size from the screen.
         val count = PartyStatusLine.partySize(party) ?: return SIZE_UNKNOWN
         return if (count <= 0) NOT_IN_PARTY else inParty(count)
     }
+
+    /** The notice for the current link state before a new service starts reading. */
+    fun current(state: PartyState?, failure: String): String =
+        if (state == null && failure.isNotBlank()) FAILED else text(state)
 }
 
 /**

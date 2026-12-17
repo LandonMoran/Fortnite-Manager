@@ -32,7 +32,7 @@ class SoloChangeFillTest {
     @Test
     fun a_solo_change_always_gets_fill_from_the_party_or_saved_mode() {
         val block = shell
-            .substringAfter("// A change always carries Fill")
+            .substringAfter("// His answer wins")
             .substringBefore("// A privacy write")
         assertTrue(
             "the fill value is not taken for every change",
@@ -45,9 +45,13 @@ class SoloChangeFillTest {
             Regex("""val chosenFill = if \(pending\.hasFillStep\)""").containsMatchIn(block)
         )
         assertTrue(
-            "a change with no known fill must stop before sending",
-            Regex("""if \(chosenFill == null\) \{\s+speak\(FillForChange\.MISSING\)\s+return@launchWithLoading\s+\}""")
+            "only a change with a fill step may stop for an unknown fill",
+            Regex("""if \(chosenFill == null && pending\.hasFillStep\) \{\s+speak\(FillForChange\.MISSING\)\s+return@launchWithLoading\s+\}""")
                 .containsMatchIn(block)
+        )
+        assertFalse(
+            "a solo change is still refused when Fill is unknown",
+            Regex("""if \(chosenFill == null\) \{""").containsMatchIn(block)
         )
         assertTrue(
             "the spoken fill must stay null for a solo target",

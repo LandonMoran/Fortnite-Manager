@@ -244,16 +244,19 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 settingsFileName = file.uniqueFilename
             )
             // The editor opened: say which file it holds, and how much it read.
-            speak(
-                com.fortnitecloudsync.data.SettingsEditorWords.openedFrom(
-                    file.uniqueFilename, count, result.tabs.size
-                )
+            val opened = com.fortnitecloudsync.data.SettingsEditorWords.openedFrom(
+                file.uniqueFilename, count, result.tabs.size
             )
-            // A file that stopped partway says where it stopped, in the same breath.
+            // A file that stopped partway says where it stopped, in the same
+            // utterance. One notice slot must not drop the opened sentence.
             val refusal = com.fortnitecloudsync.data.SettingsEditorWords.PARTIAL_SAVE_REFUSED
-            if ((result.status ?: "").contains(refusal)) {
-                speak(result.status.substringBefore(refusal).trim())
+            val status = result.status.orEmpty()
+            val partial = if (status.contains(refusal)) {
+                status.substringBefore(refusal).trim().ifBlank { refusal }
+            } else {
+                ""
             }
+            speak(if (partial.isBlank()) opened else "$opened $partial")
             log("Your Fortnite settings are ready from ${file.uniqueFilename}: $count settings in ${result.tabs.size} tabs, $size.")
         }
     }

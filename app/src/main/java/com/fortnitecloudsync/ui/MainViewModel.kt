@@ -86,7 +86,10 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
             // status log CopyLog copies.
             StatusLog.sink = { message -> log(message) }
             // A saved-key sentence may arrive later, from a background key worker.
-            Session.setDeviceKeyListener { line -> speak(line) }
+            // Post it to the ViewModel's main dispatcher before touching state or speech.
+            Session.setDeviceKeyListener { line ->
+                viewModelScope.launch { speak(line) }
+            }
             val app = getApplication<Application>()
             // The mode names and saved settings were loaded off the UI thread
             // before this screen was built. These reads come from memory.

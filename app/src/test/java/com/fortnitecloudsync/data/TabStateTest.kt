@@ -24,6 +24,20 @@ class TabStateTest {
     }
 
     @Test
+    fun the_shop_keeps_home_selected_in_the_bar() {
+        assertEquals(ShellTab.HOME, ShellTabs.barSelection(ShellTab.SHOP))
+        assertEquals(ShellTab.HOME, ShellTabs.barSelection(ShellTab.HOME))
+        ShellTabs.all.filter { it != ShellTab.SHOP }.forEach { tab ->
+            assertEquals(tab, ShellTabs.barSelection(tab))
+        }
+        assertTrue(ShellTabs.bar(PlayMode.OTHER).contains(ShellTabs.barSelection(ShellTab.SHOP)))
+        val shell = java.io.File("src/main/java/com/fortnitecloudsync/ui/ShellScreen.kt").readText()
+        assertTrue(shell.contains("val selectedTab = ShellTabs.barSelection(state.shell.tab)"))
+        assertTrue(shell.contains("selectedTabIndex = tabs.indexOf(selectedTab)"))
+        assertTrue(shell.contains("selected = selectedTab == tab"))
+    }
+
+    @Test
     fun the_quests_are_a_tab_of_their_own() {
         assertEquals(ShellTab.QUESTS.label, "Quests")
     }

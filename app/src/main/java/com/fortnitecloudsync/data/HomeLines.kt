@@ -67,9 +67,8 @@ object HomeLines {
         hasParty: Boolean = count != null && count > 0
     ): String {
         if (!read) return "The party is not read yet."
-        if (count == null) {
-            return if (hasParty) "Party found; size not known." else "Party, no players in it."
-        }
+        if (!hasParty) return "You are not in a party."
+        if (count == null) return "Party found; size not known."
         if (count <= 0) return "Party, no players in it."
         val size = if (count == 1) "1 player." else "$count players."
         val role = when (leader) {

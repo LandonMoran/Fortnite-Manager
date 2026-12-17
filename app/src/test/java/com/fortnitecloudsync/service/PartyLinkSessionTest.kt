@@ -106,6 +106,18 @@ class PartyLinkSessionTest {
     }
 
     @Test
+    fun before_any_read_the_notice_says_reading_not_no_party() {
+        assertEquals(LinkNotice.READING, LinkNotice.text(null))
+        assertNotEquals(LinkNotice.NOT_IN_PARTY, LinkNotice.READING)
+        assertEquals(LinkNotice.READING, LinkNotice.current(null, ""))
+        // A real answer with no party keeps its own sentence.
+        assertEquals(LinkNotice.NOT_IN_PARTY, LinkNotice.text(PartyState.NONE))
+        assertEquals(LinkNotice.NOT_IN_PARTY, LinkNotice.current(PartyState.NONE, ""))
+        // A failed read keeps the failure sentence, not the checking sentence.
+        assertEquals(LinkNotice.FAILED, LinkNotice.current(null, "The party service is not answering."))
+    }
+
+    @Test
     fun the_notice_changes_when_the_party_changes() {
         var state = partyOf(2)
         val notices = mutableListOf<String>()

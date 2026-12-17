@@ -64,11 +64,11 @@ class ChangeStepsTest {
             ChangeRequest(
                 modeKey = zeroBuild.code.orEmpty(),
                 modeName = zeroBuild.name,
-                teamKey = "solo",
+                teamKey = "squad",
                 fill = null,
                 privacy = Joinability.INVITE_ONLY
             ),
-            PartyNow("Zero Build", "Solo")
+            PartyNow("Zero Build", "Squad")
         )
 
         assertEquals(emptyList<String>(), calls)
@@ -121,14 +121,22 @@ class ChangeStepsTest {
     }
 
     @Test
-    fun the_state_line_says_fill_not_known_rather_than_inventing_none() {
+    fun the_state_line_omits_unknown_fill_in_solo_but_says_it_for_other_teams() {
         assertEquals(
-            "Now: Zero Build, Solo, fill not known.",
+            "Now: Zero Build, Solo.",
             ChangeVoice.now(PartyNow("Zero Build", "Solo"))
         )
         assertEquals(
-            "Zero Build, Solo, fill not known.",
+            "Zero Build, Solo.",
             ChangeVoice.after(PartyNow("Zero Build", "Solo"))
+        )
+        assertEquals(
+            "Now: Zero Build, Squad, fill not known.",
+            ChangeVoice.now(PartyNow("Zero Build", "Squad"))
+        )
+        assertEquals(
+            "Zero Build, Squad, fill not known.",
+            ChangeVoice.after(PartyNow("Zero Build", "Squad"))
         )
         assertEquals(
             "Now: Zero Build, Squad, fill on.",

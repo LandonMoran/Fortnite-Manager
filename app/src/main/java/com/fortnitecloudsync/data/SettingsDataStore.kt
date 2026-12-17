@@ -94,6 +94,7 @@ object SettingsDataStore {
     private var generation = 0L
     private var writeBatches = 0L
     private var failWritesForTest = 0
+    private var failBackupForTest = false
 
     /** True when the cache holds the full saved map, so a partial map never replaces the backup. */
     @Volatile
@@ -121,6 +122,7 @@ object SettingsDataStore {
         writeWaiters.clear()
         writeBatches = 0L
         failWritesForTest = 0
+        failBackupForTest = false
         loadSucceeded = false
     }
 
@@ -409,10 +411,23 @@ object SettingsDataStore {
                     writeWaiters.removeAll(done.toSet())
                     done
                 }
-                // Do not replace a good full backup with a few keys when the last
-                // load failed and the cache does not hold the full saved map.
-                updateBackupAfterWrite(app, batch)
-                doneWaiters.forEach { it.second.complete(true) }
+                // The write is already committed. A backup failure or cancellation
+                // must not turn it into a retry without its waiters, which would
+                // leave writeFileAndConfirm waiting forever.
+                try {
+                    // Do not replace a good full backup with a few keys when the last
+                    // load failed and the cache does not hold the full saved map.
+                    updateBackupAfterWrite(app, batch)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    SessionLog.add(
+                        "Saved settings backup could not be updated.",
+                        e.message ?: e::class.java.simpleName
+                    )
+                } finally {
+                    doneWaiters.forEach { it.second.complete(true) }
+                }
                 if (attempts > 0) {
                     // A write that failed once and then arrived is reported once.
                     SessionLog.add(
@@ -475,6 +490,12 @@ object SettingsDataStore {
      * the last good backup so later changes are not lost.
      */
     private suspend fun updateBackupAfterWrite(app: Context, batch: List<PendingOp>) {
+        val fail = synchronized(lock) {
+            val armed = failBackupForTest
+            failBackupForTest = false
+            armed
+        }
+        if (fail) throw java.io.IOException("test backup failure")
         if (loadSucceeded) {
             writeBackup(app, persistedCache)
             return
@@ -768,6 +789,11 @@ object SettingsDataStore {
 
     internal fun failNextWritesForTest(count: Int) {
         synchronized(lock) { failWritesForTest = count }
+    }
+
+    /** Fail the backup step once after a committed write, for the waiter test. */
+    internal fun failNextBackupForTest() {
+        synchronized(lock) { failBackupForTest = true }
     }
 
     internal fun writeCountForTest(): Long = synchronized(lock) { writeBatches }

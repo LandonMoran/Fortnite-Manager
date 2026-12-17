@@ -74,6 +74,21 @@ class ModeChangeTest {
     }
 
     @Test
+    fun a_solo_change_with_unknown_fill_sends_without_a_fill_write() {
+        val calls = mutableListOf<String>()
+        val solo = PartyNow("Zero Build", "Solo", fill = null, teamKey = "solo")
+        val outcome = runner(calls, readBack = { solo }).run(
+            ChangeRequest("zero-build", "Zero Build", "solo", fill = null, privacy = null),
+            solo
+        )
+        assertEquals(listOf("launch", "read-back"), calls)
+        assertTrue("solo change failed: ${outcome.sentences}", outcome.ok)
+        assertEquals("Now: Zero Build, Solo.", outcome.sentences.first())
+        assertEquals("Zero Build, Solo. Sending that now.", outcome.sentences[1])
+        assertEquals("Zero Build, Solo.", outcome.sentences.last())
+    }
+
+    @Test
     fun the_change_is_named_before_it_is_sent() {
         val calls = mutableListOf<String>()
         val outcome = runner(calls).run(

@@ -128,7 +128,11 @@ class Audit3Batch2Test {
         val home = source("ui/HomeScreen.kt")
         assertTrue(
             "Home still shows Fill in Solo",
-            home.contains("if (state.partyId.isNotBlank() && FillSwitch.visible(state.partyTeam))")
+            home.contains("state.partyId.isNotBlank() &&")
+        )
+        assertTrue(
+            "Home hides Fill when the team is unknown",
+            home.contains("(state.partyTeam.isNullOrBlank() || FillSwitch.visible(state.partyTeam))")
         )
     }
 }
