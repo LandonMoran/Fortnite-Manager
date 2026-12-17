@@ -75,4 +75,27 @@ class ReadParsersTest {
         server.on("GET", path, MockResponse(200, """{"mnemonic":"playlist_defaultsolo","linkType":"BR:Playlist"}"""))
         assertEquals("BR:Playlist", links.lookup("playlist_defaultsolo").linkType)
     }
+
+    @Test
+    fun `links lookup ignores a blank mnemonic and keeps the requested name`() {
+        val links = LinksClient(AccessTokenProvider { "token" }, endpoints())
+        val path = "/links/api/fn/mnemonic/playlist_defaultsolo"
+
+        server.on(
+            "GET",
+            path,
+            MockResponse(200, """{"mnemonic":"   ","linkType":"BR:Playlist"}"""),
+        )
+        assertEquals("playlist_defaultsolo", links.lookup("playlist_defaultsolo").mnemonic)
+
+        server.on(
+            "GET",
+            path,
+            MockResponse(
+                200,
+                """{"linkData":{"mnemonic":"","linkType":"BR:Playlist"},"mnemonic":"  "}""",
+            ),
+        )
+        assertEquals("playlist_defaultsolo", links.lookup("playlist_defaultsolo").mnemonic)
+    }
 }

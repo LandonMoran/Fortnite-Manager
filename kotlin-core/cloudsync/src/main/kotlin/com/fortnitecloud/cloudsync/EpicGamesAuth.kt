@@ -93,10 +93,15 @@ class EpicGamesAuth(
             }
             accessExpiresInSeconds = seconds(if (map.containsKey("expires_in")) map["expires_in"] else null)
             // Epic's real reply uses refresh_expires; refresh_expires_in is the old name.
-            refreshExpiresInSeconds = when {
-                map.containsKey("refresh_expires") -> seconds(map["refresh_expires"])
-                map.containsKey("refresh_expires_in") -> seconds(map["refresh_expires_in"])
-                else -> 0L
+            val refreshExpires = seconds(
+                if (map.containsKey("refresh_expires")) map["refresh_expires"] else null
+            )
+            refreshExpiresInSeconds = if (refreshExpires > 0) {
+                refreshExpires
+            } else {
+                seconds(
+                    if (map.containsKey("refresh_expires_in")) map["refresh_expires_in"] else null
+                )
             }
 
             // `if self.access_token and self.account_id:`: Python tests the value, not its text.

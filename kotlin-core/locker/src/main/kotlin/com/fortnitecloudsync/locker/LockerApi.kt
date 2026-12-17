@@ -387,17 +387,47 @@ class LockerCatalog(
             return CosmeticPage(items, Json.text(root["nextToken"]))
         }
 
-        /** A present variant list must be a list with no malformed entry. */
+        /**
+         * A present variants value must be readable with no malformed entry.
+         *
+         * The live locker page sends `ownedVariants` as an object keyed by
+         * channel, where each value is a list of variant maps. Older replies
+         * send a flat list. Both shapes are accepted; a wrong shape or a
+         * malformed entry fails the whole page.
+         */
         private fun readVariants(raw: Any?): List<LockerVariant> {
-            val list = Json.listOrNull(raw) ?: throw LockerException.fromMessage(null, PAGE_UNREADABLE)
-            return list.map { entry ->
-                val variant = Json.mapOrNull(entry) ?: throw LockerException.fromMessage(null, PAGE_UNREADABLE)
-                val channel = Json.text(variant["channelTag"]) ?: Json.text(variant["channel"])
-                if (channel.isNullOrBlank()) throw LockerException.fromMessage(null, PAGE_UNREADABLE)
-                val tag = Json.text(variant["variantTag"]) ?: Json.text(variant["tag"]) ?: Json.text(variant["active"])
-                if (tag.isNullOrBlank()) throw LockerException.fromMessage(null, PAGE_UNREADABLE)
-                LockerVariant(channel, tag)
+            val list = Json.listOrNull(raw)
+            if (list != null) return list.map { entry -> variantFrom(entry, null) }
+            val map = Json.mapOrNull(raw)
+                ?: throw LockerException.fromMessage(null, PAGE_UNREADABLE)
+            val out = ArrayList<LockerVariant>()
+            for ((channel, value) in map) {
+                if (channel.isBlank()) throw LockerException.fromMessage(null, PAGE_UNREADABLE)
+                val entries = Json.listOrNull(value)
+                if (entries != null) {
+                    for (entry in entries) out.add(variantFrom(entry, channel))
+                    continue
+                }
+                if (Json.mapOrNull(value) != null) {
+                    out.add(variantFrom(value, channel))
+                    continue
+                }
+                throw LockerException.fromMessage(null, PAGE_UNREADABLE)
             }
+            return out
+        }
+
+        private fun variantFrom(entry: Any?, channelOverride: String?): LockerVariant {
+            val variant = Json.mapOrNull(entry) ?: throw LockerException.fromMessage(null, PAGE_UNREADABLE)
+            val channel = channelOverride
+                ?: Json.text(variant["channelTag"])
+                ?: Json.text(variant["channel"])
+            if (channel.isNullOrBlank()) throw LockerException.fromMessage(null, PAGE_UNREADABLE)
+            val tag = Json.text(variant["variantTag"])
+                ?: Json.text(variant["tag"])
+                ?: Json.text(variant["active"])
+            if (tag.isNullOrBlank()) throw LockerException.fromMessage(null, PAGE_UNREADABLE)
+            return LockerVariant(channel, tag)
         }
     }
 }

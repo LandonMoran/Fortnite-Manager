@@ -697,7 +697,9 @@ class SessionKeeper(
         val newRefresh = field(response.body, "refresh_token") ?: refresh
         val accessSeconds = numberField(response.body, "expires_in")
             ?: DEFAULT_ACCESS_SECONDS
-        val refreshSeconds = numberField(response.body, "refresh_expires_in")
+        val refreshSeconds = numberField(response.body, "refresh_expires")
+            ?.takeIf { it > 0 }
+            ?: numberField(response.body, "refresh_expires_in")
 
         renewalFailed = false
         // A store that cannot write must never close the app. The token in hand is

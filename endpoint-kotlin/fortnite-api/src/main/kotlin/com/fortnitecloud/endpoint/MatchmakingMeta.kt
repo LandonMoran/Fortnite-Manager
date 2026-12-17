@@ -121,6 +121,17 @@ object MatchmakingMeta {
         )
     }.toString()
 
+    /**
+     * True when [storedValue] is a JSON object with a `MatchmakingInfo` object,
+     * or the older shape with a top-level `islandSelection` object.
+     */
+    fun hasValidShape(storedValue: String?): Boolean {
+        if (storedValue.isNullOrBlank()) return false
+        val root = storedJsonOf(storedValue) ?: return false
+        return root.objectOrNull("MatchmakingInfo") != null ||
+            root.objectOrNull("islandSelection") != null
+    }
+
     /** The island link in a stored member value, or null when there is none. */
     fun linkIdOf(storedValue: String?): String? {
         val island = islandOf(storedValue) ?: return null

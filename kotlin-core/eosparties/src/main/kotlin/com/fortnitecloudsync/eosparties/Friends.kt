@@ -139,19 +139,20 @@ class Friends(
                 transport.send(PartyRequest(method = "GET", url = url, headers = headers(token), body = null))
             } catch (e: Exception) {
                 log("Friends: reading the friend names failed (no answer).")
-                return names
+                continue
             }
             if (!response.isSuccess) {
                 log("Friends: reading the friend names failed (HTTP ${response.status}).")
-                return names
+                continue
             }
             val rows = try {
                 Json.listOrNull(Json.parse(response.body))
             } catch (e: Exception) {
                 null
-            } ?: run {
+            }
+            if (rows == null) {
                 log("Friends: reading the friend names failed. The answer was not a list.")
-                return names
+                continue
             }
             for (row in rows) {
                 val record = Json.mapOrNull(row) ?: continue

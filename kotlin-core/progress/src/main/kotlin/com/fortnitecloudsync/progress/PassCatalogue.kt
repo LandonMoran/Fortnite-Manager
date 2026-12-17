@@ -136,11 +136,26 @@ object SeasonPassCatalogue {
                 val list = Json.listOrNull(rawRewards) ?: return null
                 list.map { wrapper -> Json.mapOrNull(wrapper) ?: return null }
             }
-        val item = wrappers.firstNotNullOfOrNull { Json.mapOrNull(it["item"]) }
-            ?: Json.mapOrNull(entry["item"])
-            ?: emptyMap()
-        val itemType = Json.mapOrNull(item["type"]).orEmpty()
-        val set = Json.mapOrNull(item["set"]).orEmpty()
+        var item: Map<String, Any?>? = null
+        for (wrapper in wrappers) {
+            val raw = wrapper["item"]
+            if (raw != null) {
+                val parsed = Json.mapOrNull(raw) ?: return null
+                if (item == null) item = parsed
+            }
+        }
+        val directItem = entry["item"]
+        if (directItem != null) {
+            val parsed = Json.mapOrNull(directItem) ?: return null
+            if (item == null) item = parsed
+        }
+        val chosenItem = item ?: emptyMap()
+        val rawItemType = chosenItem["type"]
+        val itemType = if (rawItemType == null) emptyMap()
+            else Json.mapOrNull(rawItemType) ?: return null
+        val rawSet = chosenItem["set"]
+        val set = if (rawSet == null) emptyMap()
+            else Json.mapOrNull(rawSet) ?: return null
         val cost = Numbers.int(offer["cost"])
         return PassReward(
             offerId = offerId,
@@ -151,8 +166,8 @@ object SeasonPassCatalogue {
             // The flag is a JSON boolean in most replies, and a number or a word
             // in some, so it is read the way the profile reads its own flags.
             isFree = Numbers.flag(offer["isFreeReward"]) == true,
-            itemName = Json.text(item["name"]).orEmpty(),
-            itemDescription = Json.text(item["description"]).orEmpty(),
+            itemName = Json.text(chosenItem["name"]).orEmpty(),
+            itemDescription = Json.text(chosenItem["description"]).orEmpty(),
             itemType = Json.text(itemType["name"]).orEmpty(),
             setName = Json.text(set["name"]).orEmpty(),
             templateId = Json.text(itemType["template"]).orEmpty(),

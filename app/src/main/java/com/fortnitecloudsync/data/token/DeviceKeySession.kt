@@ -337,7 +337,7 @@ internal class DeviceKeySession(
         // still good for this launch, and the next start renews again.
         // The read-modify-write takes the shared lock and re-reads the store, so a
         // new sign-in or sign-out during the renewal is never overwritten.
-        var savedRenewal = false
+        var signInChanged = false
         runCatching {
             synchronized(tokenStoreLock) {
                 val current = tokens.read() ?: SavedTokens()
@@ -345,6 +345,7 @@ internal class DeviceKeySession(
                     current.epicRefreshToken != latest.epicRefreshToken
                 ) {
                     log("Device key: the saved sign-in changed during renewal, so it was not saved.")
+                    signInChanged = true
                     return@synchronized
                 }
                 tokens.write(
@@ -359,12 +360,11 @@ internal class DeviceKeySession(
                         androidRefreshExpiresAtMs = refreshExpiresAtMs
                     )
                 )
-                savedRenewal = true
             }
         }.onFailure {
             log("Device key: the renewed token could not be saved. This launch still uses it.")
         }
-        if (!savedRenewal) return null
+        if (signInChanged) return null
         refused = false
         // Said once, the first time the key is used. A normal launch says nothing.
         if (line == null && !said) {

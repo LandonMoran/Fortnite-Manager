@@ -112,7 +112,7 @@ class SeasonXpApi(
                         val rewardMap = Json.mapOrNull(reward) ?: return null
                         val template = Json.text(rewardMap["grantedTemplateId"]).orEmpty()
                         if (!template.equals(XP_TEMPLATE, ignoreCase = true)) continue
-                        val amount = Numbers.int(rewardMap["quantity"]) ?: continue
+                        val amount = Numbers.int(rewardMap["quantity"]) ?: return null
                         if (amount > 0) xp += amount
                     }
                     if (xp > 0) out[id.lowercase(Locale.US)] = xp

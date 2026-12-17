@@ -57,7 +57,9 @@ class LiveLog:
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
         try:
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8") as handle:
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as handle:
+                os.chmod(self.path, 0o600)
                 handle.write(f"{stamp} {message}\n")
         except OSError:
             pass
@@ -88,7 +90,7 @@ def run_live(launcher, mode, *, clock=time.monotonic, sleep=time.sleep,
         return LiveResult(ok=ok, spoken=spoken, exit_code=exit_code,
                           reason=reason, log_path=log_path)
 
-    logger(f"start: mode={mode.name!r} code={target} account={account_id or 'none'}")
+    logger(f"start: mode={mode.name!r} code={target} account={'present' if account_id else 'none'}")
     if not account_id:
         logger("no account id in the session")
         return finish(False, "There is no account id in the session. Run login again.",

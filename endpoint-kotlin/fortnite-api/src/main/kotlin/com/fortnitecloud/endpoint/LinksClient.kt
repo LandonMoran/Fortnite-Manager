@@ -71,7 +71,9 @@ class LinksClient(
             throw MalformedResponseException("The mnemonic lookup response has a malformed linkType.")
         }
         val linkType = linkTypeElement.asString
-        val found = data.stringOrNull("mnemonic") ?: json.stringOrNull("mnemonic") ?: name
+        val found = data.stringOrNull("mnemonic")?.takeIf { it.isNotBlank() }
+            ?: json.stringOrNull("mnemonic")?.takeIf { it.isNotBlank() }
+            ?: name
 
         return MnemonicLink(
             namespace = data.stringOrNull("namespace") ?: json.stringOrNull("namespace"),

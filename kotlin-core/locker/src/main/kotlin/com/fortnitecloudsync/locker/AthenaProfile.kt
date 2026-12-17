@@ -70,37 +70,74 @@ class AthenaProfile(
             ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
         val changes = Json.listOrNull(root["profileChanges"])
             ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
-        val profile = changes.mapNotNull { Json.mapOrNull(it)?.let { change -> Json.mapOrNull(change["profile"]) } }
-            .firstOrNull() ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+        val profiles = changes.map { rawChange ->
+            val change = Json.mapOrNull(rawChange)
+                ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+            Json.mapOrNull(change["profile"])
+                ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+        }
+        val profile = profiles.firstOrNull()
+            ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
         val items = Json.mapOrNull(profile["items"])
             ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
 
         val out = LinkedHashMap<String, ProfileItem>()
         for ((key, raw) in items) {
-            val item = Json.mapOrNull(raw) ?: continue
-            val templateId = Json.text(item["templateId"]) ?: key
-            if (templateId.isBlank()) continue
+            val item = Json.mapOrNull(raw)
+                ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+            val templateId = if (item.containsKey("templateId")) {
+                Json.text(item["templateId"])?.takeIf { it.isNotBlank() }
+                    ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+            } else {
+                key.takeIf { it.isNotBlank() }
+                    ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+            }
             // The map key is the item's guid. An item that carries no itemId of its
             // own takes the key: the guid is what the batch unarchive needs, and a
             // blank one used to leave that item with nothing to send.
             val guid = Json.text(item["itemId"])?.takeIf { it.isNotBlank() } ?: key
-            val attributes = Json.mapOrNull(item["attributes"])
+            val attributes = if (item.containsKey("attributes")) {
+                Json.mapOrNull(item["attributes"])
+                    ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+            } else {
+                null
+            }
+            val variants = if (item.containsKey("variants")) {
+                val rawVariants = Json.listOrNull(item["variants"])
+                    ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+                rawVariants.map { entry ->
+                    val variant = Json.mapOrNull(entry)
+                        ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+                    val channel = Json.text(variant["channel"])?.takeIf { it.isNotBlank() }
+                        ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+                    val active = if (variant.containsKey("active")) {
+                        Json.text(variant["active"])
+                            ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+                    } else {
+                        ""
+                    }
+                    val owned = if (variant.containsKey("owned")) {
+                        val rawOwned = Json.listOrNull(variant["owned"])
+                            ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+                        rawOwned.map { tag ->
+                            Json.text(tag)
+                                ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    ProfileVariant(channel = channel, active = active, owned = owned)
+                }
+            } else {
+                emptyList()
+            }
             out[guid] = ProfileItem(
                 templateId = templateId,
                 itemId = guid,
                 // The profile answers `true` or `1` for an archived item; both mean
                 // the same thing, and reading only `true` showed it as not archived.
                 archived = archived(attributes?.get("archived")),
-                variants = Json.listOrNull(item["variants"]).orEmpty().mapNotNull { entry ->
-                    val variant = Json.mapOrNull(entry) ?: return@mapNotNull null
-                    val channel = Json.text(variant["channel"]).orEmpty()
-                    if (channel.isBlank()) return@mapNotNull null
-                    ProfileVariant(
-                        channel = channel,
-                        active = Json.text(variant["active"]).orEmpty(),
-                        owned = Json.listOrNull(variant["owned"]).orEmpty().mapNotNull { tag -> Json.text(tag) }
-                    )
-                }
+                variants = variants
             )
         }
         return out

@@ -496,6 +496,74 @@ class LiveSwitchTest {
     }
 
     @Test
+    fun `a malformed member matchmaking meta is refused before anything is written`() {
+        val badValues = listOf<com.google.gson.JsonElement>(
+            com.google.gson.JsonPrimitive("not json"),
+            com.google.gson.JsonPrimitive("{}"),
+            com.google.gson.JsonPrimitive("""{"MatchmakingInfo":"bad"}"""),
+            com.google.gson.JsonPrimitive(17),
+        )
+        badValues.forEach { bad ->
+            val body = partyJson(
+                revision = 3,
+                extraMemberMeta = JsonObject().apply {
+                    add(MatchmakingMeta.MEMBER_KEY, bad)
+                },
+            )
+            server.on("GET", USER_PATH, MockResponse(200, body))
+
+            val error = assertThrows(LiveSwitchRefusedException::class.java) {
+                live.switchTo("me", CODE)
+            }
+
+            assertTrue(error.message.orEmpty().contains("malformed"))
+            assertTrue(server.requests.none { it.method != "GET" })
+        }
+
+        val nullBody = partyJson(revision = 3).replace(
+            "\"meta\":{}",
+            "\"meta\":{\"${MatchmakingMeta.MEMBER_KEY}\":null}",
+        )
+        server.on("GET", USER_PATH, MockResponse(200, nullBody))
+        val error = assertThrows(LiveSwitchRefusedException::class.java) {
+            live.switchTo("me", CODE)
+        }
+        assertTrue(error.message.orEmpty().contains("malformed"))
+        assertTrue(server.requests.none { it.method != "GET" })
+    }
+
+    @Test
+    fun `a legacy member matchmaking shape is accepted`() {
+        val legacy = """{"islandSelection":{"island":"{\"LinkId\":\"playlist_defaultsolo\"}","timestamp":1796967000}}"""
+        server.on("GET", USER_PATH, MockResponse(200, partyJson(revision = 3, memberMatchmaking = legacy)))
+        server.on("PATCH", MEMBER_PATH, MockResponse(204))
+        server.on("PATCH", PARTY_PATH, MockResponse(204))
+        server.on("DELETE", LEAVE_PATH, MockResponse(204))
+        server.on(
+            "GET",
+            USER_PATH,
+            MockResponse(200, EMPTY_PARTY),
+            MockResponse(
+                200,
+                partyJson(
+                    revision = 1,
+                    memberRevision = 1,
+                    memberMatchmaking = MatchmakingMeta.memberInfo(
+                        CODE,
+                        "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+                        seconds("2026-12-11T05:40:00.000Z"),
+                    ),
+                ),
+            ),
+        )
+
+        val result = live.switchTo("me", CODE)
+
+        assertTrue(result.survived)
+        assertEquals(1, server.requestsTo("PATCH", MEMBER_PATH).size)
+    }
+
+    @Test
     fun `an empty link code is refused before the network`() {
         assertThrows(IllegalArgumentException::class.java) { live.switchTo("me", " ") }
         assertTrue(server.requests.isEmpty())
@@ -589,6 +657,7 @@ class LiveSwitchTest {
         joinedInProgress: String = "false",
         members: Int = 1,
         memberMatchmaking: String? = null,
+        extraMemberMeta: JsonObject? = null,
     ): String {
         val me = JsonObject().apply {
             addProperty("account_id", "me")
@@ -596,6 +665,7 @@ class LiveSwitchTest {
                 "meta",
                 JsonObject().apply {
                     memberMatchmaking?.let { addProperty(MatchmakingMeta.MEMBER_KEY, it) }
+                    extraMemberMeta?.entrySet()?.forEach { (key, value) -> add(key, value) }
                 },
             )
             add("connections", JsonParser.parseString("""[{"id":"conn-1","connected":true}]"""))
