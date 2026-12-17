@@ -430,6 +430,9 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
     party, rows = summarise(_user_reply(text), account_id)
     if party is None:
         raise ToolError("your party is gone after the write")
+    # The read-back holds the current revision, so the party write below must
+    # use it rather than the stale revision captured in step 1.
+    party_id, party_revision = _validate_party(party)
     member = _my_member(party, account_id)
     back = _member_record(member)
     _, sel = _record_parts(back)

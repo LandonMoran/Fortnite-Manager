@@ -380,19 +380,25 @@ class LockerCatalog(
                     ?: throw LockerException.fromMessage(null, PAGE_UNREADABLE)
                 val templateId = Json.text(item["templateId"]).orEmpty()
                 if (templateId.isBlank()) throw LockerException.fromMessage(null, PAGE_UNREADABLE)
-                CosmeticItem(templateId, readVariants(item["ownedVariants"]) + readVariants(item["variants"]))
+                val owned = if (item.containsKey("ownedVariants")) readVariants(item["ownedVariants"]) else emptyList()
+                val variants = if (item.containsKey("variants")) readVariants(item["variants"]) else emptyList()
+                CosmeticItem(templateId, owned + variants)
             }
             return CosmeticPage(items, Json.text(root["nextToken"]))
         }
 
-        private fun readVariants(raw: Any?): List<LockerVariant> =
-            Json.listOrNull(raw).orEmpty().mapNotNull { entry ->
-                val variant = Json.mapOrNull(entry) ?: return@mapNotNull null
-                val channel = Json.text(variant["channelTag"]) ?: Json.text(variant["channel"]) ?: return@mapNotNull null
+        /** A present variant list must be a list with no malformed entry. */
+        private fun readVariants(raw: Any?): List<LockerVariant> {
+            val list = Json.listOrNull(raw) ?: throw LockerException.fromMessage(null, PAGE_UNREADABLE)
+            return list.map { entry ->
+                val variant = Json.mapOrNull(entry) ?: throw LockerException.fromMessage(null, PAGE_UNREADABLE)
+                val channel = Json.text(variant["channelTag"]) ?: Json.text(variant["channel"])
+                if (channel.isNullOrBlank()) throw LockerException.fromMessage(null, PAGE_UNREADABLE)
                 val tag = Json.text(variant["variantTag"]) ?: Json.text(variant["tag"]) ?: Json.text(variant["active"])
-                if (tag.isNullOrBlank()) return@mapNotNull null
+                if (tag.isNullOrBlank()) throw LockerException.fromMessage(null, PAGE_UNREADABLE)
                 LockerVariant(channel, tag)
             }
+        }
     }
 }
 

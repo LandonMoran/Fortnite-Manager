@@ -143,29 +143,58 @@ class ShopCatalog(val storefronts: List<ShopStorefront>) {
                 offerId = offerId,
                 devName = Json.text(entry["devName"]).orEmpty(),
                 offerType = Json.text(entry["offerType"]).orEmpty(),
-                prices = Json.listOrNull(entry["prices"]).orEmpty().mapNotNull { line ->
-                    val price = Json.mapOrNull(line) ?: return@mapNotNull null
-                    ShopPrice(
-                        currencyType = Json.text(price["currencyType"]).orEmpty(),
-                        regularPrice = ShopNumbers.int(price["regularPrice"]),
-                        finalPrice = ShopNumbers.int(price["finalPrice"])
-                    )
-                },
-                itemIds = grants(entry).map { it.lowercase(Locale.US) }.distinct(),
+                prices = prices(entry) ?: return null,
+                itemIds = (grants(entry) ?: return null).map { it.lowercase(Locale.US) }.distinct(),
                 categories = Json.listOrNull(entry["categories"]).orEmpty()
                     .mapNotNull { Json.text(it) }
             )
         }
 
-        /** The items an offer grants. Some entries keep them under metaInfo. */
-        private fun grants(entry: Map<String, Any?>): List<String> {
-            val direct = Json.listOrNull(entry["itemGrants"]).orEmpty()
-            val meta = Json.mapOrNull(entry["metaInfo"])
-                ?.let { Json.listOrNull(it["itemGrants"]) }
-                .orEmpty()
-            return (direct + meta).mapNotNull { grant ->
-                Json.mapOrNull(grant)?.let { Json.text(it["templateId"]) }
-            }.filter { it.isNotBlank() }
+        /** A present price list must be a list with no malformed entry. */
+        private fun prices(entry: Map<String, Any?>): List<ShopPrice>? {
+            if (!entry.containsKey("prices")) return emptyList()
+            val raw = Json.listOrNull(entry["prices"]) ?: return null
+            val out = ArrayList<ShopPrice>(raw.size)
+            for (line in raw) {
+                val price = Json.mapOrNull(line) ?: return null
+                out.add(
+                    ShopPrice(
+                        currencyType = Json.text(price["currencyType"]).orEmpty(),
+                        regularPrice = ShopNumbers.int(price["regularPrice"]),
+                        finalPrice = ShopNumbers.int(price["finalPrice"])
+                    )
+                )
+            }
+            return out
+        }
+
+        /**
+         * The items an offer grants. Some entries keep them under metaInfo.
+         * A present grant list with a malformed entry fails the offer.
+         */
+        private fun grants(entry: Map<String, Any?>): List<String>? {
+            val direct = if (entry.containsKey("itemGrants")) {
+                Json.listOrNull(entry["itemGrants"]) ?: return null
+            } else {
+                emptyList()
+            }
+            val rawMeta = entry["metaInfo"]
+            val meta = if (rawMeta == null) emptyList() else {
+                val metaMap = Json.mapOrNull(rawMeta) ?: return null
+                if (metaMap.containsKey("itemGrants")) {
+                    Json.listOrNull(metaMap["itemGrants"]) ?: return null
+                } else {
+                    emptyList()
+                }
+            }
+            val out = ArrayList<String>(direct.size + meta.size)
+            for (grant in direct + meta) {
+                val map = Json.mapOrNull(grant) ?: return null
+                val template = Json.text(map["templateId"])
+                if (template.isNullOrBlank()) return null
+                out.add(template)
+            }
+            return out
         }
     }
 }

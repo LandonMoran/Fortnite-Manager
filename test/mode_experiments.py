@@ -328,9 +328,20 @@ def cmd_set_mode(args, session):
     return 0
 
 
+def _party_config(party):
+    """The party config for a party PATCH: absent is {}, malformed is refused."""
+    config = party.get("config")
+    if config is None:
+        return {}
+    if not isinstance(config, dict):
+        raise SystemExit("the party config is not an object")
+    return config
+
+
 def cmd_party_selected(args, session):
     token, account_id = session["access_token"], session["account_id"]
     party = get_party(token, account_id)
+    config = _party_config(party)
     meta = party.get("meta")
     if meta is None:
         meta = {}
@@ -348,7 +359,8 @@ def cmd_party_selected(args, session):
         print("dry run, nothing sent")
         return 0
     url = f"/party/api/v1/Fortnite/parties/{party['id']}"
-    if not patch(token, url, {"revision": party.get("revision"), "meta": {"update": update}}):
+    if not patch(token, url, {"revision": party.get("revision"), "config": config,
+                            "meta": {"update": update}}):
         return 1
     watch(token, account_id, "after", waits=(0, 5, 15, 45))
     return 0
@@ -357,6 +369,7 @@ def cmd_party_selected(args, session):
 def cmd_party_matchmaking(args, session):
     token, account_id = session["access_token"], session["account_id"]
     party = get_party(token, account_id)
+    config = _party_config(party)
     meta = party.get("meta")
     if meta is None:
         meta = {}
@@ -387,7 +400,8 @@ def cmd_party_matchmaking(args, session):
         print("dry run, nothing sent")
         return 0
     url = f"/party/api/v1/Fortnite/parties/{party['id']}"
-    if not patch(token, url, {"revision": party.get("revision"), "meta": {"update": {PMI: value}}}):
+    if not patch(token, url, {"revision": party.get("revision"), "config": config,
+                            "meta": {"update": {PMI: value}}}):
         return 1
     watch(token, account_id, "after", waits=(0, 5, 15, 45))
     return 0
@@ -412,6 +426,7 @@ def cmd_restore(session, args):
     party = get_party(token, account_id)
     if party["id"] != saved_party_id:
         raise SystemExit(f"the party changed ({saved_party_id} -> {party['id']}); not restoring")
+    config = _party_config(party)
     member = my_member(party, account_id)
     update = {k: v for k, v in saved_member_meta.items() if k in (INFO,) + DATA}
     old_party = saved_party_meta
@@ -430,7 +445,7 @@ def cmd_restore(session, args):
     member_body = {"delete": [], "revision": member.get("revision"), "update": update}
     party_body = None
     if party_update or party_delete:
-        party_body = {"revision": party.get("revision"),
+        party_body = {"revision": party.get("revision"), "config": config,
                       "meta": {"update": party_update, "delete": party_delete}}
     print(f"restore {sorted(update)} -> one member PATCH")
     if not patch(token, member_url(party, account_id), member_body):

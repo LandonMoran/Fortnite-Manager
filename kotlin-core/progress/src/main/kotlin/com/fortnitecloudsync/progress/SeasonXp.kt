@@ -89,15 +89,27 @@ class SeasonXpApi(
             val out = LinkedHashMap<String, Int>()
             var parsedAny = false
             for (bundle in bundles) {
-                val bundleMap = Json.mapOrNull(bundle) ?: continue
-                for (entry in Json.listOrNull(bundleMap["quests"]).orEmpty()) {
-                    val quest = Json.mapOrNull(Json.mapOrNull(entry)?.get("quest")) ?: continue
+                // Any malformed bundle, quest or reward entry fails the whole answer.
+                val bundleMap = Json.mapOrNull(bundle) ?: return null
+                val entries = if (bundleMap.containsKey("quests")) {
+                    Json.listOrNull(bundleMap["quests"]) ?: return null
+                } else {
+                    emptyList()
+                }
+                for (entry in entries) {
+                    val entryMap = Json.mapOrNull(entry) ?: return null
+                    val quest = Json.mapOrNull(entryMap.get("quest")) ?: return null
                     val id = Json.text(quest["id"]).orEmpty()
-                    if (id.isBlank()) continue
+                    if (id.isBlank()) return null
                     parsedAny = true
                     var xp = 0
-                    for (reward in Json.listOrNull(quest["rewards"]).orEmpty()) {
-                        val rewardMap = Json.mapOrNull(reward) ?: continue
+                    val rewards = if (quest.containsKey("rewards")) {
+                        Json.listOrNull(quest["rewards"]) ?: return null
+                    } else {
+                        emptyList()
+                    }
+                    for (reward in rewards) {
+                        val rewardMap = Json.mapOrNull(reward) ?: return null
                         val template = Json.text(rewardMap["grantedTemplateId"]).orEmpty()
                         if (!template.equals(XP_TEMPLATE, ignoreCase = true)) continue
                         val amount = Numbers.int(rewardMap["quantity"]) ?: continue

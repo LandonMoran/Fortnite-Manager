@@ -158,7 +158,10 @@ class EpicGamesAuth(
             val account = valueText(result["account_id"])
             val refresh = valueText(result["refresh_token"])
             val accessExpires = number(result["expires_in"])
-            val refreshExpires = number(result["refresh_expires_in"])
+            // Epic's real reply uses refresh_expires; refresh_expires_in is the old name.
+            val refreshExpires = number(result["refresh_expires"])
+                .takeIf { it > 0 }
+                ?: number(result["refresh_expires_in"])
             synchronized(stateLock) {
                 accessToken = access
                 accountId = account

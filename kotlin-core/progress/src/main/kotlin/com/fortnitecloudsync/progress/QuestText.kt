@@ -395,7 +395,9 @@ class QuestTextApi(
                 ?: return null
             val out = LinkedHashMap<String, QuestText>()
             for ((id, raw) in quests) {
-                val quest = Json.mapOrNull(raw) ?: continue
+                // A malformed quest entry fails the whole answer; a valid quest
+                // that carries no words is simply omitted.
+                val quest = Json.mapOrNull(raw) ?: return null
                 val text = read(quest) ?: continue
                 out[key(id)] = text
             }

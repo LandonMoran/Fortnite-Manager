@@ -57,8 +57,12 @@ class LockerService(private val api: LockerApi) {
      */
     fun group(): LockerGroup {
         val response = api.request("GET", LockerApi.ACTIVE_LOADOUT_GROUP, null, "reading your locker")
-        return LockerGroup.parseAnswer(response.body)
+        val group = LockerGroup.parseAnswer(response.body)
             ?: throw LockerException.fromMessage(null, LOCKER_UNREADABLE)
+        // A present schema, slot or style list that did not parse makes the whole
+        // loadout unreadable: writing from it would delete the styles it lost.
+        if (group.damaged) throw LockerException.fromMessage(null, LOADOUT_NOT_LOADED)
+        return group
     }
 
     /**
@@ -269,6 +273,9 @@ class LockerService(private val api: LockerApi) {
      */
     private fun loadedGroup(accountHasItems: Boolean, kind: LockerSlotKind): LockerGroup {
         val current = group()
+        if (current.damaged) {
+            throw LockerException.fromMessage(null, LOADOUT_NOT_LOADED)
+        }
         if (accountHasItems && current.isEmpty) {
             throw LockerException.fromMessage(null, LOADOUT_NOT_LOADED)
         }

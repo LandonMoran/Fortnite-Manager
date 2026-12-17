@@ -241,6 +241,11 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                     if (gen == sessionGeneration && _state.value.chatLoading && !live()) {
                         _state.value = _state.value.copy(chatLoading = false)
                         chatLoadDropped = true
+                        // Resume may have passed while this load was in flight, so
+                        // chatResumed() saw nothing to restart. If the shell is in
+                        // front now, restart the load here instead of leaving the
+                        // chat unloaded forever.
+                        if (partyShellInFront()) chatResumed()
                     }
                 }
             }
@@ -381,6 +386,11 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                     // A send dropped by pause must not leave Send stuck busy.
                     if (gen == sessionGeneration && _state.value.chatBusy && !live()) {
                         _state.value = _state.value.copy(chatBusy = false)
+                    }
+                    // A confirmed send recorded while paused needs its reload even
+                    // when resume already passed during the send.
+                    if (gen == sessionGeneration && chatLoadDropped && partyShellInFront()) {
+                        chatResumed()
                     }
                 }
             }

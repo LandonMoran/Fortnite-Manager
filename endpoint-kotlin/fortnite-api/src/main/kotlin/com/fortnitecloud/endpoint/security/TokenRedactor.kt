@@ -22,12 +22,16 @@ object TokenRedactor {
         """(?i)("(?:access_token|refresh_token|authorization_code)"\s*:\s*")([^"]+)(")""",
     )
 
-    /** Returns [text] with every token-shaped value replaced by `<redacted>`. */
+    /** A 32-hex Epic account id, as it appears in URLs and paths. */
+    private val accountId = Regex("""(?i)(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])""")
+
+    /** Returns [text] with every token-shaped value and account id replaced by `<redacted>`. */
     fun redact(text: String): String {
         var result = jwt.replace(text, MASK)
         result = bearer.replace(result) { match -> match.groupValues[1] + MASK }
         result = formField.replace(result) { match -> match.groupValues[1] + "=" + MASK }
         result = jsonField.replace(result) { match -> match.groupValues[1] + MASK + match.groupValues[3] }
+        result = accountId.replace(result, MASK)
         return result
     }
 }

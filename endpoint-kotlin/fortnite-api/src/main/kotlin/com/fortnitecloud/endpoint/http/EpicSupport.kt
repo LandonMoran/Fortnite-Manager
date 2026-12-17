@@ -50,13 +50,17 @@ internal object EpicErrors {
 internal fun JsonObject.stringOrNull(name: String): String? {
     val element = get(name) ?: return null
     if (!element.isJsonPrimitive) return null
-    return runCatching { element.asString }.getOrNull()
+    val primitive = element.asJsonPrimitive
+    if (!primitive.isString) return null
+    return runCatching { primitive.asString }.getOrNull()
 }
 
 internal fun JsonObject.longOrNull(name: String): Long? {
     val element = get(name) ?: return null
     if (!element.isJsonPrimitive) return null
-    return runCatching { element.asLong }.getOrNull()
+    val primitive = element.asJsonPrimitive
+    if (!primitive.isNumber) return null
+    return runCatching { primitive.asLong }.getOrNull()
 }
 
 internal fun JsonObject.intOrNull(name: String): Int? = longOrNull(name)?.toInt()
@@ -64,7 +68,9 @@ internal fun JsonObject.intOrNull(name: String): Int? = longOrNull(name)?.toInt(
 internal fun JsonObject.booleanOrNull(name: String): Boolean? {
     val element = get(name) ?: return null
     if (!element.isJsonPrimitive) return null
-    return runCatching { element.asBoolean }.getOrNull()
+    val primitive = element.asJsonPrimitive
+    if (!primitive.isBoolean) return null
+    return runCatching { primitive.asBoolean }.getOrNull()
 }
 
 internal fun JsonObject.objectOrNull(name: String): JsonObject? =

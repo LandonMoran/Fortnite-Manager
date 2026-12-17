@@ -108,6 +108,11 @@ def run_live(launcher, mode, *, clock=time.monotonic, sleep=time.sleep,
         party_id = str(party.get("id") or "")
         logger(f"party {party_id} has {len(party_table.members(party))} member(s)")
 
+        # Every shape the writes depend on is checked before write 1, so a bad
+        # party config or member meta stops the run before anything is sent.
+        _party_config(party)
+        party_table.decode_matchmaking_info(member)
+
         # Write 1: his own member meta.
         if not _write_member(launcher, party_id, account_id, member, target, logger):
             return finish(False, speak.live_failure_sentence(), 1, "the member write failed")
@@ -238,15 +243,19 @@ def _write_member(launcher, party_id: str, account_id: str, member, code: str,
         return False
 
 
-def _send_party(launcher, party_id: str, party, code: str) -> None:
+def _party_config(party) -> dict:
+    """The party config, an empty object when absent, refused when malformed."""
     raw_config = _dict(party).get("config")
     if raw_config is None:
-        config = {}
-    elif isinstance(raw_config, dict):
-        config = raw_config
-    else:
-        raise ModeLaunchError(
-            "Epic sent a party config this app cannot read, so nothing was changed.")
+        return {}
+    if isinstance(raw_config, dict):
+        return raw_config
+    raise ModeLaunchError(
+        "Epic sent a party config this app cannot read, so nothing was changed.")
+
+
+def _send_party(launcher, party_id: str, party, code: str) -> None:
+    config = _party_config(party)
     info = party_table.build_party_matchmaking_info(code)
     body = {
         "config": config,

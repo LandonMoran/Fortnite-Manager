@@ -489,10 +489,12 @@ def test_party_with_a_bad_revision_is_refused(revision):
 
 def test_rejoin_uses_the_validated_party_revision():
     changed = build()["record"]
+    readback = user_payload(record=changed, revision=8)
+    readback["current"][0]["revision"] = 8
     transport = FakeTransport([
         (200, json.dumps(user_payload())),
         (204, ""),
-        (200, json.dumps(user_payload(record=changed, revision=8))),
+        (200, json.dumps(readback)),
         (204, ""),
         (204, ""),
         (200, json.dumps({"current": [], "pending": []})),
@@ -500,7 +502,7 @@ def test_rejoin_uses_the_validated_party_revision():
     ])
     assert run(["--link", "playlist_defaultsquad", "--live", "--rejoin"], transport) == 0
     party_patch = [call for call in transport.calls if call[0] == "PATCH"][1]
-    assert party_patch[2]["revision"] == 3
+    assert party_patch[2]["revision"] == 8
 
 
 def test_rejoin_with_null_party_config_sends_an_empty_object():

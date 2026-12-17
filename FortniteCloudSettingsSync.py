@@ -564,6 +564,25 @@ class FortniteCloudApp(wx.Frame):
         """The current account's file-list generation."""
         return getattr(self, "_file_list_generation", 0)
 
+    def _auth_account(self):
+        """The signed-in account id, or None before the app has an auth object."""
+        return getattr(getattr(self, "auth", None), "account_id", None)
+
+    def _auth_snapshot(self):
+        """The generation and account a worker belongs to."""
+        return self._file_generation(), self._auth_account()
+
+    def _auth_current(self, generation, account):
+        """True only when the sign-in has not changed since the snapshot."""
+        return generation == self._file_generation() and account == self._auth_account()
+
+    def _ui_if_current(self, generation, account, callback, *args):
+        """Post a UI update only while the same account is still signed in."""
+        if not self._auth_current(generation, account):
+            return False
+        wx.CallAfter(callback, *args)
+        return True
+
     def _clear_file_list_for_auth_change(self):
         """Forget the old account's files and disable actions that use them."""
         self._file_list_generation = self._file_generation() + 1
@@ -723,7 +742,9 @@ class FortniteCloudApp(wx.Frame):
         
         # Start download in a separate thread
         self.log_status(f"⬇️ Downloading {filename}...")
-        download_thread = threading.Thread(target=self.do_download_file, args=(filename, save_path))
+        generation, account = self._auth_snapshot()
+        download_thread = threading.Thread(
+            target=self.do_download_file, args=(filename, save_path, generation, account))
         download_thread.daemon = True
         download_thread.start()
     
@@ -744,59 +765,84 @@ class FortniteCloudApp(wx.Frame):
         
         # Start downloads in a separate thread
         self.log_status(f"⬇️ Starting download of all {len(self.cloud_files)} files...")
-        download_thread = threading.Thread(target=self.do_download_all_files, args=(save_dir,))
+        generation, account = self._auth_snapshot()
+        download_thread = threading.Thread(
+            target=self.do_download_all_files, args=(save_dir, generation, account))
         download_thread.daemon = True
         download_thread.start()
     
-    def do_download_file(self, filename, save_path):
+    def do_download_file(self, filename, save_path, generation=None, account=None):
         """Perform file download in a separate thread"""
+        if generation is None and account is None:
+            generation, account = self._auth_snapshot()
+        if not self._auth_current(generation, account):
+            return
         success, message = self.cloud.download_file(filename, save_path)
         
         # Update UI from the main thread
-        wx.CallAfter(self.after_download_file, success, message)
+        self._ui_if_current(generation, account, self.after_download_file, success, message)
     
-    def do_download_all_files(self, save_dir):
+    def do_download_all_files(self, save_dir, generation=None, account=None):
         """Download all files in a separate thread"""
+        if generation is None and account is None:
+            generation, account = self._auth_snapshot()
         total_files = len(self.cloud_files)
         successful = 0
         failed = 0
         try:
             save_root = Path(save_dir).resolve()
         except (OSError, ValueError) as exc:
-            wx.CallAfter(self.log_status, f"❌ Failed to download all files: {exc}")
-            wx.CallAfter(self.after_download_all, total_files, 0, total_files)
+            self._ui_if_current(generation, account, self.log_status,
+                                f"❌ Failed to download all files: {exc}")
+            self._ui_if_current(generation, account, self.after_download_all,
+                                total_files, 0, total_files)
             return
         
         for i, file_info in enumerate(self.cloud_files):
+            # The sign-in changed while this list was being downloaded: stop
+            # before any file of the old account is read with the new account.
+            if not self._auth_current(generation, account):
+                return
             filename = file_info.get('uniqueFilename', f'file_{i}') if isinstance(file_info, dict) else f'file_{i}'
             if not isinstance(filename, str) or not self.cloud.is_file_allowed(filename):
                 failed += 1
-                wx.CallAfter(self.log_status, f"❌ Failed to download {filename}: File name is not allowed")
+                self._ui_if_current(generation, account, self.log_status,
+                                    f"❌ Failed to download {filename}: File name is not allowed")
                 continue
             try:
                 target = (save_root / filename).resolve()
                 target.relative_to(save_root)
             except (OSError, ValueError):
                 failed += 1
-                wx.CallAfter(self.log_status, f"❌ Failed to download {filename}: File name is not allowed")
+                self._ui_if_current(generation, account, self.log_status,
+                                    f"❌ Failed to download {filename}: File name is not allowed")
                 continue
             if target.parent != save_root:
                 failed += 1
-                wx.CallAfter(self.log_status, f"❌ Failed to download {filename}: File name is not allowed")
+                self._ui_if_current(generation, account, self.log_status,
+                                    f"❌ Failed to download {filename}: File name is not allowed")
                 continue
             save_path = str(target)
             
-            wx.CallAfter(self.log_status, f"⬇️ Downloading {i+1}/{total_files}: {filename}")
+            if not self._ui_if_current(generation, account, self.log_status,
+                                       f"⬇️ Downloading {i+1}/{total_files}: {filename}"):
+                return
+            if not self._auth_current(generation, account):
+                return
             success, message = self.cloud.download_file(filename, save_path)
+            if not self._auth_current(generation, account):
+                return
             
             if success:
                 successful += 1
             else:
                 failed += 1
-                wx.CallAfter(self.log_status, f"❌ Failed to download {filename}: {message}")
+                self._ui_if_current(generation, account, self.log_status,
+                                    f"❌ Failed to download {filename}: {message}")
         
         # Update UI from the main thread with final status
-        wx.CallAfter(self.after_download_all, total_files, successful, failed)
+        self._ui_if_current(generation, account, self.after_download_all,
+                            total_files, successful, failed)
     
     def after_download_file(self, success, message):
         """Handle download result"""
@@ -827,39 +873,52 @@ class FortniteCloudApp(wx.Frame):
                 
             # Start uploads in a separate thread
             self.log_status(f"⬆️ Starting upload of {len(paths)} file(s)...")
-            upload_thread = threading.Thread(target=self.do_upload_files, args=(paths,))
+            generation, account = self._auth_snapshot()
+            upload_thread = threading.Thread(
+                target=self.do_upload_files, args=(paths, generation, account))
             upload_thread.daemon = True
             upload_thread.start()
     
-    def do_upload_files(self, local_paths):
+    def do_upload_files(self, local_paths, generation=None, account=None):
         """Upload multiple files in a separate thread"""
+        if generation is None and account is None:
+            generation, account = self._auth_snapshot()
         total_files = len(local_paths)
         successful = 0
         failed = 0
         
         for i, local_path in enumerate(local_paths):
+            # The sign-in changed: never upload the old account's file to the new one.
+            if not self._auth_current(generation, account):
+                return
             # Use the basename of the local file as remote filename
             filename = os.path.basename(local_path)
             
-            wx.CallAfter(self.log_status, f"⬆️ Uploading {i+1}/{total_files}: {filename}")
+            if not self._ui_if_current(generation, account, self.log_status,
+                                       f"⬆️ Uploading {i+1}/{total_files}: {filename}"):
+                return
             
             # Check if file is allowed before attempting upload
             if not self.cloud.is_file_allowed(filename):
-                wx.CallAfter(self.log_status, f"❌ Skipping restricted file: {filename}")
+                self._ui_if_current(generation, account, self.log_status,
+                                    f"❌ Skipping restricted file: {filename}")
                 failed += 1
                 continue
-                
+            
             success, message = self.cloud.upload_file(local_path, filename)
+            if not self._auth_current(generation, account):
+                return
             
             if success:
                 successful += 1
-                wx.CallAfter(self.log_status, f"✅ {message}")
+                self._ui_if_current(generation, account, self.log_status, f"✅ {message}")
             else:
                 failed += 1
-                wx.CallAfter(self.log_status, f"❌ {message}")
+                self._ui_if_current(generation, account, self.log_status, f"❌ {message}")
         
         # Update UI from the main thread with final status
-        wx.CallAfter(self.after_upload_files, total_files, successful, failed)
+        self._ui_if_current(generation, account, self.after_upload_files,
+                            total_files, successful, failed)
     
     def after_upload_files(self, total, successful, failed):
         """Handle upload all result"""
@@ -897,16 +956,22 @@ class FortniteCloudApp(wx.Frame):
         
         # Start deletion in a separate thread
         self.log_status(f"🗑️ Deleting {filename}...")
-        delete_thread = threading.Thread(target=self.do_delete_file, args=(filename,))
+        generation, account = self._auth_snapshot()
+        delete_thread = threading.Thread(
+            target=self.do_delete_file, args=(filename, generation, account))
         delete_thread.daemon = True
         delete_thread.start()
     
-    def do_delete_file(self, filename):
+    def do_delete_file(self, filename, generation=None, account=None):
         """Delete a file in a separate thread"""
+        if generation is None and account is None:
+            generation, account = self._auth_snapshot()
+        if not self._auth_current(generation, account):
+            return
         success, message = self.cloud.delete_file(filename)
         
         # Update UI from the main thread
-        wx.CallAfter(self.after_delete_file, success, message)
+        self._ui_if_current(generation, account, self.after_delete_file, success, message)
     
     def after_delete_file(self, success, message):
         """Handle deletion result"""

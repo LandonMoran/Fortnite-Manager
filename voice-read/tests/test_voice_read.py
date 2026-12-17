@@ -287,8 +287,12 @@ class ParserTests(unittest.TestCase):
             5,
             {"current": {}},
             {"current": [5]},
-            {"current": [{"members": {}}]},
-            {"current": [{"members": [5]}]},
+            {"current": [{}]},
+            {"current": [{"id": "", "members": []}]},
+            {"current": [{"id": "p1", "members": {}}]},
+            {"current": [{"id": "p1", "members": [5]}]},
+            {"current": [{"id": "p1", "members": [
+                {"account_id": "abc", "meta": "bad"}]}]},
         ):
             with self.assertRaises(VoiceReadError, msg=repr(payload)):
                 parse.party(payload)
