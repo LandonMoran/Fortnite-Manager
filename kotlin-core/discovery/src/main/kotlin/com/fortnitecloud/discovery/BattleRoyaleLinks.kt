@@ -136,6 +136,13 @@ data class BrPlaylist(
 /** One links call that did not carry a playable playlist. */
 data class BrCall(val experience: String, val status: Int)
 
+/** What one playlist links reply held: a playlist, an unsupported link, or garbage. */
+private sealed class PlaylistResult {
+    data class Found(val playlist: BrPlaylist) : PlaylistResult()
+    object Unsupported : PlaylistResult()
+    object Malformed : PlaylistResult()
+}
+
 /**
  * One map in Reload's rotation, with the codes that start it.
  *
@@ -339,11 +346,21 @@ object BattleRoyaleLinks {
      * One playlist from its own links reply, or null when the reply is not a
      * `BR:Playlist`. The map name is kept only for a slug the game spells.
      */
-    fun playlist(body: String, requested: String, experience: String): BrPlaylist? {
-        val root = parse(body) ?: return null
-        if (!root.string("linkType").orEmpty().equals(PLAYLIST_TYPE, ignoreCase = true)) return null
+    fun playlist(body: String, requested: String, experience: String): BrPlaylist? =
+        (readPlaylist(body, requested, experience) as? PlaylistResult.Found)?.playlist
+
+    /**
+     * One playlist reply, keeping an unsupported link apart from a malformed one.
+     * An unsupported link is absent, not a failure; malformed JSON or a reply that
+     * cannot name a playlist is a failed read and is named in the notes.
+     */
+    private fun readPlaylist(body: String, requested: String, experience: String): PlaylistResult {
+        val root = parse(body) ?: return PlaylistResult.Malformed
+        if (!root.string("linkType").orEmpty().equals(PLAYLIST_TYPE, ignoreCase = true)) {
+            return PlaylistResult.Unsupported
+        }
         val mnemonic = root.string("mnemonic")?.trim().orEmpty().ifEmpty { requested }
-        if (mnemonic.isEmpty()) return null
+        if (mnemonic.isEmpty()) return PlaylistResult.Malformed
         val metadata = root.get("metadata")?.takeIf { it.isJsonObject }?.asJsonObject
         val base = BrPlaylist(
             mnemonic = mnemonic,
@@ -353,7 +370,7 @@ object BattleRoyaleLinks {
             linkState = root.string("linkState")?.trim().orEmpty(),
             experience = experience
         )
-        return base.copy(mapName = MAP_NAMES[mapSlug(base)] ?: "")
+        return PlaylistResult.Found(base.copy(mapName = MAP_NAMES[mapSlug(base)] ?: ""))
     }
 
     /** The map a mnemonic names, with the mode words and the team size cut off. */
@@ -508,9 +525,17 @@ object BattleRoyaleLinks {
                     notes += missingSentence(mnemonic, answer.status)
                     continue
                 }
-                val playlist = playlist(answer.body, mnemonic, experience) ?: continue
-                held[playlist.mnemonic] = playlist
-                kept++
+                when (val result = readPlaylist(answer.body, mnemonic, experience)) {
+                    is PlaylistResult.Found -> {
+                        held[result.playlist.mnemonic] = result.playlist
+                        kept++
+                    }
+                    PlaylistResult.Unsupported -> Unit
+                    PlaylistResult.Malformed -> {
+                        failure = failure ?: BrCall(experience, answer.status)
+                        notes += "The $mnemonic links reply could not be read, so it is not in the mode list."
+                    }
+                }
             }
             if (kept > 0) {
                 answered += experience
