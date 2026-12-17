@@ -522,7 +522,9 @@ class PassesViewModel(
                 questFilterLine = QuestFilters.resultLine(filter, shown),
                 questAgeText = QuestFilters.ageText(now, lastQuestReadAt),
                 questNotice = questNotice,
-                questNoticeId = if (questNotice.isNotBlank()) {
+                // Say a failure once when it starts. A minute later the same
+                // failed read keeps the same id, so it is not said again.
+                questNoticeId = if (questNotice.isNotBlank() && current.questNotice.isBlank()) {
                     current.questNoticeId + 1
                 } else {
                     current.questNoticeId
