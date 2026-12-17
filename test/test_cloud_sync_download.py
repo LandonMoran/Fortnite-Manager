@@ -411,6 +411,25 @@ class AccountSwitchFileListTest(unittest.TestCase):
         self.assertEqual(app.cloud_files, [])
         self.assertEqual(logs, [])
 
+    def test_old_account_workers_stop_after_auth_switch(self):
+        app = _app_for_auth_tests()
+        app.cloud = mock.Mock()
+        app.cloud.is_file_allowed.return_value = True
+        app.cloud_files = [{"uniqueFilename": "old.sav"}]
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, "old.sav")
+            with open(source, "wb") as handle:
+                handle.write(b"old")
+            with mock.patch.object(sync.wx, "CallAfter", create=True) as call_after:
+                app.do_download_file("old.sav", os.path.join(folder, "old.sav"), 5, "old-account")
+                app.do_download_all_files(folder, 5, "old-account")
+                app.do_upload_files([source], 5, "old-account")
+                app.do_delete_file("old.sav", 5, "old-account")
+            app.cloud.download_file.assert_not_called()
+            app.cloud.upload_file.assert_not_called()
+            app.cloud.delete_file.assert_not_called()
+            call_after.assert_not_called()
+
     def test_list_worker_tags_its_result_with_generation_and_account(self):
         app = _app_for_auth_tests()
         app.filter_restricted = True
