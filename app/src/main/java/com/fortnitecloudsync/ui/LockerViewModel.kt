@@ -25,8 +25,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The Locker tab.
@@ -103,12 +105,16 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** The item ids from the cache, so a slot opens before the item read answers. */
     private var cachedItemIds: List<String> = emptyList()
-    private var noticeSeq = 0L
+    private val noticeSeq = AtomicLong(0L)
 
     /** Say one sentence once. The screen says it as soon as [LockerUiState.noticeId] changes. */
     private fun speak(sentence: String) {
-        noticeSeq += 1
-        _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
+        // Speech can start on an IO thread (the token path). The state change runs
+        // on the main dispatcher, so ids and state writes stay in order.
+        viewModelScope.launch {
+            val id = noticeSeq.incrementAndGet()
+            _state.update { it.copy(notice = sentence, noticeId = id) }
+        }
     }
 
     // Reading -----------------------------------------------------------------
@@ -189,8 +195,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 speak("Sign in to Epic, then open the Locker tab.")
                 return@launchTracked
             }
-            val bearer = withContext(Dispatchers.IO) { access.token { gen == generation } }
+            val token = withContext(Dispatchers.IO) { access.token { gen == generation } }
             if (gen != generation) return@launchTracked
+            val bearer = token.bearer
             if (bearer == null) {
                 _state.value = _state.value.copy(busy = false)
                 return@launchTracked
@@ -392,16 +399,19 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 speak(LockerWords.NOT_SIGNED_IN)
                 return@launchTracked
             }
-            val bearer = withContext(Dispatchers.IO) { access.token { !stale() } }
+            val token = withContext(Dispatchers.IO) { access.token { !stale() } }
             if (stale()) {
                 dropStale()
                 return@launchTracked
             }
+            val bearer = token.bearer
             if (bearer == null) {
                 // The read started with a spoken line, so it must not stop in
-                // silence. The busy flag is cleared and the reason is said.
+                // silence. The busy flag is cleared and the reason is said. When
+                // the token path already spoke the real failure, do not replace
+                // it with a false "sign-in not ready" line.
                 _state.value = _state.value.copy(itemsBusy = false, itemsFailed = true)
-                speak(LockerWords.NO_TOKEN)
+                if (!token.spoke) speak(LockerWords.NO_TOKEN)
                 return@launchTracked
             }
             // Both reads keep every page they get. A page that fails stops that
@@ -559,9 +569,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             val name = withContext(Dispatchers.IO) { lockerItemName(templateId) }
             if (gen != generation) return@launchTracked
             speak("Equipping $name now.")
-            val bearer = withContext(Dispatchers.IO) { access.token { gen == generation } }
+            val token = withContext(Dispatchers.IO) { access.token { gen == generation } }
             if (gen != generation) return@launchTracked
-            if (bearer == null) return@launchTracked
+            val bearer = token.bearer ?: return@launchTracked
             try {
                 val updated = withContext(Dispatchers.IO) {
                     LockerService(access.api(account, bearer) { gen == generation })
@@ -686,9 +696,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             val name = withContext(Dispatchers.IO) { lockerItemName(templateId) }
             if (gen != generation) return@launchTracked
             speak("Changing the style of $name now.")
-            val bearer = withContext(Dispatchers.IO) { access.token { gen == generation } }
+            val token = withContext(Dispatchers.IO) { access.token { gen == generation } }
             if (gen != generation) return@launchTracked
-            if (bearer == null) return@launchTracked
+            val bearer = token.bearer ?: return@launchTracked
             try {
                 val updated = withContext(Dispatchers.IO) {
                     LockerService(access.api(account, bearer) { gen == generation })
@@ -768,9 +778,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             if (gen != generation) return@launchTracked
             if (account == null) return@launchTracked
             speak("Equipping the preset $name now.")
-            val bearer = withContext(Dispatchers.IO) { access.token { gen == generation } }
+            val token = withContext(Dispatchers.IO) { access.token { gen == generation } }
             if (gen != generation) return@launchTracked
-            if (bearer == null) return@launchTracked
+            val bearer = token.bearer ?: return@launchTracked
             try {
                 val updated = withContext(Dispatchers.IO) {
                     LockerService(access.api(account, bearer) { gen == generation })

@@ -108,10 +108,12 @@ class Audit13FixesTest {
     @Test
     fun finding_6_a_stale_locker_read_does_not_say_its_failure_into_the_new_state() {
         val access = source("ui/LockerAccess.kt")
-        val token = access.substringAfter("fun token(").substringBefore("if (!isCurrent()) return null")
-        assertTrue(access.contains("if (!isCurrent()) return null"))
-        assertTrue(access.contains("if (isCurrent()) {\n                say(Session.lastFailureSentence()"))
-        assertTrue(access.contains("if (isCurrent()) say(e.speakable)"))
+        val token = access.substringAfter("fun token(")
+            .substringBefore("if (!isCurrent()) return TokenAnswer(null, false)")
+        assertTrue(access.contains("if (!isCurrent()) return TokenAnswer(null, false)"))
+        assertTrue(access.contains("if (current) {\n                say(Session.lastFailureSentence()"))
+        assertTrue(access.contains("if (current) say(e.speakable)"))
+        assertTrue(access.contains("TokenAnswer(null, current)"))
         assertTrue("the token is checked before the Epic read", token.isNotEmpty())
     }
 

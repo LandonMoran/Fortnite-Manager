@@ -61,6 +61,7 @@ class PartyLinkService : Service() {
     private lateinit var session: PartyLinkSession
 
     /** True once the one notification has been raised. */
+    @Volatile
     private var inForeground = false
 
     /** True once the service is stopping, so a late read cannot post a notice again. */
@@ -68,6 +69,7 @@ class PartyLinkService : Service() {
     private var stopped = false
 
     /** The sentence the one notification carries now. */
+    @Volatile
     private var noticeWord: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null

@@ -29,9 +29,21 @@ data class QuestProgress(
     /**
      * Only the completion keys that belong to this quest. An item can hold a key
      * that names another quest, and that value is not this quest's progress.
+     *
+     * The key must start with the quest name plus `_`, and the rest of the key is
+     * one objective id token: `obj0`, or a named objective such as `tiltedtowers`.
+     * A longer key that shares this prefix, such as `quest_s44_weekly_w02_q03_obj0`
+     * for `quest_s44_weekly`, carries underscores for another quest and is not
+     * this quest's progress.
      */
-    fun ownCompletions(): Map<String, Int> =
-        completions.filterKeys { it.startsWith(questName, ignoreCase = true) }
+    fun ownCompletions(): Map<String, Int> {
+        val prefix = questName + "_"
+        return completions.filterKeys { key ->
+            key.startsWith(prefix, ignoreCase = true) &&
+                key.length > prefix.length &&
+                !key.substring(prefix.length).contains('_')
+        }
+    }
 
     /** Every completion value of this quest added up. */
     val completed: Int get() = ownCompletions().values.sum()

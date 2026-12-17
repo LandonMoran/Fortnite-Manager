@@ -9,6 +9,7 @@ import com.fortnitecloud.endpoint.ServiceEndpoints
 import com.fortnitecloud.endpoint.auth.EpicAuth
 import com.fortnitecloud.endpoint.auth.SessionStore
 import com.fortnitecloud.endpoint.http.EpicApiException
+import com.fortnitecloud.endpoint.http.EpicHttpException
 import com.fortnitecloud.endpoint.http.EpicTransport
 import com.fortnitecloud.endpoint.http.JdkEpicTransport
 import com.fortnitecloud.endpoint.http.MnemonicNotFoundException
@@ -81,6 +82,9 @@ class EndpointCli(
                 }
             }
             0
+        } catch (error: EpicHttpException) {
+            showError(error.message)
+            1
         } catch (error: NotLoggedInException) {
             showError(error.message)
             1

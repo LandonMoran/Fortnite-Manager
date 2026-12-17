@@ -81,12 +81,26 @@ class PresenceRestTest {
     }
 
     @Test
-    fun anAnswerWithNoCircleFieldStillGivesTheFirstPresence() {
+    fun anAnswerWithNoSelfCircleGivesNoRecord() {
         val body = """[{"presences":[{"accountId":"$ACCOUNT","perNs":[""" +
             """{"ns":"$DEPLOYMENT","props":{"Event_PlayersAlive":"i7"}}]}]}]"""
         val record = rest(ReplayTransport(PartyResponse(200, body))).selfRecord(body, ACCOUNT)
 
-        assertEquals(7, record?.playersLeft)
+        assertNull("a circle without the self name was read", record)
+    }
+
+    @Test
+    fun aFriendsCircleIsNeverReadAsHisOwnPresence() {
+        val named = """[{"circle":"friends","presences":[""" +
+            """{"accountId":"$ACCOUNT","perNs":[""" +
+            """{"ns":"$DEPLOYMENT","props":{"Event_PlayersAlive":"i12"}}]}]}]"""
+        val unnamed = """[{"circle":"friends","presences":[""" +
+            """{"perNs":[""" +
+            """{"ns":"$DEPLOYMENT","props":{"Event_PlayersAlive":"i12"}}]}]}]"""
+        val subject = rest(ReplayTransport(PartyResponse(200, "[]")))
+
+        assertNull("the friends circle was read as his", subject.selfRecord(named, ACCOUNT))
+        assertNull("a single unnamed friend was taken as his", subject.selfRecord(unnamed, ACCOUNT))
     }
 
     @Test

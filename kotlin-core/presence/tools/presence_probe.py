@@ -73,8 +73,9 @@ def self_props(document):
 
     The answer is an array of circles. The `self` circle holds his own presence:
     its first `presences[]` entry, then the `perNs[]` entry whose `ns` is
-    Fortnite's deployment. The `friends` circle is never read. A field with the
-    wrong JSON type raises ValueError so the caller can report it cleanly.
+    Fortnite's deployment. Only the `self` circle is read; when it is absent the
+    answer has no record for him. A field with the wrong JSON type raises
+    ValueError so the caller can report it cleanly.
     """
     if isinstance(document, list):
         circles = document
@@ -88,15 +89,6 @@ def self_props(document):
             raise ValueError("A presence circle is not a JSON object.")
         if circle.get("circle") == "self":
             entry = circle
-            break
-    if entry is None:
-        for circle in circles:
-            presences = circle.get("presences")
-            if presences is not None and not isinstance(presences, list):
-                raise ValueError("The presences field is not a list.")
-            if presences:
-                entry = circle
-                break
     if entry is None:
         return None
     presences = entry.get("presences")

@@ -10,6 +10,11 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
+from .errors import VoiceReadError
+
+# Fortnite's deployment namespace in a presence perNs list.
+FORTNITE_NAMESPACE = "62a9473a2dca46b29ccf17577fcf42d7"
+
 _STATE_ORDER = {"in a lobby": 0, "in the menu": 1, "in a match": 2, "away": 3}
 _PRIVACY = {
     "OPEN": "open to everyone",
@@ -23,13 +28,15 @@ _PRIVACY = {
 
 def friends(payload) -> dict:
     """The friends list: who is on it, and who is a favourite."""
-    rows = payload if isinstance(payload, list) else []
+    if not isinstance(payload, list):
+        raise VoiceReadError("Epic's friend list answer is not in the expected format.")
     people = []
-    for row in rows:
-        if not isinstance(row, dict) or not row.get("accountId"):
-            continue
+    for row in payload:
+        if not isinstance(row, dict) or not isinstance(row.get("accountId"), str) \
+                or not row["accountId"]:
+            raise VoiceReadError("Epic's friend list answer is not in the expected format.")
         people.append({
-            "account_id": str(row["accountId"]),
+            "account_id": row["accountId"],
             "favourite": bool(row.get("favorite")),
             "alias": str(row.get("alias") or ""),
         })
@@ -47,8 +54,8 @@ def presence(payload) -> dict:
     found: dict[str, dict] = {}
     for entry in _presence_entries(payload):
         account_id = entry.get("accountId")
-        if not account_id:
-            continue
+        if not isinstance(account_id, str) or not account_id:
+            raise VoiceReadError("Epic's presence answer is not in the expected format.")
         status = str(entry.get("status") or "online").lower()
         if status in ("offline", ""):
             continue
@@ -66,23 +73,47 @@ def presence(payload) -> dict:
 
 
 def _presence_entries(payload):
-    items = payload if isinstance(payload, list) else [payload]
+    if isinstance(payload, list):
+        items = payload
+    elif isinstance(payload, dict):
+        items = [payload]
+    else:
+        raise VoiceReadError("Epic's presence answer is not in the expected format.")
     for item in items:
         if not isinstance(item, dict):
-            continue
-        if isinstance(item.get("presences"), list):
-            for entry in item["presences"]:
-                if isinstance(entry, dict):
-                    yield entry
+            raise VoiceReadError("Epic's presence answer is not in the expected format.")
+        if "presences" in item:
+            entries = item.get("presences")
+            if not isinstance(entries, list):
+                raise VoiceReadError("Epic's presence answer is not in the expected format.")
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    raise VoiceReadError("Epic's presence answer is not in the expected format.")
+                yield entry
         elif item.get("accountId"):
             yield item
+        else:
+            raise VoiceReadError("Epic's presence answer is not in the expected format.")
 
 
 def _props(entry: dict) -> dict:
     props = {}
-    for namespace in entry.get("perNs") or []:
-        if isinstance(namespace, dict) and isinstance(namespace.get("props"), dict):
-            props.update(namespace["props"])
+    per_ns = entry.get("perNs")
+    if per_ns is None:
+        return props
+    if not isinstance(per_ns, list):
+        raise VoiceReadError("Epic's presence answer is not in the expected format.")
+    for namespace in per_ns:
+        if not isinstance(namespace, dict):
+            raise VoiceReadError("Epic's presence answer is not in the expected format.")
+        if namespace.get("ns") != FORTNITE_NAMESPACE:
+            continue
+        values = namespace.get("props")
+        if values is None:
+            continue
+        if not isinstance(values, dict):
+            raise VoiceReadError("Epic's presence answer is not in the expected format.")
+        props.update(values)
     return props
 
 
@@ -117,17 +148,33 @@ def _is_playlist(island: str) -> bool:
 
 def party(payload, me: str = "") -> dict:
     """His party: size, privacy and who is ready."""
-    current = payload.get("current") if isinstance(payload, dict) else None
-    if not isinstance(current, list) or not current or not isinstance(current[0], dict):
+    if not isinstance(payload, dict):
+        raise VoiceReadError("Epic's party answer is not in the expected format.")
+    current = payload.get("current")
+    if not isinstance(current, list):
+        raise VoiceReadError("Epic's party answer is not in the expected format.")
+    if not current:
         return {"in_party": False, "size": 0, "max_size": 0, "privacy": "private",
                 "joinability": "", "members": [], "ready_count": 0, "leader": "",
                 "me": me}
+    if not isinstance(current[0], dict):
+        raise VoiceReadError("Epic's party answer is not in the expected format.")
     current_party = current[0]
-    config = current_party.get("config") if isinstance(current_party.get("config"), dict) else {}
+    config = current_party.get("config")
+    if config is None:
+        config = {}
+    if not isinstance(config, dict):
+        raise VoiceReadError("Epic's party answer is not in the expected format.")
+    raw_members = current_party.get("members")
+    if raw_members is None:
+        raw_members = []
+    if not isinstance(raw_members, list):
+        raise VoiceReadError("Epic's party answer is not in the expected format.")
     members = []
-    for member in current_party.get("members") or []:
-        if not isinstance(member, dict) or not member.get("account_id"):
-            continue
+    for member in raw_members:
+        if not isinstance(member, dict) or not isinstance(member.get("account_id"), str) \
+                or not member["account_id"]:
+            raise VoiceReadError("Epic's party answer is not in the expected format.")
         meta = member.get("meta") if isinstance(member.get("meta"), dict) else {}
         members.append({
             "account_id": str(member["account_id"]),
@@ -208,19 +255,28 @@ def _count(value) -> int:
 def shop(payload, now: datetime | None = None) -> dict:
     """How many offers the shop holds and when it refreshes."""
     now = now or datetime.now(timezone.utc)
-    sections = payload.get("storefronts") if isinstance(payload, dict) else None
+    if not isinstance(payload, dict):
+        raise VoiceReadError("Epic's shop answer is not in the expected format.")
+    sections = payload.get("storefronts")
+    if not isinstance(sections, list):
+        raise VoiceReadError("Epic's shop answer is not in the expected format.")
     offers = {}
     filled_sections = 0
-    for section in sections or []:
+    for section in sections:
         if not isinstance(section, dict):
-            continue
-        entries = section.get("catalogEntries") or []
+            raise VoiceReadError("Epic's shop answer is not in the expected format.")
+        entries = section.get("catalogEntries")
+        if entries is None:
+            entries = []
+        if not isinstance(entries, list):
+            raise VoiceReadError("Epic's shop answer is not in the expected format.")
         if entries:
             filled_sections += 1
         for entry in entries:
-            if isinstance(entry, dict) and entry.get("offerId"):
-                offers[str(entry["offerId"])] = entry
-    payload = payload if isinstance(payload, dict) else {}
+            if not isinstance(entry, dict) or not isinstance(entry.get("offerId"), str) \
+                    or not entry["offerId"]:
+                raise VoiceReadError("Epic's shop answer is not in the expected format.")
+            offers[entry["offerId"]] = entry
     return {
         "items": len(offers),
         "sections": filled_sections,
@@ -246,20 +302,32 @@ def _minutes_left(text: str, now: datetime):
 
 def live(payload) -> dict:
     """The events that are running now."""
-    payload = payload if isinstance(payload, dict) else {}
+    if not isinstance(payload, dict):
+        raise VoiceReadError("Epic's live events answer is not in the expected format.")
     channels = payload.get("channels")
-    channel = channels.get("client-events") if isinstance(channels, dict) else None
-    states = channel.get("states") if isinstance(channel, dict) else None
+    if not isinstance(channels, dict):
+        raise VoiceReadError("Epic's live events answer is not in the expected format.")
+    channel = channels.get("client-events")
+    if not isinstance(channel, dict):
+        raise VoiceReadError("Epic's live events answer is not in the expected format.")
+    states = channel.get("states")
+    if not isinstance(states, list):
+        raise VoiceReadError("Epic's live events answer is not in the expected format.")
     events = []
     seen = set()
-    for state in states or []:
+    for state in states:
         if not isinstance(state, dict):
-            continue
-        for event in state.get("activeEvents") or []:
+            raise VoiceReadError("Epic's live events answer is not in the expected format.")
+        active = state.get("activeEvents")
+        if not isinstance(active, list):
+            raise VoiceReadError("Epic's live events answer is not in the expected format.")
+        for event in active:
             if not isinstance(event, dict):
-                continue
-            event_id = str(event.get("eventId") or "")
-            if not event_id or event_id in seen:
+                raise VoiceReadError("Epic's live events answer is not in the expected format.")
+            event_id = event.get("eventId")
+            if not isinstance(event_id, str) or not event_id:
+                raise VoiceReadError("Epic's live events answer is not in the expected format.")
+            if event_id in seen:
                 continue
             seen.add(event_id)
             events.append({"event_id": event_id, "name": event_name(event_id),

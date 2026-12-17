@@ -79,6 +79,9 @@ class MainActivity : ComponentActivity() {
             LinkService.onNotificationAnswer(granted)
         }
 
+    /** Each home-screen shortcut tap asks for one switch. It survives recreation. */
+    private var quickSwitchRequest by mutableStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Install the guard first, so a failure anywhere in the start window is
@@ -88,7 +91,12 @@ class MainActivity : ComponentActivity() {
         // version, then keep the content inside the system bars below.
         enableEdgeToEdge()
 
-        val quickSwitch = intent?.action == ACTION_QUICK_SWITCH
+        // A shortcut tap on a new Activity counts once. A recreated Activity
+        // restores the count it saved, so rotation never switches twice.
+        quickSwitchRequest = savedInstanceState?.getInt(KEY_QUICK_SWITCH_REQUEST, 0) ?: 0
+        if (savedInstanceState == null && intent?.action == ACTION_QUICK_SWITCH) {
+            quickSwitchRequest += 1
+        }
 
         setContent {
             FortniteCloudTheme {
@@ -174,7 +182,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         var showWebLogin by rememberSaveable { mutableStateOf(false) }
-                        var quickSwitchDone by rememberSaveable { mutableStateOf(false) }
+                        var quickSwitchHandled by rememberSaveable { mutableStateOf(0) }
                         // A successful sign-in leaves the browser screen behind, so a
                         // later sign-out lands on the login screen and shows its message.
                         LaunchedEffect(state.isAuthenticated) {
@@ -310,10 +318,11 @@ class MainActivity : ComponentActivity() {
                                 onRetry = check.retry
                             )
                         } else {
-                            // The home screen shortcut landed here.
-                            LaunchedEffect(quickSwitch, state.isAuthenticated) {
-                                if (quickSwitch && !quickSwitchDone) {
-                                    quickSwitchDone = true
+                            // The home screen shortcut landed here. A second tap on
+                            // the same Activity arrives through onNewIntent.
+                            LaunchedEffect(quickSwitchRequest, state.isAuthenticated) {
+                                if (quickSwitchRequest > quickSwitchHandled && state.isAuthenticated) {
+                                    quickSwitchHandled = quickSwitchRequest
                                     viewModel.switchUsualMode()
                                 }
                             }
@@ -424,6 +433,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** A shortcut tapped while this Activity is alive lands here, not in onCreate. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == ACTION_QUICK_SWITCH) {
+            quickSwitchRequest += 1
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_QUICK_SWITCH_REQUEST, quickSwitchRequest)
     }
 
     /**
@@ -598,6 +621,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** The shortcut uses this action. */
         const val ACTION_QUICK_SWITCH = "com.fortnitecloudsync.action.SWITCH_USUAL_MODE"
+
+        /** Saved request count, so a recreated Activity never switches twice. */
+        private const val KEY_QUICK_SWITCH_REQUEST = "quick-switch-request"
 
         /** How long the guard waits before it opens the safe launch. */
         private const val SAFE_MODE_DELAY_MS = 1_500L

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -508,7 +510,12 @@ private fun AskToJoinDialog(
         onDismissRequest = onClose,
         title = { Text("Ask to join a friend's party") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(max = 400.dp)
+            ) {
                 OutlinedTextField(
                     value = state.query,
                     onValueChange = onQuery,
@@ -604,7 +611,12 @@ private fun FriendRequestsDialog(
         onDismissRequest = onClose,
         title = { Text("Friend requests you received") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(max = 400.dp)
+            ) {
                 if (state.busy) {
                     Text(
                         "Talking to Epic now.",

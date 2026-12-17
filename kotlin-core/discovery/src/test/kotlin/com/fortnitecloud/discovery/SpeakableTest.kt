@@ -46,4 +46,16 @@ class SpeakableTest {
     fun `an empty mode says no one is playing`() {
         assertEquals("M, no one playing now", ModeResult("a", "M", playersNow = 0).speakable)
     }
+
+    @Test
+    fun `a blank title gets a plain name and no leading comma`() {
+        assertEquals(
+            "Unnamed mode, solo, 4 players",
+            ModeResult("a", "", teamSize = 1, maxPlayers = 4).speakable,
+        )
+        assertEquals(
+            "Unnamed mode, duo",
+            ModeResult("a", "   ", teamSize = 2).speakable,
+        )
+    }
 }

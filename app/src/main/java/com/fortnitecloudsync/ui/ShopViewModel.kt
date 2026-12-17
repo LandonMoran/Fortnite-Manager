@@ -31,9 +31,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -66,7 +68,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     private var ownedIds: Set<String> = emptySet()
     private var ownedRead = false
     private var ownedNoticeSaid = false
-    private var noticeSeq = 0L
+    private val noticeSeq = AtomicLong(0L)
     @Volatile
     private var generation = 0L
     /** Bumped for each owned read and on buy/refund/reset, so a stale read is dropped. */
@@ -89,8 +91,12 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun speak(sentence: String) {
-        noticeSeq += 1
-        _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
+        // Speech can start on an IO thread (the token path). The state change runs
+        // on the main dispatcher, so ids and state writes stay in order.
+        viewModelScope.launch {
+            val id = noticeSeq.incrementAndGet()
+            _state.update { it.copy(notice = sentence, noticeId = id) }
+        }
     }
 
     /** The Epic access token the shop reads and writes with. */

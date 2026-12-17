@@ -1,6 +1,7 @@
 package com.fortnitecloud.cloudsync
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
@@ -43,6 +44,43 @@ class CloudReplyLimitTest {
                 )
             }
             assertEquals(REPLY_TOO_LARGE, error.message)
+        }
+    }
+
+    @Test
+    fun `a negative content length is a bad header and not a crash`() {
+        val response = (
+            "HTTP/1.1 200 OK\r\n" +
+                "Content-Length: -1\r\n\r\n"
+            ).toByteArray(Charsets.ISO_8859_1)
+        StubServer(listOf(ScriptStep.Respond(response))).use { server ->
+            val error = assertThrows<CloudConnectionError> {
+                CloudHttpClient().get(
+                    "http://127.0.0.1:${server.port}/fortnite/api/cloudstorage/user/test",
+                    emptyMap(),
+                )
+            }
+            assertEquals("Bad Content-Length: -1", error.message)
+            assertFalse(error.transient)
+        }
+    }
+
+    @Test
+    fun `a negative chunk size is a bad header and not a crash`() {
+        val response = (
+            "HTTP/1.1 200 OK\r\n" +
+                "Transfer-Encoding: chunked\r\n\r\n" +
+                "-1\r\n"
+            ).toByteArray(Charsets.ISO_8859_1)
+        StubServer(listOf(ScriptStep.Respond(response))).use { server ->
+            val error = assertThrows<CloudConnectionError> {
+                CloudHttpClient().get(
+                    "http://127.0.0.1:${server.port}/fortnite/api/cloudstorage/user/test",
+                    emptyMap(),
+                )
+            }
+            assertEquals("Bad chunk size: -1", error.message)
+            assertFalse(error.transient)
         }
     }
 }

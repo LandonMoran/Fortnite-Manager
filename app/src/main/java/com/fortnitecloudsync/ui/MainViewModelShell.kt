@@ -520,6 +520,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     fun searchLive() {
         val query = _state.value.searchQuery.trim()
         if (query.isBlank()) return
+        val gen = sessionGeneration
+        val pauseAtStart = partyPauseEpoch()
+        if (!partyShellInFront()) return
         _state.value = _state.value.copy(searchBusy = true, searchFinishedFor = null)
         viewModelScope.launch {
             val attempt = withContext(Dispatchers.IO) {
@@ -540,7 +543,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     }.getOrNull()
                 }
             }
-            if (_state.value.searchQuery.trim() != query) return@launch
+            // A sign-out, a pause or a changed query makes this answer stale.
+            if (gen != sessionGeneration || !partyShellInFront() ||
+                partyPauseEpoch() != pauseAtStart ||
+                _state.value.searchQuery.trim() != query
+            ) return@launch
             val live = attempt
             if (live == null) {
                 _state.value = _state.value.copy(searchBusy = false, searchFinishedFor = null)
@@ -644,21 +651,33 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             return
         }
         val gen = sessionGeneration
+        val pauseAtStart = partyPauseEpoch()
+        if (!partyShellInFront()) {
+            changeGate.end()
+            return
+        }
+        fun live(): Boolean =
+            gen == sessionGeneration && partyShellInFront() && partyPauseEpoch() == pauseAtStart
         launchWithLoading {
             try {
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
                 if (gen != sessionGeneration) return@launchWithLoading
+                if (!live()) return@launchWithLoading
                 val pick = BattleRoyale.pick(pair)
                 val chosen = if (pick.sentence != null) {
+                    if (!live()) return@launchWithLoading
                     speak(pick.sentence)
                     // Let the sentence be read before the launch starts.
                     delay(1_200)
+                    if (gen != sessionGeneration) return@launchWithLoading
+                    if (!live()) return@launchWithLoading
                     // Resolve again after the wait, in case Reload's slot changed.
                     BattleRoyale.pick(pair).pair
                 } else {
                     pick.pair
                 }
                 if (gen != sessionGeneration) return@launchWithLoading
+                if (!live()) return@launchWithLoading
                 val report = withContext(Dispatchers.IO) {
                     ModeSwitch(
                         tokenProvider = { Session.launchToken() },
@@ -666,18 +685,21 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     ).launchCode(chosen.code, chosen.team.key, chosen.modeName)
                 }
                 if (gen != sessionGeneration) return@launchWithLoading
+                if (!live()) return@launchWithLoading
                 logDetail("Battle Royale ${chosen.mode.name} ${chosen.team.key}: ${report.detail}")
                 speak(report.spoken)
                 if (!report.ok) return@launchWithLoading
                 // The proof is the party record, not the reply: the code has to be
                 // the one the party carries now.
                 val held = withContext(Dispatchers.IO) {
-                    readPartyCodeNow(account, chosen.code) { gen != sessionGeneration }
+                    readPartyCodeNow(account, chosen.code) { !live() }
                 }
                 if (gen != sessionGeneration) return@launchWithLoading
+                if (!live()) return@launchWithLoading
                 when {
                     held == null -> speak(BattleRoyale.NOT_READ)
                     held.equals(chosen.code, ignoreCase = true) -> {
+                        if (!live()) return@launchWithLoading
                         speak(BattleRoyale.confirmed(chosen))
                         val acceptedPartyId = partyState.party?.id.orEmpty()
                         if (acceptedPartyId.isNotBlank()) {
@@ -694,7 +716,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     }
                     else -> speak(BattleRoyale.notHeld(chosen))
                 }
-                afterModeSwitch(gen)
+                if (!live()) return@launchWithLoading
+                afterModeSwitch(gen, live = { live() })
             } finally {
                 changeGate.end()
             }
@@ -824,12 +847,13 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     internal suspend fun refreshFilesInternal() = withContext(Dispatchers.IO) {
         val gen = sessionGeneration
         val account = Session.accountId()
+        if (gen != sessionGeneration) return@withContext
         // The saved sign-in lives in encrypted storage: never read it on the UI thread.
         if (!authRepository.isAuthenticated) {
-            log("Not signed in to Epic. Sign in to Epic, then refresh the file list.")
+            log("Not signed in to Epic. Sign in to Epic, then refresh the file list.", gen)
             return@withContext
         }
-        log("Reading your Epic cloud storage file list now.")
+        log("Reading your Epic cloud storage file list now.", gen)
         cloudRepository.listFiles(true)
             .onSuccess { (files, filteredCount) ->
                 if (gen != sessionGeneration || account != Session.accountId()) return@withContext
@@ -838,7 +862,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 } else {
                     "Found ${files.size} files in cloud storage"
                 }
-                log(msg)
+                log(msg, gen)
                 _state.value = _state.value.copy(
                     cloudFiles = files,
                     cloudStatus = "Cloud sync: ${files.size} files, checked at " +
@@ -846,7 +870,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 )
             }
             .onFailure { e ->
-                log("Failed to list files: ${e.message}")
+                if (gen != sessionGeneration || account != Session.accountId()) return@withContext
+                log("Failed to list files: ${e.message}", gen)
             }
     }
 

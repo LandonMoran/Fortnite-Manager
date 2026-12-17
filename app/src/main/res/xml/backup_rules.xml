@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Backups are off in the manifest. This file is the second lock: if a later
-  change turns backups on, the saved sign-in and the device key still never
-  leave the phone. Both live in app-private shared preferences.
+  change turns backups on, the saved sign-in, the device key and the party chat
+  key still never leave the phone. The sign-in and device key live in app-private
+  shared preferences; the chat key lives in the app's private files folder.
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="epic-session.xml" />
     <exclude domain="sharedpref" path="epic-device-key.xml" />
+    <exclude domain="file" path="chat-key.json" />
 </full-backup-content>

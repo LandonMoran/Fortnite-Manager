@@ -193,6 +193,22 @@ def write_session(tmp_path: Path) -> Path:
     return file
 
 
+def test_an_island_run_skips_the_team_size_lookup(tmp_path, monkeypatch, capsys):
+    session = write_session(tmp_path)
+
+    def boom(*_args, **_kwargs):
+        raise AssertionError("an island code must not need a links lookup")
+
+    monkeypatch.setattr(lm, "fetch_max_team_size", boom)
+    monkeypatch.setattr(lm, "send", lambda _request: (200, '{"status":"notified"}'))
+    code = lm.main(["--island", "4059-2791-0712", "--session", str(session)])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "link code: 4059-2791-0712" in out
+    assert "maximum team size" not in out
+    assert "Epic told the game to switch" in out
+
+
 def test_dry_run_prints_the_request_and_sends_nothing(tmp_path, monkeypatch, capsys):
     session = write_session(tmp_path)
 

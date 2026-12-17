@@ -287,7 +287,9 @@ class SessionKeeper(
         accountId: String,
         replaceKey: Boolean = false
     ) {
+        val logGen = StatusLog.currentGeneration()
         val worker = Thread({
+            StatusLog.withGeneration(logGen) {
             synchronized(renewLock) {
                 if (!hasSignIn()) return@synchronized
                 val saved = store.read() ?: return@synchronized
@@ -305,6 +307,7 @@ class SessionKeeper(
                 } else if (ensured && device.hasKey(accountId)) {
                     setKeyClearPending(false)
                 }
+            }
             }
         }, "device-key-create")
         worker.isDaemon = true
@@ -344,13 +347,16 @@ class SessionKeeper(
         val answer = AtomicReference<SignInProof?>(null)
         val abandoned = AtomicBoolean(false)
         val clearedByWorker = AtomicBoolean(false)
+        val logGen = StatusLog.currentGeneration()
         val worker = Thread({
+            StatusLog.withGeneration(logGen) {
             try {
                 answer.set(proveOnThisThread(abandoned, clearedByWorker))
             } catch (e: Throwable) {
                 // A check that fails proves nothing, and must never close the app.
             } finally {
                 done.countDown()
+            }
             }
         }, "launch-check")
         worker.isDaemon = true

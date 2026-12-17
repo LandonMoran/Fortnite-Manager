@@ -117,10 +117,31 @@ class Audit3Batch2Test {
     }
 
     @Test
-    fun rotation_keeps_the_home_shortcut_switch_done() {
+    fun the_home_shortcut_uses_one_activity_and_on_new_intent() {
         val activity = source("MainActivity.kt")
         assertTrue("import missing", activity.contains("import androidx.compose.runtime.saveable.rememberSaveable"))
-        assertTrue("quickSwitchDone is not saved", activity.contains("quickSwitchDone by rememberSaveable { mutableStateOf(false) }"))
+        assertTrue(
+            "shortcut request state missing",
+            activity.contains("quickSwitchRequest by mutableStateOf(0)")
+        )
+        assertTrue(
+            "the shortcut is not handled in onNewIntent",
+            activity.contains("override fun onNewIntent(intent: Intent)")
+        )
+        assertTrue(
+            "quickSwitchHandled is not saved",
+            activity.contains("quickSwitchHandled by rememberSaveable { mutableStateOf(0) }")
+        )
+        val candidates = listOf(
+            File("src/main/AndroidManifest.xml"),
+            File("app/src/main/AndroidManifest.xml")
+        )
+        val manifest = candidates.firstOrNull { it.isFile }
+        assertTrue("AndroidManifest.xml was not found", manifest != null)
+        assertTrue(
+            "MainActivity is not singleTop",
+            manifest!!.readText().contains("android:launchMode=\"singleTop\"")
+        )
     }
 
     @Test

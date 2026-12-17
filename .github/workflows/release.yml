@@ -55,6 +55,36 @@ jobs:
       - name: Run unit tests
         run: gradle test
 
+      - name: Run the endpoint client tests
+        working-directory: endpoint-kotlin
+        run: gradle test
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pytest
+        run: python3 -m pip install pytest
+
+      - name: Run mode-launch tests
+        working-directory: mode-launch
+        run: bash run_tests.sh
+
+      - name: Run voice-read tests
+        working-directory: voice-read
+        run: bash run_tests.sh
+
+      - name: Run modetest tests
+        run: python3 -m pytest modetest/test_launch_mode.py modetest/test_select_island.py
+
+      - name: Run presence probe tests
+        working-directory: kotlin-core/presence/tools
+        run: python3 -m unittest -v test_presence_probe.py
+
+      - name: Run cloud sync download tests
+        run: python3 -m unittest discover -s test -p 'test_cloud_sync_download.py' -v
+
       - name: Version in build.gradle matches the CHANGELOG
         run: |
           set -e

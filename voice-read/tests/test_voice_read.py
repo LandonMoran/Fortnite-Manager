@@ -254,6 +254,65 @@ class ParserTests(unittest.TestCase):
         data = parse.presence(payload)
         self.assertEqual(data["online"][0]["state"], "away")
 
+    def test_presence_props_ignore_other_namespaces(self) -> None:
+        payload = [{"circle": "friends", "presences": [
+            {"accountId": "abc", "status": "online", "perNs": [
+                {"ns": parse.FORTNITE_NAMESPACE,
+                 "props": {"IslandCode": "playlist_defaultsolo",
+                           "InUnJoinableMatch": "bfalse"}},
+                {"ns": "another-namespace",
+                 "props": {"IslandCode": "other-island",
+                           "InUnJoinableMatch": "btrue"}},
+            ]}]}]
+        data = parse.presence(payload)
+        self.assertEqual(data["online"][0]["island"], "playlist_defaultsolo")
+        self.assertEqual(data["online"][0]["state"], "in a lobby")
+
+    def test_wrong_shaped_answers_are_refused(self) -> None:
+        with self.assertRaises(VoiceReadError):
+            parse.friends({"friends": []})
+        with self.assertRaises(VoiceReadError):
+            parse.friends([5])
+        for payload in (
+            5,
+            [5],
+            [{"circle": "friends", "presences": 5}],
+            [{"circle": "friends", "presences": [5]}],
+            [{"circle": "friends", "presences": [
+                {"accountId": "abc", "perNs": {}}]}],
+        ):
+            with self.assertRaises(VoiceReadError, msg=repr(payload)):
+                parse.presence(payload)
+        for payload in (
+            5,
+            {"current": {}},
+            {"current": [5]},
+            {"current": [{"members": {}}]},
+            {"current": [{"members": [5]}]},
+        ):
+            with self.assertRaises(VoiceReadError, msg=repr(payload)):
+                parse.party(payload)
+        for payload in (
+            5,
+            {"storefronts": {"a": 1}},
+            {"storefronts": [5]},
+            {"storefronts": [{"catalogEntries": {}}]},
+            {"storefronts": [{"catalogEntries": [5]}]},
+        ):
+            with self.assertRaises(VoiceReadError, msg=repr(payload)):
+                parse.shop(payload)
+        for payload in (
+            5,
+            {},
+            {"channels": {}},
+            {"channels": {"client-events": {"states": {}}}},
+            {"channels": {"client-events": {"states": [5]}}},
+            {"channels": {"client-events": {"states": [{"activeEvents": {}}]}}},
+            {"channels": {"client-events": {"states": [{"activeEvents": [5]}]}}},
+        ):
+            with self.assertRaises(VoiceReadError, msg=repr(payload)):
+                parse.live(payload)
+
     def test_party(self) -> None:
         data = parse.party(fixture("party.json"), me=mock_epic.ACCOUNT_ID)
         self.assertTrue(data["in_party"])

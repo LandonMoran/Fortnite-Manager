@@ -40,6 +40,7 @@
             android:configChanges="mcc|mnc|locale|layoutDirection|fontScale|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|touchscreen|colorMode|grammaticalGender"
             android:exported="true"
             android:label="@string/app_name"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.FortniteCloudSettingsSync">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

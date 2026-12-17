@@ -55,7 +55,8 @@ class SignInOffMainTest {
             .substringBefore("val app")
         assertTrue(
             "the background key worker must not write state or speak directly",
-            listener.contains("viewModelScope.launch { speak(line) }")
+            listener.contains("viewModelScope.launch {") &&
+                listener.contains("if (gen == sessionGeneration) speak(line)")
         )
     }
 

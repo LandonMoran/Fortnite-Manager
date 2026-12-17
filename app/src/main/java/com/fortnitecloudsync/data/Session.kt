@@ -150,16 +150,16 @@ object Session {
      * No saved sign-in is not an error. A saved sign-in that Epic rejects is
      * cleared here, so it cannot be shown as a working one.
      */
-    fun proveSignIn(): SignInProof {
-        if (signOutPending) return SignInProof.NO_SIGN_IN
-        val current = keeper ?: return SignInProof.NO_SIGN_IN
+    fun proveSignIn(): SignInProof = StatusLog.withGeneration(StatusLog.currentGeneration()) {
+        if (signOutPending) return@withGeneration SignInProof.NO_SIGN_IN
+        val current = keeper ?: return@withGeneration SignInProof.NO_SIGN_IN
         val proof = current.prove()
         when (proof) {
             SignInProof.WORKING -> EpicSession.set(current.epicToken(), current.accountId())
             SignInProof.NO_SIGN_IN, SignInProof.REJECTED, SignInProof.UNREACHABLE ->
                 EpicSession.clear()
         }
-        return proof
+        proof
     }
 
     fun saveSignIn(

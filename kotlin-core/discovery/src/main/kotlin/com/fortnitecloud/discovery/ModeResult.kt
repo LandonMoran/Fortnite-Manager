@@ -16,10 +16,13 @@ data class ModeResult(
     /** The links service `linkType`, for example `BR:Playlist`, when the record names it. */
     val linkType: String = "",
 ) {
+    /** The spoken name, with a plain fallback when Epic sent no title. */
+    val spokenTitle: String get() = title.trim().ifBlank { UNNAMED_MODE }
+
     /** One line for TalkBack, for example "Blitz Royale, solo, 32 players, 4 thousand playing now". */
     val speakable: String
         get() = buildList {
-            add(title)
+            add(spokenTitle)
             teamWord(teamSize)?.let(::add)
             if (maxPlayers > 0) add("$maxPlayers players")
             playersNow?.let { add(playersPhrase(it)) }
@@ -46,5 +49,10 @@ data class ModeResult(
     private fun short(value: Double): String {
         val rounded = Math.round(value * 10.0) / 10.0
         return if (rounded == Math.floor(rounded)) rounded.toLong().toString() else rounded.toString()
+    }
+
+    companion object {
+        /** Said instead of a blank title or a raw link code. */
+        const val UNNAMED_MODE = "Unnamed mode"
     }
 }

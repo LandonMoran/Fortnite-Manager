@@ -162,9 +162,9 @@ internal class LockerArchived(
                 }
                 // access.token() already said the real token failure, so do not add a
                 // false "not signed in" line on top of it.
-                val bearer = withContext(Dispatchers.IO) { access.token { gen == generation() } }
+                val token = withContext(Dispatchers.IO) { access.token { gen == generation() } }
                 if (gen != generation()) return@launchTracked
-                if (bearer == null) return@launchTracked
+                val bearer = token.bearer ?: return@launchTracked
                 try {
                     withContext(Dispatchers.IO) {
                         try {
