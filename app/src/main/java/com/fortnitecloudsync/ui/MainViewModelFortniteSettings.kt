@@ -199,7 +199,9 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             val size = cloudRepository.formatSize(bytes.size.toLong())
             val result = try {
                 withContext(Dispatchers.IO) {
-                    if (gen != sessionGeneration) null else AppBackend.openFortniteSettings(bytes)
+                    withLogGeneration(gen) {
+                        if (gen != sessionGeneration) null else AppBackend.openFortniteSettings(bytes)
+                    }
                 }
             } catch (e: Exception) {
                 if (gen != sessionGeneration) return@launchWithSettingsBusy
@@ -294,8 +296,10 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 .firstOrNull { it.id == settingId }
             val delta = try {
                 withContext(Dispatchers.IO) {
-                    if (gen != sessionGeneration) null
-                    else AppBackend.applyFortniteSetting(settingId, value)
+                    withLogGeneration(gen) {
+                        if (gen != sessionGeneration) null
+                        else AppBackend.applyFortniteSetting(settingId, value)
+                    }
                 }
             } catch (e: Exception) {
                 if (gen != sessionGeneration) return@launchWithSettingsBusy
@@ -369,8 +373,10 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
             if (gen != sessionGeneration) return@launchWithSettingsBusy
             val result = try {
                 withContext(Dispatchers.IO) {
-                    if (gen != sessionGeneration) null
-                    else AppBackend.discardFortniteSettings()
+                    withLogGeneration(gen) {
+                        if (gen != sessionGeneration) null
+                        else AppBackend.discardFortniteSettings()
+                    }
                 }
             } catch (e: Exception) {
                 if (gen != sessionGeneration) return@launchWithSettingsBusy
@@ -518,7 +524,11 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                         }
                     }
                 },
-                buildBytes = { withContext(Dispatchers.IO) { AppBackend.buildFortniteSettingsFile() } },
+                buildBytes = {
+                    withContext(Dispatchers.IO) {
+                        withLogGeneration(gen) { AppBackend.buildFortniteSettingsFile() }
+                    }
+                },
                 upload = { name, bytes -> cloudRepository.uploadFile(name, bytes) },
                 secrets = withContext(Dispatchers.IO) {
                     listOfNotNull(

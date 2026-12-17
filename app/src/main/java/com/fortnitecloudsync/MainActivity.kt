@@ -38,6 +38,7 @@ import com.fortnitecloudsync.data.ModeNames
 import com.fortnitecloudsync.data.OwnedSpritesActions
 import com.fortnitecloudsync.data.PassesActions
 import com.fortnitecloudsync.data.PlayMode
+import com.fortnitecloudsync.data.PresenceController
 import com.fortnitecloudsync.data.ProgressActions
 import com.fortnitecloudsync.data.Session
 import com.fortnitecloudsync.data.SessionLog
@@ -159,6 +160,11 @@ class MainActivity : ComponentActivity() {
                             if (lastAccountKey != accountKey) {
                                 lastAccountKey = accountKey
                                 CountdownAnnouncer.reset()
+                                if (accountKey == "none") {
+                                    PresenceController.reset()
+                                } else {
+                                    PresenceController.signedIn()
+                                }
                                 lockerViewModel.reset()
                                 shopViewModel.reset()
                                 progressViewModel.reset()
@@ -199,7 +205,12 @@ class MainActivity : ComponentActivity() {
                                     // Said once, and only when the saved key minted the session.
                                     viewModel.announceSavedKey()
                                 }
-                                SignInProof.NO_SIGN_IN, null -> Unit
+                                SignInProof.NO_SIGN_IN -> {
+                                    // The store never opened: keep its real sentence for
+                                    // the login screen instead of hiding it behind "not signed in".
+                                    sessionSentence = check.sentence
+                                }
+                                null -> Unit
                             }
                         }
 
@@ -279,7 +290,8 @@ class MainActivity : ComponentActivity() {
                                     showWebLogin = true
                                 },
                                 isLoading = state.isLoading,
-                                signInError = state.signInError ?: sessionSentence,
+                                signInError = state.signInError ?: sessionSentence ?:
+                                    state.signInLine.takeIf { it == SignInWords.NOT_READY },
                                 savedSignInChecking = state.savedSignInChecking,
                                 onRetrySavedSignIn = if (state.savedSignInRetry && !state.isLoading ||
                                     state.savedSignInChecking && !state.isLoading

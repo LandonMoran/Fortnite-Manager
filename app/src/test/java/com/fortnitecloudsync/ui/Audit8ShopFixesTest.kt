@@ -27,12 +27,14 @@ class Audit8ShopFixesTest {
             showHistory.contains("changed && !skipBalance")
         )
         assertTrue(
-            "a buy confirmation does not protect the notice slot",
-            shop.contains("speak(result.sentence)\n                    skipBalanceSpeech = true")
+            "a buy confirmation does not protect the notice slot before speaking",
+            shop.contains("skipBalanceSpeech = true\n                    speak(result.sentence)")
         )
         assertTrue(
-            "a refund confirmation does not protect the notice slot",
-            shop.contains("speak(purchase.refundedSentence)\n                    skipBalanceSpeech = true")
+            "a refund suppresses the balance before showHistory and speaking",
+            shop.contains(
+                "skipBalanceSpeech = true\n                    showHistory()\n                    speak(purchase.refundedSentence)"
+            )
         )
     }
 

@@ -140,8 +140,8 @@ class LockerReadLimitTest {
         assertEquals(0, read.failedStatus)
         assertTrue(read.failed)
         assertEquals(
-            "I could not reach the locker service for reading what you own. Check your connection. " +
-                "Your locker list may be short.",
+            "The connection failed while reading what you own from the locker service. " +
+                "Check your connection. Your locker list may be short.",
             read.notice
         )
     }

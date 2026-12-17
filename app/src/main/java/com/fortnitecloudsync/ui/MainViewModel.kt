@@ -154,7 +154,7 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                 if (proof == null) {
                     // The check did not answer in time. The saved sign-in is kept, and
                     // the screen says what to do. Nothing here can leave a spinner up.
-                    log(SignInWords.NOT_ANSWERED_YET)
+                    log(SignInWords.NOT_ANSWERED_YET, gen)
                     val saved = ready && withContext(Dispatchers.IO) { Session.hasSignIn() }
                     if (!stillCurrent()) return@launch
                     if (!_state.value.isAuthenticated) {
@@ -199,7 +199,7 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                         savedSignInChecking = false,
                         sessionProof = proof
                     )
-                    log("Signed in with the saved Epic sign-in.")
+                    log("Signed in with the saved Epic sign-in.", gen)
                     refreshFilesInternal()
                     refreshPartyInternal()
                     prefetchModeNames()
@@ -225,7 +225,7 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                         SignInProof.NO_SIGN_IN, SignInProof.WORKING -> null
                     }
                     if (sentence != null) {
-                        log(sentence)
+                        log(sentence, gen)
                         _state.value = _state.value.copy(signInError = sentence)
                     }
                     // A rejected launch never calls logout(), so the old account's
@@ -240,7 +240,7 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                                 )
                                 com.fortnitecloudsync.data.SettingsBackupStore(folder).clear()
                             }.onFailure { e ->
-                                log("The settings backups could not be cleared: ${e.message}")
+                                log("The settings backups could not be cleared: ${e.message}", gen)
                             }
                         }
                         if (!stillCurrent()) return@launch

@@ -3,6 +3,7 @@ package com.fortnitecloudsync.data.bridge
 import com.fortnitecloud.cloudsync.CloudOperationException
 import com.fortnitecloud.cloudsync.EpicGamesAuth
 import com.fortnitecloud.cloudsync.FortniteCloudStorage
+import com.fortnitecloud.cloudsync.ListFilesResult
 import com.fortnitecloudsync.data.Session
 
 /**
@@ -33,7 +34,17 @@ object CloudBridge {
 
     /** `list_files_json`: the same keys, in the same order, as Python writes them. */
     fun listFilesJson(accessToken: String, accountId: String, filterRestricted: Boolean): String {
-        val result = storage(accessToken, accountId).listFilesData(filterRestricted)
+        val result = try {
+            storage(accessToken, accountId).listFilesData(filterRestricted)
+        } catch (exc: Exception) {
+            ListFilesResult(
+                false,
+                exc.message?.takeIf { it.isNotBlank() }
+                    ?: "Failed to list cloud storage files",
+                emptyList(),
+                0,
+            )
+        }
         val payload = linkedMapOf<String, Any?>(
             "success" to result.success,
             "message" to result.message,

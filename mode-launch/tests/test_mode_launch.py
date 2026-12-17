@@ -17,9 +17,10 @@ import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from modelaunch import cli, modes, speak
-from modelaunch.errors import redact
+from modelaunch.errors import ModeLaunchError, redact
 from modelaunch.session import Session, load_session, save_session
 from tests import mock_epic
 
@@ -337,6 +338,16 @@ class SessionTests(ServerCase):
         self.assertEqual(code, 1)
         self.assertIn("damaged", err.lower())
         self.assertNotIn("Traceback", out + err)
+
+    def test_a_failed_temp_file_is_a_clean_error(self) -> None:
+        with mock.patch(
+            "modelaunch.session.tempfile.mkstemp",
+            side_effect=OSError("No space left on device"),
+        ):
+            with self.assertRaises(ModeLaunchError) as caught:
+                save_session(Session(access_token="x"), self.session_path)
+        self.assertIn("cannot be saved", str(caught.exception))
+        self.assertFalse(self.session_path.exists())
 
 
 class ModesTests(unittest.TestCase):

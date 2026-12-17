@@ -111,6 +111,20 @@ object SignInWords {
         "The device key could not be removed. It is still on this phone. " +
             "Sign in again, then choose Forget this device again."
 
+    /** Forget this device could not finish clearing the saved sign-in token store. */
+    const val DEVICE_SIGN_IN_NOT_REMOVED =
+        "Your saved Epic sign-in could not be removed. It is still on this phone. " +
+            "Close the app and open it again."
+
+    /** The one sentence for a Forget this device failure, naming only what failed. */
+    fun forgetDeviceFailure(tokensCleared: Boolean, keyCleared: Boolean): String = when {
+        !tokensCleared && !keyCleared ->
+            DEVICE_KEY_NOT_REMOVED + " " + DEVICE_SIGN_IN_NOT_REMOVED
+        !tokensCleared -> DEVICE_SIGN_IN_NOT_REMOVED
+        !keyCleared -> DEVICE_KEY_NOT_REMOVED
+        else -> DEVICE_SIGN_IN_NOT_REMOVED
+    }
+
     /** The sign-in worked but the token store did not keep it. */
     const val SIGN_IN_NOT_SAVED =
         "Your sign-in could not be saved on this phone, so you are still signed out. " +

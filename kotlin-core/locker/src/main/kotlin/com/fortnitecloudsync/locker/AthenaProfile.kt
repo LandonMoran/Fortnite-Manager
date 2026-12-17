@@ -130,7 +130,7 @@ class AthenaProfile(
     ): PartyResponse {
         val token = accessToken()
         if (token.isNullOrBlank()) {
-            throw LockerException.fromMessage(null, "You are not signed in, so I cannot do $operation.")
+            throw LockerException.fromMessage(null, notSignedIn(operation))
         }
         val response = try {
             sender.send(
@@ -148,10 +148,26 @@ class AthenaProfile(
                 )
             )
         } catch (e: Exception) {
-            throw LockerException.fromMessage(null, "I could not reach the item service for $operation. Check your connection.")
+            throw LockerException.fromMessage(null, connectionFailed(operation))
         }
         if (!response.isSuccess) throw LockerException.fromResponse(operation, response.status, response.body)
         return response
+    }
+
+    /** One complete sentence for a missing sign-in, named for the action it stopped. */
+    private fun notSignedIn(operation: String): String = when (operation) {
+        "reading your items" -> "You are not signed in, so I cannot read your items."
+        "unarchiving that item" -> "You are not signed in, so I cannot unarchive that item."
+        else -> "You are not signed in, so I cannot do that."
+    }
+
+    /** One complete sentence for a connection that failed during an item action. */
+    private fun connectionFailed(operation: String): String = when (operation) {
+        "reading your items" ->
+            "I could not reach the item service to read your items. Check your connection."
+        "unarchiving that item" ->
+            "I could not reach the item service to unarchive that item. Check your connection."
+        else -> "I could not reach the item service. Check your connection."
     }
 
     companion object {

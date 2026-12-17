@@ -73,9 +73,12 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
 
     fun promoteMember(accountId: String, name: String) {
         runPartyAction { guard ->
+            if (!guard.current() || !partyShellInFront()) return@runPartyAction
             val api = partyApi(guard) ?: return@runPartyAction
+            if (!guard.current() || !partyShellInFront()) return@runPartyAction
             val partyId = _state.value.partyId
             if (partyId.isBlank()) {
+                if (!guard.current() || !partyShellInFront()) return@runPartyAction
                 speak("You are not in a party.")
                 return@runPartyAction
             }
@@ -98,9 +101,12 @@ abstract class MainViewModelPartyActions(application: Application) : MainViewMod
 
     fun kickMember(accountId: String, name: String) {
         runPartyAction { guard ->
+            if (!guard.current() || !partyShellInFront()) return@runPartyAction
             val api = partyApi(guard) ?: return@runPartyAction
+            if (!guard.current() || !partyShellInFront()) return@runPartyAction
             val partyId = _state.value.partyId
             if (partyId.isBlank()) {
+                if (!guard.current() || !partyShellInFront()) return@runPartyAction
                 speak("You are not in a party.")
                 return@runPartyAction
             }

@@ -15,10 +15,11 @@ import tempfile
 import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from modelaunch import cli, live, modes, routes, speak
+from modelaunch import cli, live, modes, party, routes, speak
 from modelaunch.errors import ModeError
 from modelaunch.launch import Launcher
 from modelaunch.live import LiveResult
@@ -135,12 +136,21 @@ class LiveSuccessTests(PartyCase):
         self.assertIsInstance(raw, str)
         info = json.loads(raw)
 
-        self.assertEqual(info["islandSelection"]["island"]["LinkId"],
-                         mock_party.TARGET)
-        self.assertIn("MatchmakingSettingsV1", info)
-        self.assertIn("Session", info)
-        self.assertRegex(info["matchmakingId"], r"^[0-9A-F]{32}$")
-        self.assertRegex(info["timestamp"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
+        self.assertEqual(set(info), {"MatchmakingInfo"})
+        record = info["MatchmakingInfo"]
+        self.assertNotIn("islandSelection", info)
+        selection = record["islandSelection"]
+        self.assertIsInstance(selection["island"], str)
+        island = json.loads(selection["island"])
+        self.assertEqual(island["LinkId"], mock_party.TARGET)
+        self.assertEqual(island["MatchmakingSettingsV2"]["Region"], "NAE")
+        self.assertEqual(record["readyStatus"], "NotReady")
+        self.assertEqual(record["playlistVersion"], -1)
+        self.assertNotIn("timestamp", record)
+        self.assertNotIn("matchmakingId", record)
+        self.assertRegex(selection["matchmakingId"], r"^[0-9A-F]{32}$")
+        self.assertIsInstance(selection["timestamp"], int)
+        self.assertGreaterEqual(selection["timestamp"], int(time.time()) - 2)
 
     def test_the_party_meta_gets_his_exact_config(self) -> None:
         self.run_live()
@@ -179,6 +189,22 @@ class LiveSuccessTests(PartyCase):
         self.assertNotIn("Traceback", out + err)
         self.assertIn("500", self.log_text())
 
+    def test_a_non_numeric_member_revision_speaks_one_failure_sentence(self) -> None:
+        self.party.scenario = "bad_revision"
+        code, out, err = run_cli(["live", "zero build solo"])
+
+        self.assertEqual(code, 1)
+        self.assertEqual(out.strip(), FAILURE)
+        self.assertNotIn("Traceback", out + err)
+
+    def test_a_non_numeric_party_revision_speaks_one_failure_sentence(self) -> None:
+        self.party.scenario = "bad_party_revision"
+        code, out, err = run_cli(["live", "zero build solo"])
+
+        self.assertEqual(code, 1)
+        self.assertEqual(out.strip(), FAILURE)
+        self.assertNotIn("Traceback", out + err)
+
 
 class LiveRetryTests(PartyCase):
     def test_one_second_more_than_the_client_wins(self) -> None:
@@ -191,8 +217,12 @@ class LiveRetryTests(PartyCase):
         self.assertEqual(len(writes), 2)
         self.assertEqual(writes[1]["body"]["delete"], [])
         retry = json.loads(writes[1]["body"]["update"]["Default:MatchmakingInfo_j"])
-        self.assertEqual(retry["timestamp"], "2026-12-11T00:00:06.000Z")
-        self.assertEqual(retry["islandSelection"]["island"]["LinkId"], mock_party.TARGET)
+        retry_selection = retry["MatchmakingInfo"]["islandSelection"]
+        self.assertEqual(retry_selection["timestamp"], mock_party.CLIENT_SECONDS + 1)
+        retry_island = json.loads(retry_selection["island"])
+        self.assertEqual(retry_island["LinkId"], mock_party.TARGET)
+        self.assertIn("MatchmakingSettingsV2", retry_island)
+        self.assertRegex(retry_selection["matchmakingId"], r"^[0-9A-F]{32}$")
 
         text = self.log_text()
         self.assertIn("timestamp=2026-12-11T00:00:05.000Z", text)
@@ -360,7 +390,14 @@ class LivePartyIdTests(PartyCase):
         )
         self.assertFalse(kept)
 
-        info = json.dumps({"islandSelection": {"island": {"LinkId": mock_party.TARGET}}})
+        info = json.dumps({"MatchmakingInfo": {
+            "islandSelection": {
+                "island": json.dumps({"LinkId": mock_party.TARGET}),
+                "timestamp": mock_party.CLIENT_SECONDS,
+                "matchmakingId": "A" * 32,
+                "bUsingGracefulUpgrade": True,
+            }
+        }})
         ours = {"current": [{"id": "party-1", "members": [{
             "account_id": mock_party.ACCOUNT_ID, "revision": 1,
             "meta": {"Default:MatchmakingInfo_j": info}
@@ -390,6 +427,45 @@ class LiveNameTests(unittest.TestCase):
     def test_a_name_that_is_not_a_code_is_still_refused(self) -> None:
         with self.assertRaises(ModeError):
             modes.resolve("ranked reload madness")
+
+
+class MemberRecordTests(unittest.TestCase):
+    def test_the_real_fixture_record_reads_and_writes_the_wrapped_shape(self) -> None:
+        fixture = (Path(__file__).resolve().parents[2] / "modetest" / "fixtures" /
+                   "member_record.json")
+        stored = fixture.read_text(encoding="utf-8")
+        member = {
+            "account_id": mock_party.ACCOUNT_ID,
+            "revision": 7,
+            "meta": {"Default:MatchmakingInfo_j": stored},
+        }
+
+        self.assertEqual(party.link_id(member), "playlist_defaultsolo")
+        self.assertEqual(party.member_timestamp(member), 1796967000)
+        info = party.decode_matchmaking_info(member)
+        self.assertNotIn("MatchmakingInfo", info)
+        self.assertEqual(info["readyStatus"], "NotReady")
+
+        built = party.build_matchmaking_info(
+            member,
+            "playlist_defaultsquad",
+            when=datetime(2026, 12, 11, 0, 0, 6, tzinfo=timezone.utc),
+        )
+        self.assertEqual(set(built), {"MatchmakingInfo"})
+        record = built["MatchmakingInfo"]
+        selection = record["islandSelection"]
+        self.assertIsInstance(selection["island"], str)
+        island = json.loads(selection["island"])
+        self.assertEqual(island["LinkId"], "playlist_defaultsquad")
+        self.assertEqual(island["MatchmakingSettingsV2"]["Region"], "NAE")
+        self.assertEqual(island["MatchmakingSettingsV2"]["TeamSize"], 1)
+        self.assertEqual(record["readyStatus"], "NotReady")
+        self.assertEqual(record["playlistVersion"], -1)
+        self.assertEqual(selection["timestamp"], 1796947206)
+        self.assertRegex(selection["matchmakingId"], r"^[0-9A-F]{32}$")
+        self.assertTrue(selection["bUsingGracefulUpgrade"])
+        self.assertNotIn("timestamp", record)
+        self.assertNotIn("matchmakingId", record)
 
 
 class LiveSpeechTests(unittest.TestCase):

@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -225,7 +226,12 @@ internal fun FillSwitchRow(
     enabled: Boolean = true
 ) {
     val checked = fill == Fill.ON
-    val description = FillSwitch.state(fill) + " " + FillSwitch.DESCRIPTION
+    val known = fill != null
+    val stateWord = when (fill) {
+        Fill.ON -> "on"
+        Fill.OFF -> "off"
+        null -> "not read yet"
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -248,8 +254,13 @@ internal fun FillSwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onChecked,
-            enabled = enabled,
-            modifier = Modifier.semantics { contentDescription = description }
+            // An unknown Fill is not off. The switch waits for the party read
+            // and says its unknown state instead of pretending to be off.
+            enabled = enabled && known,
+            modifier = Modifier.semantics {
+                contentDescription = FillSwitch.DESCRIPTION
+                stateDescription = stateWord
+            }
         )
     }
 }
@@ -282,10 +293,37 @@ internal fun FillDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FillSwitchRow(
-                    fill = current,
-                    onChecked = { on -> onPick(if (on) Fill.ON else Fill.OFF) }
-                )
+                if (current == null) {
+                    // Fill is not known yet, so the switch cannot start from a
+                    // false "off". Offer both answers as full buttons instead.
+                    Text(
+                        "Fill is not read for this party. Choose Fill on or No fill for this change.",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Button(
+                        onClick = { onPick(Fill.ON) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .semantics {
+                                contentDescription = "Fill on. Let other players join your squad. Choose Fill on."
+                            }
+                    ) { Text("Fill on", fontSize = 18.sp) }
+                    OutlinedButton(
+                        onClick = { onPick(Fill.OFF) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .semantics {
+                                contentDescription = "No fill. Keep the squad to your party only. Choose No fill."
+                            }
+                    ) { Text("No fill", fontSize = 18.sp) }
+                } else {
+                    FillSwitchRow(
+                        fill = current,
+                        onChecked = { on -> onPick(if (on) Fill.ON else Fill.OFF) }
+                    )
+                }
             }
         },
         confirmButton = {

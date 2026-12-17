@@ -42,6 +42,9 @@ def stamp(moment) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{moment.microsecond // 1000:03d}Z"
 
 
+CLIENT_SECONDS = int(parse(CLIENT_TIME).timestamp())
+
+
 class MockParty:
     """A tiny party service with one account and one party."""
 
@@ -96,25 +99,49 @@ class MockParty:
         return connection
 
     def _member(self) -> dict:
-        info = {
-            "MatchmakingSettingsV1": {"allowJoinInProgress": True, "crossplay": True},
-            "Session": {"sessionId": "session-1", "buildId": "build-1"},
-            "islandSelection": {"island": {"LinkId": self.link}},
+        island = {
+            "LinkId": self.link,
+            "playlistVersion": -1,
+            "MatchmakingSettingsV2": {
+                "BuildMode": "NoBuild",
+                "TeamSize": "Solo",
+                "SquadFill": "NoFill",
+                "Ranked": False,
+                "Region": "NAE",
+            },
+        }
+        selection = {
+            "island": json.dumps(island, separators=(",", ":")),
             "matchmakingId": "A" * 32,
+            "bUsingGracefulUpgrade": True,
         }
         if self.when is not None:
-            info["timestamp"] = stamp(self.when)
-        return {
+            selection["timestamp"] = int(self.when.timestamp())
+        info = {
+            "MatchmakingInfo": {
+                "islandSelection": selection,
+                "readyStatus": "NotReady",
+                "result": "None",
+                "bIsEligible": True,
+                "bHasOwnerStartedMM": False,
+                "currentIsland": "1111-1111-1111",
+                "playlistVersion": -1,
+            }
+        }
+        member = {
             "account_id": ACCOUNT_ID,
             "revision": self.member_revision,
             "meta": {"Default:MatchmakingInfo_j": json.dumps(info)},
         }
+        if self.scenario == "bad_revision":
+            member["revision"] = "not-a-number"
+        return member
 
     def _party(self) -> dict:
         members = [self._member()]
         if self.scenario == "two_member" and not self.removed:
             members.append({"account_id": FRIEND_ID, "revision": 1, "meta": {}})
-        return {
+        party = {
             "id": self.party_id,
             "revision": self.party_revision,
             "config": {"revision": 5, "join_info": {"connection": self._connection()}},
@@ -122,6 +149,9 @@ class MockParty:
             "applicants": [],
             "invites": [],
         }
+        if self.scenario == "bad_party_revision":
+            party["revision"] = "not-a-number"
+        return party
 
     # -- endpoints --------------------------------------------------------
     def _user(self):
@@ -167,21 +197,41 @@ class MockParty:
             info = json.loads(raw)
         except (TypeError, ValueError):
             return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
-        if not isinstance(info, dict):
+        if not isinstance(info, dict) or set(info) != {"MatchmakingInfo"}:
             return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
-        island = (info.get("islandSelection") or {}).get("island") or {}
-        written = info.get("timestamp")
+        record = info.get("MatchmakingInfo")
+        if not isinstance(record, dict):
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        selection = record.get("islandSelection")
+        if not isinstance(selection, dict):
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        raw_island = selection.get("island")
+        if not isinstance(raw_island, str):
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
         try:
-            moment = parse(str(written))
+            island = json.loads(raw_island)
         except (TypeError, ValueError):
             return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        if not isinstance(island, dict) or not isinstance(island.get("MatchmakingSettingsV2"), dict):
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        if record.get("readyStatus") != "NotReady" or record.get("result") != "None":
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        matchmaking_id = selection.get("matchmakingId")
+        if not isinstance(matchmaking_id, str) or len(matchmaking_id) != 32:
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        written = selection.get("timestamp")
+        if isinstance(written, bool) or not isinstance(written, int):
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        if record.get("timestamp") is not None or record.get("matchmakingId") is not None:
+            return 400, {"errorCode": "errors.com.epicgames.common.bad_request"}
+        moment = datetime.fromtimestamp(written, tz=timezone.utc)
 
         if not self.removed:
             self.link = island.get("LinkId", self.link)
             self.when = moment
             self.member_revision += 1
             return 204, None
-        if self.when is None or moment != self.when + timedelta(seconds=1):
+        if self.when is None or written != int(self.when.timestamp()) + 1:
             # Our write lands, then the client writes its own value back at once.
             return 200, None
         self.link = island.get("LinkId", self.link)

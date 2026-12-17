@@ -85,13 +85,38 @@ internal class SessionGuard(
         gen == generation() && (account == null || currentAccount() == account)
 }
 
+/**
+ * The app state, written atomically so a background log line is never lost when
+ * another writer sets the state from a value it read a moment before.
+ */
+internal class AppStateStore(initial: AppState = AppState()) {
+    private val flow = MutableStateFlow(initial)
+
+    var value: AppState
+        get() = flow.value
+        set(newValue) {
+            flow.update { current -> newValue.copy(statusMessages = current.statusMessages) }
+        }
+
+    fun update(transform: (AppState) -> AppState) {
+        flow.update(transform)
+    }
+
+    /** Replace the whole state, including its log lines, for sign-out. */
+    fun reset(newValue: AppState) {
+        flow.value = newValue
+    }
+
+    fun asStateFlow(): StateFlow<AppState> = flow.asStateFlow()
+}
+
 /** The fields every part uses, and the small helpers: speech, the log and the status line. */
 abstract class MainViewModelFields(application: Application) : AndroidViewModel(application) {
 
     internal val authRepository = AuthRepository()
     internal val cloudRepository = CloudStorageRepository(authRepository)
 
-    internal val _state = MutableStateFlow(AppState())
+    internal val _state = AppStateStore()
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     // The settings file exactly as it was downloaded: the editor's draft starts from it,
@@ -147,6 +172,20 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
     @Volatile
     internal var sessionGeneration = 0L
 
+    /** The session generation of the worker call on this thread, when one is bound. */
+    private val logGeneration = ThreadLocal<Long?>()
+
+    /** Bind a worker call to the session it started in, so a late log line is dropped. */
+    internal fun <T> withLogGeneration(gen: Long, block: () -> T): T {
+        val previous = logGeneration.get()
+        logGeneration.set(gen)
+        try {
+            return block()
+        } finally {
+            if (previous == null) logGeneration.remove() else logGeneration.set(previous)
+        }
+    }
+
     internal fun sessionGuard(gen: Long = sessionGeneration, account: String? = null): SessionGuard =
         SessionGuard(
             gen = gen,
@@ -169,7 +208,7 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
     /** Say one sentence once. The screen watches [AppState.noticeId]. */
     internal fun speak(sentence: String) {
         noticeSeq += 1
-        _state.value = _state.value.copy(notice = sentence, noticeId = noticeSeq)
+        _state.update { it.copy(notice = sentence, noticeId = noticeSeq) }
         log(sentence)
     }
 
@@ -225,7 +264,15 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
         SessionLog.add(message)
     }
 
-    internal fun log(message: String) {
+    internal fun log(message: String) = log(message, logGeneration.get() ?: sessionGeneration)
+
+    /**
+     * Add one log line for the session [gen]. A worker that finishes after a
+     * sign-out passes the generation it started with, so its old-account line is
+     * dropped instead of being appended to the new state.
+     */
+    internal fun log(message: String, gen: Long) {
+        if (gen != sessionGeneration) return
         // The Log screen keeps the same line, so its Copy button has everything.
         SessionLog.add(message)
         val ts = EpicTime.formatHourMinuteSecond(EpicTime.nowMillis())
@@ -234,7 +281,11 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
         // that clears the state cannot be overwritten with the last account's
         // lines by a log call that started just before it.
         _state.update { current ->
-            current.copy(statusMessages = StatusLines.append(current.statusMessages, entry))
+            if (gen != sessionGeneration) {
+                current
+            } else {
+                current.copy(statusMessages = StatusLines.append(current.statusMessages, entry))
+            }
         }
     }
 

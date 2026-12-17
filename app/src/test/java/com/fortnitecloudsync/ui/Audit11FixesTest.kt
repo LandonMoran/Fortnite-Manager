@@ -57,10 +57,13 @@ class Audit11FixesTest {
 
         val keep = shell.substringAfter("fun keepFill()").substringBefore("fun choosePrivacy")
         assertTrue(
-            "keepFill does not check whether the Home switch is visible",
-            keep.contains("fillControlVisible(_state.value)")
+            "keepFill does not explain that both answers stay available in the question",
+            keep.contains("FillForChange.CHOOSE")
         )
-        assertTrue("keepFill still points to the hidden Home switch", keep.contains("FillForChange.CHOOSE"))
+        assertFalse(
+            "keepFill still points to the Home switch instead of the question",
+            keep.contains("FillForChange.MISSING")
+        )
 
         val facts = source("ui/MainViewModelShellPartyFacts.kt")
         assertTrue("the Home switch visibility check is missing", facts.contains("internal fun fillControlVisible(state: AppState)"))
@@ -95,8 +98,9 @@ class Audit11FixesTest {
         val auth = source("ui/MainViewModelAuth.kt")
         val forget = auth.substringAfter("fun forgetDevice()").substringBefore("private var signOutKeepMessage")
         assertTrue(
-            "a failed forget must pass the key-not-removed sentence to logout",
-            forget.contains("logout(keepMessage = SignInWords.DEVICE_KEY_NOT_REMOVED)")
+            "a failed forget must pass the true failure sentence to logout",
+            forget.contains("logout(keepMessage = sentence)") &&
+                forget.contains("SignInWords.forgetDeviceFailure(")
         )
         assertFalse(
             "a failed forget must not call logout with no message",

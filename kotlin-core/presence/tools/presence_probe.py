@@ -73,30 +73,57 @@ def self_props(document):
 
     The answer is an array of circles. The `self` circle holds his own presence:
     its first `presences[]` entry, then the `perNs[]` entry whose `ns` is
-    Fortnite's deployment. The `friends` circle is never read.
+    Fortnite's deployment. The `friends` circle is never read. A field with the
+    wrong JSON type raises ValueError so the caller can report it cleanly.
     """
-    circles = document if isinstance(document, list) else [document]
+    if isinstance(document, list):
+        circles = document
+    elif isinstance(document, dict):
+        circles = [document]
+    else:
+        raise ValueError("The presence answer is not a JSON array or object.")
     entry = None
     for circle in circles:
         if not isinstance(circle, dict):
-            continue
+            raise ValueError("A presence circle is not a JSON object.")
         if circle.get("circle") == "self":
             entry = circle
             break
     if entry is None:
         for circle in circles:
-            if isinstance(circle, dict) and circle.get("presences"):
+            presences = circle.get("presences")
+            if presences is not None and not isinstance(presences, list):
+                raise ValueError("The presences field is not a list.")
+            if presences:
                 entry = circle
                 break
     if entry is None:
         return None
-    presences = entry.get("presences") or []
+    presences = entry.get("presences")
+    if presences is None:
+        return None
+    if not isinstance(presences, list):
+        raise ValueError("The presences field is not a list.")
     if not presences:
         return None
-    first = presences[0] or {}
-    for namespace in first.get("perNs") or []:
-        if isinstance(namespace, dict) and namespace.get("ns") == DEPLOYMENT_ID:
-            return namespace.get("props") or {}
+    first = presences[0]
+    if not isinstance(first, dict):
+        raise ValueError("A presence entry is not a JSON object.")
+    per_ns = first.get("perNs")
+    if per_ns is None:
+        return None
+    if not isinstance(per_ns, list):
+        raise ValueError("The perNs field is not a list.")
+    for namespace in per_ns:
+        if not isinstance(namespace, dict):
+            raise ValueError("A namespace entry is not a JSON object.")
+        if namespace.get("ns") == DEPLOYMENT_ID:
+            props = namespace.get("props")
+            if props is None:
+                return {}
+            if not isinstance(props, dict):
+                raise ValueError("The props field is not a JSON object.")
+            return props
     return None
 
 
@@ -105,10 +132,10 @@ def typed_value(raw):
 
     `s` text, `i` int, `b` bool, `m` map. A map is not a single value.
     """
-    if isinstance(raw, (int, float)):
-        return str(int(raw))
     if isinstance(raw, bool):
         return "true" if raw else "false"
+    if isinstance(raw, (int, float)):
+        return str(int(raw))
     if not isinstance(raw, str):
         return None
     text = raw.strip()
@@ -123,7 +150,7 @@ def typed_value(raw):
 
 def players_left(props):
     """The players-left number, or None when the prop is absent or not a number."""
-    if not props:
+    if not isinstance(props, dict) or not props:
         return None
     value = typed_value(props.get(PROP_PLAYERS_ALIVE))
     if value is None:
@@ -212,7 +239,7 @@ def main(argv):
             sys.stderr.write("The exchange answer is not a JSON object.\n")
             return 1
         code = exchange.get("code")
-        if not code:
+        if not isinstance(code, str) or not code:
             sys.stderr.write("Epic did not return an exchange code. Sign in again.\n")
             return 1
 
@@ -237,12 +264,16 @@ def main(argv):
             sys.stderr.write("The token answer is not a JSON object.\n")
             return 1
         presence_token = reply.get("access_token")
-        if not presence_token:
+        if not isinstance(presence_token, str) or not presence_token:
             sys.stderr.write("Epic did not return an access token. Sign in again.\n")
+            return 1
+        scope = reply.get("scope", "")
+        if not isinstance(scope, str):
+            sys.stderr.write("The token answer has an invalid scope.\n")
             return 1
 
         # Line one: the scope, exactly as Epic wrote it.
-        print(reply.get("scope", ""), flush=True)
+        print(scope, flush=True)
 
         status, data = http_request(
             "GET",
@@ -258,9 +289,14 @@ def main(argv):
         print(text, flush=True)
 
         try:
-            count = players_left(self_props(json.loads(text)))
+            document = json.loads(text)
         except ValueError:
             sys.stderr.write("The presence answer is not JSON.\n")
+            return 1
+        try:
+            count = players_left(self_props(document))
+        except (ValueError, TypeError, AttributeError):
+            sys.stderr.write("The presence answer is not in the expected format.\n")
             return 1
         if count is None:
             sys.stderr.write("The self record has no players-left prop.\n")

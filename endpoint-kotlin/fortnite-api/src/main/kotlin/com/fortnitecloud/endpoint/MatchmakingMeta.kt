@@ -13,8 +13,10 @@ import java.time.format.DateTimeFormatter
  * Builds and reads the two matchmaking meta values.
  *
  * The member value is `Default:MatchmakingInfo_j`. It says which island the
- * member selected for the next launch. The path to the island is
- * `islandSelection.island.LinkId`, the same path the game client uses.
+ * member selected for the next launch. The stored value is JSON text with a
+ * `MatchmakingInfo` wrapper. Inside it, `islandSelection.island` is also JSON
+ * text with `LinkId` at its top. `islandSelection.timestamp` is Unix seconds and
+ * `islandSelection.matchmakingId` is the id of this selection.
  *
  * The party value is `Default:PartyMatchmakingInfo_j`. It advertises the same
  * island for the whole party.
@@ -51,19 +53,50 @@ object MatchmakingMeta {
     /** The timestamp text Epic uses in meta values, for example `2026-12-11T05:40:00.000Z`. */
     fun timestamp(instant: Instant): String = TIMESTAMP.format(instant)
 
+    /** The Unix seconds timestamp the member record carries. */
+    fun timestampSeconds(instant: Instant): Long = instant.epochSecond
+
     /**
      * The member value for [linkCode].
      *
-     * The result is JSON text, ready to send as one meta update value.
+     * The result is JSON text with the real `MatchmakingInfo` wrapper, ready to
+     * send as one meta update value. The island is stored as JSON text, and the
+     * timestamp (Unix seconds) and matchmaking id sit inside `islandSelection`.
+     * When [existingValue] is present, every other field and setting in that real
+     * record is kept.
      */
-    fun memberInfo(linkCode: String, matchmakingId: String, timestamp: String): String {
-        val island = JsonObject().apply { addProperty("LinkId", linkCode) }
-        val selection = JsonObject().apply { add("island", island) }
-        return JsonObject().apply {
-            add("islandSelection", selection)
-            addProperty("matchmakingId", matchmakingId)
-            addProperty("timestamp", timestamp)
-        }.toString()
+    fun memberInfo(
+        linkCode: String,
+        matchmakingId: String,
+        timestampSeconds: Long,
+        existingValue: String? = null,
+    ): String {
+        val existingRoot = storedJsonOf(existingValue)
+        val existingInfo = existingRoot?.let { infoOf(it) }
+        val outer = existingRoot?.deepCopy() ?: JsonObject()
+        val info = existingInfo?.deepCopy() ?: JsonObject()
+        val selection = info.objectOrNull("islandSelection")?.deepCopy() ?: JsonObject()
+        val island = islandObjectOf(info)?.deepCopy() ?: JsonObject()
+
+        island.addProperty("LinkId", linkCode)
+        selection.addProperty("island", island.toString())
+        selection.addProperty("timestamp", timestampSeconds)
+        selection.addProperty("matchmakingId", matchmakingId)
+        if (!selection.has("bUsingGracefulUpgrade")) {
+            selection.addProperty("bUsingGracefulUpgrade", true)
+        }
+        info.add("islandSelection", selection)
+        // The old simplified shape put these at the top level. The real record
+        // keeps both inside islandSelection.
+        info.remove("matchmakingId")
+        info.remove("timestamp")
+
+        outer.add("MatchmakingInfo", info)
+        // Also remove legacy top-level fields when an old record is the base.
+        outer.remove("islandSelection")
+        outer.remove("matchmakingId")
+        outer.remove("timestamp")
+        return outer.toString()
     }
 
     /**
@@ -98,24 +131,65 @@ object MatchmakingMeta {
      * The `timestamp` in a stored member value as epoch milliseconds, or null.
      *
      * The live switch adds one second to this value, so the client keeps our
-     * link instead of its own.
+     * link instead of its own. The real record stores Unix seconds; the old
+     * ISO text and millisecond numbers are still read for older records.
      */
     fun timestampMillisOf(storedValue: String?): Long? {
-        val text = storedJsonOf(storedValue)?.stringOrNull("timestamp") ?: return null
-        return runCatching { Instant.parse(text).toEpochMilli() }.getOrNull()
+        val selection = infoOf(storedValue)?.objectOrNull("islandSelection") ?: return null
+        val element = selection.get("timestamp") ?: return null
+        if (!element.isJsonPrimitive) return null
+        val primitive = element.asJsonPrimitive
+        if (primitive.isNumber) return secondsToMillis(primitive.asLong)
+        if (primitive.isString) {
+            val text = primitive.asString.trim()
+            if (text.isEmpty()) return null
+            val number = text.toLongOrNull()
+            if (number != null) return secondsToMillis(number)
+            return runCatching { Instant.parse(text).toEpochMilli() }.getOrNull()
+        }
+        return null
     }
 
     /** The match session id in a stored member value, or null when there is none. */
     fun sessionIdOf(storedValue: String?): String? {
-        val island = islandOf(storedValue) ?: return null
-        return island.objectOrNull("Session")?.stringOrNull("iD")
+        val info = infoOf(storedValue) ?: return null
+        val island = islandObjectOf(info) ?: return null
+        val session = island.objectOrNull("Session")
+            ?: info.objectOrNull("islandSelection")?.objectOrNull("Session")
+            ?: return null
+        return session.stringOrNull("iD") ?: session.stringOrNull("sessionId")
     }
 
     private fun islandOf(storedValue: String?): JsonObject? =
-        storedJsonOf(storedValue)?.objectOrNull("islandSelection")?.objectOrNull("island")
+        infoOf(storedValue)?.let { islandObjectOf(it) }
+
+    private fun islandObjectOf(info: JsonObject): JsonObject? {
+        val selection = info.objectOrNull("islandSelection") ?: return null
+        val raw = selection.get("island") ?: return null
+        if (raw.isJsonObject) return raw.asJsonObject
+        if (raw.isJsonPrimitive && raw.asJsonPrimitive.isString) {
+            return parseObject(raw.asString)
+        }
+        return null
+    }
+
+    private fun infoOf(root: JsonObject): JsonObject? =
+        root.objectOrNull("MatchmakingInfo")
+            ?: root.takeIf { it.has("islandSelection") }
+
+    private fun infoOf(storedValue: String?): JsonObject? {
+        val root = storedJsonOf(storedValue) ?: return null
+        return infoOf(root)
+    }
 
     private fun storedJsonOf(storedValue: String?): JsonObject? {
         if (storedValue.isNullOrBlank()) return null
-        return runCatching { JsonParser.parseString(storedValue).asJsonObject }.getOrNull()
+        return parseObject(storedValue)
     }
+
+    private fun parseObject(text: String): JsonObject? =
+        runCatching { JsonParser.parseString(text).asJsonObject }.getOrNull()
+
+    private fun secondsToMillis(value: Long): Long =
+        if (value > 100_000_000_000L) value else value * 1_000L
 }

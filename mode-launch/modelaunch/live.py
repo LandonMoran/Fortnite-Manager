@@ -190,12 +190,24 @@ def _attempt_line(number: int, member, value, raw) -> str:
     return f"attempt {number}: link={value} {stamp} revision={revision}"
 
 
+def _revision(value, what: str = "party reply") -> int:
+    """A numeric revision, or a spoken error instead of a traceback."""
+    if value is None or value == "":
+        return 0
+    if isinstance(value, bool):
+        raise ModeLaunchError(f"The {what} has no usable revision.")
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise ModeLaunchError(f"The {what} has no usable revision.") from None
+
+
 def _send_member(launcher, party_id: str, account_id: str, member, code: str,
                  when: datetime | None) -> None:
     info = party_table.build_matchmaking_info(member, code, when=when)
     body = {
         "delete": [],
-        "revision": int(member.get("revision") or 0),
+        "revision": _revision(_dict(member).get("revision")),
         "update": {MEMBER_META_KEY: json.dumps(info, separators=(",", ":"))},
     }
     launcher.call(routes.party_member_meta(launcher.hosts, party_id, account_id),
@@ -230,7 +242,7 @@ def _send_party(launcher, party_id: str, party, code: str) -> None:
     info = party_table.build_party_matchmaking_info(code)
     body = {
         "config": _dict(party).get("config") or {},
-        "revision": int(_dict(party).get("revision") or 0),
+        "revision": _revision(_dict(party).get("revision")),
         "meta": {
             "update": {
                 PARTY_META_KEY: json.dumps(info, separators=(",", ":")),

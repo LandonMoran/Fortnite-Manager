@@ -26,6 +26,11 @@ object SettingsSaveGuard {
         "Your Fortnite settings changed since the editor loaded them. Reload them, then make " +
             "your changes again."
 
+    /** Said when a hash is missing, so no change can be proved or ruled out. */
+    const val HASH_NOT_CHECKED =
+        "The settings file could not be checked, so nothing was saved. Reload the settings, " +
+            "then make your changes again."
+
     /** Said when the upload was taken but the stored hash does not match the bytes sent. */
     const val NOT_PROVEN =
         "Epic took the upload, but its copy does not match. Reload the settings to see what " +
@@ -52,7 +57,7 @@ object SettingsSaveGuard {
      */
     fun refusal(fortniteRunning: Boolean, loadedSha1: String?, cloudSha1: String?): String? = when {
         fortniteRunning -> FORTNITE_RUNNING
-        loadedSha1.isNullOrBlank() || cloudSha1.isNullOrBlank() -> CHANGED_ON_CLOUD
+        loadedSha1.isNullOrBlank() || cloudSha1.isNullOrBlank() -> HASH_NOT_CHECKED
         !loadedSha1.equals(cloudSha1, ignoreCase = true) -> CHANGED_ON_CLOUD
         else -> null
     }

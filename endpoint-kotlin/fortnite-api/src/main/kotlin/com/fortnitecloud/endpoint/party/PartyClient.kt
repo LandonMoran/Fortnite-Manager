@@ -75,7 +75,8 @@ class PartyClient(
     /**
      * Sends one PATCH with the given member revision.
      *
-     * The body has no `meta` wrapper. The revision is the member's own revision.
+     * The body has no `meta` wrapper. The revision is the member's own revision,
+     * and `delete` is always an empty array.
      */
     fun patchMemberMeta(
         partyId: String,
@@ -185,6 +186,7 @@ class PartyClient(
         val update = JsonObject()
         updates.forEach { (key, value) -> update.addProperty(key, value) }
         return JsonObject().apply {
+            add("delete", com.google.gson.JsonArray())
             addProperty("revision", revision)
             add("update", update)
         }

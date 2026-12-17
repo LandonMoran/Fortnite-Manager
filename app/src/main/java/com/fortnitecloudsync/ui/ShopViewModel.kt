@@ -520,8 +520,8 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                             openItemKinds = emptyList()
                         )
                     }
-                    speak(result.sentence)
                     skipBalanceSpeech = true
+                    speak(result.sentence)
                     readHistory(account)
                 } catch (e: ShopOutcomeUnknown) {
                     if (gen != generation) return@launchTracked
@@ -531,6 +531,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                     val freshHistory = e.history
                     if (freshHistory != null) {
                         history = freshHistory
+                        skipBalanceSpeech = true
                         showHistory()
                     } else if (_state.value.purchasesBusy) {
                         _state.value = _state.value.copy(purchasesBusy = false)
@@ -620,9 +621,11 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                     if (gen != generation) return@launchTracked
                     refunded = true
                     history = history.removed(purchase.purchaseId)
+                    // The outcome sentence owns the notice slot: suppress the
+                    // balance line before showHistory can speak it.
+                    skipBalanceSpeech = true
                     showHistory()
                     speak(purchase.refundedSentence)
-                    skipBalanceSpeech = true
                     val removed = (catalog.grantedIds(purchase.offerId) +
                         purchase.itemType.lowercase(Locale.US))
                         .filter { it.isNotBlank() }
@@ -636,6 +639,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
                     val freshHistory = e.history
                     if (freshHistory != null) {
                         history = freshHistory
+                        skipBalanceSpeech = true
                         showHistory()
                     } else if (_state.value.purchasesBusy) {
                         _state.value = _state.value.copy(purchasesBusy = false)

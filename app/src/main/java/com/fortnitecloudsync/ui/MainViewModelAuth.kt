@@ -37,6 +37,7 @@ import com.fortnitecloudsync.data.UsualMode
 import com.fortnitecloudsync.data.Wording
 import com.fortnitecloudsync.data.bridge.AuthBridge
 import com.fortnitecloudsync.data.model.CloudFile
+import com.fortnitecloudsync.data.token.ForgetDeviceClearException
 import com.fortnitecloudsync.data.token.SessionKeeper
 import com.fortnitecloudsync.data.token.SignInProof
 import com.fortnitecloudsync.data.model.FortniteSetting
@@ -136,6 +137,8 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
     fun authenticate(input: String) {
         invalidateSavedSignInCheck()
         val attempt = Session.beginSignInAttempt()
+        val gen = sessionGeneration
+        fun authLog(message: String) = log(message, gen)
         signInAttempt = attempt
         _state.value = _state.value.copy(
             signInError = null,
@@ -150,7 +153,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                 val code = try {
                     authRepository.extractCode(input)
                 } catch (e: Exception) {
-                    log("The sign-in step could not be read: ${e.message ?: "unknown error"}")
+                    authLog("The sign-in step could not be read: ${e.message ?: "unknown error"}")
                     if (signInAttempt == attempt && Session.isSignInAttemptActive(attempt)) {
                         _state.value = _state.value.copy(
                             signInError = "The sign-in step could not be read. Sign in to Epic again."
@@ -159,7 +162,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                     return@launch
                 }
                 if (code.isNullOrBlank()) {
-                    log("Epic's page gave no sign-in code.")
+                    authLog("Epic's page gave no sign-in code.")
                     if (signInAttempt == attempt && Session.isSignInAttemptActive(attempt)) {
                         _state.value = _state.value.copy(
                             signInError = "Epic's page gave no sign-in code. Sign in to Epic again."
@@ -168,8 +171,8 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                     return@launch
                 }
 
-                log("Epic's sign-in code arrived. It has ${code.length} characters.")
-                log("Sending the sign-in code to Epic now.")
+                authLog("Epic's sign-in code arrived. It has ${code.length} characters.")
+                authLog("Sending the sign-in code to Epic now.")
 
                 // The exchange is one blocking call, and a coroutine timeout cannot stop a
                 // blocked call. Give it its own thread and a hard limit, so the screen always
@@ -179,14 +182,14 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                 val seconds = "%.1f".format((EpicTime.nowMillis() - startedAt) / 1000.0)
 
                 // The request writes each step to a file, so a request that stops says where.
-                exchange.steps.forEach { step -> log("Epic step: $step") }
+                exchange.steps.forEach { step -> authLog("Epic step: $step") }
 
                 val result = exchange.result
                 if (result == null) {
                     val stoppedAt = exchange.steps.lastOrNull()
-                    log("Epic did not answer in ${EXCHANGE_LIMIT_MS / 1000} seconds.")
-                    if (stoppedAt != null) log("The request stopped at: $stoppedAt")
-                    log("Check your connection, then sign in to Epic again.")
+                    authLog("Epic did not answer in ${EXCHANGE_LIMIT_MS / 1000} seconds.")
+                    if (stoppedAt != null) authLog("The request stopped at: $stoppedAt")
+                    authLog("Check your connection, then sign in to Epic again.")
                     // The timeout cancelled this attempt itself, so report it while
                     // this is still the same attempt. Leave or a newer attempt says nothing.
                     if (signInAttempt == attempt) {
@@ -204,12 +207,12 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
 
                 // A late answer after the limit or Leave must never touch the screen.
                 if (signInAttempt != attempt || !Session.isSignInAttemptActive(attempt)) return@launch
-                log("Epic answered in $seconds s")
+                authLog("Epic answered in $seconds s")
 
                 result
                     .onSuccess {
                         // Never log Epic's raw message: it names the account id.
-                        log("Sign-in successful.")
+                        authLog("Sign-in successful.")
                         // Every store and keystore read is blocking work. Keep it off the
                         // UI thread, so the sign-in screen stays responsive while it runs.
                         val details = withContext(Dispatchers.IO) {
@@ -234,7 +237,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                             if (signInLine == SignInWords.NOT_READY) {
                                 // No store was built, so no signed-in screen may open and no
                                 // spinner may run for ever. The sign-in screen says why.
-                                log("Sign-in state: $signInLine")
+                                authLog("Sign-in state: $signInLine")
                                 _state.value = _state.value.copy(
                                     isAuthenticated = false,
                                     isLoading = false,
@@ -244,7 +247,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                             } else {
                                 val label = details.label
                                 val keyLine = details.keyLine
-                                log("Sign-in state: $signInLine")
+                                authLog("Sign-in state: $signInLine")
                                 _state.value = _state.value.copy(
                                     isAuthenticated = true,
                                     accountId = details.accountId,
@@ -267,8 +270,8 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                         if (signInAttempt == attempt && Session.isSignInAttemptActive(attempt)) {
                             val message = e.message.orEmpty()
                             val sentence = SignInWords.exchangeFailed(message)
-                            log("The sign-in exchange failed: $message")
-                            log(sentence)
+                            authLog("The sign-in exchange failed: $message")
+                            authLog(sentence)
                             _state.value = _state.value.copy(signInError = sentence)
                         }
                     }
@@ -347,19 +350,30 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
 
     /** Forget this phone's device key, and the sign-in that depends on it. */
     fun forgetDevice() {
+        // The chat key holds the old account's private key and JWT on disk.
+        chatStore.clear()
+        val gen = sessionGeneration
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching { Session.forgetDevice() }
             }
             outcome.onSuccess { line ->
-                log(line)
+                log(line, gen)
                 logout(keepMessage = line)
             }.onFailure { error ->
-                // The device key is still on the phone, so the sign-in cannot stay
-                // as if Forget this device worked. Sign out truthfully and say the
-                // key was not removed; a pending key clear is retried at launch.
-                log("Forget this device could not remove the key: " + error.javaClass.simpleName)
-                logout(keepMessage = SignInWords.DEVICE_KEY_NOT_REMOVED)
+                // Sign out truthfully and name only the credential clear that
+                // failed. A pending clear is retried at launch or on retry.
+                val clear = error as? ForgetDeviceClearException
+                val sentence = if (clear == null) {
+                    SignInWords.forgetDeviceFailure(tokensCleared = false, keyCleared = true)
+                } else {
+                    SignInWords.forgetDeviceFailure(
+                        tokensCleared = clear.tokensCleared,
+                        keyCleared = clear.keyCleared
+                    )
+                }
+                log("Forget this device could not finish: " + error.javaClass.simpleName, gen)
+                logout(keepMessage = sentence)
             }
         }
     }
@@ -396,6 +410,7 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         lastMembers = emptyMap()
         chatApi = null
         chatKeys = null
+        chatStore.clear()
         chat = null
         partyReadOnce = false
         partyChanges.reset()
@@ -403,15 +418,17 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         stopPartyWatch()
         PresenceController.reset()
         val version = _state.value.appVersion
-        _state.value = AppState(
-            appVersion = version,
-            usualMode = usual,
-            statusLine = PartyStatusLine.noParty(usual, settings.wording),
-            appSettings = settings,
-            signInLine = SignInWords.NOT_SIGNED_IN,
-            signingOut = true,
-            // Sign-out is the settled signed-out state for the session gate.
-            sessionProof = SignInProof.NO_SIGN_IN
+        _state.reset(
+            AppState(
+                appVersion = version,
+                usualMode = usual,
+                statusLine = PartyStatusLine.noParty(usual, settings.wording),
+                appSettings = settings,
+                signInLine = SignInWords.NOT_SIGNED_IN,
+                signingOut = true,
+                // Sign-out is the settled signed-out state for the session gate.
+                sessionProof = SignInProof.NO_SIGN_IN
+            )
         )
         // Guard the backend session-clear. Every other call into the backend is wrapped
         // in error handling; logout was the lone exception, so any throwable from

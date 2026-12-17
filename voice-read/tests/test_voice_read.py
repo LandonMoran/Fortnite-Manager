@@ -17,10 +17,11 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 from tests import mock_epic
 from voiceread import auth, cli, parse, speak
-from voiceread.errors import redact
+from voiceread.errors import VoiceReadError, redact
 from voiceread.session import Session, load_session, save_session
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -460,6 +461,16 @@ class SessionFileTests(ServerCase):
         self.assertEqual(code, 1)
         self.assertIn("damaged", err.lower())
         self.assertNotIn("Traceback", out + err)
+
+    def test_a_failed_temp_file_is_a_clean_error(self) -> None:
+        with mock.patch(
+            "voiceread.session.tempfile.mkstemp",
+            side_effect=OSError("No space left on device"),
+        ):
+            with self.assertRaises(VoiceReadError) as caught:
+                save_session(Session(access_token="x"), self.session_path)
+        self.assertIn("cannot be saved", str(caught.exception))
+        self.assertFalse(self.session_path.exists())
 
 
 class RedactionTests(unittest.TestCase):

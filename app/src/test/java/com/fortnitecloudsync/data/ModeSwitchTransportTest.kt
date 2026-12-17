@@ -3,7 +3,11 @@ package com.fortnitecloudsync.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.Deflater
+import java.util.zip.DeflaterOutputStream
+import java.util.zip.GZIPOutputStream
 
 /**
  * The sign-in and launch path unzips a gzip reply, and its timeouts fit inside
@@ -40,17 +44,62 @@ class ModeSwitchTransportTest {
             source.contains("connection.contentEncoding")
         )
         assertTrue(
-            "the gzip branch must unzip the stream",
-            source.contains("compressed -> GZIPInputStream(stream)")
+            "the body is not decoded with its advertised encoding",
+            source.contains("decodeBody(bytes, connection.contentEncoding)")
+        )
+        assertTrue(
+            "the gzip branch must unzip the body",
+            source.contains("GZIPInputStream(ByteArrayInputStream(out))")
+        )
+        assertTrue(
+            "the deflate branch must inflate the body",
+            source.contains("InflaterInputStream(ByteArrayInputStream(raw))")
+        )
+        assertTrue(
+            "raw deflate without the zlib wrapper is not handled",
+            source.contains("Inflater(true)")
         )
         assertTrue(
             "the unzip import is missing",
             source.contains("import java.util.zip.GZIPInputStream")
         )
-        assertTrue(
-            "the body is unzipped after it is read, not before",
-            source.indexOf("GZIPInputStream(stream)") > source.indexOf("val compressed =")
-        )
+    }
+
+    private fun gzip(bytes: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream()
+        GZIPOutputStream(out).use { it.write(bytes) }
+        return out.toByteArray()
+    }
+
+    private fun deflate(bytes: ByteArray, raw: Boolean): ByteArray {
+        val out = ByteArrayOutputStream()
+        val deflater = Deflater(Deflater.DEFAULT_COMPRESSION, raw)
+        try {
+            DeflaterOutputStream(out, deflater).use { it.write(bytes) }
+        } finally {
+            deflater.end()
+        }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun gzip_and_both_deflate_shapes_decode_to_the_same_text() {
+        val text = "{\"status\":\"notified\"}"
+        val bytes = text.toByteArray(Charsets.UTF_8)
+
+        assertEquals(text, String(decodeBody(gzip(bytes), "gzip"), Charsets.UTF_8))
+        assertEquals(text, String(decodeBody(deflate(bytes, raw = false), "deflate"), Charsets.UTF_8))
+        assertEquals(text, String(decodeBody(deflate(bytes, raw = true), "deflate"), Charsets.UTF_8))
+        assertEquals(text, String(decodeBody(bytes, null), Charsets.UTF_8))
+    }
+
+    @Test
+    fun chained_encodings_decode_in_reverse_order() {
+        val text = "{\"status\":\"notified\"}"
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        // Content-Encoding: gzip, deflate means gzip was applied first, then deflate.
+        val body = deflate(gzip(bytes), raw = false)
+        assertEquals(text, String(decodeBody(body, "gzip, deflate"), Charsets.UTF_8))
     }
 
     @Test

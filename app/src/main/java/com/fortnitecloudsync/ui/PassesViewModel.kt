@@ -42,6 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -507,20 +508,28 @@ class PassesViewModel(
         val now = now()
         val groups = QuestFilters.sections(entries, filter, now)
         val shown = groups.sumOf { it.rows.size }
-        _state.value = _state.value.copy(
-            questGroups = groups.map { group ->
-                QuestGroupLine(
-                    name = group.name,
-                    rows = group.rows.map { row -> QuestRowLine(row.templateId, row.sentence) }
-                )
-            },
-            questLine = QuestFilters.totalLine(entries.size),
-            questFilter = filter.spoken,
-            questFilterLine = QuestFilters.resultLine(filter, shown),
-            questAgeText = QuestFilters.ageText(now, lastQuestReadAt),
-            questNotice = if (textFailed) TEXT_FAILED else "",
-            questsBusy = false
-        )
+        val questNotice = if (textFailed) TEXT_FAILED else ""
+        _state.update { current ->
+            current.copy(
+                questGroups = groups.map { group ->
+                    QuestGroupLine(
+                        name = group.name,
+                        rows = group.rows.map { row -> QuestRowLine(row.templateId, row.sentence) }
+                    )
+                },
+                questLine = QuestFilters.totalLine(entries.size),
+                questFilter = filter.spoken,
+                questFilterLine = QuestFilters.resultLine(filter, shown),
+                questAgeText = QuestFilters.ageText(now, lastQuestReadAt),
+                questNotice = questNotice,
+                questNoticeId = if (questNotice.isNotBlank()) {
+                    current.questNoticeId + 1
+                } else {
+                    current.questNoticeId
+                },
+                questsBusy = false
+            )
+        }
     }
 
     /** Choose a filter. Nothing is sent: only the rows already held are drawn again. */
@@ -835,7 +844,10 @@ class PassesViewModel(
          * The state after a failed profile read. Every pass field is cleared, so
          * the screen says the read failed and draws no empty or fake pass.
          */
-        fun failedReadState(state: PassesUiState): PassesUiState = state.copy(
+        fun failedReadState(
+            state: PassesUiState,
+            questNoticeId: Long = state.questNoticeId + 1
+        ): PassesUiState = state.copy(
             loaded = true,
             busy = false,
             questsBusy = false,
@@ -854,7 +866,8 @@ class PassesViewModel(
             questLine = "",
             questFilterLine = "",
             questAgeText = "",
-            questNotice = QUEST_READ_FAILED
+            questNotice = QUEST_READ_FAILED,
+            questNoticeId = questNoticeId
         )
 
         /** How often the age line is said again while the section is open. */

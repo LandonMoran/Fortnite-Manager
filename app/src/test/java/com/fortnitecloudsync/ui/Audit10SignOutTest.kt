@@ -54,8 +54,14 @@ class Audit10SignOutTest {
         assertTrue("a failed clear is not propagated", forget.contains("throw e"))
         val keeper = source("data/token/SessionKeeper.kt")
         val keeperForget = keeper.substringAfter("fun forgetDevice()").take(420)
-        assertTrue("forgetDevice ignores a failed signOut", keeperForget.contains("if (!cleared)"))
-        assertTrue("forgetDevice does not report failure", keeperForget.contains("throw java.io.IOException"))
+        assertTrue(
+            "forgetDevice ignores a failed signOut or key clear",
+            keeperForget.contains("if (!result.tokensCleared || !result.keyCleared)")
+        )
+        assertTrue(
+            "forgetDevice does not report which clear failed",
+            keeperForget.contains("throw ForgetDeviceClearException(result.tokensCleared, result.keyCleared)")
+        )
     }
 
     @Test

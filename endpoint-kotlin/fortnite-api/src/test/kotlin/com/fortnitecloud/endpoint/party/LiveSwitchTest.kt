@@ -79,7 +79,7 @@ class LiveSwitchTest {
                     memberMatchmaking = MatchmakingMeta.memberInfo(
                         CODE,
                         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-                        "2026-12-11T05:40:00.000Z",
+                        seconds("2026-12-11T05:40:00.000Z"),
                     ),
                 ),
             ),
@@ -102,17 +102,23 @@ class LiveSwitchTest {
 
         val patch = server.requestsTo("PATCH", MEMBER_PATH).single()
         val body = JsonParser.parseString(patch.body).asJsonObject
-        assertEquals(setOf("revision", "update"), body.keySet())
+        assertEquals(setOf("delete", "revision", "update"), body.keySet())
+        assertEquals(0, body["delete"].asJsonArray.size())
         assertEquals(4L, body["revision"].asLong)
         val value = body["update"].asJsonObject[MatchmakingMeta.MEMBER_KEY].asString
-        val stored = JsonParser.parseString(value).asJsonObject
-        val island = stored["islandSelection"].asJsonObject["island"].asJsonObject
+        val root = JsonParser.parseString(value).asJsonObject
+        val stored = root["MatchmakingInfo"].asJsonObject
+        val selection = stored["islandSelection"].asJsonObject
+        assertTrue(selection["island"].isJsonPrimitive)
+        val island = JsonParser.parseString(selection["island"].asString).asJsonObject
         assertEquals(CODE, island["LinkId"].asString)
         assertTrue(
-            stored["matchmakingId"].asString.matches(Regex("[0-9A-F]{32}")),
+            selection["matchmakingId"].asString.matches(Regex("[0-9A-F]{32}")),
             "The matchmaking id is not 32 upper case hex characters.",
         )
-        assertEquals("2026-12-11T05:40:00.000Z", stored["timestamp"].asString)
+        assertEquals(seconds("2026-12-11T05:40:00Z"), selection["timestamp"].asLong)
+        assertFalse(stored.has("timestamp"))
+        assertFalse(stored.has("matchmakingId"))
     }
 
     @Test
@@ -179,7 +185,24 @@ class LiveSwitchTest {
                 200,
                 partyJson(
                     revision = 3,
-                    memberMatchmaking = """{"islandSelection":{"island":{"LinkId":"$CODE","Session":{"iD":"session-9"}}}}""",
+                    memberMatchmaking = JsonObject().apply {
+                        add("MatchmakingInfo", JsonObject().apply {
+                            add("islandSelection", JsonObject().apply {
+                                addProperty(
+                                    "island",
+                                    JsonObject().apply {
+                                        addProperty("LinkId", CODE)
+                                        add("Session", JsonObject().apply {
+                                            addProperty("iD", "session-9")
+                                        })
+                                    }.toString(),
+                                )
+                                addProperty("timestamp", 0L)
+                                addProperty("matchmakingId", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+                                addProperty("bUsingGracefulUpgrade", true)
+                            })
+                        })
+                    }.toString(),
                 ),
             ),
         )
@@ -238,7 +261,7 @@ class LiveSwitchTest {
                         memberMatchmaking = MatchmakingMeta.memberInfo(
                             "playlist_hypewhale",
                             "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
-                            "2026-12-11T05:41:0$index.000Z",
+                            seconds("2026-12-11T05:41:0$index.000Z"),
                         ),
                     ),
                 )
@@ -254,7 +277,7 @@ class LiveSwitchTest {
 
     @Test
     fun `a lost race is retried with the client timestamp plus one second and then holds`() {
-        val clientTimestamp = "2026-12-11T05:41:00.123Z"
+        val clientTimestamp = "2026-12-11T05:41:00Z"
         val clientMillis = Instant.parse(clientTimestamp).toEpochMilli()
         server.on("GET", USER_PATH, MockResponse(200, partyJson(revision = 3)))
         server.on("PATCH", MEMBER_PATH, MockResponse(204), MockResponse(204))
@@ -273,7 +296,7 @@ class LiveSwitchTest {
                     memberMatchmaking = MatchmakingMeta.memberInfo(
                         CODE,
                         "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
-                        "2026-12-11T05:41:01.123Z",
+                        seconds("2026-12-11T05:41:01Z"),
                     ),
                 ),
             ),
@@ -294,17 +317,17 @@ class LiveSwitchTest {
         val patches = server.requestsTo("PATCH", MEMBER_PATH)
         assertEquals(2, patches.size)
         assertEquals(5L, revisionOf(patches[1].body))
-        assertEquals("2026-12-11T05:41:01.123Z", timestampOf(patches[1].body))
+        assertEquals(seconds("2026-12-11T05:41:01Z"), timestampOf(patches[1].body))
         assertEquals(1, server.requests.filter { it.method == "DELETE" }.size)
     }
 
     @Test
     fun `three failed retries stop and report that the client kept its own value`() {
         val reads = listOf(
-            "2026-12-11T05:41:00.100Z",
-            "2026-12-11T05:41:01.200Z",
-            "2026-12-11T05:41:02.300Z",
-            "2026-12-11T05:41:03.400Z",
+            "2026-12-11T05:41:00Z",
+            "2026-12-11T05:41:01Z",
+            "2026-12-11T05:41:02Z",
+            "2026-12-11T05:41:03Z",
         )
         server.on("GET", USER_PATH, MockResponse(200, partyJson(revision = 3)))
         server.on("PATCH", MEMBER_PATH, *Array(4) { MockResponse(204) })
@@ -328,9 +351,9 @@ class LiveSwitchTest {
         assertTrue(result.message.contains("The client kept its own value"))
         assertEquals(
             listOf(
-                "2026-12-11T05:41:01.100Z",
-                "2026-12-11T05:41:02.200Z",
-                "2026-12-11T05:41:03.300Z",
+                seconds("2026-12-11T05:41:01Z"),
+                seconds("2026-12-11T05:41:02Z"),
+                seconds("2026-12-11T05:41:03Z"),
             ),
             server.requestsTo("PATCH", MEMBER_PATH).drop(1).map { timestampOf(it.body) },
         )
@@ -370,7 +393,7 @@ class LiveSwitchTest {
                     memberMatchmaking = MatchmakingMeta.memberInfo(
                         CODE,
                         "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
-                        "2026-12-11T05:40:00.000Z",
+                        seconds("2026-12-11T05:40:00.000Z"),
                     ),
                 ),
             ),
@@ -408,7 +431,7 @@ class LiveSwitchTest {
                     memberMatchmaking = MatchmakingMeta.memberInfo(
                         CODE,
                         "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
-                        "2026-12-11T05:40:00.000Z",
+                        seconds("2026-12-11T05:40:00.000Z"),
                     ),
                 ),
             ),
@@ -450,7 +473,7 @@ class LiveSwitchTest {
                     memberMatchmaking = MatchmakingMeta.memberInfo(
                         CODE,
                         "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
-                        "2026-12-11T05:40:00.000Z",
+                        seconds("2026-12-11T05:40:00.000Z"),
                     ),
                 ),
             ),
@@ -503,7 +526,7 @@ class LiveSwitchTest {
                     memberMatchmaking = MatchmakingMeta.memberInfo(
                         CODE,
                         "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
-                        "2026-12-11T05:40:00.000Z",
+                        seconds("2026-12-11T05:40:00.000Z"),
                     ),
                 ),
             ),
@@ -513,11 +536,14 @@ class LiveSwitchTest {
     private fun revisionOf(body: String): Long =
         JsonParser.parseString(body).asJsonObject["revision"].asLong
 
-    private fun timestampOf(body: String): String {
+    private fun timestampOf(body: String): Long {
         val update = JsonParser.parseString(body).asJsonObject["update"].asJsonObject
         val value = update[MatchmakingMeta.MEMBER_KEY].asString
-        return JsonParser.parseString(value).asJsonObject["timestamp"].asString
+        val info = JsonParser.parseString(value).asJsonObject["MatchmakingInfo"].asJsonObject
+        return info["islandSelection"].asJsonObject["timestamp"].asLong
     }
+
+    private fun seconds(text: String): Long = Instant.parse(text).epochSecond
 
     private fun clientParty(
         timestamp: String,
@@ -529,7 +555,7 @@ class LiveSwitchTest {
         memberMatchmaking = MatchmakingMeta.memberInfo(
             "playlist_hypewhale",
             "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
-            timestamp,
+            seconds(timestamp),
         ),
     )
 

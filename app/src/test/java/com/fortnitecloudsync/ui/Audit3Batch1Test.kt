@@ -90,7 +90,7 @@ class Audit3Batch1Test {
             logout.indexOf("SessionLog.clear()") in 0 until logout.indexOf("SessionLog.add(\"Signed out.\")")
         )
         assertFalse("the raw Epic success message with the account id is still logged", auth.contains("log(message)"))
-        assertTrue(auth.contains("log(\"Sign-in successful.\")"))
+        assertTrue(auth.contains("authLog(\"Sign-in successful.\")") || auth.contains("log(\"Sign-in successful.\")"))
 
         val presence = source("data/PresenceController.kt")
         val reset = presence.substringAfter("fun reset()").substringBefore("fun refresh()")

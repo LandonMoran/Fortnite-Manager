@@ -16,6 +16,8 @@ import java.util.UUID
 interface ChatKeyStore {
     fun read(): String?
     fun write(json: String)
+    /** Delete the stored key and JWT on sign-out or Forget this device. */
+    fun clear()
 }
 
 // The signing key, ported from FA11y's ChatKey (epic_chat.py).

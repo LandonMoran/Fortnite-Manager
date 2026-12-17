@@ -110,6 +110,9 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     /** True only while the app is in front, for subclasses that own party actions. */
     internal fun partyShellInFront(): Boolean = shellInFront
 
+    /** The pause counter, for a change that must stop if the app is paused. */
+    internal fun partyPauseEpoch(): Long = pauseEpoch
+
     /** Bumped on every pause, so a read that overlapped a pause drops its result. */
     @Volatile
     private var pauseEpoch = 0L
@@ -182,13 +185,16 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         transport: UrlConnectionTransport,
         token: String,
         account: String
-    ): EosPartyApi = EosPartyApi(
-        transport = transport,
-        accessToken = { token },
-        selfAccountId = account,
-        renewToken = { Session.renewPartyToken() },
-        log = StatusLog::add
-    )
+    ): EosPartyApi {
+        val gen = sessionGeneration
+        return EosPartyApi(
+            transport = transport,
+            accessToken = { token },
+            selfAccountId = account,
+            renewToken = { Session.renewPartyToken() },
+            log = { line -> log(line, gen) }
+        )
+    }
 
     internal suspend fun refreshPartyInternal(announceResult: Boolean = false) {
         val gen = sessionGeneration
@@ -197,6 +203,9 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             pendingRefreshAnnounce = pendingRefreshAnnounce || announceResult
             return
         }
+        // A read that starts while the app is paused is refused: it must not
+        // take a new pause epoch and then pass liveRead().
+        if (!shellInFront) return
         val readToken = ++partyReadToken
         val pauseAtStart = pauseEpoch
         fun liveRead(): Boolean = gen == sessionGeneration && pauseEpoch == pauseAtStart
@@ -232,7 +241,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                     transport = UrlConnectionTransport(),
                     accessToken = { token },
                     selfAccountId = account,
-                    log = StatusLog::add,
+                    log = { line -> log(line, gen) },
                     renewToken = { Session.freshEpicToken() }
                 ).state()
             }
@@ -409,6 +418,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      */
     private suspend fun watchPartyOnce() {
         val gen = sessionGeneration
+        if (!shellInFront) return
         if ((partyReadInFlight && partyReadGeneration == gen) || _state.value.partyBusy) return
         val readToken = ++partyReadToken
         val pauseAtStart = pauseEpoch
@@ -430,7 +440,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                     transport = UrlConnectionTransport(),
                     accessToken = { token },
                     selfAccountId = account,
-                    log = StatusLog::add,
+                    log = { line -> log(line, gen) },
                     renewToken = { Session.freshEpicToken() }
                 ).state()
             }.getOrNull()
@@ -487,54 +497,71 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
      */
     fun loadFriends() {
         if (_state.value.friendsBusy) return
+        if (!partyShellInFront()) return
         val gen = sessionGeneration
+        val pauseAtStart = partyPauseEpoch()
+        fun live(): Boolean =
+            gen == sessionGeneration && partyShellInFront() && partyPauseEpoch() == pauseAtStart
         _state.value = _state.value.copy(friendsBusy = true)
         viewModelScope.launch {
-            val account = withContext(Dispatchers.IO) { Session.accountId() }
-            if (gen != sessionGeneration) return@launch
-            if (account == null) {
-                _state.value = _state.value.copy(friendsBusy = false)
-                return@launch
-            }
-            var read = withContext(Dispatchers.IO) {
-                readFriends(account) { Session.epicToken() }
-            }
-            if (gen != sessionGeneration) return@launch
-            // Only a refused token (401) gets one more try. A 403 or any other
-            // failure is the answer itself, so a fresh token cannot help.
-            if (read.first == null && read.second == 401) {
-                read = withContext(Dispatchers.IO) {
-                    readFriends(account) { Session.freshEpicToken() }
+            try {
+                val account = withContext(Dispatchers.IO) { Session.accountId() }
+                if (gen != sessionGeneration) return@launch
+                if (!live()) return@launch
+                if (account == null) {
+                    _state.value = _state.value.copy(friendsBusy = false)
+                    return@launch
+                }
+                var read = withContext(Dispatchers.IO) {
+                    readFriends(account) { Session.epicToken() }
+                }
+                if (gen != sessionGeneration) return@launch
+                if (!live()) return@launch
+                // Only a refused token (401) gets one more try. A 403 or any other
+                // failure is the answer itself, so a fresh token cannot help.
+                if (read.first == null && read.second == 401) {
+                    read = withContext(Dispatchers.IO) {
+                        readFriends(account) { Session.freshEpicToken() }
+                    }
+                }
+                if (gen != sessionGeneration) return@launch
+                if (!live()) return@launch
+                val list = read.first
+                if (list == null) {
+                    // A failed read is not an empty list. `friendsLoaded` stays as it
+                    // was, so the screen can never say "none" or "empty" after a
+                    // refusal: he hears the failed sentence instead.
+                    if (!live()) return@launch
+                    _state.value = _state.value.copy(friendsBusy = false, friendsFailed = true)
+                    speak(Friends.READ_FAILED)
+                    return@launch
+                }
+                if (!live()) return@launch
+                _state.value = _state.value.copy(
+                    friendsBusy = false,
+                    friendsFailed = false,
+                    friendsLoaded = true,
+                    friends = list,
+                    friendResults = filterFriends(list, _state.value.friendQuery)
+                )
+            } finally {
+                // A read dropped by pause must not leave the Refresh button busy.
+                if (gen == sessionGeneration && _state.value.friendsBusy && !live()) {
+                    _state.value = _state.value.copy(friendsBusy = false)
                 }
             }
-            if (gen != sessionGeneration) return@launch
-            val list = read.first
-            if (list == null) {
-                // A failed read is not an empty list. `friendsLoaded` stays as it
-                // was, so the screen can never say "none" or "empty" after a
-                // refusal: he hears the failed sentence instead.
-                _state.value = _state.value.copy(friendsBusy = false, friendsFailed = true)
-                speak(Friends.READ_FAILED)
-                return@launch
-            }
-            _state.value = _state.value.copy(
-                friendsBusy = false,
-                friendsFailed = false,
-                friendsLoaded = true,
-                friends = list,
-                friendResults = filterFriends(list, _state.value.friendQuery)
-            )
         }
     }
 
     private fun readFriends(account: String, token: () -> String?): Pair<List<Friend>?, Int?> {
+        val gen = sessionGeneration
         var status: Int? = null
         val list = runCatching {
             val reader = Friends(
                 transport = UrlConnectionTransport(),
                 accessToken = token,
                 accountId = account,
-                log = StatusLog::add
+                log = { line -> log(line, gen) }
             )
             val friends = reader.all()
             status = reader.lastReadStatus
