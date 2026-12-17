@@ -14,11 +14,29 @@ import re
 from pathlib import Path
 from typing import List, Dict, Optional
 import time
+import tempfile
 import webbrowser
 from urllib.parse import urlparse, parse_qs
 from datetime import datetime
 
 REQUEST_TIMEOUT = 30
+
+
+def _write_atomic(local_path, content):
+    """Write to a temp file in the same folder, then replace once complete."""
+    target = Path(local_path)
+    parent = target.parent if str(target.parent) else Path(".")
+    fd, temp_path = tempfile.mkstemp(prefix=".fortnite-sync-", dir=str(parent))
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content)
+        os.replace(temp_path, local_path)
+    except BaseException:
+        try:
+            os.unlink(temp_path)
+        except OSError:
+            pass
+        raise
 
 
 class EpicGamesAuth:
@@ -172,7 +190,8 @@ class FortniteCloudStorage:
         """Check if a file should be displayed/modified based on filters"""
         # A cloud file name must stay one name inside the chosen folder.
         if (not isinstance(filename, str) or not filename or filename in (".", "..")
-                or "/" in filename or "\\" in filename or ".." in filename):
+                or "/" in filename or "\\" in filename or ".." in filename
+                or ":" in filename or any(ord(ch) < 0x20 for ch in filename)):
             return False
         # Check explicit restricted list
         if filename in self.restricted_files:
@@ -208,9 +227,8 @@ class FortniteCloudStorage:
             response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
             
-            # Save to local file
-            with open(local_path, 'wb') as f:
-                f.write(response.content)
+            # Save atomically, so a failed write never truncates the old file.
+            _write_atomic(local_path, response.content)
             
             file_size = len(response.content)
             if file_size > 1024 * 1024:
@@ -224,7 +242,7 @@ class FortniteCloudStorage:
             
         except requests.RequestException as e:
             return False, f"Download failed: {e}"
-        except IOError as e:
+        except (OSError, ValueError) as e:
             return False, f"Failed to save file: {e}"
     
     def upload_file(self, local_path: str, unique_filename: str) -> (bool, str):
@@ -707,10 +725,31 @@ class FortniteCloudApp(wx.Frame):
         total_files = len(self.cloud_files)
         successful = 0
         failed = 0
+        try:
+            save_root = Path(save_dir).resolve()
+        except (OSError, ValueError) as exc:
+            wx.CallAfter(self.log_status, f"❌ Failed to download all files: {exc}")
+            wx.CallAfter(self.after_download_all, total_files, 0, total_files)
+            return
         
         for i, file_info in enumerate(self.cloud_files):
-            filename = file_info.get('uniqueFilename', f'file_{i}')
-            save_path = os.path.join(save_dir, filename)
+            filename = file_info.get('uniqueFilename', f'file_{i}') if isinstance(file_info, dict) else f'file_{i}'
+            if not isinstance(filename, str) or not self.cloud.is_file_allowed(filename):
+                failed += 1
+                wx.CallAfter(self.log_status, f"❌ Failed to download {filename}: File name is not allowed")
+                continue
+            try:
+                target = (save_root / filename).resolve()
+                target.relative_to(save_root)
+            except (OSError, ValueError):
+                failed += 1
+                wx.CallAfter(self.log_status, f"❌ Failed to download {filename}: File name is not allowed")
+                continue
+            if target.parent != save_root:
+                failed += 1
+                wx.CallAfter(self.log_status, f"❌ Failed to download {filename}: File name is not allowed")
+                continue
+            save_path = str(target)
             
             wx.CallAfter(self.log_status, f"⬇️ Downloading {i+1}/{total_files}: {filename}")
             success, message = self.cloud.download_file(filename, save_path)
