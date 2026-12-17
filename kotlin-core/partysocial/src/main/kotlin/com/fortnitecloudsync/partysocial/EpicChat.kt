@@ -46,11 +46,24 @@ class EpicChat(
             Conversation(
                 id = id,
                 type = Json.text(record["type"]),
-                members = Json.listOrNull(record["members"]).orEmpty().mapNotNull { Json.text(it) },
+                members = readMembers(record),
                 unread = (record["unreadCount"] as? Number)?.toInt(),
                 reportable = record["isReportable"] as? Boolean
             )
         }
+    }
+
+    /** A present member list must be a list of non-blank strings. */
+    private fun readMembers(record: Map<String, Any?>): List<String> {
+        if (!record.containsKey("members")) return emptyList()
+        val raw = Json.listOrNull(record["members"]) ?: throw ChatException(null, UNREADABLE)
+        val out = ArrayList<String>(raw.size)
+        for (item in raw) {
+            val text = Json.text(item)
+            if (text.isNullOrBlank()) throw ChatException(null, UNREADABLE)
+            out.add(text)
+        }
+        return out
     }
 
     fun directConversationId(friendId: String): String {
