@@ -115,6 +115,8 @@ internal fun HomeTab(
             )
         }
 
+        item { Notice(progress.notice) }
+
         if (fillVisible) {
             item {
                 FillSwitchRow(

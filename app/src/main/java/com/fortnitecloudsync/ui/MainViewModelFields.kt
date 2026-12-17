@@ -262,6 +262,8 @@ abstract class MainViewModelFields(application: Application) : AndroidViewModel(
      * there. It goes to the copy log, where he can send it to someone.
      */
     internal fun logDetail(message: String) {
+        val gen = logGeneration.get() ?: StatusLog.currentGeneration() ?: sessionGeneration
+        if (gen != sessionGeneration) return
         SessionLog.add(message)
     }
 

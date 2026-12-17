@@ -165,9 +165,12 @@ class AthenaProgress(
             val bundles = LinkedHashMap<String, String>()
             val seasonItems = ArrayList<SeasonItem>()
 
-            for ((guid, raw) in Json.mapOrNull(profile["items"]).orEmpty()) {
-                val item = Json.mapOrNull(raw) ?: continue
-                val templateId = Json.text(item["templateId"]) ?: continue
+            // A profile with missing or non-map items is a failed read, not an
+            // empty profile.
+            val items = Json.mapOrNull(profile["items"]) ?: return null
+            for ((guid, raw) in items) {
+                val item = Json.mapOrNull(raw) ?: return null
+                val templateId = Json.text(item["templateId"]) ?: return null
                 val itemAttributes = Json.mapOrNull(item["attributes"]).orEmpty()
                 val itemId = Json.text(item["itemId"]).orEmpty().ifBlank { guid }
 

@@ -251,7 +251,7 @@ The JUnit 5 suite covers:
 - A party read parses a real-shaped response with config, members, member meta and
   party meta.
 - The party PATCH body is exactly
-  `{"revision": n, "meta": {"update": {...}}}`.
+  `{"revision": n, "config": {...}, "meta": {"update": {...}}}`.
 - The member PATCH body is exactly `{"revision": n, "update": {...}}` with the
   member revision and no `meta` wrapper.
 - A `stale_revision` answer retries one time with the fresh revision, and a second

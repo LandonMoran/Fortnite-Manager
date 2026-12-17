@@ -83,6 +83,36 @@ class ShopAnswerTruthTest {
     }
 
     @Test
+    fun a_malformed_purchase_history_is_unknown_not_empty() {
+        val profile = """{"profileChanges":[{"profile":{"stats":{"mtx_purchase_history":{"purchases":"none"}},"items":{}}}]}"""
+        assertNull(PurchaseHistory.parseOrNull(profile))
+        assertNull(
+            PurchaseHistory.parseOrNull(
+                """{"profileChanges":[{"profile":{"stats":{"mtx_purchase_history":{"purchases":{}}},"items":{}}}]}"""
+            )
+        )
+    }
+
+    @Test
+    fun a_malformed_catalog_entries_field_or_entry_is_a_failed_read() {
+        assertNull(
+            ShopCatalog.parseOrNull(
+                """{"storefronts":[{"name":"BRDailyStorefront","catalogEntries":"none"}]}"""
+            )
+        )
+        assertNull(
+            ShopCatalog.parseOrNull(
+                """{"storefronts":[{"name":"BRDailyStorefront","catalogEntries":[{"offerId":"v2:/a"},{}]}]}"""
+            )
+        )
+        assertNull(
+            ShopCatalog.parseOrNull(
+                """{"storefronts":[{"name":"BRDailyStorefront","catalogEntries":["bad"]}]}"""
+            )
+        )
+    }
+
+    @Test
     fun a_call_that_left_and_got_no_answer_is_still_unknown() {
         val transport = object : PartyTransport {
             override fun send(request: PartyRequest): PartyResponse =

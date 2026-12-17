@@ -1,5 +1,6 @@
 """Tests for select_island, all against a fake transport. Nothing goes to Epic."""
 
+import http.client
 import json
 from pathlib import Path
 
@@ -303,6 +304,33 @@ def test_bad_expires_at_session_is_a_tool_error(tmp_path):
                                 "expires_at": "not-a-number"}))
     with pytest.raises(tool.ToolError):
         tool.load_session(path)
+
+
+@pytest.mark.parametrize("session", [
+    {"access_token": 12345, "account_id": ACCOUNT, "expires_at": 9999999999},
+    {"access_token": "   ", "account_id": ACCOUNT, "expires_at": 9999999999},
+    {"access_token": "x", "account_id": 12345, "expires_at": 9999999999},
+    {"access_token": "x", "account_id": "  ", "expires_at": 9999999999},
+])
+def test_non_string_or_blank_session_fields_are_tool_errors(tmp_path, session):
+    path = tmp_path / "session.json"
+    path.write_text(json.dumps(session))
+    with pytest.raises(tool.ToolError, match="no sign-in"):
+        tool.load_session(path)
+
+
+@pytest.mark.parametrize("error", [
+    TimeoutError("timed out"),
+    OSError("network down"),
+    http.client.BadStatusLine("bad status"),
+])
+def test_transport_network_errors_are_tool_errors(monkeypatch, error):
+    def fail(*_args, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(tool.urllib.request, "urlopen", fail)
+    with pytest.raises(tool.ToolError, match="network error"):
+        tool.LiveTransport("token").request("GET", "/party/api/v1/Fortnite/user/x")
 
 
 def test_bad_member_meta_stops_with_a_message(capsys):

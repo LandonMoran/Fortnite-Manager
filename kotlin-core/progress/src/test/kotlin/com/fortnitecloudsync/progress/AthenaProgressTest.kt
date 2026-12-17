@@ -143,7 +143,7 @@ class AthenaProgressTest {
     fun the_next_level_line_reads_book_level_and_book_xp_and_needs_both() {
         // This profile has book_level and book_xp, so the line is proved.
         val withBook = AthenaProgress.parse(
-            """{"profileChanges":[{"profile":{"stats":{"attributes":{
+            """{"profileChanges":[{"profile":{"items":{},"stats":{"attributes":{
                 "book_level":22,"book_xp":40602,"season_num":44}}}}]}"""
         )!!
 
@@ -159,5 +159,21 @@ class AthenaProgressTest {
     fun a_body_that_is_not_a_profile_is_refused_and_says_no_number() {
         assertEquals(null, AthenaProgress.parse("not json"))
         assertEquals(null, AthenaProgress.parse("""{"profileChanges":[]}"""))
+    }
+
+    @Test
+    fun missing_or_non_map_items_are_a_failed_read_not_an_empty_profile() {
+        assertEquals(
+            null,
+            AthenaProgress.parse("""{"profileChanges":[{"profile":{"stats":{"attributes":{"level":20}}}}]}""")
+        )
+        assertEquals(
+            null,
+            AthenaProgress.parse("""{"profileChanges":[{"profile":{"items":"none","stats":{"attributes":{"level":20}}}}]}""")
+        )
+        assertEquals(
+            null,
+            AthenaProgress.parse("""{"profileChanges":[{"profile":{"items":{"a":"bad"},"stats":{"attributes":{"level":20}}}}]}""")
+        )
     }
 }

@@ -180,14 +180,7 @@ class LockerService(private val api: LockerApi) {
         val after = group()
         val slot = after.slotsFor(kind).firstOrNull { LockerGroup.sameSlot(it.slotTemplate, kind.slotTemplate(row)) }
         val keptItem = slot?.equippedItemId == templateId
-        // Only the styles that were sent are compared: the ones the service leaves
-        // on the item are its own business.
-        val keptStyles = variants.all { wanted ->
-            slot?.customizations?.any {
-                it.channelTag == wanted.channelTag && it.variantTag == wanted.variantTag
-            } == true
-        }
-        if (!keptItem || !keptStyles) throw LockerException.fromMessage(null, SAVE_NOT_KEPT)
+        if (!keptItem || !keepsStyles(slot, variants)) throw LockerException.fromMessage(null, SAVE_NOT_KEPT)
         return after
     }
 
@@ -219,12 +212,24 @@ class LockerService(private val api: LockerApi) {
         val kept = preset.slots.all { want ->
             after.slotsFor(kind).any { got ->
                 LockerGroup.sameSlot(got.slotTemplate, want.slotTemplate) &&
-                    got.equippedItemId == want.equippedItemId
+                    got.equippedItemId == want.equippedItemId &&
+                    keepsStyles(got, want.customizations)
             }
         }
         if (!kept) throw LockerException.fromMessage(null, SAVE_NOT_KEPT)
         return after
     }
+
+    /**
+     * Only the styles that were sent are compared: the ones the service leaves
+     * on the item are its own business.
+     */
+    private fun keepsStyles(slot: LockerSlot?, variants: List<LockerVariant>): Boolean =
+        variants.all { wanted ->
+            slot?.customizations?.any {
+                it.channelTag == wanted.channelTag && it.variantTag == wanted.variantTag
+            } == true
+        }
 
     /** The current slots with each preset slot put in by its slot name. */
     private fun merged(current: List<LockerSlot>, preset: List<LockerSlot>): List<LockerSlot> {

@@ -138,10 +138,11 @@ class EasTokenTest {
     }
 
     @Test
-    fun aFailedExchangeKeepsTheCodeForTheNextTry() {
+    fun aFailedExchangeDropsTheCodeSoTheNextTryGetsAFreshOne() {
         val transport = ScriptedTransport(
             PartyResponse(200, EXCHANGE_BODY),
-            PartyResponse(500, "{}"),
+            PartyResponse(400, """{"errorCode":"errors.com.epicgames.account.oauth.exchange_code_not_found"}"""),
+            PartyResponse(200, EXCHANGE_BODY.replace("exchange-code-1", "exchange-code-2")),
             PartyResponse(200, EAS_BODY)
         )
         val eas = token(transport)
@@ -150,12 +151,13 @@ class EasTokenTest {
             eas.exchange(EG1)
             fail("expected a PartyException")
         } catch (_: PartyException) {
-            // The code is still good for about five minutes: retry without a
-            // second account-service call.
+            // A rejected code may be spent on Epic's side, so it is never reused.
         }
         assertEquals("eas-1", eas.exchange(EG1).accessToken)
-        assertEquals("three requests: code, failed post, good post", 3, transport.requests.size)
-        assertEquals("no second code request", 1, transport.requests.count { it.method == "GET" })
+        assertEquals("four requests: code, failed post, fresh code, good post", 4, transport.requests.size)
+        assertEquals("a fresh code request after the failure", 2, transport.requests.count { it.method == "GET" })
+        assertTrue(transport.requests[2].url.endsWith("/account/api/oauth/exchange"))
+        assertTrue(transport.requests[3].body!!.contains("exchange_code=exchange-code-2"))
     }
 
     @Test

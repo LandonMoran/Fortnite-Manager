@@ -25,7 +25,8 @@ import com.google.gson.JsonObject
  * When the server answers `stale_revision`, [setPartyMeta] and [setMyMemberMeta]
  * read the party again and retry one time with the fresh revision. A second stale
  * answer is reported to the caller. The methods that take a revision directly,
- * [patchPartyMeta] and [patchMemberMeta], never retry.
+ * [patchPartyMeta] and [patchMemberMeta], never retry. [patchPartyMeta] takes the
+ * whole party config because Epic requires it in every party PATCH.
  */
 class PartyClient(
     private val tokens: AccessTokenProvider,
@@ -59,17 +60,26 @@ class PartyClient(
             ?: throw PartyNotFoundException("The account is not a member of this party.")
 
     /**
-     * Sends one PATCH with the given party revision.
+     * Sends one PATCH with the given party revision, the whole [config] and the
+     * meta updates.
+     *
+     * A party PATCH must hold the whole party config. Epic rejects or ignores a
+     * body without it, and a stale or partial config can change the party.
      *
      * @throws EpicApiException when the server rejects the call, including a stale
      * revision. HTTP 204 means success.
      */
-    fun patchPartyMeta(partyId: String, revision: Long, updates: Map<String, String>) {
+    fun patchPartyMeta(
+        partyId: String,
+        revision: Long,
+        config: JsonObject,
+        updates: Map<String, String>,
+    ) {
         val url = joinUrl(
             endpoints.partyBase,
             "/party/api/v1/Fortnite/parties/${encodePathSegment(partyId)}",
         )
-        caller.patch(url, partyBody(revision, updates))
+        caller.patch(url, partyBody(revision, config, updates))
     }
 
     /**
@@ -109,7 +119,7 @@ class PartyClient(
             endpoints.partyBase,
             "/party/api/v1/Fortnite/parties/${encodePathSegment(partyId)}",
         )
-        caller.patch(url, partyBody(revision, updates, config))
+        caller.patch(url, partyBody(revision, config, updates))
     }
 
     /**
@@ -136,12 +146,12 @@ class PartyClient(
     fun setPartyMeta(accountId: String, updates: Map<String, String>) {
         val first = requireCurrentParty(accountId)
         try {
-            patchPartyMeta(first.id, first.revision, updates)
+            patchPartyMeta(first.id, first.revision, first.config, updates)
         } catch (error: EpicApiException) {
             if (!error.isStaleRevision) throw error
             EpicLog.warn("The party revision was stale. Retrying once with the fresh revision.")
             val fresh = requireCurrentParty(accountId)
-            patchPartyMeta(fresh.id, fresh.revision, updates)
+            patchPartyMeta(fresh.id, fresh.revision, fresh.config, updates)
         }
     }
 
@@ -169,15 +179,15 @@ class PartyClient(
 
     private fun partyBody(
         revision: Long,
+        config: JsonObject,
         updates: Map<String, String>,
-        config: JsonObject? = null,
     ): JsonObject {
         val update = JsonObject()
         updates.forEach { (key, value) -> update.addProperty(key, value) }
         val meta = JsonObject().apply { add("update", update) }
         return JsonObject().apply {
             addProperty("revision", revision)
-            if (config != null) add("config", config)
+            add("config", config)
             add("meta", meta)
         }
     }

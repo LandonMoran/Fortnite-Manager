@@ -112,7 +112,14 @@ def _request(
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read()
-            return response.status, (json.loads(raw) if raw else None)
+            if not raw:
+                return response.status, None
+            try:
+                return response.status, json.loads(raw)
+            except ValueError:
+                raise LeaderError(
+                    "Epic sent a reply that is not JSON on %s %s" % (method, safe_url)
+                ) from None
     except urllib.error.HTTPError as err:
         raw = err.read()
         try:
@@ -126,6 +133,33 @@ def _request(
         ) from None
     except TimeoutError:
         raise LeaderError("timeout on %s %s" % (method, safe_url)) from None
+
+
+def _request_dict(value: Any, what: str) -> dict:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise LeaderError("Epic sent a %s that is not an object." % what)
+    return value
+
+
+def _request_list(value: Any, what: str) -> list:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise LeaderError("Epic sent a %s that is not a list." % what)
+    return value
+
+
+def _revision_of(value: Any, what: str) -> int:
+    if value is None or value == "":
+        return 0
+    if isinstance(value, bool):
+        raise LeaderError("The %s has no usable revision." % what)
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise LeaderError("The %s has no usable revision." % what) from None
 
 
 def epic_error(status: int, payload: Any) -> str:
@@ -305,30 +339,37 @@ def default_island(link_id: str = "") -> dict:
 
 
 def member_ready(meta: dict) -> str:
+    if not isinstance(meta, dict):
+        return "unknown"
     info = parse_json(meta.get("Default:MatchmakingInfo_j")) or {}
     if isinstance(info, dict):
-        inner = info.get("MatchmakingInfo") or {}
+        inner = info.get("MatchmakingInfo")
         if isinstance(inner, dict) and inner.get("readyStatus"):
             return str(inner["readyStatus"])
     lobby = parse_json(meta.get("Default:LobbyState_j")) or {}
     if isinstance(lobby, dict):
-        state = (lobby.get("LobbyState") or {}).get("inGameReadyCheckStatus")
+        lobby_state = lobby.get("LobbyState")
+        state = lobby_state.get("inGameReadyCheckStatus") if isinstance(lobby_state, dict) else None
         if state:
             return str(state)
     match = parse_json(meta.get("Default:FortMatchmakingMemberData_j")) or {}
     if isinstance(match, dict):
-        request = (match.get("FortMatchmakingMemberData") or {}).get("request") or {}
-        members = request.get("members") or []
-        if members and isinstance(members[0], dict) and members[0].get("readiness"):
+        data = match.get("FortMatchmakingMemberData")
+        request = data.get("request") if isinstance(data, dict) else None
+        members = request.get("members") if isinstance(request, dict) else None
+        if isinstance(members, list) and members and isinstance(members[0], dict) and members[0].get("readiness"):
             return str(members[0]["readiness"])
     return "unknown"
 
 
 def member_link(meta: dict) -> str:
+    if not isinstance(meta, dict):
+        return ""
     info = parse_json(meta.get("Default:MatchmakingInfo_j")) or {}
     if not isinstance(info, dict):
         return ""
-    selection = (info.get("MatchmakingInfo") or {}).get("islandSelection") or {}
+    inner = info.get("MatchmakingInfo")
+    selection = inner.get("islandSelection") if isinstance(inner, dict) else None
     island = parse_json(selection.get("island")) if isinstance(selection, dict) else {}
     if isinstance(island, dict):
         return str(island.get("LinkId") or "")
@@ -386,8 +427,12 @@ class Leader:
         )
         if status != 200 or not isinstance(payload, dict):
             raise LeaderError("party read failed: " + epic_error(status, payload))
-        current = payload.get("current") or []
-        return current[0] if current else None
+        current = _request_list(payload.get("current"), "party current list")
+        if not current:
+            return None
+        if not isinstance(current[0], dict):
+            raise LeaderError("Epic sent a current party that is not an object.")
+        return current[0]
 
     def get_party(self, party_id: str) -> dict:
         """GET /party/api/v1/Fortnite/parties/{partyId}
@@ -400,8 +445,11 @@ class Leader:
             "%s/party/api/v1/Fortnite/parties/%s" % (PARTY_BASE, party_id),
             bearer=self.token(),
         )
-        if status != 200 or not isinstance(payload, dict) or "id" not in payload:
+        if status != 200 or not isinstance(payload, dict):
             raise LeaderError("party lookup failed: " + epic_error(status, payload))
+        party_id_value = payload.get("id")
+        if not isinstance(party_id_value, str) or not party_id_value:
+            raise LeaderError("party lookup returned no usable party id.")
         return payload
 
     def require_party(self) -> dict:
@@ -416,7 +464,10 @@ class Leader:
         return party
 
     def my_member(self, party: dict) -> Optional[dict]:
-        for member in party.get("members") or []:
+        members = _request_list(party.get("members"), "party members list")
+        for member in members:
+            if not isinstance(member, dict):
+                raise LeaderError("Epic sent a party member that is not an object.")
             if member.get("account_id") == self.session.account_id:
                 return member
         return None
@@ -427,7 +478,9 @@ class Leader:
             return False
         if member.get("role") == "CAPTAIN":
             return True
-        return str(party.get("config", {}).get("leader_id", "")) == self.session.account_id
+        config = party.get("config")
+        leader_id = config.get("leader_id", "") if isinstance(config, dict) else ""
+        return str(leader_id) == self.session.account_id
 
     # -- create -----------------------------------------------------------
 
@@ -501,7 +554,7 @@ class Leader:
         if status not in (200, 201) or not isinstance(payload, dict):
             raise LeaderError("create party failed: " + epic_error(status, payload))
         party = payload.get("party", payload)
-        if "id" not in party:
+        if not isinstance(party, dict) or not isinstance(party.get("id"), str) or not party["id"]:
             raise LeaderError("create party returned no party id")
         self.session.data["party_id"] = party["id"]
         self.session.save()
@@ -533,7 +586,7 @@ class Leader:
         if status in (200, 201, 204):
             print("invited %s to party %s" % (target_id, party["id"]))
             return
-        code = str((payload or {}).get("errorCode", ""))
+        code = str(payload.get("errorCode", "")) if isinstance(payload, dict) else ""
         if code.endswith("invite_already_exists"):
             print("invite already exists for %s (party %s)" % (target_id, party["id"]))
             return
@@ -552,11 +605,14 @@ class Leader:
             % (ACCOUNT_BASE, quoted),
             bearer=self.token(),
         )
-        if status != 200 or not isinstance(payload, dict) or "id" not in payload:
+        if status != 200 or not isinstance(payload, dict):
             raise LeaderError(
                 "display name lookup failed for %r: %s"
                 % (display_name, epic_error(status, payload))
             )
+        found_id = payload.get("id")
+        if not isinstance(found_id, str) or not found_id:
+            raise LeaderError("display name lookup returned no usable account id.")
         return payload
 
     # -- meta writes ------------------------------------------------------
@@ -579,7 +635,7 @@ class Leader:
                 raise LeaderError("this account is not in the party. Run: create")
             body = {
                 "delete": [],
-                "revision": int(member.get("revision", 0)),
+                "revision": _revision_of(member.get("revision"), "member reply"),
                 "update": update,
             }
             status, payload = _request(
@@ -609,9 +665,14 @@ class Leader:
             raise LeaderError("no party id in this session. Run: create")
         for attempt in (1, 2):
             party = self.get_party(party_id)
+            config = party.get("config")
+            if config is None:
+                config = {}
+            if not isinstance(config, dict):
+                raise LeaderError("Epic sent a party config that is not an object.")
             body = {
-                "revision": int(party.get("revision", 0)),
-                "config": party.get("config") or {},
+                "revision": _revision_of(party.get("revision"), "party reply"),
+                "config": config,
                 "meta": {"update": update},
             }
             status, payload = _request(
@@ -643,7 +704,8 @@ class Leader:
             bearer=self.token(),
         )
         if status == 200 and isinstance(payload, dict):
-            title = (payload.get("metadata") or {}).get("title") or payload.get("mnemonic")
+            metadata = payload.get("metadata")
+            title = (metadata.get("title") if isinstance(metadata, dict) else None) or payload.get("mnemonic")
             print("mnemonic %s resolves: %s" % (mnemonic, title))
             return
         if status == 404:
@@ -668,12 +730,15 @@ class Leader:
         self.check_mnemonic(mnemonic)
         party = self.require_party()
         member = self.my_member(party)
-        meta = (member or {}).get("meta") or {}
+        meta = _request_dict((member or {}).get("meta"), "member meta")
 
         info = parse_json(meta.get("Default:MatchmakingInfo_j")) or {}
         if not isinstance(info, dict) or "MatchmakingInfo" not in info:
             info = {"MatchmakingInfo": {}}
         matchmaking = info.setdefault("MatchmakingInfo", {})
+        if not isinstance(matchmaking, dict):
+            matchmaking = {}
+            info["MatchmakingInfo"] = matchmaking
 
         selection = matchmaking.get("islandSelection")
         if not isinstance(selection, dict):
@@ -724,10 +789,14 @@ class Leader:
         print("wrote islandSelection LinkId=%s to member meta" % mnemonic)
 
         party = self.require_party()
-        info2 = parse_json((party.get("meta") or {}).get("Default:PartyMatchmakingInfo_j")) or {}
+        party_meta = _request_dict(party.get("meta"), "party meta")
+        info2 = parse_json(party_meta.get("Default:PartyMatchmakingInfo_j")) or {}
         if not isinstance(info2, dict):
             info2 = {}
         party_info = info2.setdefault("PartyMatchmakingInfo", {})
+        if not isinstance(party_info, dict):
+            party_info = {}
+            info2["PartyMatchmakingInfo"] = party_info
         party_info.update(
             {
                 "buildId": -1,
@@ -755,15 +824,32 @@ class Leader:
             "  leader: %s (%s)"
             % (self.session.display_name, "this account" if self.am_leader(party) else "NOT this account")
         )
-        pmi = parse_json((party.get("meta") or {}).get("Default:PartyMatchmakingInfo_j")) or {}
-        playlist = ((pmi or {}).get("PartyMatchmakingInfo") or {}).get("playlistName", "")
+        party_meta = party.get("meta")
+        if not isinstance(party_meta, dict):
+            party_meta = {}
+        pmi = parse_json(party_meta.get("Default:PartyMatchmakingInfo_j")) or {}
+        party_info = pmi.get("PartyMatchmakingInfo") if isinstance(pmi, dict) else None
+        playlist = party_info.get("playlistName", "") if isinstance(party_info, dict) else ""
         print("  party playlistName: %s" % (playlist or "(empty)"))
-        for member in party.get("members") or []:
-            meta = member.get("meta") or {}
+        members = party.get("members")
+        if not isinstance(members, list):
+            members = []
+        for member in members:
+            if not isinstance(member, dict):
+                continue
+            meta = member.get("meta")
+            if not isinstance(meta, dict):
+                meta = {}
             selection = parse_json(meta.get("Default:MatchmakingInfo_j")) or {}
-            inner = (selection or {}).get("MatchmakingInfo") or {}
-            sel = inner.get("islandSelection") or {}
-            island = parse_json(sel.get("island")) if isinstance(sel, dict) else {}
+            inner = selection.get("MatchmakingInfo") if isinstance(selection, dict) else None
+            if not isinstance(inner, dict):
+                inner = {}
+            sel = inner.get("islandSelection")
+            if not isinstance(sel, dict):
+                sel = {}
+            island = parse_json(sel.get("island"))
+            if not isinstance(island, dict):
+                island = {}
             print(
                 "  member %s name=%s role=%s ready=%s link=%s ts=%s playlistVersion=%s"
                 % (
@@ -771,8 +857,8 @@ class Leader:
                     meta.get("urn:epic:member:dn_s", "?"),
                     member.get("role", "?"),
                     member_ready(meta),
-                    (island or {}).get("LinkId", ""),
-                    sel.get("timestamp", "") if isinstance(sel, dict) else "",
+                    island.get("LinkId", ""),
+                    sel.get("timestamp", ""),
                     inner.get("playlistVersion", ""),
                 )
             )
@@ -809,8 +895,15 @@ class Leader:
 
     def snapshot(self, party: dict) -> dict:
         members = {}
-        for member in party.get("members") or []:
-            meta = member.get("meta") or {}
+        party_members = party.get("members")
+        if not isinstance(party_members, list):
+            party_members = []
+        for member in party_members:
+            if not isinstance(member, dict):
+                continue
+            meta = member.get("meta")
+            if not isinstance(meta, dict):
+                meta = {}
             members[member.get("account_id", "?")] = {
                 "revision": member.get("revision"),
                 "role": member.get("role"),
@@ -819,17 +912,16 @@ class Leader:
                 "link": member_link(meta),
                 "meta": meta,
             }
+        party_meta = party.get("meta")
+        if not isinstance(party_meta, dict):
+            party_meta = {}
+        pmi = parse_json(party_meta.get("Default:PartyMatchmakingInfo_j")) or {}
+        party_info = pmi.get("PartyMatchmakingInfo") if isinstance(pmi, dict) else None
         return {
             "revision": party.get("revision"),
             "members": members,
-            "meta": party.get("meta") or {},
-            "playlist": (
-                (
-                    parse_json((party.get("meta") or {}).get("Default:PartyMatchmakingInfo_j"))
-                    or {}
-                ).get("PartyMatchmakingInfo")
-                or {}
-            ).get("playlistName", ""),
+            "meta": party_meta,
+            "playlist": party_info.get("playlistName", "") if isinstance(party_info, dict) else "",
         }
 
     def report_changes(self, before: dict, after: dict) -> None:
@@ -1055,6 +1147,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         run(args)
     except LeaderError as err:
         print("error: %s" % err, file=sys.stderr)
+        return 1
+    except (ValueError, TypeError, KeyError, AttributeError):
+        print("error: Epic sent a reply in an unexpected shape.", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("stopped", file=sys.stderr)

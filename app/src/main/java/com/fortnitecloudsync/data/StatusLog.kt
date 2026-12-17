@@ -46,6 +46,9 @@ object StatusLog {
      * reads in the status list.
      */
     fun detail(line: String) {
+        val gen = currentGeneration()
+        val session = generation?.invoke()
+        if (gen != null && session != null && gen != session) return
         SessionLog.add(line)
     }
 }

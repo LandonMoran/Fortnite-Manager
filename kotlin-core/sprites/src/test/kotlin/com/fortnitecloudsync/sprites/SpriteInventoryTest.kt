@@ -119,6 +119,16 @@ class SpriteInventoryTest {
     }
 
     @Test
+    fun a_non_numeric_sprite_count_is_a_failed_read_not_zero() {
+        assertNull(
+            SpriteInventoryParser.parse(
+                """{"inventory":[{"moduleId":"70329e8f-f377-4a73-90cf-76b7ace87a07",
+                    "counts":{"Nox":"many"}}]}"""
+            )
+        )
+    }
+
+    @Test
     fun extra_fields_and_missing_variants_do_not_change_the_read() {
         // The answer carries far more than this reader needs: an unknown field
         // and a record with no XP and no mastery are both normal.

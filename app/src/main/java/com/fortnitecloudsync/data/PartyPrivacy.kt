@@ -333,7 +333,7 @@ class PartyPrivacy(
         val members = Regex("\"account_id\"").findAll(json).count()
         return PartyPrivacyState(
             partyId = partyId,
-            revision = Regex("\"revision\"\\s*:\\s*(\\d+)").find(json)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
+            revision = PartyFill.revisionIn(json),
             memberCount = members,
             isCaptain = isCaptain(json, accountId),
             joinability = Joinability.byWire(field(json, "joinability")),

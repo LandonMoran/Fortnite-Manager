@@ -394,6 +394,10 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     fun shellResumed() {
         shellInFront = true
         Session.retryParty()
+        // A live search that was paused is stale: do not leave Search stuck busy.
+        if (_state.value.searchBusy) {
+            _state.value = _state.value.copy(searchBusy = false)
+        }
         if (_state.value.shell.tab == ShellTab.PARTY) {
             startPartyWatch()
             // Resume is a fresh look at the party: always read and announce it,

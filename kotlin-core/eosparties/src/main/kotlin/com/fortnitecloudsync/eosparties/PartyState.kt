@@ -80,12 +80,16 @@ object PartyStateParser {
             is List<*> -> Json.mapOrNull(value.firstOrNull())
             else -> Json.mapOrNull(value)
         } ?: return null
+        // A record with no id is not a party: an empty object is not a party
+        // with a blank id.
+        val id = Json.text(record["id"]).orEmpty()
+        if (id.isBlank()) return null
         val members = Json.listOrNull(record["members"]).orEmpty().mapNotNull { parseMember(it) }
         val leader = Json.text(record["party_lead"])
             ?: members.firstOrNull { it.role == "CAPTAIN" }?.accountId
             ?: ""
         return PartyInfo(
-            id = Json.text(record["id"]).orEmpty(),
+            id = id,
             leaderId = leader,
             // The same account twice is one player: a repeated record made the
             // party size too big and said one player twice.

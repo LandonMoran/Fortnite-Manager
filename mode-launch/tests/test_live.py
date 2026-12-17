@@ -489,3 +489,21 @@ class LiveSpeechTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MalformedPartyTests(unittest.TestCase):
+    def test_non_list_current_is_a_clean_error(self) -> None:
+        from modelaunch import party
+        from modelaunch.errors import ModeLaunchError
+
+        for bad in ({"current": "party"}, {"current": {"id": "p"}}, {"current": 5}):
+            with self.assertRaises(ModeLaunchError):
+                party.current_party(bad)
+
+    def test_non_list_members_is_a_clean_error(self) -> None:
+        from modelaunch import party
+        from modelaunch.errors import ModeLaunchError
+
+        for bad in ({"members": "me"}, {"members": {"a": 1}}, {"members": 5}):
+            with self.assertRaises(ModeLaunchError):
+                party.members(bad)

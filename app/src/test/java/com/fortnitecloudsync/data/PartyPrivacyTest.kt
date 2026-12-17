@@ -125,6 +125,18 @@ class PartyPrivacyTest {
     }
 
     @Test
+    fun the_party_revision_is_not_a_members_earlier_revision() {
+        val party = """{"id":"$PARTY","config":{"joinability":"OPEN"},""" +
+            """"members":[{"account_id":"$ACCOUNT","role":"CAPTAIN",""" +
+            """"connections":[{"id":"V2:$ACCOUNT@prod","revision":3}],""" +
+            """"revision":3}],"meta":{"urn:epic:cfg:invite-perm_s":"Anyone"},""" +
+            """"revision":9}"""
+        val transport = ScriptedTransport(200 to userDoc(), 200 to party)
+        val state = privacy(transport).read().getOrThrow()
+        assertEquals(9, state.revision)
+    }
+
+    @Test
     fun a_friend_who_is_leader_is_not_read_as_him() {
         // His id appears in a chat field before the members. The old read took the
         // role after that first mention, which was the friend's CAPTAIN.

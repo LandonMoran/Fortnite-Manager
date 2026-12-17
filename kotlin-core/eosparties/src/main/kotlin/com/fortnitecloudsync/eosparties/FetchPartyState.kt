@@ -39,6 +39,10 @@ class FetchPartyState(private val api: EosPartyApi) {
             response = response,
             message = PartyException.PARTY_READ_FAILED
         )
-        return PartyStateParser.parsePartyRecord(root["current"] ?: root)
+        // A present `current` is the only record to read: null stays null, even
+        // when the wrapper itself is an object. Only an answer with no
+        // `current` key is read as the record itself.
+        val record = if (root.containsKey("current")) root["current"] else root
+        return PartyStateParser.parsePartyRecord(record)
     }
 }

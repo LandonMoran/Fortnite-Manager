@@ -291,8 +291,6 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
             if (gen != generation) return@launch
-            busyOperation = null
-            _state.value = _state.value.copy(busy = false)
             result.onSuccess {
                 _state.value = _state.value.copy(
                     requests = _state.value.requests.filterNot {
@@ -304,8 +302,9 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
             result.onFailure { error ->
                 speak(friendSentence(error, accept))
             }
+            // Stay busy until the follow-up list read finishes, so no other
+            // load can start and be overwritten by this older reply.
             if (result.isSuccess && accept) {
-                if (gen != generation) return@launch
                 var read = withContext(Dispatchers.IO) {
                     runCatching { readList { Session.epicToken() } }.getOrNull()
                 }
@@ -315,8 +314,9 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                         runCatching { readList { Session.freshEpicToken() } }.getOrNull()
                     }
                 }
+                if (gen != generation) return@launch
                 val list = read?.first
-                if (list != null && gen == generation) {
+                if (list != null) {
                     _state.value = _state.value.copy(
                         failed = false,
                         loaded = true,
@@ -325,6 +325,9 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
                     )
                 }
             }
+            if (gen != generation) return@launch
+            busyOperation = null
+            _state.value = _state.value.copy(busy = false)
             if (gen == generation) drainPendingRequestsLoad()
         }
     }
@@ -358,6 +361,7 @@ class PartyExtrasViewModel(application: Application) : AndroidViewModel(applicat
 
     /** Read the whole list once, when the window opens. */
     fun openList() {
+        clearNotice()
         if (_state.value.busy) {
             // Ask-to-join opened during another action: run the list read as soon
             // as that action ends, instead of leaving the window unread.

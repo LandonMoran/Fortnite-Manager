@@ -503,11 +503,15 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         switchMode(usual.teamKey)
     }
 
+    /** Bumped for each typed query and live search, so an old answer never clears a new busy flag. */
+    private var searchAttempt = 0L
+
     /**
      * He typed in the search box. Nothing is sent and no list is typed in here:
      * the rows arrive only when he asks Fortnite for them.
      */
     fun searchModes(query: String) {
+        searchAttempt += 1
         _state.value = _state.value.copy(
             searchResults = emptyList(),
             searchBusy = false,
@@ -523,6 +527,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         val gen = sessionGeneration
         val pauseAtStart = partyPauseEpoch()
         if (!partyShellInFront()) return
+        val attemptId = ++searchAttempt
         _state.value = _state.value.copy(searchBusy = true, searchFinishedFor = null)
         viewModelScope.launch {
             val attempt = withContext(Dispatchers.IO) {
@@ -544,10 +549,17 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 }
             }
             // A sign-out, a pause or a changed query makes this answer stale.
-            if (gen != sessionGeneration || !partyShellInFront() ||
+            val stale = gen != sessionGeneration || !partyShellInFront() ||
                 partyPauseEpoch() != pauseAtStart ||
-                _state.value.searchQuery.trim() != query
-            ) return@launch
+                _state.value.searchQuery.trim() != query ||
+                attemptId != searchAttempt
+            if (stale) {
+                // Do not leave Search stuck busy, but never clear a newer search's busy flag.
+                if (gen == sessionGeneration && attemptId == searchAttempt) {
+                    _state.value = _state.value.copy(searchBusy = false)
+                }
+                return@launch
+            }
             val live = attempt
             if (live == null) {
                 _state.value = _state.value.copy(searchBusy = false, searchFinishedFor = null)
@@ -597,11 +609,24 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     /** He pressed Refresh. Always asks Epic, once. */
     fun refreshModes() {
         if (_state.value.modeListLoading) return
+        val gen = sessionGeneration
+        val pauseAtStart = partyPauseEpoch()
+        if (!partyShellInFront()) return
         _state.value = _state.value.copy(modeListLoading = true)
         viewModelScope.launch {
             val feed = ModeFeed(tokenProvider = { Session.epicToken() })
             val attempt = withContext(Dispatchers.IO) {
                 runCatching { feed.load() }
+            }
+            fun live(): Boolean =
+                gen == sessionGeneration && partyShellInFront() &&
+                    partyPauseEpoch() == pauseAtStart
+            if (!live()) {
+                // Drop a late answer, and never leave Refresh stuck busy after a pause.
+                if (gen == sessionGeneration) {
+                    _state.value = _state.value.copy(modeListLoading = false)
+                }
+                return@launch
             }
             val pairs = attempt.getOrNull().orEmpty()
             if (pairs.isEmpty()) {
@@ -619,7 +644,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     }
                     reason ?: ModeFeed.FAILED_SENTENCE
                 }
-                log(note)
+                log(note, gen)
                 _state.value = _state.value.copy(
                     modeListLoading = false,
                     modeListLoaded = hadList,
@@ -631,7 +656,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     modeListLoaded = true,
                     modeListNote = ""
                 )
-                log("Fortnite's live mode list is loaded.")
+                log("Fortnite's live mode list is loaded.", gen)
             }
         }
     }

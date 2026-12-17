@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import http.client
 import json
 import os
 import re
@@ -246,6 +247,10 @@ class LiveTransport:
             return exc.code, exc.read().decode("utf-8", "replace")
         except urllib.error.URLError as exc:
             raise ToolError(f"network error: {exc.reason}") from None
+        except TimeoutError:
+            raise ToolError("network error: the request timed out") from None
+        except (OSError, http.client.HTTPException) as exc:
+            raise ToolError(f"network error: {exc}") from None
 
 
 def session_file() -> Path:
@@ -263,7 +268,10 @@ def load_session(path=None):
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raise ToolError(f"the session file at {path} is damaged; run: {LOGIN_COMMAND}") from None
-    if not isinstance(data, dict) or not data.get("access_token") or not data.get("account_id"):
+    token = data.get("access_token") if isinstance(data, dict) else None
+    account = data.get("account_id") if isinstance(data, dict) else None
+    if (not isinstance(token, str) or not token.strip()
+            or not isinstance(account, str) or not account.strip()):
         raise ToolError(f"the session file has no sign-in; run: {LOGIN_COMMAND}")
     try:
         expires_at = float(data.get("expires_at") or 0)

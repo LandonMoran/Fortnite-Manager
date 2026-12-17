@@ -15,6 +15,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from . import routes
+from .errors import ModeLaunchError
 
 MEMBER_META_KEY = "Default:MatchmakingInfo_j"
 PARTY_META_KEY = "Default:PartyMatchmakingInfo_j"
@@ -52,15 +53,27 @@ def _dict(value) -> dict:
 def current_party(user):
     """The first party in a user object, or ``None``."""
     if not isinstance(user, dict):
+        raise ModeLaunchError("Epic sent a party reply that is not an object.")
+    current = user.get("current")
+    if current is None:
         return None
-    for party in user.get("current") or []:
+    if not isinstance(current, list):
+        raise ModeLaunchError("Epic sent a party list that is not a list.")
+    for party in current:
         if isinstance(party, dict) and party.get("id"):
             return party
     return None
 
 
 def members(party) -> list:
-    return [m for m in (_dict(party).get("members") or []) if isinstance(m, dict)]
+    if not isinstance(party, dict):
+        return []
+    raw = party.get("members")
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ModeLaunchError("Epic sent a party member list that is not a list.")
+    return [m for m in raw if isinstance(m, dict)]
 
 
 def find_member(party, account_id: str):
