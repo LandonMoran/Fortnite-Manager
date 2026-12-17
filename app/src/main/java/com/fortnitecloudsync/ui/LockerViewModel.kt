@@ -77,6 +77,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     // A style screen opened before a row, slot or other style change is stale.
     private var styleOpenSeq = 0L
     // Bumped by every write, so a read that overlapped a write is dropped.
+    @Volatile
     private var writeEpoch = 0L
     private val jobs = mutableListOf<Job>()
 
@@ -356,12 +357,22 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         // One item read at a time, so a double tap cannot start two reads.
-        if (_state.value.itemsBusy) return
+        // A write is not overlapped: an old item read could replace its profile
+        // and cache when it finishes.
+        if (_state.value.itemsBusy || _state.value.writeBusy) return
+        val writeAtStart = writeEpoch
         _state.value = _state.value.copy(itemsBusy = true, itemsFailed = false)
         speak(LockerWords.ITEMS_STARTED)
         launchTracked { gen ->
+            fun stale(): Boolean = gen != generation || writeAtStart != writeEpoch
+            fun dropStale() {
+                if (gen == generation) _state.value = _state.value.copy(itemsBusy = false)
+            }
             val account = withContext(Dispatchers.IO) { access.accountId() }
-            if (gen != generation) return@launchTracked
+            if (stale()) {
+                dropStale()
+                return@launchTracked
+            }
             if (account == null) {
                 // A press that ends with no word is a dead end. Say why it stopped.
                 _state.value = _state.value.copy(itemsBusy = false)
@@ -369,7 +380,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 return@launchTracked
             }
             val bearer = withContext(Dispatchers.IO) { access.token() }
-            if (gen != generation) return@launchTracked
+            if (stale()) {
+                dropStale()
+                return@launchTracked
+            }
             if (bearer == null) {
                 // The read started with a spoken line, so it must not stop in
                 // silence. The busy flag is cleared and the reason is said.
@@ -382,7 +396,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             val catalogRead = withContext(Dispatchers.IO) {
                 runCatching { LockerCatalog(access.api(account, bearer)).readKeepingPages() }
             }
-            if (gen != generation) return@launchTracked
+            if (stale()) {
+                dropStale()
+                return@launchTracked
+            }
             val freshProfile = withContext(Dispatchers.IO) {
                 runCatching {
                     try {
@@ -394,7 +411,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
             }
-            if (gen != generation) return@launchTracked
+            if (stale()) {
+                dropStale()
+                return@launchTracked
+            }
             val catalog = catalogRead.getOrNull()
             val items = catalog?.items.orEmpty()
             val freshProfileMap = freshProfile.getOrNull()
@@ -433,7 +453,20 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
                 // Nothing arrived at all: say Epic's status, not that it worked.
                 failedStatus != null && count == 0 ->
                     speak(LockerWords.readFailed(failedStatus, "your items"))
-                failedStatus != null -> speak(LockerWords.PAGE_FAILED)
+                failedStatus != null -> {
+                    val catalogFailure = catalogResult
+                        ?.takeIf { it.failed }
+                        ?.notice
+                        ?.takeIf { it.isNotBlank() }
+                    val profileFailureSentence = (profileFailure as? LockerException)
+                        ?.speakable
+                        ?.takeIf { it.isNotBlank() }
+                    speak(
+                        catalogFailure
+                            ?: profileFailureSentence
+                            ?: LockerWords.readFailed(failedStatus, "your items")
+                    )
+                }
                 !catalogRead.isSuccess ->
                     speak(LockerWords.readFailed(statusOf(catalogRead.exceptionOrNull()), "your items"))
                 catalogResult?.notice?.isNotBlank() == true -> speak(catalogResult.notice)
@@ -476,6 +509,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun writeCache(account: String) {
         val gen = generation
+        val epoch = writeEpoch
         val ids = lockerOwnedIds(cosmetics, profile, cachedItemIds)
         if (ids.isEmpty()) return
         val value = CachedLocker(
@@ -484,7 +518,7 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             itemIds = ids
         )
         val job = viewModelScope.launch(Dispatchers.IO) {
-            if (gen != generation) return@launch
+            if (gen != generation || epoch != writeEpoch) return@launch
             cache.write(account, value)
         }
         track(job)
@@ -798,7 +832,10 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         scope = viewModelScope,
         generation = { generation },
         busy = { _state.value.writeBusy },
-        setBusy = { _state.value = _state.value.copy(writeBusy = it) }
+        setBusy = { busy ->
+            if (busy) writeEpoch += 1
+            _state.value = _state.value.copy(writeBusy = busy)
+        }
     )
 
     /** Unarchive one item. */

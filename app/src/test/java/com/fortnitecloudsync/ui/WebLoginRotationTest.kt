@@ -34,6 +34,24 @@ class WebLoginRotationTest {
     }
 
     @Test
+    fun every_listed_configuration_change_keeps_the_sign_in_page_alive() {
+        val manifest = repoFile("app/src/main/AndroidManifest.xml")
+        val config = Regex("""android:configChanges="([^"]+)"""").find(manifest)
+            ?.groupValues?.get(1).orEmpty()
+            .split('|')
+            .toSet()
+        val required = listOf(
+            "mcc", "mnc", "locale", "layoutDirection", "fontScale", "keyboard",
+            "keyboardHidden", "navigation", "orientation", "screenLayout",
+            "screenSize", "smallestScreenSize", "uiMode", "density",
+            "touchscreen", "colorMode", "grammaticalGender"
+        )
+        for (change in required) {
+            assertTrue("$change must not recreate the WebView sign-in: $config", change in config)
+        }
+    }
+
+    @Test
     fun the_login_url_and_code_state_survive_recreation() {
         val screen = source("ui/WebLoginScreen.kt")
         assertTrue("the login URL must be saved", screen.contains("var loginUrl by rememberSaveable"))

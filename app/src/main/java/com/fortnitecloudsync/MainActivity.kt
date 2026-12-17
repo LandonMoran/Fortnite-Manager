@@ -238,8 +238,16 @@ class MainActivity : ComponentActivity() {
                         if (state.signingOut) {
                             // Do not show the login screen until the saved tokens and
                             // backups are cleared on disk, so a quick relaunch cannot
-                            // restore the old account.
-                            SessionCheckScreen(sentence = state.signInError ?: "Signing out.")
+                            // restore the old account. When no marker could be written,
+                            // the failure sentence brings a retry instead of a dead end.
+                            SessionCheckScreen(
+                                sentence = state.signInError ?: "Signing out.",
+                                onRetry = if (state.signInError != null) {
+                                    { viewModel.retrySignOut() }
+                                } else null,
+                                retryLabel = "Try signing out again",
+                                retryDescription = "Try signing out again"
+                            )
                         } else if (showWebLogin && !state.isAuthenticated) {
                             // The sign-in page stays on screen while the code is exchanged, so
                             // the progress and any failure are visible. It goes away by itself

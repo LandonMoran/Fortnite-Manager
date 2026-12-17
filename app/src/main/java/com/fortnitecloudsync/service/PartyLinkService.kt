@@ -268,7 +268,9 @@ class PartyLinkService : Service() {
      * two permissions, so the system accepts the call.
      */
     private fun startInForeground() {
-        val word = LinkNotice.text(PartyLink.party.value)
+        // Before the first read the shade says the party is being read, never
+        // that there is no party.
+        val word = LinkNotice.current(PartyLink.party.value, PartyLink.failure.value)
         val notification = buildNotification(word)
         val raised = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

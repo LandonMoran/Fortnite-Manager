@@ -93,7 +93,12 @@ fun rememberSessionCheck(active: Boolean, initialProof: SignInProof? = null): Se
  * about the account or the party, because nothing is proved yet.
  */
 @Composable
-fun SessionCheckScreen(sentence: String?, onRetry: (() -> Unit)? = null) {
+fun SessionCheckScreen(
+    sentence: String?,
+    onRetry: (() -> Unit)? = null,
+    retryLabel: String = "Try the check again",
+    retryDescription: String = "Try the Epic sign-in check again"
+) {
     val line = sentence ?: "Checking your saved Epic sign-in."
     Column(
         modifier = Modifier
@@ -118,9 +123,9 @@ fun SessionCheckScreen(sentence: String?, onRetry: (() -> Unit)? = null) {
                 onClick = onRetry,
                 modifier = Modifier
                     .heightIn(min = 56.dp)
-                    .semantics { contentDescription = "Try the Epic sign-in check again" }
+                    .semantics { contentDescription = retryDescription }
             ) {
-                Text("Try the check again")
+                Text(retryLabel)
             }
         }
     }

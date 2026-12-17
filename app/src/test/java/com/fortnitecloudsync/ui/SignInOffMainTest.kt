@@ -49,6 +49,17 @@ class SignInOffMainTest {
     }
 
     @Test
+    fun the_device_key_line_is_posted_to_the_main_thread() {
+        val main = source("ui/MainViewModel.kt")
+        val listener = main.substringAfter("Session.setDeviceKeyListener")
+            .substringBefore("val app")
+        assertTrue(
+            "the background key worker must not write state or speak directly",
+            listener.contains("viewModelScope.launch { speak(line) }")
+        )
+    }
+
+    @Test
     fun the_service_start_does_not_read_the_saved_sign_in_on_the_ui_thread() {
         val link = source("service/LinkService.kt")
         assertTrue("the async start must exist", link.contains("fun startOffMain"))

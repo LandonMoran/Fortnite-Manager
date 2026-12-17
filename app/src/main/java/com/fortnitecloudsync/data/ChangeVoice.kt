@@ -26,7 +26,7 @@ object ChangeVoice {
         } else {
             state.modeName + state.teamWord.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
         }
-        return sentence("Now: $mode${if (state.teamWord.isBlank()) "" else fillPart(state.fill)}")
+        return sentence("Now: $mode${fillPartFor(state)}")
     }
 
     /**
@@ -36,9 +36,15 @@ object ChangeVoice {
      * The mode, the team size and Fill or No Fill are all named here, so he hears
      * the whole change before it goes.
      */
-    fun willChange(request: ChangeRequest): String = sentence(
-        "${request.modeName}, ${teamWord(request.teamKey)}, ${fillWord(request.fill)}. Sending that now"
-    )
+    fun willChange(request: ChangeRequest): String {
+        val team = teamWord(request.teamKey)
+        val fill = if (request.fill == null && isSolo(request.teamKey)) {
+            ""
+        } else {
+            ", ${fillWord(request.fill)}"
+        }
+        return sentence("${request.modeName}, $team$fill. Sending that now")
+    }
 
     /** A team key in the word he hears: `solo` -> `Solo`, `squad` -> `Squads`. */
     fun teamWord(teamKey: String?): String = when (teamKey?.trim()?.lowercase()) {
@@ -91,8 +97,7 @@ object ChangeVoice {
         } else {
             modeParts.joinToString(", ")
         }
-        val fillText = if (state.teamWord.isBlank()) "" else fillPart(state.fill)
-        return sentence("$head The party says $what$fillText")
+        return sentence("$head The party says $what${fillPartFor(state)}")
     }
 
     /** The party could not be read back after a change. */
@@ -109,9 +114,16 @@ object ChangeVoice {
         null -> ", fill not known"
     }
 
-    /** Fill is left out only where it has no meaning: a target with no team size. */
+    /** Fill is left out only where it has no meaning: no team size, or Solo with no known Fill. */
     private fun fillPartFor(state: PartyNow): String =
-        if (state.teamWord.isBlank()) "" else fillPart(state.fill)
+        if (state.teamWord.isBlank() || (state.fill == null && isSoloState(state))) ""
+        else fillPart(state.fill)
+
+    private fun isSolo(teamKey: String?): Boolean =
+        teamKey?.trim()?.equals("solo", ignoreCase = true) == true
+
+    private fun isSoloState(state: PartyNow): Boolean =
+        isSolo(state.teamKey) || state.teamWord.trim().equals("Solo", ignoreCase = true)
 
     /** One tidy sentence, with a capital letter and a full stop. */
     fun sentence(text: String): String {

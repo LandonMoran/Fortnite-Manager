@@ -69,9 +69,12 @@ class ModeChange(
         now: PartyNow,
         abort: () -> Boolean = { false }
     ): ChangeOutcome {
-        // No change goes out without a Fill choice. Fill is part of the request,
-        // not a follow-up: a launch without it leaves the squad on whatever it had.
-        val fill = request.fill ?: return ChangeOutcome(
+        // A non-solo change needs a Fill choice: a launch without it leaves the
+        // squad on whatever it had. Solo has no Fill step, so a Solo change with
+        // an unknown Fill still sends and skips the Fill write.
+        val solo = request.teamKey.trim().equals(TeamSize.SOLO.key, ignoreCase = true)
+        val fill = request.fill
+        if (fill == null && !solo) return ChangeOutcome(
             false,
             listOf(FILL_REQUIRED),
             "no fill on the request"
@@ -89,10 +92,13 @@ class ModeChange(
             return ChangeOutcome(false, sentences, launchReport.detail)
         }
 
-        val fillReport = setFill(fill)
-        val fillOk = fillReport.ok
-        sentences += fillReport.spoken
-        if (abort()) return ChangeOutcome(false, sentences, "session changed after fill")
+        var fillOk = true
+        if (fill != null) {
+            val fillReport = setFill(fill)
+            fillOk = fillReport.ok
+            sentences += fillReport.spoken
+            if (abort()) return ChangeOutcome(false, sentences, "session changed after fill")
+        }
 
         var privacyOk = true
         request.privacy?.let { joinability ->
@@ -145,7 +151,9 @@ class ModeChange(
         } else {
             missed += "team size"
         }
-        if (effectiveAfter.fill == fill) held += "fill" else missed += "fill"
+        if (fill != null) {
+            if (effectiveAfter.fill == fill) held += "fill" else missed += "fill"
+        }
         request.privacy?.let { joinability ->
             if (effectiveAfter.joinability == joinability) held += "party privacy" else missed += "party privacy"
         }

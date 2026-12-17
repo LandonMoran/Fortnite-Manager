@@ -287,6 +287,9 @@ object PresenceController {
         val epic = Session.epicToken()
         fun current(): Boolean = generation.get() == gen && Session.accountId() == account
         if (account.isNullOrBlank() || epic.isNullOrBlank()) {
+            // A sign-out or a new sign-in while this read was deciding must not
+            // let the blank-account result overwrite the newer presence state.
+            if (!current()) return
             _state.value = _state.value.copy(
                 busy = false,
                 checked = false,

@@ -76,16 +76,46 @@ internal class DeviceKeySession(
      */
     fun ensure(accessToken: String, accountId: String, expectedRefresh: String? = null) {
         val store = keys ?: return
-        val existing = store.read()
-        if (existing != null && existing.accountId == accountId) return
-        if (existing != null) store.clear()
+        // Check the sign-in under the token lock before touching the stored key,
+        // so a late worker from an old sign-in cannot clear the new sign-in's key.
+        synchronized(tokenStoreLock) {
+            if (!signInMatches(accountId, expectedRefresh)) {
+                log("Device key: the sign-in changed, so key creation stopped.")
+                return
+            }
+            val existing = store.read()
+            if (existing != null && existing.accountId == accountId) return
+            if (existing != null) store.clear()
+        }
         // One retry only. A failure is said in one plain sentence after the second
-        // try, so a sign-in never ends because the key could not be made.
-        if (createOnce(store, accountId, accessToken, expectedRefresh)) return
-        if (createOnce(store, accountId, accessToken, expectedRefresh)) return
+        // try, so a sign-in never ends because the key could not be made. A sign-in
+        // that changed is not a failure: stop at once and say nothing.
+        val first = createOnce(store, accountId, accessToken, expectedRefresh)
+        if (first == CreateOutcome.SAVED) return
+        if (first == CreateOutcome.CHANGED || !signInMatches(accountId, expectedRefresh)) {
+            log("Device key: the sign-in changed, so key creation stopped.")
+            return
+        }
+        val second = createOnce(store, accountId, accessToken, expectedRefresh)
+        if (second == CreateOutcome.SAVED) return
+        if (second == CreateOutcome.CHANGED || !signInMatches(accountId, expectedRefresh)) {
+            log("Device key: the sign-in changed, so key creation stopped.")
+            return
+        }
         setLine(SessionKeeper.DEVICE_KEY_FAILED)
         log("Device key: " + SessionKeeper.DEVICE_KEY_FAILED)
     }
+
+    /** True only while the same saved sign-in that asked for the key is still current. */
+    private fun signInMatches(accountId: String, expectedRefresh: String?): Boolean =
+        synchronized(tokenStoreLock) {
+            val latest = tokens.read()
+            val refresh = latest?.epicRefreshToken?.takeIf { it.isNotBlank() }
+            latest != null && latest.accountId == accountId && refresh != null &&
+                (expectedRefresh == null || refresh == expectedRefresh)
+        }
+
+    private enum class CreateOutcome { SAVED, FAILED, CHANGED }
 
     /**
      * An Android client bearer for the create call.
@@ -131,62 +161,80 @@ internal class DeviceKeySession(
         return bearer
     }
 
-    /** One create attempt. True when the key was stored; never throws. */
+    /** One create attempt. Never throws. */
     private fun createOnce(
         store: DeviceKeyStore,
         accountId: String,
         accessToken: String,
         expectedRefresh: String?
-    ): Boolean {
-        val bearer = androidBearer(accessToken) ?: return false
+    ): CreateOutcome {
+        if (!signInMatches(accountId, expectedRefresh)) return CreateOutcome.CHANGED
+        val bearer = androidBearer(accessToken)
+        if (!signInMatches(accountId, expectedRefresh)) return CreateOutcome.CHANGED
+        if (bearer == null) return CreateOutcome.FAILED
         val response = try {
             transport.send(DeviceAuthRequests.create(accountId, bearer))
         } catch (e: Exception) {
             log("Device key: no answer from Epic. The saved refresh token still works.")
-            return false
+            return if (signInMatches(accountId, expectedRefresh)) {
+                CreateOutcome.FAILED
+            } else {
+                CreateOutcome.CHANGED
+            }
         }
         if (response.status != 200) {
             // The code Epic gave is kept for the copy log, so a refusal can be read.
             val code = field(response.body, "errorCode") ?: field(response.body, "error") ?: ""
             StatusLog.detail("device key create: HTTP ${response.status} $code")
             log("Device key: Epic answered HTTP ${response.status}. The saved refresh token still works.")
-            return false
+            return if (signInMatches(accountId, expectedRefresh)) {
+                CreateOutcome.FAILED
+            } else {
+                CreateOutcome.CHANGED
+            }
         }
         val deviceId = field(response.body, "deviceId")
         val secret = field(response.body, "secret")
         val account = field(response.body, "accountId") ?: accountId
         if (deviceId.isNullOrBlank() || secret.isNullOrBlank()) {
             log("Device key: Epic returned no key. The saved refresh token still works.")
-            return false
+            return if (signInMatches(accountId, expectedRefresh)) {
+                CreateOutcome.FAILED
+            } else {
+                CreateOutcome.CHANGED
+            }
         }
         // The sign-in that asked for this key may have signed out or changed while
         // the network calls ran. Check and write under the token lock, so a sign-out
         // cannot clear the key between the check and the write.
-        val storedForSignIn = synchronized(tokenStoreLock) {
+        val stored = synchronized(tokenStoreLock) {
             val latest = tokens.read()
             val refresh = latest?.epicRefreshToken?.takeIf { it.isNotBlank() }
             if (latest == null || latest.accountId != accountId || refresh == null ||
                 (expectedRefresh != null && refresh != expectedRefresh)
             ) {
-                false
+                CreateOutcome.CHANGED
             } else {
                 store.write(DeviceKey(deviceId, account, secret))
-                true
+                if ((store as? EncryptedDeviceKeyStore)?.lastWriteFailed == true) {
+                    CreateOutcome.FAILED
+                } else {
+                    CreateOutcome.SAVED
+                }
             }
         }
-        if (!storedForSignIn) {
-            log("Device key: the sign-in changed, so the key was not kept.")
-            return false
+        when (stored) {
+            CreateOutcome.CHANGED ->
+                log("Device key: the sign-in changed, so the key was not kept.")
+            CreateOutcome.FAILED ->
+                // Epic made the key but the phone could not keep it. Saying saved
+                // would be a lie, and the next start makes the key again.
+                log("Device key: the phone could not keep the key. The saved refresh token still works.")
+            CreateOutcome.SAVED ->
+                // The values themselves are never written to a log line.
+                log("Device key: saved for this phone.")
         }
-        if ((store as? EncryptedDeviceKeyStore)?.lastWriteFailed == true) {
-            // Epic made the key but the phone could not keep it. Saying saved
-            // would be a lie, and the next start makes the key again.
-            log("Device key: the phone could not keep the key. The saved refresh token still works.")
-            return false
-        }
-        // The values themselves are never written to a log line.
-        log("Device key: saved for this phone.")
-        return true
+        return stored
     }
 
     /**

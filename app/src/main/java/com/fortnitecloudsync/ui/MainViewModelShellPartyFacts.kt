@@ -21,7 +21,7 @@ internal const val NO_MODE_KEPT =
 internal object FillForChange {
 
     const val MISSING =
-        "Fill is not known for this party, so nothing was sent. Turn Fill on or off on the Party tab first."
+        "Fill is not known for this party, so nothing was sent. Turn Fill on or off on Home first."
 
     fun of(chosen: Fill?, live: Fill?, saved: Boolean?): Fill? =
         chosen ?: live ?: saved?.let { if (it) Fill.ON else Fill.OFF }
@@ -48,7 +48,13 @@ object PartyFactsReader {
         return LivePartyFacts(
             playlist = named.first,
             team = team,
-            fill = PartyStatusLine.fillSetting(party, accountId)?.let { if (it) Fill.ON else Fill.OFF }
+            fill = fillOf(state, accountId)
         )
+    }
+
+    /** The live Fill even when the playlist or mode cannot be read. */
+    fun fillOf(state: PartyState?, accountId: String): Fill? {
+        val party = state?.party?.takeIf { it.id.isNotBlank() } ?: return null
+        return PartyStatusLine.fillSetting(party, accountId)?.let { if (it) Fill.ON else Fill.OFF }
     }
 }

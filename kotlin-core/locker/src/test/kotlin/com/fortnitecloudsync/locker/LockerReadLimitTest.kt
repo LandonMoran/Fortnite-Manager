@@ -118,7 +118,11 @@ class LockerReadLimitTest {
         assertEquals("the page already read was thrown away", 1, read.items.size)
         assertEquals(500, read.failedStatus)
         assertTrue(read.failed)
-        assertEquals("Epic did not answer. Your locker list may be short.", read.notice)
+        assertEquals(
+            "The locker service had a problem with reading what you own. " +
+                "Try again in a moment. Your locker list may be short.",
+            read.notice
+        )
         // The sentence is plain: no id, no code, no status.
         assertFalse(read.notice.contains("_"))
         assertFalse(read.notice.contains("Athena"))

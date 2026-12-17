@@ -99,10 +99,18 @@ class SharedPreferencesTokenStore(
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val body = cipher.doFinal(json.toByteArray(Charsets.UTF_8))
         val bytes = cipher.iv + body
+        val previous = runCatching { prefs.getString(KEY, null) }.getOrNull()
         val saved = prefs.edit()
             .putString(KEY, Base64.encodeToString(bytes, Base64.NO_WRAP))
             .commit()
-        if (!saved) throw java.io.IOException("the token store could not be written")
+        if (!saved) {
+            // commit() changes the in-memory map even when the disk write fails.
+            // Put the old value back so a failed write cannot look cleared in memory.
+            val rollback = prefs.edit()
+            if (previous == null) rollback.remove(KEY) else rollback.putString(KEY, previous)
+            runCatching { rollback.commit() }
+            throw java.io.IOException("the token store could not be written")
+        }
     }
 
     private fun decrypt(stored: String): String? {

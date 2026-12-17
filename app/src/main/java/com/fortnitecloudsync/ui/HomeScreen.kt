@@ -69,6 +69,10 @@ internal fun HomeTab(
     val partyRead = state.partyLoaded
     val hasParty = state.partyId.isNotBlank()
     val inParty = hasParty || (state.partyPlayerCount ?: 0) > 0
+    // Hidden in Solo. When the team is unknown, keep the one Fill control
+    // reachable instead of hiding it from a non-Solo party.
+    val fillVisible = state.partyId.isNotBlank() &&
+        (state.partyTeam.isNullOrBlank() || FillSwitch.visible(state.partyTeam))
     val lines = HomeLines.all(
         levelText = progress.levelText,
         xpText = progress.xpText,
@@ -110,7 +114,7 @@ internal fun HomeTab(
             )
         }
 
-        if (state.partyId.isNotBlank() && FillSwitch.visible(state.partyTeam)) {
+        if (fillVisible) {
             item {
                 FillSwitchRow(
                     fill = state.partyFill,

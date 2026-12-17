@@ -357,13 +357,27 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                 // A failed store write must never close the app. Say it instead.
                 log("The device key could not be removed: " + error.javaClass.simpleName)
                 _state.value = _state.value.copy(signInError = SignInWords.DEVICE_KEY_NOT_REMOVED)
+                speak(SignInWords.DEVICE_KEY_NOT_REMOVED)
             }
         }
+    }
+
+    /** Kept so a retry after a failed sign-out still carries the user's message. */
+    private var signOutKeepMessage: String? = null
+
+    /** Try the saved-token clear again after a sign-out that could not finish. */
+    fun retrySignOut() {
+        if (!_state.value.signingOut || _state.value.signInError == null) return
+        val app = getApplication<Application>()
+        val message = signOutKeepMessage
+        _state.value = _state.value.copy(signInError = null)
+        runSignOutCleanup(app, message)
     }
 
     fun logout(keepMessage: String? = null) {
         val app = getApplication<Application>()
         val message = keepMessage
+        signOutKeepMessage = message
         // Reset the UI first so the user always lands back on the signing-out screen —
         // the transition must never depend on the backend call below.
         sessionGeneration += 1
@@ -402,9 +416,24 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
         // finished Activity cancels viewModelScope and would leave the old tokens on
         // disk. The token clear and the backup clear are separate, so one failure can
         // never skip the other.
+        runSignOutCleanup(app, message)
+        // Nothing is kept running for a sign-in that is gone.
+        LinkService.stop(getApplication())
+        PartyLink.clear()
+        SessionLog.clear()
+        SessionLog.add("Signed out.")
+        log("Signed out. Not signed in yet.")
+        if (keepMessage != null) log(keepMessage)
+    }
+
+    /**
+     * Clear the saved tokens and backups. When the marker is on disk, a failed
+     * clear can finish at the next launch and the login screen returns with the
+     * true instruction. Without a marker, keep the signing-out screen and offer
+     * a retry instead of a permanent dead end.
+     */
+    private fun runSignOutCleanup(app: Application, message: String?) {
         signOutScope.launch {
-            // The marker is disk work: keep it off the main thread. If it cannot be
-            // written, a failed token clear must keep the blocking signing-out state.
             val markerWritten = withContext(Dispatchers.IO) {
                 Session.markSignOutPending(app)
             }
@@ -428,36 +457,30 @@ abstract class MainViewModelAuth(application: Application) : MainViewModelFortni
                 }
             }.onFailure { e -> log("The settings backups could not be cleared: ${e.message}") }
             if (cleared) {
+                signOutKeepMessage = null
                 _state.value = _state.value.copy(signingOut = false, signInError = message)
             } else {
-                // The saved tokens are still on disk. The marker makes the next launch
-                // finish the clear, and this sentence says why the login screen is back.
-                val sentence = if (message != null) {
-                    "$message $SIGN_OUT_NOT_FINISHED"
-                } else {
-                    SIGN_OUT_NOT_FINISHED
-                }
+                // The saved tokens are still on disk. Only a marker really on disk
+                // makes "close and open again" true; without one, offer a retry.
+                val marked = withContext(Dispatchers.IO) { Session.hasSignOutMarker(app) }
+                val failed = if (marked) SIGN_OUT_NOT_FINISHED else SIGN_OUT_NOT_FINISHED_RETRY
+                val sentence = if (message != null) "$message $failed" else failed
                 log(sentence)
+                if (marked) signOutKeepMessage = null
                 _state.value = _state.value.copy(
-                    // Without a marker, do not let the login screen continue: keep the
-                    // blocking signing-out screen until the token clear is confirmed.
-                    signingOut = !markerWritten,
+                    signingOut = !marked,
                     signInError = sentence
                 )
             }
         }
-        // Nothing is kept running for a sign-in that is gone.
-        LinkService.stop(getApplication())
-        PartyLink.clear()
-        SessionLog.clear()
-        SessionLog.add("Signed out.")
-        log("Signed out. Not signed in yet.")
-        if (keepMessage != null) log(keepMessage)
     }
 
     companion object {
         const val SIGN_OUT_NOT_FINISHED =
             "Sign-out did not finish. The saved sign-in is still on this phone. Close the app and open it again."
+
+        const val SIGN_OUT_NOT_FINISHED_RETRY =
+            "Sign-out did not finish. The saved sign-in is still on this phone. Try signing out again."
     }
 
 }

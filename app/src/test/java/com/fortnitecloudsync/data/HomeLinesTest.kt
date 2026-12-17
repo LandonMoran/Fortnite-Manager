@@ -92,6 +92,29 @@ class HomeLinesTest {
     }
 
     @Test
+    fun home_party_line_says_not_in_a_party_when_there_is_no_party() {
+        assertEquals("You are not in a party.", HomeLines.party(null, null, read = true, hasParty = false))
+        val lines = HomeLines.all(
+            levelText = "",
+            xpText = "",
+            statusLine = "Mode, not in a party.",
+            connectionLine = connection,
+            partyRead = true,
+            inParty = false,
+            partyCount = null,
+            leader = null,
+            hasParty = false
+        )
+        assertEquals("You are not in a party.", lines[4])
+    }
+
+    @Test
+    fun home_party_line_keeps_unknown_size_and_zero_player_wording() {
+        assertEquals("Party found; size not known.", HomeLines.party(null, null, read = true, hasParty = true))
+        assertEquals("Party, no players in it.", HomeLines.party(0, null, read = true, hasParty = true))
+    }
+
+    @Test
     fun the_mode_line_comes_from_the_live_party_with_playlist_team_and_fill() {
         val live = "Mode, Zero Build Solos, fill. Party of 2. You are not the leader."
         assertEquals("Mode, Zero Build Solos, fill.", HomeLines.mode(live, inParty = true, partyRead = true))

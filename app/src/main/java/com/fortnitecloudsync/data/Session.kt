@@ -94,6 +94,10 @@ object Session {
         return runCatching { file.writeText("pending"); true }.getOrDefault(false)
     }
 
+    /** True only when the sign-out marker is really on disk for the next launch. */
+    fun hasSignOutMarker(context: Context): Boolean =
+        File(context.applicationContext.filesDir, SIGN_OUT_PENDING_FILE).isFile
+
     private fun clearSignOutPending(context: Context) {
         runCatching { File(context.applicationContext.filesDir, SIGN_OUT_PENDING_FILE).delete() }
     }
@@ -258,17 +262,22 @@ object Session {
     /** Forget the key and the sign-in, so a lost phone is revocable. */
     fun forgetDevice(): String {
         appContext?.let { markSignOutPending(it) }
-        val line = keeper?.forgetDevice() ?: "Device key removed. You will need to sign in again."
-        launcher?.forget()
-        LaunchGuard.clear()
-        EpicSession.clear()
-        val cleared = keeper?.hasSignIn() != true
-        if (cleared) {
-            appContext?.let { clearSignOutPending(it) }
-            signOutPending = false
-        } else {
+        val line = try {
+            keeper?.forgetDevice() ?: "Device key removed. You will need to sign in again."
+        } catch (e: Exception) {
+            // The saved tokens could not be cleared. Keep the marker set so the
+            // next launch finishes the clear, and let the UI report the failure.
             signOutPending = true
+            throw e
+        } finally {
+            launcher?.forget()
+            LaunchGuard.clear()
+            EpicSession.clear()
         }
+        // The keeper throws unless the token clear was confirmed, so the marker
+        // can be removed only after this successful return.
+        appContext?.let { clearSignOutPending(it) }
+        signOutPending = false
         return line
     }
 

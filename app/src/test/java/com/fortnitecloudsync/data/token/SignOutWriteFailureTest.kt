@@ -56,12 +56,44 @@ class SignOutWriteFailureTest {
             log = { logs.add(it) }
         )
 
-        keeper.signOut()
+        assertFalse("the failed clear must report false", keeper.signOut())
 
         assertFalse("the device key must still be removed", keeper.hasDeviceKey())
         assertNull(keys.read())
         assertTrue("the failure is kept in the log", logs.any { it.contains("could not clear") })
         assertFalse("no token is in the log: $logs", logs.any { it.contains("rt-test") })
+    }
+
+    @Test
+    fun forget_this_device_fails_when_the_saved_tokens_cannot_be_cleared() {
+        val store = FailingTokenStore(
+            SavedTokens(
+                accountId = TEST_ACCOUNT,
+                epicAccessToken = "eg1~test",
+                epicRefreshToken = "rt-test",
+                epicExpiresAtMs = 9_000_000_000_000L
+            )
+        )
+        val keys = MemoryDeviceKeyStore(DeviceKey(TEST_DEVICE, TEST_ACCOUNT, TEST_SECRET))
+        val keeper = SessionKeeper(
+            store = store,
+            deviceKeyStore = keys,
+            epicTransport = NoEpic(),
+            partyTransport = NoParty(),
+            now = { 1_000L },
+            log = {}
+        )
+
+        var failed = false
+        try {
+            keeper.forgetDevice()
+        } catch (e: java.io.IOException) {
+            failed = true
+        }
+
+        assertTrue("a failed token clear must not be reported as success", failed)
+        assertNull("the device key is still removed", keys.read())
+        assertTrue("the old saved tokens are still on disk", keeper.hasSignIn())
     }
 
     @Test

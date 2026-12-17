@@ -206,8 +206,7 @@ class Audit5FindingsTest {
         val vm = source("ui/LockerViewModel.kt")
         assertTrue(vm.contains("lockerStyleChoices(record)"))
         assertTrue(vm.contains("private fun ensureSlotItems"))
-        assertTrue(vm.contains("if (_state.value.itemsBusy) return"))
-        assertTrue(vm.contains("if (_state.value.writeBusy) return"))
+        assertTrue(vm.contains("if (_state.value.itemsBusy || _state.value.writeBusy) return"))
         assertTrue(vm.contains("writeBusy = true"))
         val screen = source("ui/LockerScreen.kt")
         assertTrue(screen.contains("enabled = !state.writeBusy"))
@@ -389,7 +388,8 @@ class Audit5FindingsTest {
         assertFalse("a failed token write must not report success", saved)
         val store = source("data/token/SharedPreferencesTokenStore.kt")
         assertTrue(store.contains(".commit()"))
-        assertTrue(store.contains("if (!saved) throw"))
+        assertTrue(store.contains("if (!saved) {"))
+        assertTrue(store.contains("throw java.io.IOException(\"the token store could not be written\")"))
         assertFalse(store.contains("runCatching { writeEncrypted(json) }"))
     }
 

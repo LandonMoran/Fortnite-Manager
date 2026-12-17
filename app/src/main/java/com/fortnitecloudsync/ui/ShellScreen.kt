@@ -183,6 +183,7 @@ fun ShellScreen(
     playMode: PlayMode = PlayMode.OTHER
 ) {
     val tabs = remember(playMode) { ShellTabs.bar(playMode) }
+    val selectedTab = ShellTabs.barSelection(state.shell.tab)
     val view = LocalView.current
     val context = LocalContext.current
     // The always-mounted shell must not keep collecting while the app is behind
@@ -323,13 +324,13 @@ fun ShellScreen(
         StatusLine(state.statusLine)
 
         ScrollableTabRow(
-            selectedTabIndex = tabs.indexOf(state.shell.tab).coerceAtLeast(0),
+            selectedTabIndex = tabs.indexOf(selectedTab).coerceAtLeast(0),
             edgePadding = 8.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             tabs.forEach { tab ->
                 Tab(
-                    selected = state.shell.tab == tab,
+                    selected = selectedTab == tab,
                     onClick = { actions.selectTab(tab) },
                     text = {
                         // The tab's own name node is cleared, so the tab is one

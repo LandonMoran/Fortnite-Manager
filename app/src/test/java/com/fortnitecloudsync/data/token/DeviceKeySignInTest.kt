@@ -7,6 +7,7 @@ import com.fortnitecloudsync.eosparties.PartyRequest
 import com.fortnitecloudsync.eosparties.PartyResponse
 import com.fortnitecloudsync.eosparties.PartyTransport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -63,6 +64,67 @@ class DeviceKeySignInTest {
     private fun awaitTrue(condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 3_000
         while (!condition() && System.currentTimeMillis() < deadline) Thread.sleep(10)
+    }
+
+    @Test
+    fun a_sign_in_that_changes_during_key_creation_stops_without_a_retry_or_failure_line() {
+        val store = MemoryTokenStore(
+            SavedTokens(
+                accountId = KEY_ACCOUNT,
+                epicAccessToken = "eg1~old",
+                epicRefreshToken = "rt-old",
+                epicExpiresAtMs = clock + 7_200_000L,
+                epicRefreshExpiresAtMs = clock + 86_400_000L
+            )
+        )
+        val keys = MemoryDeviceKeyStore()
+        val epic = ChangingSignInEpic(store)
+        val session = DeviceKeySession(
+            tokens = store,
+            keys = keys,
+            transport = epic,
+            now = { clock },
+            log = { logs.add(it) }
+        )
+
+        session.ensure("eg1~old", KEY_ACCOUNT, "rt-old")
+
+        assertEquals("one attempt only, with no second exchange or create", 3, epic.requests.size)
+        assertNull("no key is kept for the old sign-in", keys.read())
+        assertNull("no failure line is said after the sign-in changed", session.takeLine())
+        assertTrue(logs.any { it.contains("sign-in changed") })
+        assertFalse(logs.any { it.contains("could not be made") })
+    }
+
+    @Test
+    fun a_late_old_sign_in_does_not_clear_a_new_sign_ins_key() {
+        val otherAccount = "fedcba9876543210fedcba9876543210"
+        val store = MemoryTokenStore(
+            SavedTokens(
+                accountId = otherAccount,
+                epicAccessToken = "eg1~new",
+                epicRefreshToken = "rt-new",
+                epicExpiresAtMs = clock + 7_200_000L,
+                epicRefreshExpiresAtMs = clock + 86_400_000L
+            )
+        )
+        val newKey = DeviceKey("dev-new", otherAccount, "secret-new")
+        val keys = MemoryDeviceKeyStore(newKey)
+        val epic = DeviceAnsweringEpic(500 to "")
+        val session = DeviceKeySession(
+            tokens = store,
+            keys = keys,
+            transport = epic,
+            now = { clock },
+            log = { logs.add(it) }
+        )
+
+        session.ensure("eg1~old", KEY_ACCOUNT, "rt-old")
+
+        assertEquals("the old sign-in made no request", 0, epic.requests.size)
+        assertEquals("the new sign-in's key was cleared", newKey, keys.read())
+        assertNull("no failure line is said for the old sign-in", session.takeLine())
+        assertTrue(logs.any { it.contains("sign-in changed") })
     }
 
     @Test
@@ -165,6 +227,30 @@ class DeviceKeySignInTest {
         val deadline = System.currentTimeMillis() + 2_000
         while (keys.read() == null && System.currentTimeMillis() < deadline) Thread.sleep(10)
         assertNotNull("the background key was not kept", keys.read())
+    }
+}
+
+private class ChangingSignInEpic(
+    private val store: MemoryTokenStore
+) : EpicTransport {
+    val requests = mutableListOf<EpicRequest>()
+
+    override fun send(request: EpicRequest): EpicResponse {
+        requests.add(request)
+        return when {
+            request.url.endsWith("/account/api/oauth/exchange") -> EpicResponse(200, EXCHANGE_OK)
+            request.url.endsWith("/account/api/oauth/token") -> EpicResponse(200, ANDROID_OK)
+            request.url.endsWith("/deviceAuth") -> {
+                store.write(
+                    SavedTokens(
+                        accountId = KEY_ACCOUNT,
+                        epicRefreshToken = "rt-new"
+                    )
+                )
+                EpicResponse(200, KEY_CREATED)
+            }
+            else -> EpicResponse(500, "")
+        }
     }
 }
 
