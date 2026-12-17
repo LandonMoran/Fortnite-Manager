@@ -26,6 +26,18 @@ class TokenRedactorTest {
     }
 
     @Test
+    fun `redacts 32 hex account ids in URLs`() {
+        val id = "0123456789abcdef0123456789abcdef"
+        val text = "GET https://fortnite-public-service-prod11.ol.epicgames.com/fortnite/api/cloudstorage/user/$id/ClientSettings.sav"
+
+        val redacted = TokenRedactor.redact(text)
+
+        assertFalse(redacted.contains(id))
+        assertTrue(redacted.contains("<redacted>"))
+        assertTrue(redacted.endsWith("/ClientSettings.sav"))
+    }
+
+    @Test
     fun `plain text stays unchanged`() {
         val text = "The party revision is 7 and the member count is 2."
         assertTrue(TokenRedactor.redact(text) == text)

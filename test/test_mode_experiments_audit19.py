@@ -75,6 +75,47 @@ class RestoreOrderTest(unittest.TestCase):
         self.assertIn("/parties/p1", party_url)
         self.assertEqual(party_body["meta"]["update"], {ME.SELECTED: "saved-selected"})
 
+    def test_malformed_party_config_aborts_before_member_patch(self):
+        save = {
+            "party_id": "p1",
+            "member_meta": {ME.INFO: "saved-info"},
+            "party_meta": {ME.SELECTED: "saved-selected"},
+        }
+        party = {
+            "id": "p1",
+            "revision": 5,
+            "config": "bad",
+            "meta": {},
+            "members": [{"account_id": "me", "revision": 2}],
+        }
+        raised, calls = self._run_restore(save, party, party["members"][0])
+        self.assertIsNotNone(raised)
+        self.assertEqual(calls, [])
+
+    def test_party_patches_include_the_party_config(self):
+        config = {"joinability": "OPEN"}
+        party = {
+            "id": "p1",
+            "revision": 5,
+            "config": config,
+            "meta": {ME.PMI: json.dumps({"PartyMatchmakingInfo": {
+                "playlistName": None, "playlistRevision": 0}} )},
+        }
+        session = {"access_token": "t", "account_id": "me"}
+        calls = []
+        args = type("Args", (), {"link": "playlist_x", "overwrite": False,
+                                 "region": "NA", "live": True})()
+        with mock.patch.object(ME, "get_party", return_value=party), \
+                mock.patch.object(ME, "print_state", lambda *a, **k: None), \
+                mock.patch.object(ME, "watch", lambda *a, **k: None), \
+                mock.patch.object(ME, "patch",
+                                  side_effect=lambda token, url, body: calls.append((url, body)) or True):
+            ME.cmd_party_selected(args, session)
+            ME.cmd_party_matchmaking(args, session)
+        self.assertEqual(len(calls), 2)
+        for _, body in calls:
+            self.assertEqual(body["config"], config)
+
     def test_no_party_patch_when_party_meta_already_matches(self):
         save = {
             "party_id": "p1",

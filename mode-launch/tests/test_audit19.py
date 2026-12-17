@@ -115,6 +115,14 @@ class LiveMalformedGuardTests(PartyCase):
         self.assertEqual(done.spoken, FAILURE)
         self.assertEqual(self.party.writes(), [])
 
+    def test_malformed_party_config_is_refused_before_any_write(self) -> None:
+        self.party.scenario = "malformed_config"
+        done = self.run_live()
+        self.assertFalse(done.ok)
+        self.assertEqual(done.exit_code, 1)
+        self.assertEqual(done.spoken, FAILURE)
+        self.assertEqual(self.party.writes(), [])
+
 
 if __name__ == "__main__":
     unittest.main()
