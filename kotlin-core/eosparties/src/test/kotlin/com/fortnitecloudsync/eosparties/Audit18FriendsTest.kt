@@ -42,7 +42,7 @@ class Audit18FriendsTest {
             reader.requests()
             fail("expected a PartyException")
         } catch (e: PartyException) {
-            assertEquals("I could not read your friend requests.", e.speakable)
+            assertEquals(Friends.REQUESTS_UNREADABLE, e.speakable)
         }
         assertTrue("a malformed request entry was not marked failed", reader.lastReadFailed)
     }
@@ -54,7 +54,7 @@ class Audit18FriendsTest {
             reader.requests()
             fail("expected a PartyException")
         } catch (e: PartyException) {
-            assertEquals("I could not read your friend requests.", e.speakable)
+            assertEquals(Friends.REQUESTS_UNREADABLE, e.speakable)
         }
         assertTrue(reader.lastReadFailed)
     }
