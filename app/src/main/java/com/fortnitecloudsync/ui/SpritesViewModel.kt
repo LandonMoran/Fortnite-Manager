@@ -95,16 +95,21 @@ class SpritesViewModel(application: Application) : AndroidViewModel(application)
         launchTracked { gen ->
             try {
                 // A missing token is said as a sign-in problem, and no request is sent
-                // with an empty bearer.
-                val epic = withContext(Dispatchers.IO) { Session.epicToken() }
+                // with an empty bearer. The account is read with the token, so a
+                // token minted for one account is never filed under another.
+                val identity = withContext(Dispatchers.IO) {
+                    Session.epicToken() to Session.accountId()
+                }
                 if (gen != generation) return@launchTracked
+                val epic = identity.first
+                val account = identity.second
                 if (epic.isNullOrBlank()) {
                     _state.value = _state.value.copy(busy = false)
                     speak(Session.lastFailureSentence() ?: SignInWords.NOT_FINISHED)
                     return@launchTracked
                 }
                 val answer = withContext(Dispatchers.IO) {
-                    service.read(epic, Session.accountId())
+                    service.read(epic, account)
                 }
                 if (gen != generation) return@launchTracked
                 reading = answer

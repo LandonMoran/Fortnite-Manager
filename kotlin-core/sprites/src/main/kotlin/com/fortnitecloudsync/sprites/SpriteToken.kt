@@ -35,30 +35,53 @@ class SpriteToken(
     private val userAgent: String = EpicUserAgent.VALUE
 ) {
 
+    @Volatile
     var accessToken: String? = null
         private set
 
+    @Volatile
     var expiresAtMs: Long = 0L
         private set
 
+    /** The account this token was minted for, so another account never reuses it. */
+    @Volatile
+    private var owner: String? = null
+
+    /** Bumped by clear(), so a mint that started before a clear cannot store its token. */
+    private val lock = Any()
+    private var generation = 0L
+    private var mintSeq = 0L
+
     /** A token the inventory accepts now, or a fresh one when it is about to expire. */
-    fun valid(epicAccessToken: String): String {
-        val current = accessToken
-        if (!current.isNullOrBlank() && Clock.System.now().toEpochMilliseconds() < expiresAtMs - EXPIRY_MARGIN_MS) {
-            return current
+    fun valid(epicAccessToken: String, owner: String? = null): String {
+        val current = synchronized(lock) {
+            val token = accessToken
+            if (!token.isNullOrBlank() &&
+                Clock.System.now().toEpochMilliseconds() < expiresAtMs - EXPIRY_MARGIN_MS &&
+                (owner == null || this.owner == owner)
+            ) token else null
         }
-        return mint(epicAccessToken)
+        if (current != null) return current
+        return mint(epicAccessToken, owner)
     }
 
     fun clear() {
-        accessToken = null
-        expiresAtMs = 0L
+        synchronized(lock) {
+            accessToken = null
+            expiresAtMs = 0L
+            owner = null
+            generation += 1
+        }
     }
 
     /** The one token request. The tests compare this request byte for byte. */
-    fun mint(epicAccessToken: String): String {
+    fun mint(epicAccessToken: String, owner: String? = null): String {
         if (epicAccessToken.isBlank()) throw SpriteException(null, SpritesText.NOT_SIGNED_IN)
         val nonce = newNonce()
+        val (startGeneration, ticket) = synchronized(lock) {
+            mintSeq += 1
+            generation to mintSeq
+        }
         val response = try {
             transport.send(
                 PartyRequest(
@@ -82,9 +105,16 @@ class SpriteToken(
 
         val token = field(response.body, "access_token")
             ?: throw SpriteException(response.status, SpritesText.NO_TOKEN)
-        accessToken = token
         val seconds = field(response.body, "expires_in")?.toLongOrNull()
-        expiresAtMs = Clock.System.now().toEpochMilliseconds() + (seconds?.times(1_000L) ?: DEFAULT_TWO_HOURS_MS)
+        synchronized(lock) {
+            // A clear, or a newer mint, wins over this late answer.
+            if (generation == startGeneration && mintSeq == ticket) {
+                accessToken = token
+                expiresAtMs = Clock.System.now().toEpochMilliseconds() +
+                    (seconds?.times(1_000L) ?: DEFAULT_TWO_HOURS_MS)
+                this.owner = owner
+            }
+        }
         return token
     }
 

@@ -46,8 +46,14 @@ class SoloChangeFillTest {
         )
         assertTrue(
             "only a change with a fill step may stop for an unknown fill",
-            Regex("""if \(chosenFill == null && pending\.hasFillStep\) \{\s+speak\(FillForChange\.MISSING\)\s+return@launchWithLoading\s+\}""")
+            Regex("""(?s)if \(chosenFill == null && pending\.hasFillStep\) \{.*?return@launchWithLoading""")
                 .containsMatchIn(block)
+        )
+        assertTrue(
+            "an unknown fill with no visible Home switch must ask Fill instead of dead-ending",
+            block.contains("if (!fillControlVisible(_state.value)) {") &&
+                block.contains("askFill(pending)") &&
+                block.contains("speak(FillForChange.ASK)")
         )
         assertFalse(
             "a solo change is still refused when Fill is unknown",
