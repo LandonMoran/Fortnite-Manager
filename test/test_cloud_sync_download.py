@@ -60,6 +60,43 @@ class DownloadMessageTest(unittest.TestCase):
             with open(target, "rb") as handle:
                 self.assertEqual(handle.read(), b"hello")
 
+    def test_a_non_string_date_is_unknown(self):
+        app = object.__new__(sync.FortniteCloudApp)
+        self.assertEqual(app.format_date(12345), "Unknown")
+        self.assertEqual(app.format_date(None), "Unknown")
+        self.assertEqual(app.format_date("2026-01-01T12:00:00.000Z"),
+                         "2026-01-01 12:00:00")
+
+    def test_bad_lengths_do_not_crash_the_file_list(self):
+        class FakeList:
+            def __init__(self):
+                self.items = []
+
+            def DeleteAllItems(self):
+                self.items = []
+
+            def InsertItem(self, index, text):
+                self.items.append([text])
+                return index
+
+            def SetItem(self, index, column, text):
+                while len(self.items[index]) <= column:
+                    self.items[index].append("")
+                self.items[index][column] = text
+
+        app = object.__new__(sync.FortniteCloudApp)
+        app.files_list = FakeList()
+        app.update_files_list([
+            {"uniqueFilename": "a.sav", "length": None, "lastModified": 123},
+            {"uniqueFilename": "b.sav", "length": "bad",
+             "lastModified": "2026-01-01T12:00:00.000Z"},
+            {"uniqueFilename": "c.sav", "length": -5},
+        ])
+        self.assertEqual([row[1] for row in app.files_list.items],
+                         ["0 bytes", "0 bytes", "0 bytes"])
+        self.assertEqual(app.files_list.items[0][2], "Unknown")
+        self.assertEqual(app.files_list.items[1][2], "2026-01-01 12:00:00")
+
     def test_a_malformed_list_reply_is_a_failed_list(self):
         auth = sync.EpicGamesAuth()
         auth.access_token = "test-token"
