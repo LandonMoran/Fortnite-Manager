@@ -88,12 +88,26 @@ data class PurchaseHistory(
         fun parseOrNull(text: String): PurchaseHistory? {
             val root = runCatching { Json.mapOrNull(Json.parse(text)) }.getOrNull()
                 ?: return null
-            val profile = Json.listOrNull(root["profileChanges"]).orEmpty()
-                .mapNotNull { Json.mapOrNull(it) }
-                .mapNotNull { change -> Json.mapOrNull(change["profile"]) }
-                .firstOrNull()
-                ?: return null
-            val stats = Json.mapOrNull(profile["stats"])
+            // A present profileChanges that is not a list, or holds a malformed
+            // entry, is a failed read, not an empty purchase history.
+            val rawChanges = if (root.containsKey("profileChanges")) {
+                Json.listOrNull(root["profileChanges"]) ?: return null
+            } else {
+                emptyList()
+            }
+            val profiles = ArrayList<Map<String, Any?>>(rawChanges.size)
+            for (rawChange in rawChanges) {
+                val change = Json.mapOrNull(rawChange) ?: return null
+                val profile = Json.mapOrNull(change["profile"]) ?: return null
+                profiles.add(profile)
+            }
+            val profile = profiles.firstOrNull() ?: return null
+            // A present stats that is not an object makes the profile unreadable.
+            val stats = if (profile.containsKey("stats")) {
+                Json.mapOrNull(profile["stats"]) ?: return null
+            } else {
+                null
+            }
 
             val raw = stats?.get(STAT)
             val present = stats != null && stats.containsKey(STAT)
