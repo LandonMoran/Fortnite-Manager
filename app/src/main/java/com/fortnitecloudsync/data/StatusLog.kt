@@ -12,6 +12,27 @@ object StatusLog {
     @Volatile
     var sink: ((String) -> Unit)? = null
 
+    /** The running session's generation, when a screen owns one. */
+    @Volatile
+    var generation: (() -> Long?)? = null
+
+    /** The generation bound on this thread, for one worker or call. */
+    private val boundGeneration = ThreadLocal<Long?>()
+
+    /** Run [block] with [gen] bound, so its log lines belong to that session. */
+    fun <T> withGeneration(gen: Long?, block: () -> T): T {
+        val previous = boundGeneration.get()
+        if (gen == null) boundGeneration.remove() else boundGeneration.set(gen)
+        try {
+            return block()
+        } finally {
+            if (previous == null) boundGeneration.remove() else boundGeneration.set(previous)
+        }
+    }
+
+    /** The bound session generation, or the current session's generation. */
+    fun currentGeneration(): Long? = boundGeneration.get() ?: generation?.invoke()
+
     fun add(line: String) {
         sink?.invoke(line)
     }
