@@ -88,7 +88,6 @@ class PresenceRest(
         }
         val entries = circles.mapNotNull { Json.mapOrNull(it) }
         val self = entries.firstOrNull { Json.text(it["circle"]) == "self" }
-            ?: entries.firstOrNull { Json.listOrNull(it["presences"])?.isNotEmpty() == true }
             ?: return null
         val presences = Json.listOrNull(self["presences"])
             .orEmpty()

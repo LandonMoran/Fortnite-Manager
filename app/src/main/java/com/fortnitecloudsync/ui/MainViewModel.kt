@@ -85,10 +85,16 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
             // The sign-in keeps its own object, so it writes through this line into the
             // status log CopyLog copies.
             StatusLog.sink = { message -> log(message) }
+            StatusLog.generation = { sessionGeneration }
             // A saved-key sentence may arrive later, from a background key worker.
-            // Post it to the ViewModel's main dispatcher before touching state or speech.
+            // Keep the worker's session generation, drop a late line from an old
+            // session, then post the sentence to the main dispatcher.
             Session.setDeviceKeyListener { line ->
-                viewModelScope.launch { speak(line) }
+                val gen = StatusLog.currentGeneration() ?: sessionGeneration
+                if (gen != sessionGeneration) return@setDeviceKeyListener
+                viewModelScope.launch {
+                    if (gen == sessionGeneration) speak(line)
+                }
             }
             val app = getApplication<Application>()
             // The mode names and saved settings were loaded off the UI thread
