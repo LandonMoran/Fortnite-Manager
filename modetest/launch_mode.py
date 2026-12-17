@@ -319,9 +319,13 @@ def run(args: argparse.Namespace) -> int:
         print("dry run: nothing was sent.")
         return 0
 
-    maximum = fetch_max_team_size(code, token)
-    check_team(team, maximum, mode_name)
-    print(f"link code: {code}  maximum team size: {maximum}")
+    if team:
+        maximum = fetch_max_team_size(code, token)
+        check_team(team, maximum, mode_name)
+        print(f"link code: {code}  maximum team size: {maximum}")
+    else:
+        # An island code has no team size to check, so the links lookup is skipped.
+        print(f"link code: {code}")
     status, body = send(request)
     print(f"HTTP {status}")
     print(body.strip() or "(empty reply)")

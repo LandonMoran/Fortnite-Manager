@@ -57,7 +57,10 @@ object DownloadSaver {
         val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val relativePath = Environment.DIRECTORY_DOWNLOADS + "/" + SUBDIR
 
-        // Replace an existing same-named file so re-downloads don't pile up duplicates.
+        // Find the same-named entries, but keep them until the new file is
+        // written and published. A failed insert, write or publish then leaves
+        // the previous good download in place instead of deleting it.
+        val oldIds = mutableListOf<Long>()
         resolver.query(
             collection,
             arrayOf(MediaStore.MediaColumns._ID),
@@ -66,8 +69,7 @@ object DownloadSaver {
             null
         )?.use { cursor ->
             while (cursor.moveToNext()) {
-                val id = cursor.getLong(0)
-                resolver.delete(ContentUris.withAppendedId(collection, id), null, null)
+                oldIds.add(cursor.getLong(0))
             }
         }
 
@@ -84,10 +86,39 @@ object DownloadSaver {
                 ?: throw IllegalStateException("Could not open output stream")
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
+            val published = resolver.update(uri, values, null, null)
+            if (published <= 0) throw IllegalStateException("Could not finish Downloads entry")
         } catch (e: Exception) {
             resolver.delete(uri, null, null)
             throw e
+        }
+
+        // The new file is complete. Now remove the old entries. If MediaStore
+        // gave the new entry a unique name while the old one stood, put the
+        // requested name back after the old entry is gone.
+        val newId = runCatching { ContentUris.parseId(uri) }.getOrDefault(-1L)
+        for (id in oldIds) {
+            if (id == newId) continue
+            resolver.delete(ContentUris.withAppendedId(collection, id), null, null)
+        }
+        if (newId >= 0L) {
+            runCatching {
+                val currentName = resolver.query(
+                    uri,
+                    arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+                if (currentName != null && currentName != filename) {
+                    val rename = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+                    }
+                    resolver.update(uri, rename, null, null)
+                }
+            }
         }
     }
 

@@ -285,6 +285,8 @@ class Handler(BaseHTTPRequestHandler):
             member = next((m for m in party["members"] if m["account_id"] == account_id), None)
             if not member:
                 return self.send_json(*error("member_not_found", "Member not found.", 51004, 404))
+            if not isinstance(body.get("delete"), list):
+                return self.send_json(*error("invalid_payload", "delete must be an array.", 51000, 400))
             if int(body.get("revision", -1)) != int(member.get("revision", 0)):
                 return self.send_json(
                     *error(
@@ -302,6 +304,8 @@ class Handler(BaseHTTPRequestHandler):
             party["updated_at"] = iso_now()
             return self.send_empty(204)
         if len(parts) == 6:
+            if not isinstance(body.get("config"), dict):
+                return self.send_json(*error("invalid_payload", "config is required.", 51000, 400))
             if int(body.get("revision", -1)) != int(party.get("revision", 0)):
                 return self.send_json(
                     *error(
