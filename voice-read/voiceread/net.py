@@ -17,6 +17,40 @@ USER_AGENT = "voice-read/1.0 (read-only Fortnite voice helper)"
 TIMEOUT_SECONDS = 20
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Keep Authorization only on the same origin, and never downgrade to HTTP."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        if old.scheme.lower() == "https" and new.scheme.lower() != "https":
+            return None
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is None:
+            return None
+
+        def origin(parts):
+            scheme = parts.scheme.lower()
+            port = parts.port or (443 if scheme == "https" else 80 if scheme == "http" else None)
+            return (parts.hostname or "", port, scheme)
+
+        if origin(old) != origin(new):
+            for store in (redirected.headers, redirected.unredirected_hdrs):
+                for key in list(store):
+                    if key.lower() == "authorization":
+                        del store[key]
+        return redirected
+
+
+def _install_safe_redirects() -> None:
+    if not getattr(urllib.request, "_fortnite_safe_redirects", False):
+        urllib.request.install_opener(urllib.request.build_opener(_SafeRedirectHandler()))
+        urllib.request._fortnite_safe_redirects = True
+
+
+_install_safe_redirects()
+
+
 def request_json(url: str, *, method: str = "GET", headers: dict | None = None,
                  form: dict | None = None, timeout: int = TIMEOUT_SECONDS):
     """Send one request and return the decoded JSON body."""

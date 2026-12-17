@@ -201,12 +201,15 @@ def _revision(value, what: str = "party reply") -> int:
     """A numeric revision, or a spoken error instead of a traceback."""
     if value is None or value == "":
         return 0
-    if isinstance(value, bool):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ModeLaunchError(f"The {what} has no usable revision.")
     try:
-        return int(value)
-    except (TypeError, ValueError):
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
         raise ModeLaunchError(f"The {what} has no usable revision.") from None
+    if number != value:
+        raise ModeLaunchError(f"The {what} has no usable revision.")
+    return number
 
 
 def _send_member(launcher, party_id: str, account_id: str, member, code: str,

@@ -205,6 +205,8 @@ class Friends(
             log("Friends: $READING failed. An entry was not readable.")
             return null
         }
+        // This fallback answered with a list, so any error from the summary is stale.
+        lastReadStatus = null
         return friends
     }
 

@@ -49,7 +49,7 @@ class ChatKey(
         val publicRaw = Base64.getEncoder().encodeToString(Ed25519.rawPublic(pair.public))
         val body = Json.write(linkedMapOf("key" to publicRaw, "algorithm" to "ed25519"))
 
-        val startToken = epicAccessToken()
+        val startToken = epicAccessToken()?.takeIf { it.isNotBlank() }
             ?: throw ChatException(null, "You are not signed in, so I cannot set up chat.")
         var response = register(startToken, body)
         if (response.status == 401) {
@@ -64,7 +64,7 @@ class ChatKey(
         if (!response.isSuccess || answer == null) {
             throw ChatException(response.status, "I could not set up chat. Try again in a moment.")
         }
-        val jwt = Json.text(answer["jwt"])
+        val jwt = Json.text(answer["jwt"])?.takeIf { it.isNotBlank() }
             ?: throw ChatException(response.status, "I could not set up chat. Try again in a moment.")
         val expiration = Json.text(answer["expiration"]).orEmpty()
 
@@ -109,8 +109,8 @@ class ChatKey(
             null
         } ?: return null
         if (Json.text(data["account_id"]) != accountId) return null
-        val jwt = Json.text(data["jwt"]) ?: return null
-        val raw = Json.text(data["private_key"]) ?: return null
+        val jwt = Json.text(data["jwt"])?.takeIf { it.isNotBlank() } ?: return null
+        val raw = Json.text(data["private_key"])?.takeIf { it.isNotBlank() } ?: return null
         // No expiry, or less than a week left: register a new key.
         val expires = ChatBody.parseTime(Json.text(data["expires"])) ?: return null
         if (expires.minus(RENEW_BEFORE).isBefore(now())) return null

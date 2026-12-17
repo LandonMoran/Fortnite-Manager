@@ -606,6 +606,14 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         refreshModes()
     }
 
+    private var modeListDropped = false
+
+    internal override fun modeListResumed() {
+        if (!modeListDropped) return
+        modeListDropped = false
+        if (!_state.value.modeListLoaded) refreshModes()
+    }
+
     /** He pressed Refresh. Always asks Epic, once. */
     fun refreshModes() {
         if (_state.value.modeListLoading) return
@@ -625,10 +633,13 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 // Drop a late answer, and never leave Refresh stuck busy after a pause.
                 if (gen == sessionGeneration) {
                     _state.value = _state.value.copy(modeListLoading = false)
+                    modeListDropped = true
+                    if (partyShellInFront()) modeListResumed()
                 }
                 return@launch
             }
             val pairs = attempt.getOrNull().orEmpty()
+            modeListDropped = false
             if (pairs.isEmpty()) {
                 // A failed refresh keeps the good list from before, and the
                 // sentence says which of the two it is.

@@ -186,8 +186,8 @@ class EpicAuth(
         val accessExpiry = parseInstant(response.stringOrNull("expires_at")) ?: now.plusSeconds(expiresIn)
         val refreshExpiry = parseInstant(response.stringOrNull("refresh_expires_at"))
             ?: parseInstant(response.stringOrNull("refresh_expires"))
-            ?: response.longOrNull("refresh_expires")?.let { now.plusSeconds(it) }
-            ?: response.longOrNull("refresh_expires_in")?.let { now.plusSeconds(it) }
+            ?: response.longOrNull("refresh_expires")?.takeIf { it > 0 }?.let { now.plusSeconds(it) }
+            ?: response.longOrNull("refresh_expires_in")?.takeIf { it > 0 }?.let { now.plusSeconds(it) }
             ?: previous?.refreshTokenExpiresAt
             ?: now.plus(FALLBACK_REFRESH_LIFETIME)
 

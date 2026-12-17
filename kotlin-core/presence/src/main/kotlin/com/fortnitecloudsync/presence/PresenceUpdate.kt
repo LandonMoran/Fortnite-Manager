@@ -65,11 +65,21 @@ object PresenceUpdate {
         deploymentId: String = EpicPresence.FORTNITE_DEPLOYMENT_ID
     ): PresenceRecord {
         val accountId = Json.text(presence["accountId"]).orEmpty()
-        val entries = Json.listOrNull(presence["perNs"]).orEmpty()
+        val entries = if (presence.containsKey("perNs")) {
+            Json.listOrNull(presence["perNs"])
+                ?: return PresenceRecord(accountId, null, null, namespaceMatched = false)
+        } else {
+            emptyList()
+        }
         for (entry in entries) {
             val item = Json.mapOrNull(entry) ?: continue
             if (Json.text(item["ns"]) != deploymentId) continue
-            val props = Json.mapOrNull(item["props"]).orEmpty()
+            val props = if (item.containsKey("props")) {
+                Json.mapOrNull(item["props"])
+                    ?: return PresenceRecord(accountId, null, null, namespaceMatched = false)
+            } else {
+                emptyMap()
+            }
             return PresenceRecord(
                 accountId = accountId,
                 playersLeft = playersAlive(props),

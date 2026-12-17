@@ -390,6 +390,12 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
     /** Hook for the chat layer to restart a load that pause dropped. */
     internal open fun chatResumed() {}
 
+    /** Hook for the shell to restart a mode list that pause dropped. */
+    internal open fun modeListResumed() {}
+
+    /** True when a friends read was dropped by a pause and must run again on resume. */
+    private var friendsLoadDropped = false
+
     /**
      * The app is in front again: the watch runs only while the Party tab is open,
      * and a party failure from before is forgotten so the next try can mint again.
@@ -398,6 +404,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
         shellInFront = true
         Session.retryParty()
         chatResumed()
+        modeListResumed()
         // A live search that was paused is stale: do not leave Search stuck busy.
         if (_state.value.searchBusy) {
             _state.value = _state.value.copy(searchBusy = false)
@@ -407,6 +414,10 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             // Resume is a fresh look at the party: always read and announce it,
             // whether or not an earlier read is already on screen.
             refreshParty(announce = true)
+            if (friendsLoadDropped) {
+                friendsLoadDropped = false
+                loadFriends()
+            }
         }
     }
 
@@ -556,6 +567,12 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 // A read dropped by pause must not leave the Refresh button busy.
                 if (gen == sessionGeneration && _state.value.friendsBusy && !live()) {
                     _state.value = _state.value.copy(friendsBusy = false)
+                    friendsLoadDropped = true
+                    // Resume may have passed while this read was still in flight.
+                    if (partyShellInFront() && _state.value.shell.tab == ShellTab.PARTY) {
+                        friendsLoadDropped = false
+                        loadFriends()
+                    }
                 }
             }
         }

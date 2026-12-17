@@ -51,7 +51,8 @@ class Auth:
             headers={"Authorization": self._basic()},
             form=form,
         )
-        if not isinstance(reply, dict) or not reply.get("access_token"):
+        token = reply.get("access_token") if isinstance(reply, dict) else None
+        if not isinstance(token, str) or not token.strip():
             raise AuthError("Epic did not return a token.")
         return reply
 
@@ -68,7 +69,7 @@ class Auth:
         return session_from_token_reply(reply, now=self.clock())
 
     def refresh(self, session: Session) -> Session:
-        if not session.refresh_token:
+        if not isinstance(session.refresh_token, str) or not session.refresh_token.strip():
             raise AuthError("There is no saved sign-in. Run login again.")
         try:
             reply = self._token({"grant_type": "refresh_token",

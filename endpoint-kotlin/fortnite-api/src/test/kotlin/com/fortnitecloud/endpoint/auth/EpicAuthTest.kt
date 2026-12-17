@@ -112,6 +112,17 @@ class EpicAuthTest {
     }
 
     @Test
+    fun `a zero refresh_expires falls back to refresh_expires_in`() {
+        val accessToken = TestTokens.jwt()
+        val body = """{"access_token":"$accessToken","expires_in":3600,"refresh_token":"refresh-zero","refresh_expires":0,"refresh_expires_in":7200,"account_id":"account-1","displayName":"Blind Player"}"""
+        server.on("POST", TOKEN_PATH, MockResponse(200, body))
+
+        val session = auth().loginWithCode("code-zero-expiry")
+
+        assertEquals(now.plusSeconds(7200), session.refreshTokenExpiresAt)
+    }
+
+    @Test
     fun `the older display_name and refresh_expires_in names are still read`() {
         val accessToken = TestTokens.jwt()
         val body = """{"access_token":"$accessToken","expires_in":3600,"refresh_token":"refresh-old-shape","refresh_expires_in":7200,"account_id":"account-1","display_name":"Old Shape"}"""

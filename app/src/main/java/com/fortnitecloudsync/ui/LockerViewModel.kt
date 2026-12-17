@@ -111,7 +111,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     private fun speak(sentence: String) {
         // Speech can start on an IO thread (the token path). The state change runs
         // on the main dispatcher, so ids and state writes stay in order.
+        val gen = generation
         viewModelScope.launch {
+            if (gen != generation) return@launch
             val id = noticeSeq.incrementAndGet()
             _state.update { it.copy(notice = sentence, noticeId = id) }
         }

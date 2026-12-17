@@ -23,6 +23,7 @@ import http.client
 import json
 import os
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -76,10 +77,43 @@ class LeaderError(Exception):
     """A problem the user must read. Messages never contain a token."""
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Keep Authorization only on the same origin, and never downgrade to HTTP."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        if old.scheme.lower() == "https" and new.scheme.lower() != "https":
+            return None
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is None:
+            return None
+
+        def origin(parts):
+            scheme = parts.scheme.lower()
+            port = parts.port or (443 if scheme == "https" else 80 if scheme == "http" else None)
+            return (parts.hostname or "", port, scheme)
+
+        if origin(old) != origin(new):
+            for store in (redirected.headers, redirected.unredirected_hdrs):
+                for key in list(store):
+                    if key.lower() == "authorization":
+                        del store[key]
+        return redirected
+
+
+def _install_safe_redirects() -> None:
+    if not getattr(urllib.request, "_fortnite_safe_redirects", False):
+        urllib.request.install_opener(urllib.request.build_opener(_SafeRedirectHandler()))
+        urllib.request._fortnite_safe_redirects = True
+
+
+_install_safe_redirects()
+
+
 # --------------------------------------------------------------------------
 # Small HTTP helper: one request, no retries, no token in messages
 # --------------------------------------------------------------------------
-
 
 def _request(
     method: str,
@@ -163,12 +197,15 @@ def _request_list(value: Any, what: str) -> list:
 def _revision_of(value: Any, what: str) -> int:
     if value is None or value == "":
         return 0
-    if isinstance(value, bool):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise LeaderError("The %s has no usable revision." % what)
     try:
-        return int(value)
-    except (TypeError, ValueError):
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
         raise LeaderError("The %s has no usable revision." % what) from None
+    if number != value:
+        raise LeaderError("The %s has no usable revision." % what)
+    return number
 
 
 def epic_error(status: int, payload: Any) -> str:
@@ -233,27 +270,45 @@ def _token_request(form: dict) -> dict:
         form=form,
         hide_url=True,
     )
-    if status != 200 or not isinstance(payload, dict) or "access_token" not in payload:
+    if status != 200 or not isinstance(payload, dict):
         raise LeaderError("token request failed: " + epic_error(status, payload))
+    access_token = payload.get("access_token")
+    if not isinstance(access_token, str) or not access_token.strip():
+        raise LeaderError("token request failed: no access_token")
     return payload
 
 
 def _session_from_token(payload: dict, previous: Optional[dict] = None) -> dict:
-    account_id = payload.get("account_id") or (previous or {}).get("account_id")
-    if not account_id:
-        raise LeaderError("token response had no account_id")
-    data = dict(previous or {})
+    previous = previous or {}
+    if "account_id" in payload:
+        account_id = payload.get("account_id")
+        if not isinstance(account_id, str) or not account_id.strip():
+            raise LeaderError("token response had no account_id")
+    else:
+        account_id = previous.get("account_id")
+        if not isinstance(account_id, str) or not account_id.strip():
+            raise LeaderError("token response had no account_id")
+    access_token = payload.get("access_token")
+    if not isinstance(access_token, str) or not access_token.strip():
+        raise LeaderError("token response had no access_token")
+    if "refresh_token" in payload:
+        refresh_token = payload.get("refresh_token")
+        if not isinstance(refresh_token, str) or not refresh_token.strip():
+            raise LeaderError("token response had no refresh_token")
+    else:
+        refresh_token = None
+    data = dict(previous)
     data.update(
         {
             "account_id": account_id,
             "display_name": payload.get("displayName") or data.get("display_name", ""),
-            "access_token": payload["access_token"],
+            "access_token": access_token,
             "expires_at": time.time() + float(payload.get("expires_in", 3600)),
             "updated_at": now_iso(),
         }
     )
-    if payload.get("refresh_token"):
-        data["refresh_token"] = payload["refresh_token"]
+    if refresh_token is not None:
+        data["refresh_token"] = refresh_token
     if payload.get("refresh_expires_in"):
         data["refresh_expires_at"] = time.time() + float(payload["refresh_expires_in"])
     data.setdefault("platform", PLATFORM)
@@ -275,24 +330,34 @@ class Session:
 
     def save(self) -> None:
         """Write the session file with owner-only permissions."""
-        temp = self.path.with_suffix(".tmp")
+        temp = None
+        fd = None
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             try:
                 os.chmod(self.path.parent, 0o700)
             except OSError:
                 pass
-            temp.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
-            try:
-                os.chmod(temp, 0o600)
-            except OSError:
-                pass
-            temp.replace(self.path)
+            fd, temp = tempfile.mkstemp(
+                prefix=".session-", suffix=".tmp", dir=str(self.path.parent)
+            )
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                fd = None
+                handle.write(json.dumps(self.data, indent=2))
+            os.replace(temp, self.path)
+            temp = None
         except OSError as err:
-            try:
-                temp.unlink()
-            except OSError:
-                pass
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+            if temp is not None:
+                try:
+                    os.unlink(temp)
+                except OSError:
+                    pass
             reason = " ".join(str(err.strerror or err).splitlines())
             raise LeaderError("could not save the session file: %s" % reason) from None
 
@@ -752,24 +817,39 @@ class Leader:
         member = self.my_member(party)
         meta = _request_dict((member or {}).get("meta"), "member meta")
 
-        info = parse_json(meta.get("Default:MatchmakingInfo_j")) or {}
-        if not isinstance(info, dict) or "MatchmakingInfo" not in info:
+        raw_info = meta.get("Default:MatchmakingInfo_j")
+        if raw_info is None:
             info = {"MatchmakingInfo": {}}
-        matchmaking = info.setdefault("MatchmakingInfo", {})
-        if not isinstance(matchmaking, dict):
-            matchmaking = {}
-            info["MatchmakingInfo"] = matchmaking
+        else:
+            info = parse_json(raw_info)
+            if not isinstance(info, dict):
+                raise LeaderError("member Default:MatchmakingInfo_j is not an object.")
+            if "MatchmakingInfo" in info:
+                if not isinstance(info["MatchmakingInfo"], dict):
+                    raise LeaderError("member MatchmakingInfo is not an object.")
+            elif isinstance(info.get("islandSelection"), dict):
+                # Legacy shape: islandSelection sits directly on the record.
+                info = {"MatchmakingInfo": info}
+            else:
+                raise LeaderError("member MatchmakingInfo is missing or malformed.")
+        matchmaking = info["MatchmakingInfo"]
 
-        selection = matchmaking.get("islandSelection")
-        if not isinstance(selection, dict):
+        if "islandSelection" in matchmaking:
+            selection = matchmaking["islandSelection"]
+            if not isinstance(selection, dict):
+                raise LeaderError("member islandSelection is not an object.")
+        else:
             selection = {
                 "island": json.dumps(default_island()),
                 "timestamp": 0,
                 "bUsingGracefulUpgrade": True,
                 "matchmakingId": "",
             }
-        island = parse_json(selection.get("island")) or {}
-        if not isinstance(island, dict):
+        if "island" in selection:
+            island = parse_json(selection.get("island"))
+            if not isinstance(island, dict):
+                raise LeaderError("member islandSelection.island is not an object.")
+        else:
             island = default_island()
         island["LinkId"] = mnemonic
         if "Session" not in island:

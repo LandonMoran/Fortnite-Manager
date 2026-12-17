@@ -50,7 +50,7 @@ object SpriteInventoryParser {
         val keys = ArrayList<String>()
         for ((key, raw) in counts) {
             if (key == SpriteCall.DUST_KEY) {
-                dust = number(raw)
+                dust = number(raw) ?: return null
                 continue
             }
             // Every other Currency_ count is not a Sprite.
@@ -64,10 +64,18 @@ object SpriteInventoryParser {
         val metadata = if (metadataValue == null) emptyMap()
             else record(metadataValue) ?: return null
         val sprites = keys.map { key ->
-            val record = record(metadata[key])
+            val record = if (metadata.containsKey(key)) {
+                record(metadata[key]) ?: return null
+            } else {
+                null
+            }
             // The XP and the mastery flag sit on the record itself, and some
             // answers carry them one level down, in `attributes`.
-            val inner = record?.get("attributes")?.let { record(it) }
+            val inner = if (record != null && record.containsKey("attributes")) {
+                record(record["attributes"]) ?: return null
+            } else {
+                null
+            }
             val source = inner ?: record
             OwnedSprite(
                 key = key,
@@ -79,8 +87,12 @@ object SpriteInventoryParser {
         val metadataField = module["metadata"]
         val inner = if (metadataField == null) null
             else record(metadataField) ?: return null
-        val starter = Json.text(inner?.get("StarterRelic"))
-            ?.takeIf { it.isNotBlank() && !it.equals("None", ignoreCase = true) }
+        val starter = if (inner != null && inner.containsKey("StarterRelic")) {
+            (Json.text(inner["StarterRelic"]) ?: return null)
+                .takeIf { it.isNotBlank() && !it.equals("None", ignoreCase = true) }
+        } else {
+            null
+        }
 
         return SpriteInventory(sprites = sprites, dust = dust, starterKey = starter)
     }

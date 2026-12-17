@@ -88,9 +88,9 @@ class Reader:
             try:
                 rows = self._get(f"{routes.accounts(self.hosts)}?{query}")
             except VoiceReadError:
-                break
+                continue
             if not isinstance(rows, list):
-                break
+                continue
             for row in rows:
                 if isinstance(row, dict) and row.get("id"):
                     self._names[str(row["id"])] = str(
