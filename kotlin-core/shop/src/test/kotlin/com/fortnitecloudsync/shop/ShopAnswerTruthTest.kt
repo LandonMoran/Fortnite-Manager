@@ -94,6 +94,14 @@ class ShopAnswerTruthTest {
     }
 
     @Test
+    fun a_malformed_purchase_entry_fails_the_whole_history() {
+        val profile = """{"profileChanges":[{"profile":{"stats":{"mtx_purchase_history":{"purchases":[{"purchaseId":"ok-1"},123]}},"items":{}}}]}"""
+        assertNull(PurchaseHistory.parseOrNull(profile))
+        val missingId = """{"profileChanges":[{"profile":{"stats":{"mtx_purchase_history":{"purchases":[{"purchaseId":"ok-1"},{"purchaseId":""}]}},"items":{}}}]}"""
+        assertNull(PurchaseHistory.parseOrNull(missingId))
+    }
+
+    @Test
     fun a_malformed_catalog_entries_field_or_entry_is_a_failed_read() {
         assertNull(
             ShopCatalog.parseOrNull(
