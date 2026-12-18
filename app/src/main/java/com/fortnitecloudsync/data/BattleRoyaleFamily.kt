@@ -393,6 +393,9 @@ object BattleRoyale {
     fun reloadLine(): String {
         val live = BattleRoyaleModes.liveReload()
             ?: return BattleRoyaleModes.reloadNote()
+        // Epic sent no timed rotation: the map is live now, with no countdown
+        // and no next map to name.
+        if (!live.hasTiming) return "${live.slot.map}. No rotation time is known."
         val minutes = live.remainingSeconds / 60
         val left = when {
             minutes <= 0 -> "Less than a minute left"
