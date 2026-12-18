@@ -54,9 +54,9 @@ def current_party(user):
     """The first party in a user object, or ``None``."""
     if not isinstance(user, dict):
         raise ModeLaunchError("Epic sent a party reply that is not an object.")
-    current = user.get("current")
-    if current is None:
+    if "current" not in user:
         return None
+    current = user["current"]
     if not isinstance(current, list):
         raise ModeLaunchError("Epic sent a party list that is not a list.")
     for party in current:
@@ -71,9 +71,9 @@ def current_party(user):
 def members(party) -> list:
     if not isinstance(party, dict):
         return []
-    raw = party.get("members")
-    if raw is None:
+    if "members" not in party:
         return []
+    raw = party["members"]
     if not isinstance(raw, list):
         raise ModeLaunchError("Epic sent a party member list that is not a list.")
     for member in raw:
@@ -319,14 +319,35 @@ def build_matchmaking_info(member, code: str, *, when: datetime | None = None) -
     return {"MatchmakingInfo": info}
 
 
-def build_party_matchmaking_info(code: str) -> dict:
+def decode_party_matchmaking_info(party) -> dict | None:
+    """The party's existing PartyMatchmakingInfo, or None when absent.
+
+    A present meta or PartyMatchmakingInfo value that is malformed is refused,
+    so a write never replaces the party's real settings with defaults.
+    """
+    party_dict = _dict(party)
+    if "meta" in party_dict and not isinstance(party_dict.get("meta"), dict):
+        raise ModeLaunchError(
+            "Epic sent party meta that is not an object, so nothing was changed.")
+    meta = _dict(party_dict.get("meta"))
+    if PARTY_META_KEY not in meta:
+        return None
+    value = _parse_member_info(meta.get(PARTY_META_KEY))
+    inner = value.get("PartyMatchmakingInfo")
+    if not isinstance(inner, dict):
+        raise ModeLaunchError(
+            "Epic sent party mode info this app cannot read, so nothing was changed.")
+    return copy.deepcopy(inner)
+
+
+def build_party_matchmaking_info(code: str, existing: dict | None = None) -> dict:
     """The party matchmaking record, with the link code filled in.
 
-    The shape is the default party matchmaking record, matching the app's
-    ``MatchmakingMeta.partyInfo``.
+    When an existing PartyMatchmakingInfo is given, every other field is kept
+    and only the owned link code is changed.
     """
-    return {
-        "PartyMatchmakingInfo": {
+    if existing is None:
+        info = {
             "buildId": -1,
             "hotfixVersion": -1,
             "regionId": "",
@@ -336,4 +357,7 @@ def build_party_matchmaking_info(code: str) -> dict:
             "eventWindowId": "",
             "linkCode": code,
         }
-    }
+    else:
+        info = copy.deepcopy(existing)
+    info["linkCode"] = code
+    return {"PartyMatchmakingInfo": info}

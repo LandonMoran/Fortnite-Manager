@@ -55,14 +55,14 @@ private const val TEXT_C1_04 = """
 {"name":"Quest_S44_BP_BR_C1_04","description":"Damage opponents beyond 50 meters",
  "type":"AthenaChallengeBundleQuest","subtype":"None",
  "objectives":{"quest_s44_bp_br_c1_04_obj0":
-   {"description":null,"hudDescription":null,"count":2000}},
+   {"hudDescription":null,"count":2000}},
  "rewards":null,"source":"athena"}
 """
 
 // The live answer for quest_daily_noncombat_31, 2026-12-12.
 private const val TEXT_DAILY_31 = """
 {"name":"Search chests","description":"Search chests","type":"AthenaDailyQuest",
- "objectives":{"quest_daily_noncombat_31_obj0":{"description":null,"count":5}},
+ "objectives":{"quest_daily_noncombat_31_obj0":{"count":5}},
  "rewards":null}
 """
 
@@ -73,7 +73,7 @@ private const val TEXT_SEARCH_Q02 = """
  "description":"<img id=\"BlitzEvergreenTier2\"/> Search Golden Chests or Rare Chests",
  "type":"AthenaDailyQuest","subtype":"Autofill",
  "objectives":{"quest_s40_ff_ev_search_q02_obj0":
-   {"description":null,"count":7,"displayStage":2,"displayMaxStage":3}},
+   {"count":7,"displayStage":2,"displayMaxStage":3}},
  "rewards":null}
 """
 

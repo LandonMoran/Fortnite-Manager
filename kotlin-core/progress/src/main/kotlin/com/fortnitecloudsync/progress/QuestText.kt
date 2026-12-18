@@ -436,9 +436,9 @@ class QuestTextApi(
 
         private data class TextRead(val ok: Boolean, val value: String)
 
-        /** A missing or null field is absent text; any other non-string value is malformed. */
+        /** A missing field is absent text; a present non-string value, including null, is malformed. */
         private fun optionalText(root: Map<String, Any?>, key: String): TextRead {
-            if (!root.containsKey(key) || root[key] == null) return TextRead(true, "")
+            if (!root.containsKey(key)) return TextRead(true, "")
             val text = Json.text(root[key]) ?: return TextRead(false, "")
             return TextRead(true, text)
         }

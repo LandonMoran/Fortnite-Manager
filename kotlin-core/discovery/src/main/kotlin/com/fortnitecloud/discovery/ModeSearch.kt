@@ -149,8 +149,12 @@ class ModeSearch(
     private fun JsonObject.string(name: String): String? =
         get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
 
-    private fun JsonObject.number(name: String): Int? =
-        get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+    private fun JsonObject.number(name: String): Int? {
+        val primitive = get(name)
+            ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+            ?.asJsonPrimitive ?: return null
+        return runCatching { primitive.asBigDecimal.intValueExact() }.getOrNull()
+    }
 
     companion object {
         const val SEARCH_HOST = "https://fngw-svc-gc-livefn.ol.epicgames.com"

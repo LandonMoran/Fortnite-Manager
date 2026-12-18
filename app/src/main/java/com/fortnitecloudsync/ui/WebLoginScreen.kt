@@ -520,12 +520,49 @@ fun WebLoginScreen(
     }
 }
 
+/** Cookie removal used by the login cleanup, so a test can control when it completes. */
+internal interface LoginCookieStore {
+    fun removeAllCookies(onComplete: (Boolean) -> Unit)
+    fun flush()
+}
+
+/** Web storage used by the login cleanup. */
+internal interface LoginWebStorage {
+    fun deleteAllData()
+}
+
+/**
+ * Flush cookies and clear web storage only after asynchronous cookie removal finishes.
+ *
+ * The callback runs on the thread that delivers the cookie result, so the test can
+ * check the call order and the thread.
+ */
+internal fun clearLoginBrowserData(cookies: LoginCookieStore, webStorage: LoginWebStorage) {
+    cookies.removeAllCookies { _ ->
+        cookies.flush()
+        webStorage.deleteAllData()
+    }
+}
+
 /** Clears the login WebView cookies and web storage on the main thread. */
 private fun clearLoginBrowserData() {
     val cookies = CookieManager.getInstance()
-    cookies.removeAllCookies(null)
-    cookies.flush()
-    WebStorage.getInstance().deleteAllData()
+    clearLoginBrowserData(
+        object : LoginCookieStore {
+            override fun removeAllCookies(onComplete: (Boolean) -> Unit) {
+                cookies.removeAllCookies { value -> onComplete(value) }
+            }
+
+            override fun flush() {
+                cookies.flush()
+            }
+        },
+        object : LoginWebStorage {
+            override fun deleteAllData() {
+                WebStorage.getInstance().deleteAllData()
+            }
+        }
+    )
 }
 
 /** Where a URL points, for the log: scheme and host and path, never the query. */

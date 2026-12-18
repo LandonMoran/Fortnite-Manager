@@ -4,6 +4,7 @@ import com.fortnitecloud.endpoint.http.objectOrNull
 import com.fortnitecloud.endpoint.http.stringOrNull
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.google.gson.JsonPrimitive
 import java.security.SecureRandom
 import java.time.Instant
 import java.time.ZoneOffset
@@ -71,12 +72,30 @@ object MatchmakingMeta {
         timestampSeconds: Long,
         existingValue: String? = null,
     ): String {
+        val hasExisting = !existingValue.isNullOrBlank()
         val existingRoot = storedJsonOf(existingValue)
+        if (hasExisting && existingRoot == null) malformed()
         val existingInfo = existingRoot?.let { infoOf(it) }
+        if (existingRoot != null && existingInfo == null) malformed()
         val outer = existingRoot?.deepCopy() ?: JsonObject()
-        val info = existingInfo?.deepCopy() ?: JsonObject()
-        val selection = info.objectOrNull("islandSelection")?.deepCopy() ?: JsonObject()
-        val island = islandObjectOf(info)?.deepCopy() ?: JsonObject()
+        val copiedInfo = existingInfo?.deepCopy() ?: JsonObject()
+        val selection = if (copiedInfo.has("islandSelection")) {
+            copiedInfo.objectOrNull("islandSelection")?.deepCopy() ?: malformed()
+        } else {
+            JsonObject()
+        }
+        val island = if (selection.has("island")) {
+            val raw = selection.get("island")
+            val parsed = when {
+                raw.isJsonObject -> raw.asJsonObject
+                raw.isJsonPrimitive && raw.asJsonPrimitive.isString -> parseObject(raw.asString)
+                else -> null
+            } ?: malformed()
+            parsed.deepCopy()
+        } else {
+            JsonObject()
+        }
+        val info = copiedInfo
 
         island.addProperty("LinkId", linkCode)
         selection.addProperty("island", island.toString())
@@ -128,8 +147,26 @@ object MatchmakingMeta {
     fun hasValidShape(storedValue: String?): Boolean {
         if (storedValue.isNullOrBlank()) return false
         val root = storedJsonOf(storedValue) ?: return false
-        return root.objectOrNull("MatchmakingInfo") != null ||
-            root.objectOrNull("islandSelection") != null
+        val info = when {
+            root.has("MatchmakingInfo") -> root.objectOrNull("MatchmakingInfo") ?: return false
+            root.has("islandSelection") -> root
+            else -> return false
+        }
+        val selection = if (info.has("islandSelection")) {
+            info.objectOrNull("islandSelection") ?: return false
+        } else {
+            null
+        }
+        if (selection != null && selection.has("island")) {
+            val raw = selection.get("island")
+            val island = when {
+                raw.isJsonObject -> raw.asJsonObject
+                raw.isJsonPrimitive && raw.asJsonPrimitive.isString -> parseObject(raw.asString)
+                else -> null
+            } ?: return false
+            if (!island.isJsonObject) return false
+        }
+        return true
     }
 
     /** The island link in a stored member value, or null when there is none. */
@@ -150,7 +187,10 @@ object MatchmakingMeta {
         val element = selection.get("timestamp") ?: return null
         if (!element.isJsonPrimitive) return null
         val primitive = element.asJsonPrimitive
-        if (primitive.isNumber) return secondsToMillis(primitive.asLong)
+        if (primitive.isNumber) {
+            val whole = wholeLongOrNull(primitive) ?: return null
+            return secondsToMillis(whole)
+        }
         if (primitive.isString) {
             val text = primitive.asString.trim()
             if (text.isEmpty()) return null
@@ -201,6 +241,13 @@ object MatchmakingMeta {
     private fun parseObject(text: String): JsonObject? =
         runCatching { JsonParser.parseString(text).asJsonObject }.getOrNull()
 
-    private fun secondsToMillis(value: Long): Long =
-        if (value > 100_000_000_000L) value else value * 1_000L
+    private fun wholeLongOrNull(primitive: JsonPrimitive): Long? =
+        runCatching { primitive.asBigDecimal.longValueExact() }.getOrNull()
+
+    private fun secondsToMillis(value: Long): Long? =
+        if (value > 100_000_000_000L) value
+        else runCatching { Math.multiplyExact(value, 1_000L) }.getOrNull()
+
+    private fun malformed(): Nothing =
+        throw IllegalArgumentException("The member matchmaking meta is malformed.")
 }

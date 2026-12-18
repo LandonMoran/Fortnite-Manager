@@ -91,9 +91,9 @@ def self_props(document):
             entry = circle
     if entry is None:
         return None
-    presences = entry.get("presences")
-    if presences is None:
+    if "presences" not in entry:
         return None
+    presences = entry["presences"]
     if not isinstance(presences, list):
         raise ValueError("The presences field is not a list.")
     if not presences:
@@ -101,18 +101,18 @@ def self_props(document):
     first = presences[0]
     if not isinstance(first, dict):
         raise ValueError("A presence entry is not a JSON object.")
-    per_ns = first.get("perNs")
-    if per_ns is None:
+    if "perNs" not in first:
         return None
+    per_ns = first["perNs"]
     if not isinstance(per_ns, list):
         raise ValueError("The perNs field is not a list.")
     for namespace in per_ns:
         if not isinstance(namespace, dict):
             raise ValueError("A namespace entry is not a JSON object.")
         if namespace.get("ns") == DEPLOYMENT_ID:
-            props = namespace.get("props")
-            if props is None:
+            if "props" not in namespace:
                 return {}
+            props = namespace["props"]
             if not isinstance(props, dict):
                 raise ValueError("The props field is not a JSON object.")
             return props

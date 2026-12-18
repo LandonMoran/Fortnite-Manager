@@ -84,8 +84,8 @@ class EpicGamesAuth(
             )
             val rawAccess = if (map.containsKey("access_token")) map["access_token"] else null
             val rawAccount = if (map.containsKey("account_id")) map["account_id"] else null
-            accessToken = rawAccess?.let { JsonValue.pyText(it) }
-            accountId = rawAccount?.let { JsonValue.pyText(it) }
+            accessToken = rawAccess?.let { JsonValue.pyText(it) }?.takeIf { it.isNotBlank() }?.trim()
+            accountId = rawAccount?.let { JsonValue.pyText(it) }?.takeIf { it.isNotBlank() }?.trim()
             refreshToken = if (map.containsKey("refresh_token")) {
                 map["refresh_token"]?.let { JsonValue.pyText(it) }
             } else {
@@ -96,16 +96,14 @@ class EpicGamesAuth(
             val refreshExpires = seconds(
                 if (map.containsKey("refresh_expires")) map["refresh_expires"] else null
             )
-            refreshExpiresInSeconds = if (refreshExpires > 0) {
-                refreshExpires
-            } else {
-                seconds(
+            refreshExpiresInSeconds = refreshExpires.takeIf { it > 0 }
+                ?: seconds(
                     if (map.containsKey("refresh_expires_in")) map["refresh_expires_in"] else null
-                )
-            }
+                ).takeIf { it > 0 }
+                ?: 0L
 
-            // `if self.access_token and self.account_id:`: Python tests the value, not its text.
-            if (PyCompat.isTruthy(rawAccess) && PyCompat.isTruthy(rawAccount)) {
+            // A blank token is not a session, even when Python's truthiness would accept it.
+            if (!accessToken.isNullOrBlank() && !accountId.isNullOrBlank()) {
                 return true to "Authentication successful! Account ID: $accountId"
             }
             return false to "Authentication failed: Missing token or account ID"

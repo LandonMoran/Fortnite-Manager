@@ -47,10 +47,23 @@ class EpicChat(
                 id = id,
                 type = Json.text(record["type"]),
                 members = readMembers(record),
-                unread = (record["unreadCount"] as? Number)?.toInt(),
+                unread = unreadOf(record),
                 reportable = record["isReportable"] as? Boolean
             )
         }
+    }
+
+    /** A missing unread count stays null; a present one must be a whole Int. */
+    private fun unreadOf(record: Map<String, Any?>): Int? {
+        if (!record.containsKey("unreadCount") || record["unreadCount"] == null) return null
+        val number = record["unreadCount"] as? Number ?: throw ChatException(null, UNREADABLE)
+        val value = number.toDouble()
+        if (!value.isFinite() || value != Math.rint(value) ||
+            value < Int.MIN_VALUE.toDouble() || value > Int.MAX_VALUE.toDouble()
+        ) {
+            throw ChatException(null, UNREADABLE)
+        }
+        return number.toInt()
     }
 
     /** A present member list must be a list of non-blank strings. */
@@ -224,17 +237,30 @@ class EpicChat(
 
     // Retry-After, else the retryAfter field, else a minute.
     private fun waitSeconds(response: com.fortnitecloudsync.eosparties.PartyResponse): Long {
-        response.header("Retry-After")?.toDoubleOrNull()?.let { return it.toLong() }
+        response.header("Retry-After")?.trim()?.toDoubleOrNull()?.let { value ->
+            if (value.isFinite() && value > 0) return clampWait(value)
+        }
         val field = try {
             Json.mapOrNull(Json.parse(response.body))?.get("retryAfter")
         } catch (e: Exception) {
             null
         }
-        return (field as? Number)?.toLong() ?: 60
+        val number = field as? Number
+        if (number != null) {
+            val value = number.toDouble()
+            if (value.isFinite() && value > 0) return clampWait(value)
+        }
+        return 60
+    }
+
+    private fun clampWait(value: Double): Long {
+        if (value >= MAX_RETRY_AFTER_SECONDS.toDouble()) return MAX_RETRY_AFTER_SECONDS
+        return value.toLong().coerceAtLeast(1L)
     }
 
     companion object {
         const val READ_CACHE_MILLIS = 5_000L
+        const val MAX_RETRY_AFTER_SECONDS = 86_400L
 
         private const val UNREADABLE = "I could not load your messages."
 

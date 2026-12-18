@@ -70,3 +70,20 @@ def test_validate_party_refuses_non_finite_revisions():
 
 def test_select_island_refuses_redirect_with_malformed_port():
     assert _redirect(tool._SafeRedirectHandler, "https://a.example/x", "https://a.example:bad/y") is None
+
+
+def test_present_null_current_and_members_are_refused_not_absent():
+    with pytest.raises(tool.ToolError):
+        tool.summarise({"current": None}, "me")
+    with pytest.raises(tool.ToolError):
+        tool.summarise({"current": [{"id": "p1", "revision": 1, "members": None}]}, "me")
+    # A missing key is still absent.
+    assert tool.summarise({}, "me") == (None, [])
+
+
+def test_path_ids_are_quoted_and_blank_is_refused():
+    assert tool._quote_path("a/b?c#d", "id") == "a%2Fb%3Fc%23d"
+    with pytest.raises(tool.ToolError):
+        tool._quote_path("   ", "id")
+    with pytest.raises(tool.ToolError):
+        tool._quote_path(None, "id")

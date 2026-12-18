@@ -187,11 +187,15 @@ internal class Reader(internal val data: ByteArray, internal var pos: Int = 0) {
     }
 }
 
-internal fun readTypeName(r: Reader): TypeName {
+private const val MAX_SETTINGS_DEPTH = 64
+private const val TOO_DEEP_MESSAGE = "the settings nesting is too deep"
+
+internal fun readTypeName(r: Reader, depth: Int = 0): TypeName {
+    if (depth > MAX_SETTINGS_DEPTH) throw SettingsFileError(TOO_DEEP_MESSAGE)
     val name = r.fstring()
     val count = r.i32()
     if (count !in 0..8) throw SettingsFileError("bad type name")
-    return TypeName(name.text, List(count) { readTypeName(r) })
+    return TypeName(name.text, List(count) { readTypeName(r, depth + 1) })
 }
 
 internal fun enumParam(t: TypeName): Boolean =
@@ -209,10 +213,10 @@ internal fun readHeader(r: Reader): ByteArray {
     return r.data.copyOfRange(start, r.pos)
 }
 
-internal fun readProps(r: Reader): MutableList<Prop> {
+internal fun readProps(r: Reader, depth: Int = 0): MutableList<Prop> {
     val props = mutableListOf<Prop>()
     while (true) {
-        val prop = readOneProp(r) ?: return props
+        val prop = readOneProp(r, depth) ?: return props
         props.add(prop)
     }
 }
@@ -223,7 +227,7 @@ internal fun readProps(r: Reader): MutableList<Prop> {
  * Kept separate from [readProps] so a read that stops partway can keep every property it
  * already read (see [parseSaveRecovering]).
  */
-internal fun readOneProp(r: Reader): Prop? {
+internal fun readOneProp(r: Reader, depth: Int = 0): Prop? {
     val name = r.fstring()
     if (name.text == "None") return null
     val type = readTypeName(r)
@@ -239,15 +243,24 @@ internal fun readOneProp(r: Reader): Prop? {
     val body = r.take(size)
     prop.value = try {
         val inner = Reader(body)
-        val value = readValue(inner, type, flags, size, top = true)
+        val value = readValue(inner, type, flags, size, top = true, depth = depth)
         if (inner.pos != size) Raw(body) else value
     } catch (e: SettingsFileError) {
+        if (e.message == TOO_DEEP_MESSAGE) throw e
         Raw(body)
     }
     return prop
 }
 
-internal fun readValue(r: Reader, t: TypeName, flags: Int = 0, size: Int = 0, top: Boolean = false): Any? {
+internal fun readValue(
+    r: Reader,
+    t: TypeName,
+    flags: Int = 0,
+    size: Int = 0,
+    top: Boolean = false,
+    depth: Int = 0,
+): Any? {
+    if (depth > MAX_SETTINGS_DEPTH) throw SettingsFileError(TOO_DEEP_MESSAGE)
     val kind = t.name
     if (kind == "BoolProperty") return if (top) flags and BOOL_TRUE != 0 else r.u8() != 0
     if (kind in SCALARS) return readScalar(r, kind)
@@ -257,7 +270,7 @@ internal fun readValue(r: Reader, t: TypeName, flags: Int = 0, size: Int = 0, to
         val structName = t.params.firstOrNull()?.name ?: ""
         if (top && flags and NATIVE_SERIALIZE != 0) return Raw(r.take(size))
         NATIVE_STRUCTS[structName]?.let { return Struct(structName, Raw(r.take(it))) }
-        return Struct(structName, readProps(r))
+        return Struct(structName, readProps(r, depth + 1))
     }
     if (kind == "ArrayProperty") {
         val count = r.i32()
@@ -274,26 +287,26 @@ internal fun readValue(r: Reader, t: TypeName, flags: Int = 0, size: Int = 0, to
             return data
         }
         val items = mutableListOf<Any?>()
-        repeat(if (count < 0) 0 else count) { items.add(readValue(r, item)) }
+        repeat(if (count < 0) 0 else count) { items.add(readValue(r, item, depth = depth + 1)) }
         return Array(items)
     }
     if (kind == "SetProperty") {
         val item = t.params.firstOrNull() ?: throw SettingsFileError("cannot read $t inside a container")
         val removed = mutableListOf<Any?>()
-        repeat(r.i32().coerceAtLeast(0)) { removed.add(readValue(r, item)) }
+        repeat(r.i32().coerceAtLeast(0)) { removed.add(readValue(r, item, depth = depth + 1)) }
         val items = mutableListOf<Any?>()
-        repeat(r.i32().coerceAtLeast(0)) { items.add(readValue(r, item)) }
+        repeat(r.i32().coerceAtLeast(0)) { items.add(readValue(r, item, depth = depth + 1)) }
         return Array(items, removed)
     }
     if (kind == "MapProperty") {
         val keyType = t.params.getOrNull(0) ?: throw SettingsFileError("cannot read $t inside a container")
         val valueType = t.params.getOrNull(1) ?: throw SettingsFileError("cannot read $t inside a container")
         val removed = mutableListOf<Any?>()
-        repeat(r.i32().coerceAtLeast(0)) { removed.add(readValue(r, keyType)) }
+        repeat(r.i32().coerceAtLeast(0)) { removed.add(readValue(r, keyType, depth = depth + 1)) }
         val items = mutableListOf<Pair<Any?, Any?>>()
         repeat(r.i32().coerceAtLeast(0)) {
-            val key = readValue(r, keyType)
-            items.add(key to readValue(r, valueType))
+            val key = readValue(r, keyType, depth = depth + 1)
+            items.add(key to readValue(r, valueType, depth = depth + 1))
         }
         return MapValue(items, removed)
     }

@@ -50,7 +50,7 @@ enum class Fill(val on: Boolean, val wire: String, val spoken: String) {
 /** What the party record says about fill right now. */
 data class PartyFillState(
     val partyId: String,
-    val revision: Int,
+    val revision: Int?,
     val isCaptain: Boolean,
     val fill: Fill?
 ) {
@@ -195,8 +195,8 @@ class PartyFill(
          * earlier in the JSON. The party revision is the one on the party record
          * itself, never the first `revision` text in the reply.
          */
-        fun revisionIn(json: String): Int {
-            val root = runCatching { Json.mapOrNull(Json.parse(json)) }.getOrNull() ?: return 0
+        fun revisionIn(json: String): Int? {
+            val root = runCatching { Json.mapOrNull(Json.parse(json)) }.getOrNull() ?: return null
             val record = if (root.containsKey("current")) {
                 when (val current = root["current"]) {
                     is List<*> -> Json.mapOrNull(current.firstOrNull())
@@ -204,11 +204,25 @@ class PartyFill(
                 }
             } else {
                 root
-            } ?: return 0
+            } ?: return null
             return when (val revision = record["revision"]) {
-                is Long -> revision.toInt()
                 is Int -> revision
-                else -> 0
+                is Long -> if (revision in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) {
+                    revision.toInt()
+                } else {
+                    null
+                }
+                is Number -> {
+                    val value = revision.toDouble()
+                    if (value.isFinite() && value == Math.rint(value) &&
+                        value >= Int.MIN_VALUE.toDouble() && value <= Int.MAX_VALUE.toDouble()
+                    ) {
+                        value.toInt()
+                    } else {
+                        null
+                    }
+                }
+                else -> null
             }
         }
 
@@ -331,10 +345,15 @@ class PartyFill(
             )
         }
 
+        val revision = before.revision ?: return FillReport(
+            false,
+            "The party revision could not be read, so nothing was sent. Refresh the party, then try again.",
+            "party=${before.partyId} revision missing"
+        )
         var activeToken = tokenProvider() ?: token
         var renewed = false
         var response = try {
-            transport.send(patchRequest(before.partyId, before.revision, activeToken, fill))
+            transport.send(patchRequest(before.partyId, revision, activeToken, fill))
         } catch (e: Exception) {
             val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
             return FillReport(false, "Fill did not change. The request failed: $reason", reason)
@@ -345,7 +364,7 @@ class PartyFill(
                 activeToken = fresh
                 renewed = true
                 response = try {
-                    transport.send(patchRequest(before.partyId, before.revision, activeToken, fill))
+                    transport.send(patchRequest(before.partyId, revision, activeToken, fill))
                 } catch (e: Exception) {
                     val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
                     return FillReport(false, "Fill did not change. The request failed: $reason", reason)

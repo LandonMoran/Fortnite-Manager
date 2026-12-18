@@ -44,7 +44,7 @@ enum class InvitePermission(val wire: String, val spoken: String) {
 /** What the party service says about the party right now. */
 data class PartyPrivacyState(
     val partyId: String,
-    val revision: Int,
+    val revision: Int?,
     val memberCount: Int,
     val isCaptain: Boolean,
     val joinability: Joinability?,
@@ -241,10 +241,15 @@ class PartyPrivacy(
             )
         }
 
+        val revision = before.revision ?: return PrivacyReport(
+            false,
+            "The party revision could not be read, so nothing was sent. Refresh the party, then try again.",
+            "party=${before.partyId} revision missing"
+        )
         var activeToken = tokenProvider() ?: token
         var renewed = false
         var response = try {
-            transport.send(patchRequest(before.partyId, before.revision, activeToken, joinability, invite))
+            transport.send(patchRequest(before.partyId, revision, activeToken, joinability, invite))
         } catch (e: Exception) {
             val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
             return PrivacyReport(false, "The party privacy did not change. The request failed: $reason", reason)
@@ -255,7 +260,7 @@ class PartyPrivacy(
                 activeToken = fresh
                 renewed = true
                 response = try {
-                    transport.send(patchRequest(before.partyId, before.revision, activeToken, joinability, invite))
+                    transport.send(patchRequest(before.partyId, revision, activeToken, joinability, invite))
                 } catch (e: Exception) {
                     val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
                     return PrivacyReport(false, "The party privacy did not change. The request failed: $reason", reason)

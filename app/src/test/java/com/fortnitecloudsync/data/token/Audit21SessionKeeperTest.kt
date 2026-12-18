@@ -71,6 +71,66 @@ class Audit21SessionKeeperTest {
     }
 
     @Test
+    fun a_blank_renewal_reply_does_not_use_an_empty_token_or_overwrite_the_saved_refresh_token() {
+        val store = MemoryTokenStore(
+            SavedTokens(
+                accountId = account,
+                epicAccessToken = "eg1~old",
+                epicRefreshToken = "rt-old",
+                epicExpiresAtMs = clock - 1,
+                epicRefreshExpiresAtMs = clock + 1_000L
+            )
+        )
+        val epic = Audit21Epic(
+            200 to """{"access_token":"","refresh_token":"","expires_in":7200,""" +
+                """"refresh_expires":0,"refresh_expires_in":0}"""
+        )
+        val keeper = SessionKeeper(
+            store = store,
+            epicTransport = epic,
+            partyTransport = object : com.fortnitecloudsync.eosparties.PartyTransport {
+                override fun send(request: com.fortnitecloudsync.eosparties.PartyRequest) =
+                    com.fortnitecloudsync.eosparties.PartyResponse(200, "{}")
+            },
+            now = { clock }
+        )
+
+        assertEquals(null, keeper.epicToken())
+        assertEquals("rt-old", store.read()!!.epicRefreshToken)
+        assertEquals("eg1~old", store.read()!!.epicAccessToken)
+    }
+
+    @Test
+    fun a_non_positive_old_expiry_does_not_overwrite_the_saved_expiry() {
+        val store = MemoryTokenStore(
+            SavedTokens(
+                accountId = account,
+                epicAccessToken = "eg1~old",
+                epicRefreshToken = "rt-old",
+                epicExpiresAtMs = clock - 1,
+                epicRefreshExpiresAtMs = clock + 1_000L
+            )
+        )
+        val epic = Audit21Epic(
+            200 to """{"access_token":"eg1~new","refresh_token":"   ",""" +
+                """"expires_in":7200,"refresh_expires":0,"refresh_expires_in":-5}"""
+        )
+        val keeper = SessionKeeper(
+            store = store,
+            epicTransport = epic,
+            partyTransport = object : com.fortnitecloudsync.eosparties.PartyTransport {
+                override fun send(request: com.fortnitecloudsync.eosparties.PartyRequest) =
+                    com.fortnitecloudsync.eosparties.PartyResponse(200, "{}")
+            },
+            now = { clock }
+        )
+
+        assertEquals("eg1~new", keeper.epicToken())
+        assertEquals("rt-old", store.read()!!.epicRefreshToken)
+        assertEquals(clock + 1_000L, store.read()!!.epicRefreshExpiresAtMs)
+    }
+
+    @Test
     fun refresh_expires_zero_falls_back_to_refresh_expires_in() {
         val body = """{"access_token":"eg1~new","refresh_token":"rt-new",""" +
             """"expires_in":7200,"refresh_expires":0,"refresh_expires_in":86400}"""
