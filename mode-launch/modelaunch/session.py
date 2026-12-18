@@ -102,8 +102,10 @@ def load_session(path: Path | None = None) -> Session:
     raw_expires = data.get("expires_at")
     try:
         expires_at = 0.0 if raw_expires in (None, "") else float(raw_expires)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ModeLaunchError("The session file is damaged. Run login again.") from None
+    if not math.isfinite(expires_at) or expires_at < 0 or expires_at > 10 ** 12:
+        raise ModeLaunchError("The session file is damaged. Run login again.")
     return Session(
         refresh_token=str(data.get("refresh_token") or ""),
         access_token=str(data.get("access_token") or ""),
