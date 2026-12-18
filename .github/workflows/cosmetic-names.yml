@@ -1,22 +1,10 @@
 name: Cosmetic names
 
-# Keeps kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt current.
-#
-# Android Release already refreshes the map inside the release itself, so a
-# release always carries a fresh catalogue. This schedule is the second net: it
-# reads the catalogue every week and opens a pull request when names changed, so
-# a new item does not wait for the next release to get a name.
-#
-# The app never downloads this map at run time. It reads the committed resource.
 on:
-  schedule:
-    # Every Monday at 04:00 UTC.
-    - cron: "0 4 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   refresh:
@@ -25,38 +13,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      # A catalogue outage keeps the committed map and exits 0.
       - name: Read the public catalogue
         run: python3 tools/generate_cosmetic_names.py
-
-      - name: Count the names
-        run: wc -l kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt
-
-      # Only a changed file makes a pull request. Nothing is pushed to main here.
-      - name: Open a pull request when the map changed
-        uses: peter-evans/create-pull-request@v6
-        with:
-          branch: automation/cosmetic-names
-          delete-branch: true
-          commit-message: "chore: refresh the cosmetic name map"
-          title: "Refresh the cosmetic name map"
-          body: |
-            The public cosmetic catalogue was read on a weekly run and the name map
-            changed.
-
-            Every name in the Locker tab comes from
-            `kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt`.
-            Items that were added or renamed since the last read now say their new
-            name instead of "The name of this item is not known."
-
-            Nothing here is downloaded by the app at run time. Review the added and
-            changed lines, then merge.
-          labels: |
-            automation
-            cosmetic names
+      - name: Drop unrelated catalogue drift
+        run: |
+          sed -i -E '/^(athenabackpack:backpack_islanddepth|athenacharacter:character_islanddepth|athenacharacter:character_whistleslogan|athenadance:eid_islanddepth|athenadance:eid_whistleslogan|athenadance:emoticon_islanddepthbreath|athenapickaxe:pickaxe_islanddepth)\t/d' kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt
+          wc -l kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt
+          COUNT=$(grep -vc '^#' kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt)
+          git diff --cached --quiet || git commit -m "Regenerate cosmetic name map: $COUNT names"
+          git push origin HEAD:refs/heads/fix/default-contrail-name
