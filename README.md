@@ -1,105 +1,142 @@
-# Fortnite Cloud Settings Sync — Android
+# Fortnite Manager
 
-An Android app to download, upload, and sync your Fortnite **`ClientSettings.sav`**
-(and related) files directly to and from your Epic Games account's cloud storage.
-Use it to back up your settings, share them with friends, or apply someone else's
-settings to your own account before you next launch Fortnite.
+Fortnite Manager is an Android app that lets you check and change your Fortnite
+account from your phone. It uses TalkBack first. Every screen is written to be
+heard.
 
-It signs you in with Epic right inside the app. The sign-in, cloud-storage and settings logic is
-a Kotlin port of the original project's Python backend, checked against that Python code by the
-fixtures in `kotlin-core/fixtures/`, so the behaviour matches the desktop tool.
+You sign in with your own Epic account. The app has no server. It talks directly
+to Epic and says what Epic answers.
 
-## Features
+## What the app does
 
-- **In-app Epic sign-in** — log in with Epic, Xbox, or 2FA in a built-in browser.
-  This follows FA11y's sign-in: the code is read from Epic's own reply, with no
-  copy/paste, and Epic's "not signed in to Fortnite yet" case is explained.
-- **Browse your cloud saves** — list the files in your Epic cloud storage, with an
-  option to hide restricted/platform files (Switch, UUID-named saves).
-- **Download** — grab a single file with its own download button, or **Download All**.
-  Files are saved to **`Downloads/FortniteCloudSync/`** so they're easy to find and
-  share. Re-downloading replaces instead of duplicating.
-- **Upload** — upload one or more files; same-named cloud files are replaced.
-- **Delete** — remove a cloud file (with confirmation).
-- **Edit Fortnite's settings** — open your account's `ClientSettings.Sav` in an editor
-  that uses Fortnite's own tabs, sections and names (from FA11y), change single
-  settings, and **Save to Fortnite**. Fortnite must be closed while you save. The file
-  as it was before your save is kept at `Downloads/FortniteCloudSync/ClientSettings.Sav.bak`.
-- **Status log** with a copy button on every screen for easy troubleshooting.
+- **Home**: your level, your party and a quick way to change the mode.
+- **Quests**: your quests, with progress and XP.
+- **Battle Pass**: the Battle Pass, LEGO Pass and Festival Pass, with rewards and
+  claims.
+- **Locker**: equip skins, back blings, pickaxes, gliders, contrails, shoes,
+  auras, emotes, wraps, jam tracks and lobby music. Save and load presets.
+- **Shop**: the item shop and your purchases. You can buy and refund.
+- **Party**: your party, friends, invitations and chat. Change Fill, who can
+  join and who can invite. See players left and turn on the party link.
+- **Settings**: edit your Fortnite settings file in your Epic cloud storage, and
+  change app settings.
+- **Sprites**: see the Sprites you own, grouped by season.
+- **Mode**: choose a live Battle Royale mode, Reload map or team size, and
+  change your lobby.
+
+The app also has a **Log** screen. It shows what the app did in this session, in
+plain words.
 
 ## Install
 
-1. Go to the [**latest release**](https://github.com/LandonMoran/FortniteCloudSettingsSync/releases/latest).
-2. Download the **`FortniteCloudSync-v…-release.apk`** asset (the smaller, optimized
-   build — ~13 MB).
-3. Open it on your phone and allow "install unknown apps" if prompted.
+1. Open the [Releases page](https://github.com/LandonMoran/Fortnite-Manager/releases).
+2. Download the latest `app-release.apk`.
+3. Open the file on your phone and allow install from this source when Android
+   asks.
+4. Open **Fortnite Manager**.
 
-Notes:
-- Updates install **in place** (all builds share one signing key) — no uninstall
-  needed between versions.
+All builds use the same release signing key. You only remove an old copy when
+this page says to.
 
-## Usage
+## Sign in
 
-1. Tap **Sign in with Epic Games**. The app opens Epic's own sign-in page (the same
-   flow FA11y uses), you log in normally (Epic / Xbox / 2FA all work), and the app
-   reads the authorization code from Epic's reply and signs you in. There is no code
-   to copy or paste. If Epic says the browser is not signed in to Fortnite yet, the
-   app says so and takes you back to the sign-in page.
-2. Your cloud files load automatically. Toggle **Hide restricted files** to show or
-   hide Switch/UUID saves.
-3. **Download** a single file with its row's download icon, or tap **Download All**.
-   Files land in **`Downloads/FortniteCloudSync/`** (open them in your Files app).
-4. **Upload** files with the upload button (same-named cloud files are replaced), or
-   select a file and **delete** it.
+1. Tap **Sign in with your Epic account**.
+2. The sign-in page opens inside the app. Enter your Epic account details and
+   finish the security step.
+3. When the page closes, the app reads the sign-in result and saves it.
 
-> If you have Fortnite open, using the app shouldn't log you out — but opening
-> Fortnite while signed in here may require you to sign in again.
+The saved sign-in is kept in an encrypted device key. The key is made with the
+Android Fortnite client details and kept by Android Keystore. The app uses it to
+renew your sign-in without a new code.
 
-## Build from source
+**Sign out** ends this saved sign-in. **Forget this device** also deletes the
+saved sign-in and the cloud sign-in that belongs to this app. Use it on a phone
+you are giving away.
 
-- Open the project in **Android Studio**, or run the **`Android CI`** GitHub Actions
-  workflow.
-- The app code is in `app/`. The settings reader, Epic sign-in and cloud storage are plain
-  Kotlin modules in `kotlin-core/` (`settings-core`, `epic-auth`, `cloudsync`), built in the
-  same Gradle run. There is no Python in the app.
+Epic passwords are never stored by the app.
 
-## How it works
+## Use the app
 
-The UI is built with **Jetpack Compose**. The networking and settings logic is a Kotlin port of
-the original project's Python backend: `settings-core` reads and writes `ClientSettings.Sav`,
-`epic-auth` does Epic's sign-in and token exchange, and `cloudsync` talks to Epic's cloud
-storage. `data/AppBackend.kt` joins them for the repositories, so the screens only see the app's
-own model classes.
+The tabs at the top are Home, Quests, Battle Pass, Locker, Party, Settings and
+Sprites. Each tab says its name, its source and its state. Sprites shows only
+in Battle Royale and Reload. Shop opens from a row on Home.
 
-## Original project
+- **Refresh** reads the current tab again. The app reads when you open a tab and
+  when you tap Refresh.
+- **Change the mode** on Home opens the live mode list. See
+  [Mode switching](docs/mode-switching.md) for the steps.
+- **Account** in Settings shows the signed-in name, cloud status and this app's
+  version. It has sign out and Forget this device.
+- **App settings** in Settings has the countdown speech switch, the tab opening
+  speech switch, party link and party watch.
+- **Copy the log** on the Log screen copies the text so you can paste it into a
+  bug report. The log has no token, device key or account id.
 
-This is a fork of **[GreenBeanGravy/FortniteCloudSettingsSync](https://github.com/GreenBeanGravy/FortniteCloudSettingsSync)**,
-which provides the original **desktop** (Windows/Python) version of this tool. This
-fork adds the Android app. See [`CHANGELOG.md`](CHANGELOG.md) for release history.
+### Edit Fortnite settings
 
-## Notes
+1. Open **Settings**, then **Open Fortnite settings**.
+2. Tap **Open the settings editor** and pick a file from your Epic cloud storage.
+3. Change settings in the tabs. Tap **Save** when you are done.
 
-Fortnite `.sav` files are **encrypted by Epic**. The app downloads and uploads them
-intact, but their contents aren't human-readable — only Fortnite can read or apply
-them.
+Close Fortnite before you save. The app backs up the old file, uploads once and
+reads the hash back. It says saved only when the hash matches. See
+[Settings editor](docs/settings-editor.md) for the details.
 
-The settings editor is FA11y's: `kotlin-core/fixtures/python-reference/fa11y_settings/` keeps
-FA11y's ClientSettings reader/writer, its catalog of the game's settings, and the settings types
-and defaults read from the game files. The sign-in page handling is FA11y's too
-(`fa11y_epic/` and `epic_signin_backend.py`). That folder is reference only: the app does not
-build it or run it, and the fixture generators use it to prove the Kotlin port matches Python.
-FA11y is licensed under the GNU AGPL-3.0, so this app must follow that licence too (see `LICENSE`).
+### Change your party
 
-## Cosmetic names
+Open the **Party** tab to see your party, members, friends and invitations. You
+can invite, kick, promote, leave, ask to join and use chat. You can change who
+can join your party and who can invite.
 
-Every item name in the Locker tab comes from one committed file,
-`kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt`. The app reads that
-file and never downloads a catalogue at run time.
+**Fill** is on Home. It shows only when it applies.
 
-The file is rebuilt by `tools/generate_cosmetic_names.py`, which reads the public
-catalogue at `https://fortnite-api.com/v2/cosmetics/br` — no account and no token.
-`Android Release` runs it before the tests, so a release always carries a fresh
-snapshot, and the `Cosmetic names` workflow runs it every Monday and opens a pull
-request only when names changed. If the catalogue cannot be reached, the committed
-file is kept and nothing fails. An item that is not in the file says its name is
-not known, and never shows its file name.
+The **Party link** switch starts a foreground service. Its notification shows
+the last real party read. The service reads every 15 seconds with the screen on
+and every 60 seconds with the screen off. Turn the switch off to stop it and
+remove the notification.
+
+See [Party and social](docs/party-and-social.md) for Fill, privacy, friends and
+chat.
+
+## What the app does not do
+
+- It does not spend V-Bucks without a confirmation.
+- It does not show a value it could not read. A failed read says it failed.
+- It does not create a new party or hold a game chat connection open.
+- It does not read or equip Gizmos.
+- It does not show last-online time.
+- It does not change your game screen directly. It changes what Epic holds and
+  reads it back.
+- It does not download a name list while you use it. The cosmetic name list is
+  built into the app.
+
+## Privacy and safety
+
+- Direct calls go to Epic services only. This fork has no developer backend and
+  no analytics service.
+- Tokens, device keys and account ids are removed from the log.
+- A saved sign-in that cannot be renewed is cleared after one repair attempt,
+  then the app returns to the sign-in screen with a plain message.
+- The settings editor keeps the newest 10 backups of the file it replaces. It
+  deletes them on sign out.
+
+## Help and more detail
+
+- [Troubleshooting](docs/architecture.md#when-something-fails)
+- [Architecture](docs/architecture.md)
+- [Modules](docs/modules.md)
+- [Endpoints](docs/endpoints.md)
+- [Mode switching](docs/mode-switching.md)
+- [Party and social](docs/party-and-social.md)
+- [Settings editor](docs/settings-editor.md)
+- [Accessibility](docs/accessibility.md)
+- [Feature coverage](docs/COVERAGE.md)
+- [Build and tests](docs/build-and-tests.md)
+- [Release process](docs/release-process.md)
+
+## Licence
+
+AGPL-3.0. See [LICENSE](LICENSE).
+
+This is a fork of GreenBeanGravy/FortniteCloudSettingsSync. It keeps the
+original licence and history.
