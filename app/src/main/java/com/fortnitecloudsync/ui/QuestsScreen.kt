@@ -59,7 +59,7 @@ fun QuestsTab(state: PassesUiState, actions: PassesActions) {
     // Only a new quest notice is said. Reopening the tab never repeats an old
     // one, and the same failure text twice gets a new id and is said twice.
     var lastQuestNoticeId by remember { mutableStateOf(state.questNoticeId) }
-    LaunchedEffect(PassesUiState().questNoticeId) {
+    LaunchedEffect(state.questNoticeId) {
         if (state.questNoticeId > lastQuestNoticeId) {
             lastQuestNoticeId = state.questNoticeId
             if (state.questNotice.isNotBlank()) view.announceForAccessibility(state.questNotice)

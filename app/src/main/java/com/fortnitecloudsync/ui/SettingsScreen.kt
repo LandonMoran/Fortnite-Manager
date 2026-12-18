@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -162,7 +163,12 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Fortnite settings. Your game's own settings.") },
+                title = {
+                    Text(
+                        "Fortnite settings. Your game's own settings.",
+                        modifier = Modifier.semantics { heading() }
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack, enabled = !state.settingsBusy) {
                         Icon(
@@ -260,7 +266,7 @@ fun SettingsScreen(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = "Search" }
+                    .semantics { contentDescription = "Search settings" }
             )
 
             if (query.isBlank()) {
@@ -366,10 +372,16 @@ private fun SettingsFilePicker(
             SETTINGS_FILE_NAME_VALUE
         )
     }
+    val top = rememberTabTop()
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Choose a settings file") },
+                title = {
+                    Text(
+                        "Choose a settings file",
+                        modifier = Modifier.semantics { heading() }
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack, enabled = !state.settingsBusy) {
                         Icon(
@@ -397,9 +409,11 @@ private fun SettingsFilePicker(
             Text(
                 text = SettingsEditorWords.PICKER_HINT,
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.semantics {
-                    contentDescription = SettingsEditorWords.PICKER_HINT
-                }
+                modifier = Modifier
+                    .tabTop(top)
+                    .semantics {
+                        contentDescription = SettingsEditorWords.PICKER_HINT
+                    }
             )
             // A note with no rows is the failure message; a note with rows is the
             // cached-list warning, which must not hide the list or the Try again action.
