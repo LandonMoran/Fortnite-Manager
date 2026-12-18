@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.74] - 2026-12-18
+
+620 bug fixes and one TalkBack screen reader cleanup pass.
+
+- **Bug fixes.** 620 fixes across the app and the Python tools: crashes, wrong speech, wrong state after actions, stale data after sign-out or account switch, malformed data, and settings save reliability.
+- **TalkBack cleanup.** Clearer labels, headings that take focus when a screen opens, consistent wording, and loading and state changes spoken out loud.
+
 ## [1.0.73] - 2026-12-15
 
 - **Emote slot names fixed.** Sprays, emojis, emoticons and toys sit in emote slots under the profile's AthenaDance id, but were missing from the name map. Emote 2 now says "No Sweat, Snowfish" instead of "The name of this item is not known."
