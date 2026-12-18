@@ -31,31 +31,21 @@ class Audit23ProgressTest {
                 """{"seasonPass":{"seasonName":"S","categories":[{"id":"c","title":"C","pages":[{"entries":null}]}]}}"""
             )
         )
-        assertNull(
-            SeasonPassCatalogue.parse(
-                pass("""{"type":"Reward","offer":$offer,"rewards":null}""")
-            )
+        // A live null in a reward field is absent, not malformed: the reward
+        // keeps its offer and cost, and empty item words when no item is real.
+        val nullRewardFields = listOf(
+            pass("""{"type":"Reward","offer":$offer,"rewards":null}"""),
+            pass("""{"type":"Reward","offer":$offer,"item":null}"""),
+            pass("""{"type":"Reward","offer":$offer,"rewards":[{"item":null}]}"""),
+            pass("""{"type":"Reward","offer":$offer,"rewards":[{"item":{"name":"X","type":null}}]}"""),
+            pass("""{"type":"Reward","offer":$offer,"rewards":[{"item":{"name":"X","set":null}}]}""")
         )
-        assertNull(
-            SeasonPassCatalogue.parse(
-                pass("""{"type":"Reward","offer":$offer,"item":null}""")
-            )
-        )
-        assertNull(
-            SeasonPassCatalogue.parse(
-                pass("""{"type":"Reward","offer":$offer,"rewards":[{"item":null}]}""")
-            )
-        )
-        assertNull(
-            SeasonPassCatalogue.parse(
-                pass("""{"type":"Reward","offer":$offer,"rewards":[{"item":{"name":"X","type":null}}]}""")
-            )
-        )
-        assertNull(
-            SeasonPassCatalogue.parse(
-                pass("""{"type":"Reward","offer":$offer,"rewards":[{"item":{"name":"X","set":null}}]}""")
-            )
-        )
+        for (body in nullRewardFields) {
+            val parsed = SeasonPassCatalogue.parse(body)
+            assertNotNull("null reward field dropped the pass: $body", parsed)
+            assertEquals(1, parsed!!.rewardCount)
+            assertEquals("Offer:1", parsed.allRewards().single().offerId)
+        }
         assertEquals(1, SeasonPassCatalogue.parse(pass(reward))!!.rewardCount)
     }
 
