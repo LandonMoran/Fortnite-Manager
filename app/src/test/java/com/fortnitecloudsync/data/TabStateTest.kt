@@ -241,6 +241,18 @@ class TabStateTest {
     }
 
     @Test
+    fun the_presence_tab_says_one_player_left_in_the_singular() {
+        val reading = PresenceUiState(
+            playersLeft = 1,
+            checked = true,
+            sentence = "1 player left",
+            mode = "Reload",
+            inMatch = true
+        )
+        assertEquals("1 player left. Reload. In a match.", TabSpeech.presence(reading))
+    }
+
+    @Test
     fun the_presence_tab_invents_nothing_without_a_number() {
         val reading = PresenceUiState(checked = true, mode = "Reload", inMatch = true)
         assertEquals("Epic sent no number. Reload.", TabSpeech.presence(reading))

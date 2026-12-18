@@ -39,7 +39,7 @@ object ChangeVoice {
     fun willChange(request: ChangeRequest): String {
         val team = teamWord(request.teamKey)
         // A solo target has no fill step, so it never says a fill value.
-        val fill = if (isSolo(request.teamKey)) "" else ", ${fillWord(request.fill)}"
+        val fill = if (isSolo(request.teamKey)) "" else fillPart(request.fill)
         return sentence("${request.modeName}, $team$fill. Sending that now")
     }
 
@@ -84,7 +84,8 @@ object ChangeVoice {
         val kept = joinParts(held)
         val lost = joinParts(missed)
         val head = when {
-            kept.isBlank() -> "Nothing held; $lost did not."
+            kept.isBlank() ->
+                "Nothing held. ${lost.replaceFirstChar { it.uppercase() }} did not change."
             else -> "$kept held, but $lost did not."
         }
         val modeParts = listOf(state.modeName.trim(), state.teamWord.trim())

@@ -73,7 +73,9 @@ internal fun ChoiceSettingDialog(
                             Text(
                                 text = choice.label,
                                 style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(start = 8.dp)
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .clearAndSetSemantics { }
                             )
                         }
                     }

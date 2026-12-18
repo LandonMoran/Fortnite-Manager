@@ -80,7 +80,7 @@ class ShopTapTest {
         assertEquals("1,200 V-Bucks", entry.priceText)
         assertEquals(1200, entry.price)
         assertEquals(listOf("a skin"), entry.itemKinds)
-        assertEquals("The picture shows one item: a skin.", ShopView.pictureSentence(entry))
+        assertEquals("This offer holds one item: a skin.", ShopView.pictureSentence(entry))
         assertEquals(
             "The shop sends no style choice for this offer, so one Buy takes it as it is.",
             ShopView.choiceSentence(entry)
@@ -92,7 +92,7 @@ class ShopTapTest {
         val entry = ShopView.entry(catalog, "v2:/b")!!
         assertEquals(3, entry.itemKinds.size)
         assertEquals(
-            "The picture shows 3 items: a skin, a pickaxe and a back bling.",
+            "This offer holds 3 items: a skin, a pickaxe and a back bling.",
             ShopView.pictureSentence(entry)
         )
         assertTrue(ShopView.choiceSentence(entry).startsWith("This is a bundle."))
@@ -103,7 +103,7 @@ class ShopTapTest {
     fun an_offer_with_no_item_ids_says_the_picture_is_not_described() {
         val entry = ShopView.entry(listOf(offer("v2:/d", "Empty", 100, emptyList())), "v2:/d")!!
         assertEquals(
-            "The shop did not say what this offer holds, so the picture is not described.",
+            "The shop did not say what this offer holds.",
             ShopView.pictureSentence(entry)
         )
     }

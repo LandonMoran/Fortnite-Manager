@@ -96,9 +96,14 @@ def _message(method: str, status: int, body: str) -> str:
     detail = redact(body).strip()
     if len(detail) > 300:
         detail = detail[:300] + "..."
+    label = "read" if method == "GET" else "change"
     hint = ""
     if status == 401:
         hint = " The sign-in has expired, so run login again."
-    if status == 403:
-        hint = " Epic did not allow this read for this sign-in."
-    return f"{method} to Epic failed with status {status}.{hint} {detail}".strip()
+    elif status == 403:
+        hint = " Epic did not allow this for this sign-in."
+    elif status == 404:
+        hint = " Epic does not know it."
+    elif status >= 500:
+        hint = " Epic had a problem on its side."
+    return f"Epic said no with code {status} to this {label}.{hint} {detail}".strip()

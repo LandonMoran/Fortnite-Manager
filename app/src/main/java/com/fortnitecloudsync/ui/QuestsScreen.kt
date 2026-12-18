@@ -107,7 +107,13 @@ fun QuestsTab(state: PassesUiState, actions: PassesActions) {
                     enabled = !state.busy && !state.claimBusy,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .semantics { contentDescription = "Refresh your quests" }
+                        .semantics {
+                            contentDescription = if (state.busy || state.claimBusy) {
+                                "Refresh your quests. Wait for the read to finish."
+                            } else {
+                                "Refresh your quests"
+                            }
+                        }
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))

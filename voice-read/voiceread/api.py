@@ -79,7 +79,7 @@ class Reader:
 
     def account_id(self) -> str:
         if not self.session.account_id:
-            raise VoiceReadError("The session has no account id. Run login again.")
+            raise VoiceReadError("The session has no account ID. Run login again.")
         return self.session.account_id
 
     def names_for(self, account_ids) -> dict:

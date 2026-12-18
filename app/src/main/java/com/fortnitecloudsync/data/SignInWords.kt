@@ -74,7 +74,7 @@ object SignInWords {
      * The check at launch gave no answer in time. The sign-in is kept, and the
      * sign-in button still works, so this says what to do instead of locking him out.
      */
-    const val NOT_ANSWERED_YET = "Epic did not answer yet. Tap Sign in to try again."
+    const val NOT_ANSWERED_YET = "Epic did not answer yet. Choose Sign in to try again."
 
     /** The sentence for a saved sign-in that is gone, kept where the screens can read it. */
     const val SIGN_IN_AGAIN = "Your saved Epic sign-in is no longer valid. Sign in again."

@@ -111,7 +111,7 @@ class HomeLinesTest {
     @Test
     fun home_party_line_keeps_unknown_size_and_zero_player_wording() {
         assertEquals("Party found; size not known.", HomeLines.party(null, null, read = true, hasParty = true))
-        assertEquals("Party, no players in it.", HomeLines.party(0, null, read = true, hasParty = true))
+        assertEquals("No players in the party.", HomeLines.party(0, null, read = true, hasParty = true))
     }
 
     @Test

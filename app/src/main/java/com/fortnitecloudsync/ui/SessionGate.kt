@@ -119,7 +119,13 @@ fun SessionCheckScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        CircularProgressIndicator()
+        if (sentence == null) {
+            CircularProgressIndicator(
+                modifier = Modifier.semantics {
+                    contentDescription = "Checking your saved Epic sign-in."
+                }
+            )
+        }
         Text(
             text = line,
             style = MaterialTheme.typography.titleMedium,

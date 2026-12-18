@@ -60,7 +60,7 @@ fun CopyLogButton(
         modifier = modifier
             .heightIn(min = 48.dp)
             .semantics {
-                contentDescription = CopyLogWords.LABEL
+                contentDescription = if (messages.isEmpty()) CopyLogWords.EMPTY else CopyLogWords.LABEL
                 role = Role.Button
             },
         contentPadding = PaddingValues(horizontal = 12.dp)
@@ -87,6 +87,9 @@ object CopyLogWords {
 
     /** What the button is called when he reaches it. */
     const val LABEL = "Copy the whole log. It copies every line so you can paste it."
+
+    /** What the disabled button is called when the log has no lines yet. */
+    const val EMPTY = "Copy the whole log. There are no lines to copy yet."
 
     /** What he hears after he presses it. */
     const val COPIED = "The whole log is on the clipboard."

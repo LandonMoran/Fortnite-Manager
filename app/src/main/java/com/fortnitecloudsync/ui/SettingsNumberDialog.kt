@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.fortnitecloudsync.data.model.FortniteSetting
@@ -105,7 +106,8 @@ internal fun NumberSettingDialog(
                             .semantics {
                                 contentDescription =
                                     "${setting.label}. Slider from ${format(setting.min)} to " +
-                                        "${format(setting.max)}. Now ${format(current)}."
+                                        "${format(setting.max)}."
+                                stateDescription = "Now ${format(current)}."
                             }
                     )
                     Row(
@@ -148,7 +150,14 @@ internal fun NumberSettingDialog(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .semantics { contentDescription = "${setting.label}. Value." }
+                        .semantics {
+                            contentDescription = if (hasSlider) {
+                                "${setting.label}. Value, from ${format(setting.min)} to " +
+                                    "${format(setting.max)}."
+                            } else {
+                                "${setting.label}. Value."
+                            }
+                        }
                 )
                 if (setting.gameDefault != null) {
                     Spacer(Modifier.height(4.dp))

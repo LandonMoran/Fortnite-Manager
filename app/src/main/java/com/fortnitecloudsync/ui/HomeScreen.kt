@@ -150,7 +150,7 @@ internal fun HomeTab(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .semantics {
-                        contentDescription = "Shop. The item shop, not one of the tabs."
+                        contentDescription = "The item shop. Shop is not one of the tabs."
                     }
             ) { Text("Shop") }
         }

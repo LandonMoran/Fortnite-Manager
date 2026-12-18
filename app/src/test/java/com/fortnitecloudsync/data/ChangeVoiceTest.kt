@@ -40,6 +40,16 @@ class ChangeVoiceTest {
     }
 
     @Test
+    fun a_change_that_names_fill_keeps_it_lowercase_mid_sentence() {
+        assertEquals(
+            "Zero Build, Squads, fill on. Sending that now.",
+            ChangeVoice.willChange(
+                ChangeRequest("zero-build", "Zero Build", "squad", fill = Fill.ON)
+            )
+        )
+    }
+
+    @Test
     fun the_state_after_a_change_is_the_partys_own_words() {
         assertEquals(
             "Zero Build, Squad, fill on.",
@@ -60,7 +70,7 @@ class ChangeVoiceTest {
     fun nothing_holding_is_said_plainly() {
         val after = now()
         assertEquals(
-            "Nothing held; mode did not. The party says Zero Build, Solo.",
+            "Nothing held. Mode did not change. The party says Zero Build, Solo.",
             ChangeVoice.partial(emptyList(), listOf("mode"), after)
         )
     }

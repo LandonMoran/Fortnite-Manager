@@ -286,14 +286,14 @@ object ShopView {
     fun pictureSentence(line: ShopLine): String {
         val kinds = line.itemKinds
         if (kinds.isEmpty()) {
-            return "The shop did not say what this offer holds, so the picture is not described."
+            return "The shop did not say what this offer holds."
         }
-        if (kinds.size == 1) return "The picture shows one item: ${kinds.first()}."
+        if (kinds.size == 1) return "This offer holds one item: ${kinds.first()}."
         val listed = kinds.distinct()
         return if (listed.size == 1) {
-            "The picture shows ${kinds.size} items, all ${listed.first()}."
+            "This offer holds ${kinds.size} items, all ${listed.first()}."
         } else {
-            "The picture shows ${kinds.size} items: ${spokenList(listed)}."
+            "This offer holds ${kinds.size} items: ${spokenList(listed)}."
         }
     }
 

@@ -96,7 +96,7 @@ class ModeChangeTest {
             nowState()
         )
         // The mode, the team size and fill, before the first request.
-        assertEquals("Zero Build, Squads, Fill on. Sending that now.", outcome.sentences[1])
+        assertEquals("Zero Build, Squads, fill on. Sending that now.", outcome.sentences[1])
         assertEquals(1, calls.count { it == "launch" })
     }
 

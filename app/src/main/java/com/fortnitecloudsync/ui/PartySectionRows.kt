@@ -45,7 +45,7 @@ internal fun playersHeading(
  */
 internal fun memberSentence(member: PartyMemberLine): String =
     listOf(member.name, member.role, member.platform)
-        .map { it.trim() }
+        .map { it.trim().trimEnd('.') }
         .filter { it.isNotBlank() }
         .joinToString(". ") + "."
 

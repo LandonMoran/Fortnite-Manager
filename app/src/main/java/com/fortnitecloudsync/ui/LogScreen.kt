@@ -49,6 +49,7 @@ internal fun LogScreen(onBack: () -> Unit) {
     // that repeats before the screen is reachable is shown again next launch.
     LaunchedEffect(Unit) { CrashTrace.acknowledge(context) }
 
+    val top = rememberTabTop()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -64,7 +65,9 @@ internal fun LogScreen(onBack: () -> Unit) {
         Text(
             "Log. Every line from this session, in words.",
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier
+                .tabTop(top)
+                .semantics { heading() }
         )
         Text(
             if (lines.isEmpty()) {

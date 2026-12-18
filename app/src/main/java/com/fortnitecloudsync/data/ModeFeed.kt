@@ -34,7 +34,7 @@ class ModeFeed(
 
     companion object {
         const val FAILED_SENTENCE =
-            "Fortnite's live mode list could not be loaded. Tap Try again."
+            "Fortnite's live mode list could not be loaded. Choose Try again."
 
         const val NO_SIGN_IN_SENTENCE =
             "Not signed in to Epic. Sign in to Epic, then try again."

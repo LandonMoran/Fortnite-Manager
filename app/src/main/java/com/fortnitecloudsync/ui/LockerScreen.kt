@@ -253,6 +253,7 @@ private fun LockerRoot(state: LockerUiState, actions: LockerActions) {
 
 @Composable
 private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
+    val top = rememberTabTop()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -270,7 +271,9 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
                 "${state.openLabel} slot",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics { heading() }
+                modifier = Modifier
+                    .tabTop(top)
+                    .semantics { heading() }
             )
         }
         item {
@@ -325,7 +328,7 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = "Search your items by name" }
+                    .semantics { contentDescription = "Search your items" }
             )
         }
         item { LockerNotice(state.notice) }
@@ -491,7 +494,7 @@ private fun StyleSection(state: LockerUiState, actions: LockerActions) {
                     enabled = !state.writeBusy,
                     modifier = modifier
                 ) {
-                    Text(label)
+                    Text(label, modifier = Modifier.clearAndSetSemantics { })
                 }
             } else {
                 OutlinedButton(
@@ -499,7 +502,7 @@ private fun StyleSection(state: LockerUiState, actions: LockerActions) {
                     enabled = !state.writeBusy,
                     modifier = modifier
                 ) {
-                    Text(label)
+                    Text(label, modifier = Modifier.clearAndSetSemantics { })
                 }
             }
         }
