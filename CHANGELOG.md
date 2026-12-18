@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.77] - 2026-12-18
+
+Battle Pass claims complete and show the true Battle Stars balance right away.
+
+- **Battle Stars balance.** The Battle Stars balance now comes from the real spendable value in the profile, so it is correct after a claim.
+- **Claim request fields.** The claim request now sends all of the reference fields: the offer list, the pass template id and empty extra data. This stops some claims from failing.
+- **Fresh profile after a claim.** The app now reads the profile again after every claim, whether it succeeded, was refused or got no answer, so the Stars and claimed rewards are always fresh.
+
 ## [1.0.76] - 2026-12-18
 
 Battle Pass rewards load again when Epic's reward list has an empty entry.
