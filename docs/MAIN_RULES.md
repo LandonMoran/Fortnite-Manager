@@ -1,25 +1,33 @@
 # Rules for `main`
 
 `main` must always compile and its tests must pass. A red `main` stops every
-other chat, and it stops the rolling APK that Landon installs.
+other branch and stops the rolling release build.
 
-Several chats write to `main` at the same time. Each one used to rewrite whole
-files from its own old copy, and a tab or a feature was lost that way.
+Several changes can land on `main` at the same time. A whole-file rewrite from
+an old copy can lose another change.
 
 ## Before you push
 
-1. `gradle test assembleDebug assembleRelease` passes locally.
-2. If your change touches any of these files, rebase on `main` **immediately
-   before you push**, then run the build again:
+1. Run the checks that cover your change. For an app change, run
+   `./gradlew test assembleDebug`; use `assembleRelease` too when you can.
+2. If your change touches any shared file, rebase on `main` immediately before
+   you push, then run the checks again:
    - `app/src/main/java/com/fortnitecloudsync/data/ShellTabs.kt`
    - `app/src/main/java/com/fortnitecloudsync/data/TabSpeech.kt`
    - `app/src/main/java/com/fortnitecloudsync/ui/ShellScreen.kt`
    - `app/src/main/java/com/fortnitecloudsync/ui/PassesViewModel.kt`
+   - the `MainViewModel*.kt` files
+   - `app/build.gradle.kts`
    - `CHANGELOG.md`
-3. Do not force-push. Do not revert another chat's commit.
+   - shared files in `docs/`
+3. Do not force-push. Do not revert another person's commit.
+4. Keep `versionName` in `app/build.gradle.kts` equal to the newest
+   `CHANGELOG.md` heading. Increase `versionCode` for a new version. See
+   [Release process](release-process.md).
 
 ## When something is lost
 
 Restore it from `main`'s history. Do not write a new version from scratch.
-`docs/COVERAGE.md` and `app/src/test/java/com/fortnitecloudsync/data/BuildFeaturesTest.kt`
-say what must exist; if a test there fails, the build is missing a feature.
+`docs/COVERAGE.md` and
+`app/src/test/java/com/fortnitecloudsync/data/BuildFeaturesTest.kt` say what
+must exist. If a test there fails, the build is missing a feature.
