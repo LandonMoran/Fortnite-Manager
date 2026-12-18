@@ -1,0 +1,30 @@
+name: Apply contrail name fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Regenerate the cosmetic name map
+        run: python3 tools/generate_cosmetic_names.py
+      - name: Drop unrelated catalogue drift
+        run: |
+          sed -i -E '/^(athenabackpack:backpack_islanddepth|athenacharacter:character_islanddepth|athenacharacter:character_whistleslogan|athenadance:eid_islanddepth|athenadance:eid_whistleslogan|athenadance:emoticon_islanddepthbreath|athenapickaxe:pickaxe_islanddepth)\t/d' kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt
+          wc -l kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt
+          COUNT=$(grep -vc '^#' kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt)
+          git diff --cached --quiet || git commit -m "Regenerate cosmetic name map: $COUNT names"
+          git push origin HEAD:refs/heads/fix/default-contrail-name

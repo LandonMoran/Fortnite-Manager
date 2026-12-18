@@ -71,6 +71,13 @@ class CosmeticNamesTest {
     }
 
     @Test
+    fun the_default_contrail_says_none_not_not_known() {
+        val name = LockerName.tidy("AthenaSkyDiveContrail:DefaultContrail")
+        assertEquals("None", name)
+        assertTrue("default contrail was not known", name != CosmeticNames.NO_NAME)
+    }
+
+    @Test
     fun an_empty_slot_still_says_nothing_rather_than_a_name() {
         assertEquals("nothing", LockerName.tidy(""))
         assertTrue(CosmeticNames.NO_NAME.contains("not known"))
