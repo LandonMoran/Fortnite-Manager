@@ -13122,12 +13122,14 @@ athenaloadingscreen:lsid_476_chaos	Underworld Ink
 athenaloadingscreen:lsid_477_rainbowroyale	Mazy and the Echoes
 athenaloadingscreen:lsid_478_rainbowroyale_art	Rainbow Royale 2021
 athenaloadingscreen:lsid_479_astral	Starfire Flies
+athenaloadingscreen:lsid_defaultbg	Default Loading Screen
 athenaloadingscreen:lsid_random	Random
 athenaloadingscreen:lsid_stw001_hittheroad	Hit the Road
 athenaloadingscreen:lsid_stw001_holdfast	Frostnite Burner
 athenaloadingscreen:lsid_stw002_starlight1	Dungeons
 athenaloadingscreen:lsid_stw002_stormking	Storm King
 athenaloadingscreen:lsid_stw003_hittheroad_mtl	Metal Team Leader
+athenamusicpack:musicpack_000_default	Default Lobby Music
 athenamusicpack:musicpack_000_stw_default	Save the World
 athenamusicpack:musicpack_001_floss	Squeaky Clean
 athenamusicpack:musicpack_002_spooky	Eerie
@@ -15934,6 +15936,7 @@ athenaskydivecontrail:contrail_wiryperk	Friendly Faller
 athenaskydivecontrail:contrail_zebrascramble_bacon	Wacky Wavers
 athenaskydivecontrail:contrail_zencrash	Coin Drop
 athenaskydivecontrail:contrail_zirconsweep	Flutterfall
+athenaskydivecontrail:defaultcontrail	None
 athenaskydivecontrail:trails_id_001_disco	All-Star
 athenaskydivecontrail:trails_id_002_rainbow	Rainbow
 athenaskydivecontrail:trails_id_003_fire	Flames
