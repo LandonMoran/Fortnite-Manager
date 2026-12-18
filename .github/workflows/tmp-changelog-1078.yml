@@ -1,0 +1,42 @@
+name: Temp 1.0.78 changelog
+
+on:
+  push:
+    branches: [ "release/1.0.78" ]
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Add the 1.0.78 CHANGELOG entry
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("CHANGELOG.md")
+          text = p.read_text(encoding="utf-8")
+          marker = "All notable changes to this project are documented here.\n\n"
+          entry = (
+              "## [1.0.78] - 2026-12-18\n\n"
+              "Home now reads the Blitz Royale mode from the live party, and Reload shows its map when Epic sends no rotation timer.\n\n"
+              "- **Blitz Royale mode.** When the party names no playlist, the app now reads the real game link codes for Blitz Royale, Battle Royale and Reload. Home now says the mode, for example \"Mode, Blitz Royale Solos. Fill on. Party of one. You are the leader.\" instead of \"Mode, not known from the party.\"\n"
+              "- **Reload map with no timer.** Reload now works when Epic sends no rotation timer. The app accepts a single map with no time, shows the Reload rows with the map name, and says no rotation time is known instead of \"Reload's map rotation is not known\".\n\n"
+          )
+          if text.count(marker) != 1 or "## [1.0.78]" in text:
+              raise SystemExit("CHANGELOG.md does not have the expected shape")
+          p.write_text(text.replace(marker, marker + entry, 1), encoding="utf-8")
+          PY
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git diff --cached --quiet && exit 0
+          git commit -m "Add 1.0.78 changelog entry"
+          git push origin HEAD:release/1.0.78
