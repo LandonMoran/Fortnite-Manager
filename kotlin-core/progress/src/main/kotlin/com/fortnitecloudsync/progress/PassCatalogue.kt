@@ -99,10 +99,10 @@ object SeasonPassCatalogue {
                     else Json.listOrNull(pageMap["entries"]) ?: return null
                 for (entry in entries) {
                     val entryMap = Json.mapOrNull(entry) ?: return null
-                    val type = if (entryMap.containsKey("type")) {
-                        Json.text(entryMap["type"])?.takeIf { it.isNotBlank() } ?: return null
-                    } else {
+                    val type = if (entryMap["type"] == null) {
                         ""
+                    } else {
+                        Json.text(entryMap["type"])?.takeIf { it.isNotBlank() } ?: return null
                     }
                     if (type.isNotBlank() && !type.equals("Reward", ignoreCase = true)) continue
                     val parsedReward = reward(entryMap) ?: return null
@@ -129,28 +129,33 @@ object SeasonPassCatalogue {
     }
 
     private fun reward(entry: Map<String, Any?>): PassReward? {
-        val offer = Json.mapOrNull(entry["offer"]) ?: return null
+        // A JSON null in a map field is absent, not malformed. Only a non-null
+        // value of the wrong shape fails the reward, because a live null (such
+        // as the hidden giftbox item) used to drop the whole pass.
+        val offer = if (entry["offer"] == null) emptyMap()
+            else Json.mapOrNull(entry["offer"]) ?: return null
         val offerId = Json.text(offer["id"])?.takeIf { it.isNotBlank() } ?: return null
-        val wrappers = if (!entry.containsKey("rewards")) emptyList()
+        val wrappers = if (entry["rewards"] == null) emptyList()
             else {
                 val list = Json.listOrNull(entry["rewards"]) ?: return null
-                list.map { wrapper -> Json.mapOrNull(wrapper) ?: return null }
+                list.map { wrapper ->
+                    if (wrapper == null) emptyMap() else Json.mapOrNull(wrapper) ?: return null
+                }
             }
         var item: Map<String, Any?>? = null
         for (wrapper in wrappers) {
-            if (wrapper.containsKey("item")) {
-                val parsed = Json.mapOrNull(wrapper["item"]) ?: return null
-                if (item == null) item = parsed
-            }
+            if (wrapper["item"] == null) continue
+            val parsed = Json.mapOrNull(wrapper["item"]) ?: return null
+            if (item == null) item = parsed
         }
-        if (entry.containsKey("item")) {
+        if (entry["item"] != null) {
             val parsed = Json.mapOrNull(entry["item"]) ?: return null
             if (item == null) item = parsed
         }
         val chosenItem = item ?: emptyMap()
-        val itemType = if (!chosenItem.containsKey("type")) emptyMap()
+        val itemType = if (chosenItem["type"] == null) emptyMap()
             else Json.mapOrNull(chosenItem["type"]) ?: return null
-        val set = if (!chosenItem.containsKey("set")) emptyMap()
+        val set = if (chosenItem["set"] == null) emptyMap()
             else Json.mapOrNull(chosenItem["set"]) ?: return null
         val cost = Numbers.int(offer["cost"])
         return PassReward(
