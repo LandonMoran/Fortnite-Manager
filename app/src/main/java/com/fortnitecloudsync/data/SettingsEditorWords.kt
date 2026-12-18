@@ -84,8 +84,11 @@ object SettingsEditorWords {
     /** The editor opened on [fileName], the file the save will write back. */
     fun openedFrom(fileName: String, settings: Int, tabs: Int): String = when {
         settings <= 0 -> "Opened $fileName. The editor holds the file, but it read no settings."
-        tabs == 1 -> "Opened $fileName. It holds $settings settings in 1 tab."
-        else -> "Opened $fileName. It holds $settings settings in $tabs tabs."
+        else -> {
+            val settingWord = if (settings == 1) "1 setting" else "$settings settings"
+            val tabWord = if (tabs == 1) "1 tab" else "$tabs tabs"
+            "Opened $fileName. It holds $settingWord in $tabWord."
+        }
     }
 
     /** The editor did not open, and why, in one sentence each. */
