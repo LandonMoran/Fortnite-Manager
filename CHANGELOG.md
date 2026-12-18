@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.75] - 2026-12-18
+
+Quest text loads on the phone, randomized locker slots speak their pick, and a broad audit pass fixes 13 more faults.
+
+- **Quest text loads on the phone.** Epic's quest list has empty (null) name and description fields on thousands of entries, and the reader treated any empty field as a broken reply, so the whole list failed and every row fell back to its template id. Empty JSON fields now mean absent text. Single-quest fallback reads use gzip, the disk cache is saved after each batch, and a connection failure stops the fallback instead of repeating it 357 times.
+- **Randomized locker slots.** A shuffle slot now shows and speaks "Randomized" instead of "No item" or "nothing equipped", and names the pick when it is known (for example "Randomized, Fractured Melody"). Cached slots no longer say "Nothing equipped" when the locker is opened offline.
+- **13 audit fixes.** Removed the dead static "Usual mode" launcher shortcut. "Switch to my usual mode" waits for the fresh Reload map list before sending a code. Keybinds rows speak plain key names like Space instead of SpaceBar. Resetting a number to the game default says "Game default" instead of "not read". Two settings called "First Person Mode" no longer mark each other changed. Phone Back on the Shop list returns Home. Singular wording for chat message, archived item, 1 minute and Battle Stars. Clearer safe-mode start sentence. Add a home screen shortcut now says when the launcher cannot pin it and describes what it does. The settings file list shows the real sign-in failure instead of "try again".
+- **Cosmetic name map covers every locker type.** Music packs, auras, sprites, jam tracks, pets, loading screens and banners are now named, 12,762 to 17,524 names.
+
 ## [1.0.74] - 2026-12-18
 
 620 bug fixes and one TalkBack screen reader cleanup pass.
