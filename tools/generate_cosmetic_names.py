@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """Write kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt.
 
-The source is the public catalogue at https://fortnite-api.com/v2/cosmetics/br,
-which needs no account and no token. Only the slots the Locker tab shows are kept,
-and only items whose display name is known.
+The sources are public and need no account and no token:
+
+  * https://fortnite-api.com/v2/cosmetics/br for every cosmetic item;
+  * https://fortnite-api.com/v2/cosmetics/tracks for jam tracks, which the
+    profile stores under `SparksSong:` and the item catalogue does not list.
+
+Only the slots the Locker tab shows are kept, and only items whose display name
+is known.
 
 The app never downloads this at run time: it reads the committed resource that
 this script writes. Run this script in CI (Android Release does) or by hand:
 
     python3 tools/generate_cosmetic_names.py
 
-If the catalogue cannot be reached, the committed map is kept untouched and the
+If a source cannot be reached, the committed map is kept untouched and the
 script exits 0, so a release is never blocked by a catalogue outage. It says in
 one line which of the two happened.
 """
@@ -22,8 +27,11 @@ import tempfile
 import urllib.request
 
 URL = "https://fortnite-api.com/v2/cosmetics/br"
+TRACKS_URL = "https://fortnite-api.com/v2/cosmetics/tracks"
 OUT = "kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt"
 
+# Every catalogue backend type the Locker tab can show, plus the banner and
+# loading screen that share the Platform schema with lobby music.
 TYPES = {
     "AthenaCharacter",
     "AthenaBackpack",
@@ -40,22 +48,43 @@ TYPES = {
     "AthenaItemWrap",
     "AthenaSkyDiveContrail",
     "CosmeticShoes",
-    "AthenaSparksAura",
+    "SparksAura",
+    "AthenaMusicPack",
+    "CosmeticCompanion",
+    "AthenaPet",
+    "AthenaPetCarrier",
+    "AthenaLoadingScreen",
+    "BannerToken",
 }
 
 # The profile template prefix for a catalogue type whose slot id uses another.
+# The profile stores sprays, emojis, emoticons and toys under AthenaDance, auras
+# under AthenaSparksAura, and old pets as back blings under AthenaBackpack.
 ALIASES = {
     "AthenaSpray": "AthenaDance",
     "AthenaEmoji": "AthenaDance",
     "AthenaEmoticon": "AthenaDance",
     "AthenaToy": "AthenaDance",
+    "SparksAura": "AthenaSparksAura",
+    "AthenaPet": "AthenaBackpack",
+    "AthenaPetCarrier": "AthenaBackpack",
 }
 
+# Jam tracks are not in the BR cosmetic catalogue. The tracks endpoint gives
+# their id and title, and the profile template prefix is SparksSong.
+TRACK_PREFIX = "SparksSong"
+
 HEADER = """# Named cosmetics for the Locker tab, from the public catalogue at
-# https://fortnite-api.com/v2/cosmetics/br. Regenerate with
+# https://fortnite-api.com/v2/cosmetics/br and the jam tracks at
+# https://fortnite-api.com/v2/cosmetics/tracks. Regenerate with
 # tools/generate_cosmetic_names.py. One line per item: lower-case template id,
 # one tab, the display name the game uses.
 """
+
+
+def _clean(text: str) -> str:
+    """Strip control characters and surrounding whitespace."""
+    return "".join(ch for ch in text if ord(ch) >= 0x20 and ord(ch) != 0x7F).strip()
 
 
 def _has_control(text: str) -> bool:
@@ -63,9 +92,30 @@ def _has_control(text: str) -> bool:
     return any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in text)
 
 
+def _read_json(url: str):
+    with urllib.request.urlopen(url, timeout=120) as response:
+        return json.load(response)
+
+
+def _add(rows: dict, prefix: str, raw_id, raw_name) -> None:
+    if not isinstance(raw_id, str) or not isinstance(raw_name, str):
+        return
+    if _has_control(raw_id) or _has_control(raw_name):
+        return
+    item_id = raw_id.strip()
+    name = raw_name.strip()
+    if not item_id or not name:
+        return
+    if name.lower() in ("null", "none", "tbd"):
+        return
+    key = f"{prefix}:{item_id}".lower()
+    if _has_control(key) or _has_control(name):
+        return
+    rows[key] = name
+
+
 def rows_from_catalogue() -> dict:
-    with urllib.request.urlopen(URL, timeout=120) as response:
-        data = json.load(response)["data"]
+    data = _read_json(URL)["data"]
     rows = {}
     for item in data:
         if not isinstance(item, dict):
@@ -76,20 +126,20 @@ def rows_from_catalogue() -> dict:
         backend = item_type.get("backendValue")
         if not isinstance(backend, str) or backend not in TYPES:
             continue
-        raw_id = item.get("id")
-        if not isinstance(raw_id, str) or _has_control(raw_id):
-            continue
-        item_id = raw_id.strip()
-        if not item_id or _has_control(item_id):
-            continue
-        raw_name = item.get("name")
-        if isinstance(raw_name, str) and _has_control(raw_name):
-            continue
-        name = raw_name.strip() if isinstance(raw_name, str) else ""
-        if not name or _has_control(name) or name.lower() in ("null", "none", "tbd"):
-            continue
         prefix = ALIASES.get(backend, backend)
-        rows[f"{prefix}:{item_id}".lower()] = name
+        _add(rows, prefix, item.get("id"), item.get("name"))
+
+    try:
+        tracks = _read_json(TRACKS_URL)["data"]
+        for track in tracks:
+            if not isinstance(track, dict):
+                continue
+            _add(rows, TRACK_PREFIX, track.get("id"), track.get("title"))
+    except Exception as error:  # noqa: BLE001 - keep the main catalogue names
+        print(
+            "The jam track catalogue could not be read, so jam track names are skipped: "
+            f"{type(error).__name__}."
+        )
     return rows
 
 
