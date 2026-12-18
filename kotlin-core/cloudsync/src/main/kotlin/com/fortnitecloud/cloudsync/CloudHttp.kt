@@ -41,6 +41,12 @@ const val READ_TIMEOUT_MILLIS: Int = 10_000
 /** The largest reply the cloud client will read, in bytes (16 MiB). */
 const val MAX_REPLY_BYTES: Int = 16 * 1024 * 1024
 
+/** Largest number of response header lines this client will read. */
+const val MAX_HEADER_COUNT: Int = 100
+
+/** Largest number of chunk trailer lines this client will read. */
+const val MAX_TRAILER_COUNT: Int = 100
+
 /** One plain sentence for a reply over [MAX_REPLY_BYTES]. */
 const val REPLY_TOO_LARGE: String = "The reply from Epic was too large to read."
 
@@ -444,9 +450,14 @@ class CloudHttpClient(
 
     private fun readHeaders(input: InputStream): List<Pair<String, String>> {
         val headers = mutableListOf<Pair<String, String>>()
+        var headerCount = 0
         while (true) {
             val line = readLine(input) ?: throw EOFException("Connection closed in the headers")
             if (line.isEmpty()) return headers
+            headerCount += 1
+            if (headerCount > MAX_HEADER_COUNT) {
+                throw CloudConnectionError("too many response headers", transient = false)
+            }
             if (line[0] == ' ' || line[0] == '\t') {
                 if (headers.isNotEmpty()) {
                     val last = headers.removeAt(headers.size - 1)
@@ -528,9 +539,14 @@ class CloudHttpClient(
                 throw CloudConnectionError("Bad chunk size: $sizeLine", transient = false)
             }
             if (size == 0L) {
+                var trailerCount = 0
                 while (true) {
                     val trailer = readLine(input) ?: break
                     if (trailer.isEmpty()) break
+                    trailerCount += 1
+                    if (trailerCount > MAX_TRAILER_COUNT) {
+                        throw CloudConnectionError("too many chunk trailers", transient = false)
+                    }
                 }
                 return out.toByteArray()
             }
