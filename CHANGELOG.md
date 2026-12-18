@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.76] - 2026-12-18
+
+Battle Pass rewards load again when Epic's reward list has an empty entry.
+
+- **Battle Pass rewards load.** Epic's reward list includes a hidden giftbox reward whose item details are empty (null). The app treated that one empty entry as a broken list, so it showed no rewards for the whole Battle Pass. Empty fields are now treated as absent, and the hidden giftbox still keeps its offer, cost and claimed state.
+- **Empty pass fields mean absent.** Empty type, set, reward and offer fields in the pass list are also treated as absent, so one empty field never hides the whole pass.
+
 ## [1.0.75] - 2026-12-18
 
 Quest text loads on the phone, randomized locker slots speak their pick, and a broad audit pass fixes 13 more faults.
