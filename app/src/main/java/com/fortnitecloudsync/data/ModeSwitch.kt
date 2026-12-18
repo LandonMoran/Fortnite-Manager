@@ -37,6 +37,25 @@ data class EpicRequest(
 
 data class EpicResponse(val status: Int, val body: String)
 
+/** Largest reply body this client will read or decompress, in bytes (16 MiB). */
+const val MAX_REPLY_BYTES: Int = 16 * 1024 * 1024
+
+private class ReplyTooLargeException : IOException("The reply from Epic was too large to read.")
+
+private fun readLimited(input: java.io.InputStream, limit: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        if (out.size().toLong() + count > limit.toLong()) {
+            throw ReplyTooLargeException()
+        }
+        out.write(buffer, 0, count)
+    }
+    return out.toByteArray()
+}
+
 /**
  * Decode an HTTP body for the encodings the requests advertise: `gzip, deflate`.
  *
@@ -52,7 +71,9 @@ internal fun decodeBody(bytes: ByteArray, contentEncoding: String?): ByteArray {
     for (encoding in encodings.asReversed()) {
         out = when (encoding) {
             "gzip", "x-gzip" -> try {
-                GZIPInputStream(ByteArrayInputStream(out)).use { it.readBytes() }
+                GZIPInputStream(ByteArrayInputStream(out)).use { readLimited(it, MAX_REPLY_BYTES) }
+            } catch (error: ReplyTooLargeException) {
+                throw error
             } catch (error: Exception) {
                 throw IOException("The reply could not be decompressed.", error)
             }
@@ -65,7 +86,9 @@ internal fun decodeBody(bytes: ByteArray, contentEncoding: String?): ByteArray {
 
 private fun inflateBody(raw: ByteArray): ByteArray {
     val firstError = try {
-        return InflaterInputStream(ByteArrayInputStream(raw)).use { it.readBytes() }
+        return InflaterInputStream(ByteArrayInputStream(raw)).use { readLimited(it, MAX_REPLY_BYTES) }
+    } catch (error: ReplyTooLargeException) {
+        throw error
     } catch (error: Exception) {
         error
     }
@@ -78,6 +101,9 @@ private fun inflateBody(raw: ByteArray): ByteArray {
         while (!inflater.finished()) {
             val n = inflater.inflate(buffer)
             if (n > 0) {
+                if (out.size().toLong() + n > MAX_REPLY_BYTES.toLong()) {
+                    throw ReplyTooLargeException()
+                }
                 out.write(buffer, 0, n)
             } else if (inflater.needsInput() || inflater.needsDictionary()) {
                 break
@@ -146,7 +172,7 @@ class HttpUrlConnectionTransport : EpicTransport {
             val text = if (stream == null) {
                 ""
             } else {
-                val bytes = stream.use { it.readBytes() }
+                val bytes = stream.use { readLimited(it, MAX_REPLY_BYTES) }
                 String(decodeBody(bytes, connection.contentEncoding), Charsets.UTF_8)
             }
             return EpicResponse(status, text)
