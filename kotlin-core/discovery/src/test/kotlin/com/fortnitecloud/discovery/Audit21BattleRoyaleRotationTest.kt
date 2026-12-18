@@ -18,7 +18,7 @@ class Audit21BattleRoyaleRotationTest {
             123.toString(),
             """{"duration":1200,"sub_link_codes":$validCode}""",
             """{"subtitle":"Springfield","sub_link_codes":$validCode}""",
-            """{"subtitle":"Springfield","duration":0,"sub_link_codes":$validCode}""",
+            """{"subtitle":"Springfield","duration":-1,"sub_link_codes":$validCode}""",
             """{"subtitle":"Springfield","duration":"1200","sub_link_codes":$validCode}""",
             """{"subtitle":"Springfield","duration":1200}""",
             """{"subtitle":"Springfield","duration":1200,"sub_link_codes":{}}""",
@@ -32,6 +32,15 @@ class Audit21BattleRoyaleRotationTest {
                 "a malformed slot must empty the rotation: $bad"
             )
         }
+    }
+
+    @Test
+    fun a_zero_duration_slot_is_valid_because_epic_sends_no_timed_rotation() {
+        val entry = """{"subtitle":"Springfield","duration":0,"sub_link_codes":$validCode}"""
+        val slots = BattleRoyaleLinks.rotation(body(entry))
+        assertEquals(1, slots.size)
+        assertEquals("Springfield", slots.single().map)
+        assertEquals(0, slots.single().durationSeconds)
     }
 
     @Test

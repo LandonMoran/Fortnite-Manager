@@ -20,9 +20,9 @@ private val CHICAGO: ZoneId = ZoneId.of("America/Chicago")
 private const val AT_8_59_PM = 1_797_303_540L
 private const val AT_9_01_PM = 1_797_303_660L
 
-private fun slot(map: String, slug: String): ReloadSlot = ReloadSlot(
+private fun slot(map: String, slug: String, durationSeconds: Int = 1200): ReloadSlot = ReloadSlot(
     map = map,
-    durationSeconds = 1200,
+    durationSeconds = durationSeconds,
     codes = listOf(
         "playlist_${slug}solo",
         "playlist_${slug}duo",
@@ -230,6 +230,48 @@ class ReloadRotationTest {
             "Reload, Springfield, Zero Build, Squad, Ranked",
             ranked.last().title
         )
+    }
+
+    @Test
+    fun a_zero_duration_map_is_live_now_and_shows_its_rows_without_a_countdown() {
+        val rotation = ReloadRotation(listOf(slot("Doomsday", "omegaentrust", durationSeconds = 0)))
+        BattleRoyaleModes.rememberReload(rotation, "")
+        val nav = ModeNav().openBattleRoyale().openGame(BattleRoyale.GAME_RELOAD)
+        val rows = BattleRoyale.rows.filter { it.game == BattleRoyale.GAME_RELOAD }
+
+        assertEquals(6, rows.size)
+        assertEquals(
+            listOf(
+                "Reload, Doomsday, Build, Solo",
+                "Reload, Doomsday, Build, Duo",
+                "Reload, Doomsday, Build, Squad",
+                "Reload, Doomsday, Zero Build, Solo",
+                "Reload, Doomsday, Zero Build, Duo",
+                "Reload, Doomsday, Zero Build, Squad"
+            ),
+            rows.map { it.title }
+        )
+        assertEquals(
+            listOf(
+                "playlist_omegaentrustsolo",
+                "playlist_omegaentrustduo",
+                "playlist_omegaentrustsquads",
+                "playlist_omegaentrustnobuildsolo",
+                "playlist_omegaentrustnobuildduo",
+                "playlist_omegaentrustnobuildsquads"
+            ),
+            rows.map { it.code }
+        )
+        assertTrue(rows.all { it.map == "Doomsday" })
+        val live = BattleRoyaleModes.liveReload()!!
+        assertFalse(live.hasTiming)
+        assertNull(live.next)
+        assertEquals("Doomsday. No rotation time is known.", BattleRoyale.heading(nav))
+        assertEquals("Doomsday. No rotation time is known.", BattleRoyale.reloadLine())
+
+        val ranked = BattleRoyale.rankedPairs.filter { it.game == BattleRoyale.GAME_RELOAD }
+        assertEquals(6, ranked.size)
+        assertTrue(ranked.all { it.code.contains("habanero") && it.code.contains("omegaentrust") })
     }
 
     @Test

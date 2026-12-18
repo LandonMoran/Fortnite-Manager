@@ -85,10 +85,11 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
         if (!watchingReload) return@LaunchedEffect
         while (true) {
             val live = BattleRoyaleModes.liveReload()
-            val waitMs = minOf(
-                live?.remainingSeconds?.coerceAtLeast(1)?.times(1000L) ?: 30_000L,
+            val waitMs = if (live == null || !live.hasTiming) {
                 30_000L
-            )
+            } else {
+                minOf(live.remainingSeconds.coerceAtLeast(1).times(1000L), 30_000L)
+            }
             delay(waitMs)
             reloadTick++
         }

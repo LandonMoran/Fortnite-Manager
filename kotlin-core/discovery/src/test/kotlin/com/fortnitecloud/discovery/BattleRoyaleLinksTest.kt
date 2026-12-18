@@ -48,7 +48,12 @@ private val BLITZ_LINKS = listOf(
 
 // One map of Reload's rotation, in the shape proved live: subtitle, duration and
 // the generic names mapped to that map's own codes.
-private fun reloadEntry(map: String, slug: String, duration: Int = 1200): String {
+private fun reloadEntry(
+    map: String,
+    slug: String,
+    duration: Int = 1200,
+    altSubtitle: String? = null
+): String {
     val pairs = listOf(
         "playlist_sunflowersolo" to "playlist_${slug}solo",
         "playlist_sunflowerduo" to "playlist_${slug}duo",
@@ -63,7 +68,8 @@ private fun reloadEntry(map: String, slug: String, duration: Int = 1200): String
         "playlist_habanero_nobuild_sunflower_duos" to "playlist_habanero_nobuild_${slug}_duos",
         "playlist_habanero_nobuild_sunflower_squads" to "playlist_habanero_nobuild_${slug}_squads"
     )
-    return """{"subtitle":"$map","duration":$duration,"modes":["ranked","unranked"],""" +
+    val alt = if (altSubtitle == null) "" else ",\"alt_subtitle\":\"$altSubtitle\""
+    return """{"subtitle":"$map"$alt,"duration":$duration,"modes":["ranked","unranked"],""" +
         """"sub_link_codes":{${pairs.joinToString(",") { (key, value) -> "\"$key\":\"$value\"" }}}}"""
 }
 
@@ -75,6 +81,13 @@ private val RELOAD_PARENT =
             reloadEntry("Surf City Remix", "surfcityremix"),
             reloadEntry("Springfield", "springfield")
         ).joinToString(",") + "]}}"
+
+// Proved live on 2026-12-18: one slot, subtitle Doomsday, alt_subtitle present,
+// duration 0 (no timed rotation), and the 12 omegaentrust map codes.
+private val DOOMSDAY_RELOAD_PARENT =
+    """{"linkType":"valkyrie:application","mnemonic":"experience_reload",""" +
+        """"metadata":{"title":"Reload","rotation":[""" +
+        reloadEntry("Doomsday", "omegaentrust", duration = 0, altSubtitle = "Doomsday") + "]}}"
 
 private val PARENTS: Map<String, String> = mapOf(
     "experience_br" to parent("experience_br", BR_LINKS),
@@ -276,6 +289,47 @@ class BattleRoyaleLinksTest {
         assertFalse(transport.requests.any { it.url.contains("playlist_sunflower") })
         assertFalse(transport.requests.any { it.url.contains("playlist_squidgrounds") })
         assertFalse(transport.requests.any { it.url.contains("experience_reload/related") })
+    }
+
+    @Test
+    fun the_live_doomsday_rotation_with_duration_zero_gives_its_map_and_rows() {
+        val read = BattleRoyaleLinks.read(
+            FixtureTransport(reloadBody = DOOMSDAY_RELOAD_PARENT),
+            TOKEN
+        )
+
+        assertEquals(listOf("experience_br", "experience_reload", "experience_blitz"), read.answered)
+        assertTrue(read.notes.isEmpty(), read.notes.toString())
+        val rotation = read.reload!!
+        assertEquals(1, rotation.slots.size)
+        val slot = rotation.slots.single()
+        assertEquals("Doomsday", slot.map)
+        assertEquals(0, slot.durationSeconds)
+        assertEquals(12, slot.codes.size)
+        assertTrue(slot.codes.any { it.mnemonic == "playlist_omegaentrustsolo" })
+        assertTrue(slot.codes.any { it.mnemonic == "playlist_omegaentrustnobuildduo" })
+        assertTrue(slot.codes.any { it.mnemonic == "playlist_habanero_omegaentrust_duos" })
+
+        for (seconds in listOf(0L, 3086L, 1_797_303_540L)) {
+            val live = rotation.liveAt(seconds)!!
+            assertEquals("Doomsday", live.slot.map, "at $seconds")
+            assertFalse(live.hasTiming, "at $seconds")
+            assertNull(live.next, "at $seconds")
+        }
+        val solo = slot.codes.first { it.variant == BrPlaylist.BUILD && it.teamKey == "solo" }
+        assertEquals("Reload, Doomsday, Solo", solo.spokenName)
+        assertEquals(19, read.playlists.size, "Reload rows come from the rotation")
+    }
+
+    @Test
+    fun a_zero_duration_rotation_without_codes_is_still_not_known() {
+        val body = """{"linkType":"valkyrie:application","mnemonic":"experience_reload",""" +
+            """"metadata":{"title":"Reload","rotation":[{"subtitle":"Doomsday","duration":0,"sub_link_codes":{}}]}}"""
+
+        val read = BattleRoyaleLinks.read(FixtureTransport(reloadBody = body), TOKEN)
+
+        assertNull(read.reload)
+        assertEquals(BattleRoyaleLinks.NO_ROTATION_SENTENCE, read.reloadNote)
     }
 
     @Test

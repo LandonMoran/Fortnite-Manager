@@ -162,11 +162,16 @@ data class ReloadSlot(
 /** The map that is live now, the time it has left, and the map after it. */
 data class ReloadLive(
     val slot: ReloadSlot,
+    /** Seconds left on this map, or 0 when Epic sent no timed rotation. */
     val remainingSeconds: Int,
     val next: ReloadSlot?,
-    /** When the next map starts, in unix seconds. */
+    /** When the next map starts, in unix seconds, or 0 when Epic sent no timed rotation. */
     val nextStartUnix: Long
-)
+) {
+
+    /** True when Epic sent a timed rotation; false when the live map has no time given. */
+    val hasTiming: Boolean get() = slot.durationSeconds > 0
+}
 
 /**
  * Reload's whole rotation, in Epic's order.
@@ -180,11 +185,24 @@ data class ReloadRotation(val slots: List<ReloadSlot>) {
     /** The length of one full turn, in seconds. */
     val totalSeconds: Int get() = slots.sumOf { it.durationSeconds }
 
-    /** The map that is live at [unixSeconds], or null when no slot has a length. */
+    /**
+     * The map that is live at [unixSeconds], or null when there is no slot.
+     *
+     * A zero duration on every slot means Epic sent no timed rotation: the first
+     * (in practice, only) map is live now with no time left and no next map.
+     */
     fun liveAt(unixSeconds: Long): ReloadLive? {
+        if (slots.isEmpty()) return null
         val live = slots.filter { it.durationSeconds > 0 }
         val total = live.sumOf { it.durationSeconds }
-        if (total <= 0) return null
+        if (total <= 0) {
+            return ReloadLive(
+                slot = slots.first(),
+                remainingSeconds = 0,
+                next = null,
+                nextStartUnix = 0L
+            )
+        }
         val offset = Math.floorMod(unixSeconds, total.toLong()).toInt()
         var start = 0
         for ((index, slot) in live.withIndex()) {
@@ -396,8 +414,9 @@ object BattleRoyaleLinks {
      *
      * Each entry is one map: `subtitle` is its name, `duration` is its length in
      * seconds, and `sub_link_codes` maps the generic names to that map's own
-     * codes. The code is the value, so a row always sends the live map's code.
-     * An entry with no code is kept out of the list.
+     * codes. A duration of 0 is valid: Epic sends it when there is one live map
+     * and no timed rotation. The code is the value, so a row always sends the
+     * live map's code. An entry with no code is kept out of the list.
      */
     fun rotation(body: String): List<ReloadSlot> {
         val root = parse(body) ?: return emptyList()
@@ -417,7 +436,7 @@ object BattleRoyaleLinks {
                 ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
                 ?: return emptyList()
             val duration = runCatching { durationElement.asInt }.getOrNull()
-                ?.takeIf { it > 0 } ?: return emptyList()
+                ?.takeIf { it >= 0 } ?: return emptyList()
             val codes = entry.get("sub_link_codes")?.takeIf { it.isJsonObject }?.asJsonObject
                 ?: return emptyList()
             if (codes.size() == 0) return emptyList()
