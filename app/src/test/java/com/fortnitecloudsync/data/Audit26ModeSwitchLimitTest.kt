@@ -35,7 +35,7 @@ class Audit26ModeSwitchLimitTest {
             decodeBody(body, encoding)
             throw AssertionError("an oversized $encoding reply was accepted")
         } catch (error: IOException) {
-            assertTrue(error.message.orEmpty().contains("too large"), error.message)
+            assertTrue(error.message, error.message.orEmpty().contains("too large"))
         }
     }
 
