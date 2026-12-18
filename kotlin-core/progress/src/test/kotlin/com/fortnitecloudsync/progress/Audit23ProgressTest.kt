@@ -63,13 +63,9 @@ class Audit23ProgressTest {
     fun present_non_string_quest_text_fields_fail_the_read() {
         val bodies = listOf(
             """{"name":123,"description":"D"}""",
-            """{"name":null,"description":"D"}""",
             """{"name":"N","description":123}""",
-            """{"name":"N","description":null}""",
             """{"name":"N","objectives":{"o":{"description":123,"count":1}}}""",
-            """{"name":"N","objectives":{"o":{"description":null,"count":1}}}""",
             """{"name":"N","subtype":123}""",
-            """{"name":"N","subtype":null}""",
             """{"name":"N","subtype":[]}"""
         )
         for (body in bodies) {
@@ -86,6 +82,26 @@ class Audit23ProgressTest {
         assertNotNull(ok)
         assertEquals("N", ok!!.name)
         assertEquals("", ok.objectives["o"]!!.description)
+    }
+
+    @Test
+    fun live_null_quest_text_fields_stay_absent_text() {
+        val nameNull = QuestTextApi.parse("""{"name":null,"description":"D"}""")
+        assertNotNull(nameNull)
+        assertEquals("", nameNull!!.name)
+        assertEquals("D", nameNull.description)
+        val descNull = QuestTextApi.parse("""{"name":"N","description":null}""")
+        assertNotNull(descNull)
+        assertEquals("N", descNull!!.name)
+        assertEquals("", descNull.description)
+        val objectiveNull = QuestTextApi.parse(
+            """{"name":"N","objectives":{"o":{"description":null,"count":1}}}"""
+        )
+        assertNotNull(objectiveNull)
+        assertEquals("", objectiveNull!!.objectives["o"]!!.description)
+        val subtypeNull = QuestTextApi.parse("""{"name":"N","subtype":null}""")
+        assertNotNull(subtypeNull)
+        assertEquals("", subtypeNull!!.subtype)
     }
 
     @Test

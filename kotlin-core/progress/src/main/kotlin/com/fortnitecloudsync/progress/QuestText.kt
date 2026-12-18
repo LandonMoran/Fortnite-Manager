@@ -97,6 +97,8 @@ class QuestTextApi(
     private var rateLimitedUntil = 0L
     /** The last reason one quest read failed, so the same reason is logged once. */
     private var lastSingleFailure = ""
+    /** True when the last single read threw, so the fallback stops instead of trying all ids. */
+    private var lastFetchHitTransport = false
 
     /** The saved words are read once, on first use. */
     private var storeRead = false
@@ -257,6 +259,8 @@ class QuestTextApi(
         val size = batchSize.coerceAtLeast(1)
         var read = 0
         var waited = false
+        var stoppedAt = 0
+        var tried = 0
         var first = true
         for (batch in wanted.values.chunked(size)) {
             if (isRateLimited()) {
@@ -265,18 +269,38 @@ class QuestTextApi(
             }
             if (!first && batchPauseMs > 0) runCatching { Thread.sleep(batchPauseMs) }
             first = false
+            var batchRead = 0
             for (id in batch) {
                 if (isRateLimited()) {
                     waited = true
                     break
                 }
-                if (fetch(id) != null) read += 1
+                tried += 1
+                if (fetch(id) != null) {
+                    read += 1
+                    batchRead += 1
+                }
+                if (lastFetchHitTransport) {
+                    // The host or link did not answer. Asking the other ids
+                    // would only repeat the same failure and use the phone's
+                    // data. The reason is already logged once by fetch.
+                    stoppedAt = tried
+                    break
+                }
             }
-            if (waited) break
+            // Save every finished batch, so a later open is instant even if
+            // this run stops early or the app is closed.
+            if (batchRead > 0) {
+                savedKeys.clear()
+                runCatching { store.write(cache) }
+            }
+            if (waited || stoppedAt > 0) break
         }
-        if (read > 0) {
-            savedKeys.clear()
-            runCatching { store.write(cache) }
+        if (stoppedAt > 0) {
+            logDetail(
+                "Quest text: the fallback stopped after a connection failure at " +
+                    "request $stoppedAt of ${wanted.size}; the rest were not tried."
+            )
         }
         if (waited) {
             log("Quest text: the service asked to wait, so $read of ${wanted.size} quests were read one at a time.")
@@ -295,6 +319,7 @@ class QuestTextApi(
 
     /** The text, or null when the read failed or the quest has none. */
     fun fetch(templateId: String): QuestText? {
+        lastFetchHitTransport = false
         val key = key(templateId)
         cache[key]?.let { return it }
         if (key in failed) return null
@@ -306,12 +331,16 @@ class QuestTextApi(
                     url = url(templateId),
                     headers = mapOf(
                         "Accept" to "application/json",
-                        "User-Agent" to userAgent
+                        "User-Agent" to userAgent,
+                        // Small gzip replies keep mobile data use low, as for the list.
+                        "Accept-Encoding" to "gzip"
                     ),
-                    body = null
+                    body = null,
+                    gzip = true
                 )
             )
         } catch (e: Exception) {
+            lastFetchHitTransport = true
             failed.add(key)
             noteSingleFailure(causeOf(e))
             return null
@@ -436,10 +465,16 @@ class QuestTextApi(
 
         private data class TextRead(val ok: Boolean, val value: String)
 
-        /** A missing field is absent text; a present non-string value, including null, is malformed. */
+        /**
+         * A missing field and an explicit JSON null are both absent text. The
+         * live list sends null for absent names, descriptions and objective
+         * descriptions in thousands of entries, so null is never malformed. Any
+         * other non-string value is malformed.
+         */
         private fun optionalText(root: Map<String, Any?>, key: String): TextRead {
             if (!root.containsKey(key)) return TextRead(true, "")
-            val text = Json.text(root[key]) ?: return TextRead(false, "")
+            val raw = root[key] ?: return TextRead(true, "")
+            val text = Json.text(raw) ?: return TextRead(false, "")
             return TextRead(true, text)
         }
 
@@ -450,7 +485,7 @@ class QuestTextApi(
             if (!descriptionRead.ok) return ReadOutcome(null, true)
             val name = plain(nameRead.value)
             val description = plain(descriptionRead.value)
-            val objectivesMap = if (root.containsKey("objectives")) {
+            val objectivesMap = if (root.containsKey("objectives") && root["objectives"] != null) {
                 Json.mapOrNull(root["objectives"]) ?: return ReadOutcome(null, true)
             } else {
                 emptyMap()
@@ -476,7 +511,7 @@ class QuestTextApi(
             ) {
                 return ReadOutcome(null, false)
             }
-            val tags = if (root.containsKey("tags")) {
+            val tags = if (root.containsKey("tags") && root["tags"] != null) {
                 val rawTags = Json.listOrNull(root["tags"]) ?: return ReadOutcome(null, true)
                 rawTags.map { tag -> Json.text(tag) ?: return ReadOutcome(null, true) }
             } else {

@@ -16,11 +16,13 @@ import java.util.zip.GZIPOutputStream
 // The real shape of the whole-list answer, trimmed to one quest.
 private const val ONE = "quest_s44_bp_br_c1_04"
 
+// The live list entry carries explicit JSON null for the objective description
+// and stage fields. This fixture keeps that live shape.
 private val LIST = """
 {"data":{"quests":{"quest:$ONE":{
  "name":"Quest_S44_BP_BR_C1_04","description":"Damage opponents beyond 50 meters",
- "objectives":{"${ONE}_obj0":{"count":2000}},
- "tags":["QuestCategory.BR.S44.BattlePass"]}}}}
+ "objectives":{"${ONE}_obj0":{"description":null,"hudDescription":null,"count":2000,"displayStage":null,"displayMaxStage":null}},
+ "tags":["QuestCategory.BR.S44.BattlePass"],"subtype":"None","flavorText":null}}}}
 """.trimIndent()
 
 private val ONE_TEXT = """
