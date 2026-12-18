@@ -2,6 +2,7 @@ package com.fortnitecloudsync.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,10 +28,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -89,6 +94,10 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
         }
     }
     val heading = remember(nav, reloadTick) { BattleRoyale.heading(nav) }
+    // Each step is a new screen: move focus to its heading so TalkBack starts
+    // there instead of staying on the row that is now gone.
+    val stepTop = remember { FocusRequester() }
+    LaunchedEffect(saved) { runCatching { stepTop.requestFocus() } }
     BackHandler(enabled = nav.canGoBack) { saved = nav.back().encode() }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -100,7 +109,13 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
                 .padding(horizontal = 16.dp, vertical = 4.dp)
                 .heightIn(min = 48.dp)
                 .semantics {
-                    contentDescription = "Refresh the live mode list from Fortnite"
+                    contentDescription = when {
+                        state.modeListLoading ->
+                            "Refreshing the mode list. Wait for the read to finish."
+                        !state.modeListLoaded && state.modeListNote.isNotBlank() ->
+                            "Try again. Read Fortnite's mode list again."
+                        else -> "Refresh the live mode list from Fortnite"
+                    }
                 }
         ) {
             val label = when {
@@ -113,7 +128,12 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
         if (state.modeListLoading) {
             Text(
                 "Reading Fortnite's mode list.",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .semantics {
+                        contentDescription = "Reading Fortnite's mode list."
+                        liveRegion = LiveRegionMode.Polite
+                    }
             )
         }
         if (state.modeListNote.isNotBlank()) {
@@ -122,7 +142,10 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
                 note,
                 modifier = Modifier
                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .semantics { contentDescription = note }
+                    .semantics {
+                        contentDescription = note
+                        liveRegion = LiveRegionMode.Polite
+                    }
             )
         }
 
@@ -140,6 +163,8 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier
                             .padding(top = 8.dp)
+                            .focusRequester(stepTop)
+                            .focusable()
                             .semantics {
                                 heading()
                                 contentDescription = heading
