@@ -35,7 +35,11 @@ internal fun PresenceTab(state: PresenceUiState) {
     // While the first read is out, the tab says it is reading. "No number from
     // Epic" is only true after a read that answered without a number.
     val line = state.failure ?: state.sentence
-        ?: if (state.busy) "Reading players left." else "No number from Epic"
+        ?: when {
+            state.busy -> "Reading players left."
+            !state.checked -> "No reading yet."
+            else -> "No number from Epic"
+        }
     val place = presencePlaceLine(
         checked = state.checked,
         inMatch = state.inMatch,
@@ -75,7 +79,7 @@ internal fun PresenceTab(state: PresenceUiState) {
                     contentDescription = when {
                         state.failure != null -> "Players left. $line"
                         state.sentence != null -> "Players left. $line"
-                        state.busy -> "Players left. Reading players left."
+                        state.busy -> "Players left. Reading."
                         !state.checked -> "Players left. No reading yet."
                         else -> "Players left. No number from Epic for this match."
                     }
@@ -118,7 +122,13 @@ internal fun PresenceTab(state: PresenceUiState) {
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .semantics { contentDescription = "Refresh players left" }
+                .semantics {
+                    contentDescription = if (state.busy) {
+                        "Refreshing players left. Wait for the read to finish."
+                    } else {
+                        "Refresh players left"
+                    }
+                }
         ) { Text(if (state.busy) "Refreshing players left" else "Refresh players left") }
 
         Text(
