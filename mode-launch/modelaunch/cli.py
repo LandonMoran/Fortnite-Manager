@@ -67,7 +67,7 @@ def _login(args) -> int:
         print(auth.sign_in_url())
         print("Then copy the code and run: python3 -m modelaunch.main login --code CODE")
         return 2
-    session = Launcher().sign_in(args.code)
+    session = Launcher(allow_damaged_session=True).sign_in(args.code)
     print(f"Signed in as {session.describe()}. The session file is saved and private.")
     return 0
 
@@ -87,7 +87,7 @@ def _set(name: str) -> int:
         print(_LOGIN_HINT, file=sys.stderr)
         return 2
     done = launcher.set_mode(mode)
-    if done.get("read_failed"):
+    if done.get("read_failed") or not done.get("saved"):
         print(speak.readback_failed_sentence(done["mode"].name))
         return 1
     print(speak.set_sentence(done["mode"], done["status"], done["saved"]))
@@ -130,8 +130,8 @@ def _clear() -> int:
         print(_LOGIN_HINT, file=sys.stderr)
         return 2
     done = launcher.clear()
-    if done.get("read_failed"):
+    if done.get("read_failed") or not done.get("saved"):
         print(speak.readback_failed_sentence("plain Battle Royale"))
         return 1
-    print(speak.clear_sentence(done["status"]))
+    print(speak.clear_sentence(done["status"], done["saved"]))
     return 0

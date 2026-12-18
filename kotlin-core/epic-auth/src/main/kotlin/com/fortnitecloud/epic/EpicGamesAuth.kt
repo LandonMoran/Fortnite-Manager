@@ -36,6 +36,31 @@ const val AUTHORIZATION_URL =
  */
 const val PYTHON_REQUESTS_USER_AGENT = "python-requests/2.34.2"
 
+/** Deepest object or array nesting the Gson readers accept. */
+private const val MAX_JSON_DEPTH = 128
+
+private fun checkJsonDepth(text: String) {
+    var depth = 0
+    var inString = false
+    var escaped = false
+    for (ch in text) {
+        if (inString) {
+            if (escaped) escaped = false
+            else if (ch == '\\') escaped = true
+            else if (ch == '"') inString = false
+            continue
+        }
+        when (ch) {
+            '"' -> inString = true
+            '{', '[' -> {
+                depth++
+                if (depth > MAX_JSON_DEPTH) throw IllegalArgumentException("JSON nesting is too deep")
+            }
+            '}', ']' -> if (depth > 0) depth--
+        }
+    }
+}
+
 /**
  * The form body a token refresh sends.
  *
@@ -181,6 +206,7 @@ class EpicGamesAuth(
         // `500.0`), which is why the body is read as JSON elements here, not as doubles.
         val errorText = response.text()
         val errorData = try {
+            checkJsonDepth(errorText)
             Gson().fromJson(errorText, JsonObject::class.java)
         } catch (error: Exception) {
             null
@@ -247,6 +273,7 @@ class EpicGamesAuth(
     )
 
     private fun parseObject(text: String): Map<String, Any?>? {
+        checkJsonDepth(text)
         val type = object : TypeToken<Map<String, Any?>>() {}.type
         return Gson().fromJson(text, type)
     }

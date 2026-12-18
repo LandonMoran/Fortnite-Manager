@@ -21,8 +21,12 @@ object CountdownSetting {
     @Volatile
     private var attached = false
 
+    /**
+     * True only after [attach] has read the stored switch, so speech never runs
+     * on a default before the saved value is known.
+     */
     @Volatile
-    var enabled: Boolean = true
+    var enabled: Boolean = false
         private set
 
     /** Read the stored value once. */

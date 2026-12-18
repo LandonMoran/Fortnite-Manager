@@ -6,6 +6,31 @@ import com.google.gson.JsonNull
 import com.google.gson.JsonParser
 
 internal object JsonValue {
+    /** Deepest object or array nesting this reader accepts. */
+    private const val MAX_DEPTH = 128
+
+    private fun checkDepth(text: String) {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (ch in text) {
+            if (inString) {
+                if (escaped) escaped = false
+                else if (ch == '\\') escaped = true
+                else if (ch == '"') inString = false
+                continue
+            }
+            when (ch) {
+                '"' -> inString = true
+                '{', '[' -> {
+                    depth++
+                    if (depth > MAX_DEPTH) throw IllegalStateException("nesting is too deep")
+                }
+                '}', ']' -> if (depth > 0) depth--
+            }
+        }
+    }
+
     /**
      * `response.json()`, as plain Kotlin values.
      *
@@ -15,6 +40,7 @@ internal object JsonValue {
     fun parse(text: String): Any? {
         val element = try {
             if (text.isBlank()) throw IllegalStateException("empty")
+            checkDepth(text)
             JsonParser.parseString(text)
         } catch (exc: Exception) {
             // `requests` raises its own JSONDecodeError, which the Python module catches as a

@@ -34,6 +34,7 @@ class ModeSearch(
         )
         val body = send(request)
         val root = try {
+            checkJsonDepth(body)
             JsonParser.parseString(body).obj()
         } catch (e: Exception) {
             null
@@ -133,6 +134,7 @@ class ModeSearch(
 
     private fun objectOf(body: String): JsonObject {
         val parsed = try {
+            checkJsonDepth(body)
             JsonParser.parseString(body)
         } catch (e: Exception) {
             null
@@ -159,5 +161,30 @@ class ModeSearch(
     companion object {
         const val SEARCH_HOST = "https://fngw-svc-gc-livefn.ol.epicgames.com"
         const val LINKS_HOST = "https://links-public-service-live.ol.epicgames.com"
+
+        /** Deepest object or array nesting these Gson readers accept. */
+        private const val MAX_JSON_DEPTH = 128
+
+        private fun checkJsonDepth(text: String) {
+            var depth = 0
+            var inString = false
+            var escaped = false
+            for (ch in text) {
+                if (inString) {
+                    if (escaped) escaped = false
+                    else if (ch == '\\') escaped = true
+                    else if (ch == '"') inString = false
+                    continue
+                }
+                when (ch) {
+                    '"' -> inString = true
+                    '{', '[' -> {
+                        depth++
+                        if (depth > MAX_JSON_DEPTH) throw IllegalArgumentException("JSON nesting is too deep")
+                    }
+                    '}', ']' -> if (depth > 0) depth--
+                }
+            }
+        }
     }
 }

@@ -35,9 +35,15 @@ class Reader:
     """Reads one thing at a time from Epic, and never writes."""
 
     def __init__(self, session_path=None, hosts=None, clock=time.time,
-                 auth_client=None) -> None:
+                 auth_client=None, allow_damaged_session: bool = False) -> None:
         self.path = session_path or session_file()
-        self.session = load_session(self.path)
+        try:
+            self.session = load_session(self.path)
+        except VoiceReadError:
+            # `login --code` must still replace a damaged session file.
+            if not allow_damaged_session:
+                raise
+            self.session = Session()
         self.hosts = hosts or hosts_from_env()
         self.clock = clock
         # The token endpoint follows the same host map, so a test server can answer it.
