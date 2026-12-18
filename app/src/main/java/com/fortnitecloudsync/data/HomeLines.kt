@@ -69,7 +69,7 @@ object HomeLines {
         if (!read) return "The party is not read yet."
         if (!hasParty) return "You are not in a party."
         if (count == null) return "Party found; size not known."
-        if (count <= 0) return "Party, no players in it."
+        if (count <= 0) return "No players in the party."
         val size = if (count == 1) "1 player." else "$count players."
         val role = when (leader) {
             true -> " You are the leader."
