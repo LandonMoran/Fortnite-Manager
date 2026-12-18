@@ -46,7 +46,7 @@ class LockerItemShapesTest {
        "variants":[{"channelTag":"Material","variantTag":"Lethal Poisons"}]},
       {"templateId":"AthenaCharacter:character_lethalpoison",
        "variants":[{"channelTag":"Clothing","variantTag":"Lethal Poisons"}]}
-    ],"nextToken":null}
+    ]}
     """
 
     @Test
@@ -79,7 +79,7 @@ class LockerItemShapesTest {
 
     @Test
     fun anItemThatIsOnlyATemplateIdReadsWithNoStyles() {
-        val page = LockerCatalog.parsePage("""{"items":[{"templateId":"AthenaPickaxe:pickaxe_id_stw01"}],"nextToken":null}""")
+        val page = LockerCatalog.parsePage("""{"items":[{"templateId":"AthenaPickaxe:pickaxe_id_stw01"}]}""")
 
         val item = page.items.single()
         assertEquals("AthenaPickaxe:pickaxe_id_stw01", item.templateId)
@@ -89,8 +89,8 @@ class LockerItemShapesTest {
     @Test
     fun anItemWithNoTemplateIdFailsThePage() {
         val bodies = listOf(
-            """{"items":[{"variants":[{"channel":"Material","owned":["x"]}]}],"nextToken":null}""",
-            """{"items":[{"templateId":""}],"nextToken":null}"""
+            """{"items":[{"variants":[{"channel":"Material","owned":["x"]}]}]}""",
+            """{"items":[{"templateId":""}]}"""
         )
         for (body in bodies) {
             try {

@@ -51,6 +51,8 @@ class ModeSearch(
         var looked = 0
         for (result in results) {
             if (looked >= limit) break
+            // Every row looked at counts, including one whose link read fails.
+            looked += 1
             val row = result.obj()
                 ?: throw DiscoveryFailure(DiscoveryHttpException.sentence(200))
             val code = row.string("linkCode")?.takeIf { it.isNotBlank() }
@@ -58,7 +60,6 @@ class ModeSearch(
             val playersNow = row.number("globalCCU")
             val mode = record(code, playersNow) ?: continue
             merged[code] = mode
-            looked += 1
         }
         return merged.values.toList()
     }

@@ -98,9 +98,9 @@ def _presence_entries(payload):
 
 def _props(entry: dict) -> dict:
     props = {}
-    per_ns = entry.get("perNs")
-    if per_ns is None:
+    if "perNs" not in entry:
         return props
+    per_ns = entry["perNs"]
     if not isinstance(per_ns, list):
         raise VoiceReadError("Epic's presence answer is not in the expected format.")
     for namespace in per_ns:
@@ -108,9 +108,9 @@ def _props(entry: dict) -> dict:
             raise VoiceReadError("Epic's presence answer is not in the expected format.")
         if namespace.get("ns") != FORTNITE_NAMESPACE:
             continue
-        values = namespace.get("props")
-        if values is None:
+        if "props" not in namespace:
             continue
+        values = namespace["props"]
         if not isinstance(values, dict):
             raise VoiceReadError("Epic's presence answer is not in the expected format.")
         props.update(values)
@@ -163,13 +163,15 @@ def party(payload, me: str = "") -> dict:
     party_id = current_party.get("id")
     if not isinstance(party_id, str) or not party_id:
         raise VoiceReadError("Epic's party answer is not in the expected format.")
-    config = current_party.get("config")
-    if config is None:
+    if "config" in current_party:
+        config = current_party["config"]
+    else:
         config = {}
     if not isinstance(config, dict):
         raise VoiceReadError("Epic's party answer is not in the expected format.")
-    raw_members = current_party.get("members")
-    if raw_members is None:
+    if "members" in current_party:
+        raw_members = current_party["members"]
+    else:
         raw_members = []
     if not isinstance(raw_members, list):
         raise VoiceReadError("Epic's party answer is not in the expected format.")
@@ -274,8 +276,9 @@ def shop(payload, now: datetime | None = None) -> dict:
     for section in sections:
         if not isinstance(section, dict):
             raise VoiceReadError("Epic's shop answer is not in the expected format.")
-        entries = section.get("catalogEntries")
-        if entries is None:
+        if "catalogEntries" in section:
+            entries = section["catalogEntries"]
+        else:
             entries = []
         if not isinstance(entries, list):
             raise VoiceReadError("Epic's shop answer is not in the expected format.")

@@ -54,6 +54,48 @@ DEFAULT_SESSION = Path(__file__).resolve().parent.parent / "mode-launch" / ".ses
 TEAM_SIZE = {"solo": 1, "duo": 2, "squad": 4}
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Keep Authorization only on the same origin, and never downgrade to HTTP."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        if old.scheme.lower() == "https" and new.scheme.lower() != "https":
+            return None
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is None:
+            return None
+
+        def origin(parts):
+            scheme = parts.scheme.lower()
+            try:
+                port = parts.port
+            except ValueError:
+                return None
+            port = port or (443 if scheme == "https" else 80 if scheme == "http" else None)
+            return (parts.hostname or "", port, scheme)
+
+        old_origin = origin(old)
+        new_origin = origin(new)
+        if old_origin is None or new_origin is None:
+            return None
+        if old_origin != new_origin:
+            for store in (redirected.headers, redirected.unredirected_hdrs):
+                for key in list(store):
+                    if key.lower() == "authorization":
+                        del store[key]
+        return redirected
+
+
+def _install_safe_redirects() -> None:
+    if not getattr(urllib.request, "_fortnite_safe_redirects", False):
+        urllib.request.install_opener(urllib.request.build_opener(_SafeRedirectHandler()))
+        urllib.request._fortnite_safe_redirects = True
+
+
+_install_safe_redirects()
+
+
 class ToolError(Exception):
     """A problem the tool reports in words, with nothing sent."""
 

@@ -60,9 +60,8 @@ object SpriteInventoryParser {
             if (count > 0) keys.add(key)
         }
 
-        val metadataValue = module["entitlementMetadata"]
-        val metadata = if (metadataValue == null) emptyMap()
-            else record(metadataValue) ?: return null
+        val metadata = if (!module.containsKey("entitlementMetadata")) emptyMap()
+            else record(module["entitlementMetadata"]) ?: return null
         val sprites = keys.map { key ->
             val record = if (metadata.containsKey(key)) {
                 record(metadata[key]) ?: return null
@@ -84,9 +83,8 @@ object SpriteInventoryParser {
             )
         }
 
-        val metadataField = module["metadata"]
-        val inner = if (metadataField == null) null
-            else record(metadataField) ?: return null
+        val inner = if (!module.containsKey("metadata")) null
+            else record(module["metadata"]) ?: return null
         val starter = if (inner != null && inner.containsKey("StarterRelic")) {
             (Json.text(inner["StarterRelic"]) ?: return null)
                 .takeIf { it.isNotBlank() && !it.equals("None", ignoreCase = true) }
@@ -107,12 +105,13 @@ object SpriteInventoryParser {
         Json.text(module["moduleId"])?.trim()
             ?: Json.mapOrNull(module["module"])?.get("id")?.let { Json.text(it) }?.trim()
 
-    /** A count arrives as a number. Anything else is no count at all. */
+    /** A count arrives as a whole JSON number in Int range. Anything else is no count at all. */
     private fun number(value: Any?): Int? = when (value) {
-        is Long -> value.toInt()
         is Int -> value
-        is Double -> value.toInt()
-        is String -> value.toIntOrNull()
+        is Long -> if (value in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) value.toInt() else null
+        is Double -> if (value.isFinite() && value % 1.0 == 0.0 &&
+            value >= Int.MIN_VALUE.toDouble() && value <= Int.MAX_VALUE.toDouble()
+        ) value.toInt() else null
         else -> null
     }
 }

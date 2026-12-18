@@ -14,6 +14,9 @@ object TokenRedactor {
 
     private val bearer = Regex("""(?i)\b(bearer\s+)([A-Za-z0-9._~+/=-]{8,})""")
 
+    /** A bare Epic token that appears without a `bearer` prefix. */
+    private val egToken = Regex("""(?i)\beg1~[A-Za-z0-9._~+/=-]+""")
+
     private val formField = Regex(
         """(?i)\b(access_token|refresh_token|authorization_code|code)=([^&\s"']+)""",
     )
@@ -29,6 +32,7 @@ object TokenRedactor {
     fun redact(text: String): String {
         var result = jwt.replace(text, MASK)
         result = bearer.replace(result) { match -> match.groupValues[1] + MASK }
+        result = egToken.replace(result, MASK)
         result = formField.replace(result) { match -> match.groupValues[1] + "=" + MASK }
         result = jsonField.replace(result) { match -> match.groupValues[1] + MASK + match.groupValues[3] }
         result = accountId.replace(result, MASK)

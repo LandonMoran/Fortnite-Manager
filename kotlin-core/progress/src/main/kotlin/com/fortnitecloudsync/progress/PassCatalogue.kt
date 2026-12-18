@@ -85,21 +85,18 @@ object SeasonPassCatalogue {
     fun parse(body: String): SeasonPass? {
         val root = runCatching { Json.mapOrNull(Json.parse(body)) }.getOrNull() ?: return null
         val pass = Json.mapOrNull(root["seasonPass"]) ?: root
-        val rawCategories = pass["categories"]
-        val categoryList = if (rawCategories == null) emptyList()
-            else Json.listOrNull(rawCategories) ?: return null
+        val categoryList = if (!pass.containsKey("categories")) emptyList()
+            else Json.listOrNull(pass["categories"]) ?: return null
         val categories = ArrayList<PassCategory>()
         categoryList.forEachIndexed { index, raw ->
             val category = Json.mapOrNull(raw) ?: return null
-            val rawPages = category["pages"]
-            val pageList = if (rawPages == null) emptyList()
-                else Json.listOrNull(rawPages) ?: return null
+            val pageList = if (!category.containsKey("pages")) emptyList()
+                else Json.listOrNull(category["pages"]) ?: return null
             val rewards = ArrayList<PassReward>()
             for (page in pageList) {
                 val pageMap = Json.mapOrNull(page) ?: return null
-                val rawEntries = pageMap["entries"]
-                val entries = if (rawEntries == null) emptyList()
-                    else Json.listOrNull(rawEntries) ?: return null
+                val entries = if (!pageMap.containsKey("entries")) emptyList()
+                    else Json.listOrNull(pageMap["entries"]) ?: return null
                 for (entry in entries) {
                     val entryMap = Json.mapOrNull(entry) ?: return null
                     val type = if (entryMap.containsKey("type")) {
@@ -134,32 +131,27 @@ object SeasonPassCatalogue {
     private fun reward(entry: Map<String, Any?>): PassReward? {
         val offer = Json.mapOrNull(entry["offer"]) ?: return null
         val offerId = Json.text(offer["id"])?.takeIf { it.isNotBlank() } ?: return null
-        val rawRewards = entry["rewards"]
-        val wrappers = if (rawRewards == null) emptyList()
+        val wrappers = if (!entry.containsKey("rewards")) emptyList()
             else {
-                val list = Json.listOrNull(rawRewards) ?: return null
+                val list = Json.listOrNull(entry["rewards"]) ?: return null
                 list.map { wrapper -> Json.mapOrNull(wrapper) ?: return null }
             }
         var item: Map<String, Any?>? = null
         for (wrapper in wrappers) {
-            val raw = wrapper["item"]
-            if (raw != null) {
-                val parsed = Json.mapOrNull(raw) ?: return null
+            if (wrapper.containsKey("item")) {
+                val parsed = Json.mapOrNull(wrapper["item"]) ?: return null
                 if (item == null) item = parsed
             }
         }
-        val directItem = entry["item"]
-        if (directItem != null) {
-            val parsed = Json.mapOrNull(directItem) ?: return null
+        if (entry.containsKey("item")) {
+            val parsed = Json.mapOrNull(entry["item"]) ?: return null
             if (item == null) item = parsed
         }
         val chosenItem = item ?: emptyMap()
-        val rawItemType = chosenItem["type"]
-        val itemType = if (rawItemType == null) emptyMap()
-            else Json.mapOrNull(rawItemType) ?: return null
-        val rawSet = chosenItem["set"]
-        val set = if (rawSet == null) emptyMap()
-            else Json.mapOrNull(rawSet) ?: return null
+        val itemType = if (!chosenItem.containsKey("type")) emptyMap()
+            else Json.mapOrNull(chosenItem["type"]) ?: return null
+        val set = if (!chosenItem.containsKey("set")) emptyMap()
+            else Json.mapOrNull(chosenItem["set"]) ?: return null
         val cost = Numbers.int(offer["cost"])
         return PassReward(
             offerId = offerId,

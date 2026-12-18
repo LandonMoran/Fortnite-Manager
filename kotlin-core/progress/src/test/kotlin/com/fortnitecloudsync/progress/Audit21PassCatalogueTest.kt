@@ -29,9 +29,14 @@ class Audit21PassCatalogueTest {
     }
 
     @Test
-    fun a_null_set_and_missing_type_still_parse() {
+    fun a_null_set_fails_and_missing_type_still_parses() {
+        assertNull(
+            SeasonPassCatalogue.parse(
+                pass("""{"type":"Reward","offer":$offer,"rewards":[{"item":{"name":"X","set":null}}]}""")
+            )
+        )
         val parsed = SeasonPassCatalogue.parse(
-            pass("""{"type":"Reward","offer":$offer,"rewards":[{"item":{"name":"X","set":null}}]}""")
+            pass("""{"type":"Reward","offer":$offer,"rewards":[{"item":{"name":"X"}}]}""")
         )
         assertEquals(1, parsed!!.rewardCount)
         assertEquals("X", parsed.allRewards().single().itemName)

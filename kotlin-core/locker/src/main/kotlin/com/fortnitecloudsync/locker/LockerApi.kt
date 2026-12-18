@@ -384,7 +384,13 @@ class LockerCatalog(
                 val variants = if (item.containsKey("variants")) readVariants(item["variants"]) else emptyList()
                 CosmeticItem(templateId, owned + variants)
             }
-            return CosmeticPage(items, Json.text(root["nextToken"]))
+            val nextToken = if (root.containsKey("nextToken")) {
+                Json.text(root["nextToken"])
+                    ?: throw LockerException.fromMessage(null, PAGE_UNREADABLE)
+            } else {
+                null
+            }
+            return CosmeticPage(items, nextToken)
         }
 
         /**

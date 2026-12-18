@@ -91,26 +91,34 @@ class LockerService(private val api: LockerApi) {
             val preset = Json.mapOrNull(entry) ?: throw presetUnreadable()
             val type = Json.text(preset["loadoutType"]).orEmpty()
             if (type.isBlank()) throw presetUnreadable()
-            val rawSlots = preset["loadoutSlots"]
-            val slots = if (rawSlots == null) emptyList() else {
-                val slotList = Json.listOrNull(rawSlots) ?: throw presetUnreadable()
+            val slots = if (!preset.containsKey("loadoutSlots")) emptyList() else {
+                val slotList = Json.listOrNull(preset["loadoutSlots"]) ?: throw presetUnreadable()
                 slotList.map { item ->
                     val slot = Json.mapOrNull(item) ?: throw presetUnreadable()
                     val template = Json.text(slot["slotTemplate"]).orEmpty()
                     if (template.isBlank()) throw presetUnreadable()
-                    val rawCustomizations = slot["itemCustomizations"]
-                    val customizations = if (rawCustomizations == null) emptyList() else {
-                        val variantList = Json.listOrNull(rawCustomizations) ?: throw presetUnreadable()
+                    val customizations = if (!slot.containsKey("itemCustomizations")) emptyList() else {
+                        val variantList = Json.listOrNull(slot["itemCustomizations"]) ?: throw presetUnreadable()
                         variantList.map { variant ->
                             val customization = Json.mapOrNull(variant) ?: throw presetUnreadable()
                             val channel = Json.text(customization["channelTag"]).orEmpty()
                             if (channel.isBlank()) throw presetUnreadable()
-                            LockerVariant(channel, Json.text(customization["variantTag"]).orEmpty())
+                            val tag = if (customization.containsKey("variantTag")) {
+                                Json.text(customization["variantTag"]) ?: throw presetUnreadable()
+                            } else {
+                                ""
+                            }
+                            LockerVariant(channel, tag)
                         }
+                    }
+                    val equippedItemId = if (slot.containsKey("equippedItemId")) {
+                        Json.text(slot["equippedItemId"]) ?: throw presetUnreadable()
+                    } else {
+                        ""
                     }
                     LockerSlot(
                         slotTemplate = template,
-                        equippedItemId = Json.text(slot["equippedItemId"]).orEmpty(),
+                        equippedItemId = equippedItemId,
                         customizations = customizations
                     )
                 }
@@ -325,8 +333,10 @@ class LockerService(private val api: LockerApi) {
  */
 private fun intOrNull(value: Any?): Int? = when (value) {
     is Int -> value
-    is Long -> value.toInt()
-    is Double -> value.toInt()
+    is Long -> if (value in Int.MIN_VALUE..Int.MAX_VALUE) value.toInt() else null
+    is Double -> if (value.isFinite() && value == Math.rint(value) &&
+        value >= Int.MIN_VALUE.toDouble() && value <= Int.MAX_VALUE.toDouble()
+    ) value.toInt() else null
     is String -> value.trim().toIntOrNull()
     else -> null
 }

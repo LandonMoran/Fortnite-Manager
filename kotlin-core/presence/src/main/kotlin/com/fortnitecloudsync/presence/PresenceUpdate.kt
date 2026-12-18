@@ -72,7 +72,8 @@ object PresenceUpdate {
             emptyList()
         }
         for (entry in entries) {
-            val item = Json.mapOrNull(entry) ?: continue
+            val item = Json.mapOrNull(entry)
+                ?: return PresenceRecord(accountId, null, null, namespaceMatched = false)
             if (Json.text(item["ns"]) != deploymentId) continue
             val props = if (item.containsKey("props")) {
                 Json.mapOrNull(item["props"])

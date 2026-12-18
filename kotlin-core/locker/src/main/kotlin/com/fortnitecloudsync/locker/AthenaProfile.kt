@@ -131,12 +131,18 @@ class AthenaProfile(
             } else {
                 emptyList()
             }
+            val archived = if (attributes != null && attributes.containsKey("archived")) {
+                archivedOrNull(attributes["archived"])
+                    ?: throw LockerException.fromMessage(null, PROFILE_UNREADABLE)
+            } else {
+                false
+            }
             out[guid] = ProfileItem(
                 templateId = templateId,
                 itemId = guid,
                 // The profile answers `true` or `1` for an archived item; both mean
                 // the same thing, and reading only `true` showed it as not archived.
-                archived = archived(attributes?.get("archived")),
+                archived = archived,
                 variants = variants
             )
         }
@@ -215,11 +221,22 @@ class AthenaProfile(
             "Your items could not be read. Check your connection, then refresh the locker."
 
         /** `true`, `1`, `"1"` and `"true"` all mean the item is archived. */
-        fun archived(value: Any?): Boolean = when (value) {
+        fun archived(value: Any?): Boolean = archivedOrNull(value) ?: false
+
+        /** The archived flag, or null when a present value has a wrong type. */
+        fun archivedOrNull(value: Any?): Boolean? = when (value) {
             true -> true
-            is Number -> value.toInt() != 0
-            is String -> value.trim().equals("true", ignoreCase = true) || value.trim() == "1"
-            else -> false
+            false -> false
+            is Number -> {
+                val d = value.toDouble()
+                if (d.isFinite()) d != 0.0 else null
+            }
+            is String -> when (value.trim().lowercase()) {
+                "true", "1" -> true
+                "false", "0" -> false
+                else -> null
+            }
+            else -> null
         }
     }
 }

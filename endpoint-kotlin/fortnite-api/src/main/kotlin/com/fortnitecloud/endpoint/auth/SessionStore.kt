@@ -124,9 +124,9 @@ class SessionStore @JvmOverloads constructor(
     private fun parse(text: String): EpicSession {
         val json = runCatching { JsonParser.parseString(text).asJsonObject }.getOrNull()
             ?: throw invalidFile()
-        val accountId = json.stringOrNull("account_id") ?: throw invalidFile()
-        val accessToken = json.stringOrNull("access_token") ?: throw invalidFile()
-        val refreshToken = json.stringOrNull("refresh_token") ?: throw invalidFile()
+        val accountId = json.stringOrNull("account_id")?.takeIf { it.isNotBlank() } ?: throw invalidFile()
+        val accessToken = json.stringOrNull("access_token")?.takeIf { it.isNotBlank() } ?: throw invalidFile()
+        val refreshToken = json.stringOrNull("refresh_token")?.takeIf { it.isNotBlank() } ?: throw invalidFile()
         val accessExpiry = parseInstant(json.stringOrNull("access_token_expires_at")) ?: throw invalidFile()
         val refreshExpiry = parseInstant(json.stringOrNull("refresh_token_expires_at")) ?: throw invalidFile()
         return EpicSession(

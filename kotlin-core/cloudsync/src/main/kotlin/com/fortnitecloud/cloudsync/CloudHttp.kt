@@ -98,6 +98,32 @@ class CloudHttpStatusException(val response: CloudHttpResponse) : CloudRequestEx
 
 class CloudTooManyRedirectsException : CloudRequestException("Exceeded 30 redirects.")
 
+/**
+ * Resolves one redirect target and refuses an HTTPS to non-HTTPS downgrade.
+ * A downgraded 307/308 would resend the write body over plain http://.
+ */
+internal fun resolveCloudRedirect(oldUri: URI, location: String): URI {
+    val nextUri = try {
+        oldUri.resolve(location)
+    } catch (exc: Exception) {
+        throw CloudConnectionError(
+            "Invalid redirect URL $location: ${exc.message}",
+            transient = false,
+        )
+    }
+    val oldScheme = oldUri.scheme ?: ""
+    val nextScheme = nextUri.scheme ?: ""
+    if (oldScheme.equals("https", ignoreCase = true) &&
+        !nextScheme.equals("https", ignoreCase = true)
+    ) {
+        throw CloudConnectionError(
+            "Refusing redirect from HTTPS to ${nextScheme.ifBlank { "no scheme" }}.",
+            transient = false,
+        )
+    }
+    return nextUri
+}
+
 class CloudHttpClient(
     val userAgent: String = PYTHON_REQUESTS_USER_AGENT,
     val connectTimeoutMillis: Int = CONNECT_TIMEOUT_MILLIS,
@@ -153,14 +179,7 @@ class CloudHttpClient(
                     transient = false,
                 )
             }
-            val nextUri = try {
-                oldUri.resolve(location)
-            } catch (exc: Exception) {
-                throw CloudConnectionError(
-                    "Invalid redirect URL $location: ${exc.message}",
-                    transient = false,
-                )
-            }
+            val nextUri = resolveCloudRedirect(oldUri, location)
             val nextUrl = nextUri.toString()
             val nextHost = nextUri.host ?: ""
             val oldHost = oldUri.host ?: ""

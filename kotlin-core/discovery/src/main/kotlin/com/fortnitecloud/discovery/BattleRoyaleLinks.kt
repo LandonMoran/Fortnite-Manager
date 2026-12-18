@@ -356,7 +356,8 @@ object BattleRoyaleLinks {
      */
     private fun readPlaylist(body: String, requested: String, experience: String): PlaylistResult {
         val root = parse(body) ?: return PlaylistResult.Malformed
-        if (!root.string("linkType").orEmpty().equals(PLAYLIST_TYPE, ignoreCase = true)) {
+        val linkType = root.string("linkType") ?: return PlaylistResult.Malformed
+        if (!linkType.equals(PLAYLIST_TYPE, ignoreCase = true)) {
             return PlaylistResult.Unsupported
         }
         val mnemonic = root.string("mnemonic")?.trim().orEmpty().ifEmpty { requested }

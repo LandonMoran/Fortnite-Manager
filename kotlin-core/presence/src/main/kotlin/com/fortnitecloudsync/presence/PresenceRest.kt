@@ -86,7 +86,7 @@ class PresenceRest(
             is Map<*, *> -> listOf(root)
             else -> return null
         }
-        val entries = circles.mapNotNull { Json.mapOrNull(it) }
+        val entries = circles.map { Json.mapOrNull(it) ?: return null }
         val self = entries.firstOrNull { Json.text(it["circle"]) == "self" }
             ?: return null
         val presenceEntries = if (self.containsKey("presences")) {

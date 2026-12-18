@@ -154,14 +154,14 @@ class EpicGamesAuth(
             // Python keeps whatever the reply holds, even when it is not enough to sign in.
             // The session was cleared first, so these are this reply's values and never the
             // account before it.
-            val access = valueText(result["access_token"])
-            val account = valueText(result["account_id"])
+            val access = valueText(result["access_token"])?.takeIf { it.isNotBlank() }
+            val account = valueText(result["account_id"])?.takeIf { it.isNotBlank() }
             val refresh = valueText(result["refresh_token"])
             val accessExpires = number(result["expires_in"])
             // Epic's real reply uses refresh_expires; refresh_expires_in is the old name.
-            val refreshExpires = number(result["refresh_expires"])
-                .takeIf { it > 0 }
-                ?: number(result["refresh_expires_in"])
+            val refreshExpires = number(result["refresh_expires"]).takeIf { it > 0 }
+                ?: number(result["refresh_expires_in"]).takeIf { it > 0 }
+                ?: 0L
             synchronized(stateLock) {
                 accessToken = access
                 accountId = account

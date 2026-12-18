@@ -20,16 +20,15 @@ private const val LEGO = """
    {"type":"Reward","tileSize":"Size_2_x_1","offer":{"id":"B32692A6442C74AA7EF50FB351E03CC5",
      "currency":"JunoSeasonPassCurrency","cost":0,"isFreeReward":false},
     "rewards":[{"item":{"id":"Character_FunkyBear","name":"Hoppy Team Racer",
-     "description":"A hare-raising speedster.","type":{"id":"character","template":"AthenaCharacter","name":"Outfit"},
-     "set":null}}]},
+     "description":"A hare-raising speedster.","type":{"id":"character","template":"AthenaCharacter","name":"Outfit"}}}]},
    {"type":"Reward","tileSize":"Size_1_x_1","offer":{"id":"E6AA8AC54C69C2E6411E52877F020137",
      "currency":"JunoSeasonPassCurrency","cost":2,"isFreeReward":false},
     "rewards":[{"item":{"id":"JBPID_SDGH_SnowflakeLounge","name":"Bricksickle Den","description":null,
-     "type":{"id":"junobuildingprop","template":"JunoBuildingProp","name":"Decor"},"set":null}}]},
+     "type":{"id":"junobuildingprop","template":"JunoBuildingProp","name":"Decor"}}}]},
    {"type":"Reward","tileSize":"Size_1_x_1","offer":{"id":"01FC5C684C625138E455A5AC1E5CE0D3",
      "currency":"JunoSeasonPassCurrency","cost":2,"isFreeReward":true},
     "rewards":[{"item":{"id":"JBPID_SDGH_Bathroom","name":"Jolly Holly Powder Room","description":null,
-     "type":{"id":"junobuildingprop","template":"JunoBuildingProp","name":"Decor"},"set":null}}]}
+     "type":{"id":"junobuildingprop","template":"JunoBuildingProp","name":"Decor"}}}]}
   ]}
  ]}]}}
 """
