@@ -201,15 +201,22 @@ object PartyStatusLine {
         return agreed(party.members.map { nestedPlaylist(it.meta) })
     }
 
+    /** The real game-level codes that name a whole game when no playlist code is given. */
+    private fun isGameCode(code: String): Boolean =
+        BattleRoyale.games.any { it.first.equals(code, ignoreCase = true) }
+
     /**
      * The newest real island selection in one member's matchmaking records.
      *
      * All three keys are read together. A real selection is a LinkId that is
-     * not blank and does not start with `experience_`. When the records name one
-     * code, that code is used. When they name different codes, the one with the
-     * newest timestamp wins only when it is a single clear winner; a tie, a
-     * conflict where a record has no timestamp, or no timestamp at all is not
-     * guessed, so null is returned.
+     * not blank, and either a specific playlist code or one of the real
+     * game-level codes (`experience_br`, `experience_reload`, `experience_blitz`).
+     * Other `experience_` codes are skipped. A specific playlist code wins when
+     * any record names one; a game-level code is used only when no specific
+     * code is named. When the records name one code, that code is used. When
+     * they name different codes, the one with the newest timestamp wins only
+     * when it is a single clear winner; a tie, a conflict where a record has no
+     * timestamp, or no timestamp at all is not guessed, so null is returned.
      */
     private fun nestedPlaylist(meta: Map<String, Any?>): String? {
         val choices = mutableListOf<IslandChoice>()
@@ -218,17 +225,20 @@ object PartyStatusLine {
             val selection = selectionOf(outer, containers) ?: continue
             val island = objectOf(selection["island"]) ?: continue
             val link = Json.text(island["LinkId"])?.trim().orEmpty()
-            if (link.isEmpty() || link.startsWith("experience_", ignoreCase = true)) continue
+            if (link.isEmpty()) continue
+            if (link.startsWith("experience_", ignoreCase = true) && !isGameCode(link)) continue
             val timestamp = timestampOf(selection["timestamp"]) ?: timestampOf(island["timestamp"])
             choices += IslandChoice(link, timestamp)
         }
         if (choices.isEmpty()) return null
-        val codes = choices.map { it.code.lowercase(Locale.US) }.distinct()
-        if (codes.size == 1) return choices.first().code
+        val specific = choices.filterNot { isGameCode(it.code) }
+        val pool = if (specific.isNotEmpty()) specific else choices
+        val codes = pool.map { it.code.lowercase(Locale.US) }.distinct()
+        if (codes.size == 1) return pool.first().code
         // Different codes: a missing timestamp means the newest cannot be known.
-        if (choices.any { it.timestamp == null }) return null
-        val newest = choices.mapNotNull { it.timestamp }.maxOrNull() ?: return null
-        val top = choices.filter { it.timestamp == newest }
+        if (pool.any { it.timestamp == null }) return null
+        val newest = pool.mapNotNull { it.timestamp }.maxOrNull() ?: return null
+        val top = pool.filter { it.timestamp == newest }
         if (top.map { it.code.lowercase(Locale.US) }.distinct().size != 1) return null
         return top.first().code
     }
