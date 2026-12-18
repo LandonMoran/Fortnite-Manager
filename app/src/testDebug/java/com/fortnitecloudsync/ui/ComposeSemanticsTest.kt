@@ -320,6 +320,7 @@ class ComposeSemanticsTest {
             showDescription = false,
             kind = "choice",
             value = "Off",
+            display = "",
             choices = listOf(
                 SettingChoice(value = "On", label = "On"),
                 SettingChoice(value = "Off", label = "Off")
@@ -339,5 +340,31 @@ class ComposeSemanticsTest {
         rule.onNodeWithContentDescription("On. Choose this value.").assertIsDisplayed()
         // The drawn circle is not a second stop that fires the same change.
         assertEquals(0, rule.onAllNodes(isSelectable()).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun a_keybind_row_says_the_display_name_not_the_internal_key() {
+        val setting = FortniteSetting(
+            id = "Keyboard/Interact",
+            section = "Keyboard",
+            key = "Interact",
+            label = "Interact",
+            description = "",
+            showDescription = false,
+            kind = "keybind",
+            value = "Gamepad_FaceButton_Bottom",
+            display = "A",
+            choices = emptyList(),
+            gameDefault = null,
+            min = 0.0,
+            max = 0.0,
+            step = 1.0,
+            decimals = 0,
+            changed = false
+        )
+        rule.setContent { SettingRow(setting = setting, onClick = {}) }
+        rule.onNodeWithContentDescription("Interact, A. Read only.").assertExists()
+        rule.onNodeWithContentDescription("Interact, Gamepad_FaceButton_Bottom. Read only.")
+            .assertDoesNotExist()
     }
 }

@@ -344,6 +344,19 @@ class ModeBattleRoyaleTest {
     }
 
     @Test
+    fun after_a_cold_start_a_saved_reload_code_is_known_but_needs_the_live_list() {
+        ModeNames.remember(BattleRoyale.rows)
+        assertTrue(BattleRoyale.isReloadCode("playlist_springfieldsolo"))
+        assertFalse(BattleRoyale.isReloadCode("playlist_defaultsolo"))
+        assertFalse(BattleRoyale.isReloadCode(""))
+
+        BattleRoyaleModes.reset()
+        assertTrue(BattleRoyale.rows.isEmpty())
+        assertTrue(BattleRoyale.isReloadCode("playlist_springfieldsolo"))
+        assertNull(BattleRoyale.currentReloadCode("playlist_springfieldsolo"))
+    }
+
+    @Test
     fun a_party_code_spelled_with_other_capitals_still_gets_its_name() {
         val reload = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)!!
         ModeNames.remember(listOf(reload))

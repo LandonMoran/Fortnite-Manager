@@ -103,8 +103,13 @@ internal fun TextSettingDialog(
         title = { Text(setting.label) },
         text = {
             Column {
+                val shown = if (setting.kind == "keybind" && setting.display.isNotBlank()) {
+                    setting.display
+                } else {
+                    setting.value.ifBlank { "No value." }
+                }
                 Text(
-                    text = setting.value.ifBlank { "No value." },
+                    text = shown,
                     style = MaterialTheme.typography.bodyMedium
                 )
                 if (setting.showDescription && setting.description.isNotBlank()) {

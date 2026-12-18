@@ -406,6 +406,18 @@ class QuestListTest {
     }
 
     @Test
+    fun a_reset_one_minute_away_says_one_minute_not_one_minutes() {
+        assertEquals(
+            "The first resets in 1 minute.",
+            QuestFilters.resetInText(NOW + 60_000L, NOW)
+        )
+        assertEquals(
+            "The first resets in 2 minutes.",
+            QuestFilters.resetInText(NOW + 120_000L, NOW)
+        )
+    }
+
+    @Test
     fun a_quest_with_no_target_says_no_fraction_and_no_guess() {
         val entry = entries().first { it.templateId == "Quest:quest_unknown_target" }
         val sentence = entry.sentence()

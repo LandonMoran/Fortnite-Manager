@@ -377,7 +377,12 @@ class MainActivity : ComponentActivity() {
                                 state = state,
                                 playMode = playMode,
                                 actions = shellActions(viewModel, this@MainActivity) {
-                                    addHomeScreenShortcut()
+                                    if (!addHomeScreenShortcut()) {
+                                        viewModel.speak(
+                                            "The home screen shortcut was not added. " +
+                                                "This phone may not support shortcuts."
+                                        )
+                                    }
                                 },
                                 locker = lockerState,
                                 lockerActions = LockerActions(
@@ -614,7 +619,7 @@ class MainActivity : ComponentActivity() {
      * A pinned shortcut on the home screen. One tap switches his usual mode, and
      * its name is spoken with the status line the app last stored.
      */
-    private fun addHomeScreenShortcut() {
+    private fun addHomeScreenShortcut(): Boolean {
         val shortcut = ShortcutInfoCompat.Builder(this, "usual-mode")
             .setShortLabel(getString(R.string.shortcut_usual_mode_short))
             .setLongLabel(getString(R.string.shortcut_usual_mode_long))
@@ -632,6 +637,7 @@ class MainActivity : ComponentActivity() {
                 error.message ?: error::class.java.simpleName
             )
         }
+        return pinned.getOrDefault(false)
     }
 
     /**

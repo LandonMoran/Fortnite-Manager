@@ -26,9 +26,10 @@ class StartGuardWordsTest {
     }
 
     @Test
-    fun the_line_says_the_tab_list_still_opens() {
-        assertTrue(START_FAILED.contains("tabs", ignoreCase = true))
-        assertTrue(START_FAILED.contains("still open", ignoreCase = true))
+    fun the_line_says_to_restart_and_not_that_tabs_open() {
+        assertTrue(START_FAILED.contains("Restart the app", ignoreCase = true))
+        assertFalse("the safe launch does not open tabs", START_FAILED.contains("still open", ignoreCase = true))
+        assertFalse("the safe launch does not open tabs", START_FAILED.contains("open", ignoreCase = true))
     }
 
     @Test

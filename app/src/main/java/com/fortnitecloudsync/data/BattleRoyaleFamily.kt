@@ -295,6 +295,15 @@ object BattleRoyale {
         return if (ranked) rankedTwin(row)?.code ?: row.code else row.code
     }
 
+    /** True when [code] is a Reload code, even before the live rows are read. */
+    fun isReloadCode(code: String?): Boolean {
+        val trimmed = code?.trim().orEmpty()
+        if (trimmed.isEmpty()) return false
+        val known = pairOf(trimmed)
+        if (known != null) return known.game == GAME_RELOAD
+        return ModeNames.title(trimmed) == "Reload"
+    }
+
     /** The singular word for one team size: `Solo`, `Duo`, `Trio`, `Squad`, `Six Stack`. */
     fun teamWord(team: TeamSize): String = when (team) {
         TeamSize.SOLO -> "Solo"

@@ -98,6 +98,10 @@ import java.util.concurrent.atomic.AtomicReference
 /** Said when a live search could not be made, so no matches are claimed. */
 internal const val SEARCH_NOT_AVAILABLE = "Live search is not available. Showing your modes."
 
+/** Said when a saved Reload code cannot be mapped to a live map, so nothing is sent. */
+internal const val RELOAD_MAP_NOT_RESOLVED =
+    "The live Reload map could not be loaded, so nothing was sent."
+
 /** The tab bar and the Mode tab: the switch, the search, the switch question. */
 abstract class MainViewModelShell(application: Application) : MainViewModelAppSettings(application) {
 
@@ -226,15 +230,40 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         val team = TeamSize.byKey(teamKey ?: usual.teamKey) ?: TeamSize.SOLO
         // A Reload code saved in an earlier slot names its old map. Send the
         // live map's code for the same play type, team size and Ranked state.
+        // On a cold start the live list is not read yet, so read it once on IO
+        // before resolving that old code.
+        val reloadName = BattleRoyale.modeName(BattleRoyale.GAME_RELOAD, null)
+        if (BattleRoyale.rows.isEmpty() &&
+            (BattleRoyale.isReloadCode(code) || name == reloadName)
+        ) {
+            val gen = sessionGeneration
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) {
+                    runCatching { ModeFeed(tokenProvider = { Session.epicToken() }).load() }
+                }
+                if (gen != sessionGeneration) return@launch
+                val liveReload = BattleRoyale.currentReloadCode(code)
+                if (liveReload == null) {
+                    speak(RELOAD_MAP_NOT_RESOLVED)
+                    return@launch
+                }
+                launchResolvedSwitch(liveReload, reloadName, team)
+            }
+            return
+        }
         val liveReload = BattleRoyale.currentReloadCode(code)
+        launchResolvedSwitch(
+            code = liveReload ?: code,
+            name = if (liveReload != null) reloadName else name,
+            team = team
+        )
+    }
+
+    private fun launchResolvedSwitch(code: String, name: String, team: TeamSize) {
         val target = ChangeTarget(
-            name = if (liveReload != null) {
-                BattleRoyale.modeName(BattleRoyale.GAME_RELOAD, null)
-            } else {
-                name
-            },
+            name = name,
             kind = TargetKind.PLAYLIST,
-            code = liveReload ?: code
+            code = code
         )
         runChange(PendingChange(target, team.key), privacy = null)
     }

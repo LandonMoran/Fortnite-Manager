@@ -357,6 +357,7 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
         }
         if (state.archivedCount > 0) {
             item {
+                val label = unarchiveAllLabel(state.archivedCount)
                 OutlinedButton(
                     onClick = actions.unarchiveAll,
                     enabled = !state.writeBusy,
@@ -364,9 +365,9 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
                         .semantics {
-                            contentDescription = "Unarchive all ${state.archivedCount} archived items in one step"
+                            contentDescription = "$label in one step"
                         }
-                ) { Text("Unarchive all ${state.archivedCount} archived items") }
+                ) { Text(label) }
             }
         }
         if (!state.itemsBusy && state.items.isEmpty() && state.query.isNotBlank()) {
@@ -388,6 +389,9 @@ private fun SlotScreen(state: LockerUiState, actions: LockerActions) {
         }
     }
 }
+
+internal fun unarchiveAllLabel(count: Int): String =
+    if (count == 1) "Unarchive all 1 archived item" else "Unarchive all $count archived items"
 
 @Composable
 private fun ItemRow(item: LockerItemLine, actions: LockerActions, writeBusy: Boolean = false) {

@@ -240,6 +240,9 @@ private fun FriendRow(friend: Friend, actions: ShellActions, enabled: Boolean = 
     }
 }
 
+internal fun chatMessageCount(count: Int): String =
+    if (count == 1) "1 message" else "$count messages"
+
 internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActions) {
     item {
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -254,7 +257,8 @@ internal fun LazyListScope.partyChatSection(state: AppState, actions: ShellActio
                 "Reading the chat messages with ${state.chatTitle}."
             state.chatTarget != null && state.chatFailed ->
                 "The chat with ${state.chatTitle} could not be read."
-            state.chatTarget != null -> "Chat open with ${state.chatTitle}. ${state.chatMessages.size} messages."
+            state.chatTarget != null ->
+                "Chat open with ${state.chatTitle}. ${chatMessageCount(state.chatMessages.size)}."
             state.chatConversationId.isNotBlank() ->
                 "Party chat is ready." + unreadPhrase(state.chatUnread)
             else -> "No chat is open. Join a party to use party chat."

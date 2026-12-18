@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -332,6 +333,14 @@ fun ShellScreen(
             // it a second time as a new live region.
             titleLiveRegion = state.notice != question
         )
+    }
+
+    // Back on the Shop list returns Home instead of closing the app. An open
+    // offer keeps its own Back handler, which closes the offer first.
+    BackHandler(
+        enabled = state.shell.tab == ShellTab.SHOP && shop.openOfferId == null
+    ) {
+        actions.selectTab(ShellTab.HOME)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
