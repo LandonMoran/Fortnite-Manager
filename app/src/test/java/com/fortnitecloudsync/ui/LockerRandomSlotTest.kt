@@ -83,12 +83,19 @@ class LockerRandomSlotTest {
 
     @Test
     fun the_real_lobby_music_slot_keeps_its_resolved_pick_and_falls_back_when_the_name_is_unknown() {
-        val realSlot = """{"equippedItemId":"AthenaMusicPack:musicpack_random","itemCustomizations":[],"resolvedEquippedItemId":"AthenaMusicPack:musicpack_157_radish_nightnight","resolvedItemCustomizations":[],"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LobbyMusic"}"""
+        val realSlot = """{"equippedItemId":"AthenaMusicPack:musicpack_random","itemCustomizations":[],"resolvedEquippedItemId":"AthenaMusicPack:musicpack_999_unheard","resolvedItemCustomizations":[],"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LobbyMusic"}"""
         val group = group(LockerSlots.PLATFORM_SCHEMA, realSlot)
         val slot = group.slotsFor(LockerSlots.lobbyMusic).single()
         assertEquals("AthenaMusicPack:musicpack_random", slot.equippedItemId)
-        assertEquals("AthenaMusicPack:musicpack_157_radish_nightnight", slot.resolvedEquippedItemId)
+        assertEquals("AthenaMusicPack:musicpack_999_unheard", slot.resolvedEquippedItemId)
         assertEquals("Randomized", lockerEquippedName(group, LockerSlots.lobbyMusic, 0))
+    }
+
+    @Test
+    fun the_real_lobby_music_slot_names_the_radish_pick() {
+        val realSlot = """{"equippedItemId":"AthenaMusicPack:musicpack_random","itemCustomizations":[],"resolvedEquippedItemId":"AthenaMusicPack:musicpack_157_radish_nightnight","resolvedItemCustomizations":[],"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LobbyMusic"}"""
+        val group = group(LockerSlots.PLATFORM_SCHEMA, realSlot)
+        assertEquals("Randomized, Fractured Melody", lockerEquippedName(group, LockerSlots.lobbyMusic, 0))
     }
 
     @Test

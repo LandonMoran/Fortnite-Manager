@@ -1,0 +1,33 @@
+name: Refresh names on PR branch
+
+on:
+  push:
+    branches:
+      - fix/cosmetic-names-all-types
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/cosmetic-names-all-types
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Regenerate the cosmetic name map
+        run: python3 tools/generate_cosmetic_names.py
+      - name: Commit the map when it changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add kotlin-core/locker/src/main/resources/locker/cosmetic-names.txt
+          if git diff --cached --quiet; then
+            echo "no map change"
+          else
+            git commit -m "chore: regenerate cosmetic name map"
+            git push
+          fi

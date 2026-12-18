@@ -20,6 +20,13 @@ class CosmeticNamesTest {
         assertEquals("Switchstep", LockerName.tidy("AthenaDance:eid_breakboy"))
         // A spray in an emote slot uses the AthenaDance prefix in the profile.
         assertEquals("No Sweat, Snowfish", LockerName.tidy("AthenaDance:spray_winterfest2"))
+        // Lobby music, auras, sprites, jam tracks and pets each use their own
+        // profile prefix, which the generator maps from the catalogue type.
+        assertEquals("Fractured Melody", LockerName.tidy("AthenaMusicPack:musicpack_157_radish_nightnight"))
+        assertEquals("Bats!", LockerName.tidy("AthenaSparksAura:SparksAura_Bats"))
+        assertEquals("Squanchy", LockerName.tidy("CosmeticCompanion:Companion_AboutJury"))
+        assertEquals("Butter Barn Hoedown", LockerName.tidy("SparksSong:sid_placeholder_02"))
+        assertEquals("Bonesy", LockerName.tidy("AthenaBackpack:PetCarrier_001_Dog"))
     }
 
     @Test
