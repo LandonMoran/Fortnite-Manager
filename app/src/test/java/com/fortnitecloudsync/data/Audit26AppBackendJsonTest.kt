@@ -4,8 +4,13 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Audit 26 item 6: a present JSON null is not read as the string "null". */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
 class Audit26AppBackendJsonTest {
 
     @Test
