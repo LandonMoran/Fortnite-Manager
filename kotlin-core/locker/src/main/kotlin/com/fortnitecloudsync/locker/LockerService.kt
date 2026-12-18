@@ -116,10 +116,14 @@ class LockerService(private val api: LockerApi) {
                     } else {
                         ""
                     }
+                    val randomized = LockerRandom.isRandomItemId(equippedItemId) ||
+                        customizations.any { LockerRandom.isRandomVariant(it) } ||
+                        LockerRandom.hasRandomFlag(slot)
                     LockerSlot(
                         slotTemplate = template,
                         equippedItemId = equippedItemId,
-                        customizations = customizations
+                        customizations = customizations,
+                        randomized = randomized
                     )
                 }
             }
