@@ -94,7 +94,11 @@ internal fun PlayersLeftSection() {
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .semantics {
-                    contentDescription = "Refresh players left"
+                    contentDescription = if (state.busy) {
+                        "Refreshing players left. Wait for the read to finish."
+                    } else {
+                        "Refresh players left"
+                    }
                 }
         ) {
             Text(if (state.busy) "Refreshing players left" else "Refresh players left")
