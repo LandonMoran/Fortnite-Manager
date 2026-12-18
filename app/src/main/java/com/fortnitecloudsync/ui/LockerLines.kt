@@ -55,6 +55,24 @@ private fun equippedWord(group: LockerGroup, kind: LockerSlotKind, row: Int): St
 }
 
 /**
+ * The open-slot words for one slot. When the live group is not loaded yet, the
+ * cached slot row stands in, so opening a slot from the cache never says
+ * "nothing equipped" while the cached row says an item is set.
+ */
+internal fun lockerOpenSlot(
+    group: LockerGroup,
+    kind: LockerSlotKind,
+    cachedSlots: List<LockerSlotLine>
+): Pair<String, List<String>> {
+    if (!group.isEmpty) {
+        return lockerEquippedName(group, kind, 0) to lockerRowLabels(kind, group)
+    }
+    val cached = cachedSlots.firstOrNull { it.key == kind.key }?.equipped
+    if (!cached.isNullOrBlank()) return cached to emptyList()
+    return lockerEquippedName(group, kind, 0) to lockerRowLabels(kind, group)
+}
+
+/**
  * The row labels of a slot that holds more than one row, each with the item it
  * holds now, so every row is read before it is tapped.
  */

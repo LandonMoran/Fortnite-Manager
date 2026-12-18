@@ -108,6 +108,19 @@ class LockerRandomSlotTest {
     }
 
     @Test
+    fun a_cache_snapshot_keeps_the_random_slot_and_shuffle() {
+        val group = groupWith(
+            LockerSlots.PLATFORM_SCHEMA,
+            slot("LoadoutSlot_LobbyMusic", "AthenaMusicPack:musicpack_001", ",\"isRandom\":true"),
+            "RANDOM"
+        )
+        val restored = LockerGroup.parse(group.cacheSnapshot())
+        assertTrue(restored.isRandomized(LockerSlots.lobbyMusic, 0))
+        assertEquals("RANDOM", restored.shuffle(LockerSlots.PLATFORM_SCHEMA))
+        assertEquals("AthenaMusicPack:musicpack_001", restored.equipped(LockerSlots.lobbyMusic, 0))
+    }
+
+    @Test
     fun a_saved_preset_keeps_its_random_slot() {
         val body = """{"loadoutPresets":[{"loadoutType":"${LockerSlots.PLATFORM_SCHEMA}","presetIndex":0,"displayName":"Shuffle","loadoutSlots":[{"slotTemplate":"LoadoutSlot_LobbyMusic","equippedItemId":"AthenaMusicPack:musicpack_001","itemCustomizations":[],"isRandom":true}]}]}"""
         val transport = object : PartyTransport {

@@ -390,4 +390,32 @@ class LockerGroup(
             }
         )
     )
+
+    /**
+     * The whole group as JSON for the Locker cache, including each schema's
+     * `shuffleType` and each slot's randomized state. [parseAnswer] reads it back
+     * so a slot opened from the cache matches the cached slot rows.
+     */
+    fun cacheSnapshot(): String = Json.write(
+        linkedMapOf<String, Any?>(
+            "loadouts" to schemas.mapValues { (schema, slots) ->
+                linkedMapOf<String, Any?>(
+                    "loadoutSlots" to slots.map { slot ->
+                        linkedMapOf<String, Any?>(
+                            "slotTemplate" to slot.slotTemplate,
+                            "equippedItemId" to slot.equippedItemId,
+                            "itemCustomizations" to slot.customizations.map { variant ->
+                                linkedMapOf<String, Any?>(
+                                    "channelTag" to variant.channelTag,
+                                    "variantTag" to variant.variantTag
+                                )
+                            },
+                            "randomized" to slot.randomized
+                        )
+                    },
+                    "shuffleType" to shuffle(schema)
+                )
+            }
+        )
+    )
 }
