@@ -159,6 +159,9 @@ object RawHttpClient {
     /** Largest number of response header lines this client will read. */
     const val MAX_HEADER_COUNT = 100
 
+    /** Largest number of chunk trailer lines this client will read. */
+    const val MAX_TRAILER_COUNT = 100
+
     fun request(
         method: String,
         url: String,
@@ -390,9 +393,14 @@ object RawHttpClient {
             val size = sizeText.toLongOrNull(16) ?: throw EpicNetworkError("bad chunk size")
             if (size < 0) throw EpicNetworkError("bad chunk size")
             if (size == 0L) {
+                var trailerCount = 0
                 while (true) {
                     val trailer = readLine(input, MAX_LINE_BYTES, "chunk trailer line") ?: break
                     if (trailer.isEmpty()) break
+                    trailerCount += 1
+                    if (trailerCount > MAX_TRAILER_COUNT) {
+                        throw EpicNetworkError("too many chunk trailers")
+                    }
                 }
                 break
             }
