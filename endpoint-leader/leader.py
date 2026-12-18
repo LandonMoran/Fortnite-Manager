@@ -21,6 +21,7 @@ import argparse
 import base64
 import http.client
 import json
+import math
 import os
 import sys
 import tempfile
@@ -69,6 +70,10 @@ BUILD_ID = os.environ.get("LEADER_BUILD_ID", "1:3:45178693")
 
 # Refresh the token when it is this close to expiry (seconds).
 TOKEN_MARGIN = 120
+
+# A token lifetime or expiry beyond this value is treated as malformed.
+MAX_TOKEN_SECONDS = 10 * 365 * 24 * 3600
+MAX_EPOCH_SECONDS = 10 ** 12
 
 USER_AGENT = "FortniteLeader/1.0"
 
@@ -194,19 +199,41 @@ def _request(
 
 
 def _request_dict(value: Any, what: str) -> dict:
-    if value is None:
-        return {}
     if not isinstance(value, dict):
         raise LeaderError("Epic sent a %s that is not an object." % what)
     return value
 
 
 def _request_list(value: Any, what: str) -> list:
-    if value is None:
-        return []
     if not isinstance(value, list):
         raise LeaderError("Epic sent a %s that is not a list." % what)
     return value
+
+
+def _seconds_value(value: Any, what: str) -> float:
+    """A finite, non-negative number of seconds from a reply or session file."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise LeaderError("The %s is not a usable number of seconds." % what)
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise LeaderError("The %s is not a usable number of seconds." % what) from None
+    if not math.isfinite(number) or number < 0 or number > MAX_TOKEN_SECONDS:
+        raise LeaderError("The %s is not a usable number of seconds." % what)
+    return number
+
+
+def _epoch_value(value: Any, what: str) -> float:
+    """A finite, non-negative epoch time from a reply or session file."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise LeaderError("The %s is not a usable expiry time." % what)
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise LeaderError("The %s is not a usable expiry time." % what) from None
+    if not math.isfinite(number) or number < 0 or number > MAX_EPOCH_SECONDS:
+        raise LeaderError("The %s is not a usable expiry time." % what)
+    return number
 
 
 def _revision_of(value: Any, what: str) -> int:
@@ -312,20 +339,29 @@ def _session_from_token(payload: dict, previous: Optional[dict] = None) -> dict:
             raise LeaderError("token response had no refresh_token")
     else:
         refresh_token = None
+    if "expires_in" in payload:
+        expires_in = _seconds_value(payload["expires_in"], "token expires_in")
+    else:
+        expires_in = 3600.0
+    refresh_expires_in = None
+    if "refresh_expires_in" in payload:
+        refresh_expires_in = _seconds_value(
+            payload["refresh_expires_in"], "token refresh_expires_in"
+        )
     data = dict(previous)
     data.update(
         {
             "account_id": account_id,
             "display_name": payload.get("displayName") or data.get("display_name", ""),
             "access_token": access_token,
-            "expires_at": time.time() + float(payload.get("expires_in", 3600)),
+            "expires_at": time.time() + expires_in,
             "updated_at": now_iso(),
         }
     )
     if refresh_token is not None:
         data["refresh_token"] = refresh_token
-    if payload.get("refresh_expires_in"):
-        data["refresh_expires_at"] = time.time() + float(payload["refresh_expires_in"])
+    if refresh_expires_in is not None:
+        data["refresh_expires_at"] = time.time() + refresh_expires_in
     data.setdefault("platform", PLATFORM)
     return data
 
@@ -485,7 +521,10 @@ class Leader:
     # -- auth -------------------------------------------------------------
 
     def token(self) -> str:
-        expiring = time.time() >= float(self.session.data.get("expires_at", 0)) - TOKEN_MARGIN
+        expires_at = _epoch_value(
+            self.session.data.get("expires_at", 0), "session expiry"
+        )
+        expiring = time.time() >= expires_at - TOKEN_MARGIN
         if expiring:
             self.refresh()
         return self.session.data["access_token"]
@@ -528,7 +567,9 @@ class Leader:
         )
         if status != 200 or not isinstance(payload, dict):
             raise LeaderError("party read failed: " + epic_error(status, payload))
-        current = _request_list(payload.get("current"), "party current list")
+        if "current" not in payload:
+            return None
+        current = _request_list(payload["current"], "party current list")
         if not current:
             return None
         if not isinstance(current[0], dict):
@@ -566,7 +607,9 @@ class Leader:
         return party
 
     def my_member(self, party: dict) -> Optional[dict]:
-        members = _request_list(party.get("members"), "party members list")
+        if "members" not in party:
+            return None
+        members = _request_list(party["members"], "party members list")
         for member in members:
             if not isinstance(member, dict):
                 raise LeaderError("Epic sent a party member that is not an object.")
@@ -773,11 +816,12 @@ class Leader:
             raise LeaderError("no party id in this session. Run: create")
         for attempt in (1, 2):
             party = self.get_party(party_id)
-            config = party.get("config")
-            if config is None:
+            if "config" not in party:
                 config = {}
-            if not isinstance(config, dict):
-                raise LeaderError("Epic sent a party config that is not an object.")
+            else:
+                config = party["config"]
+                if not isinstance(config, dict):
+                    raise LeaderError("Epic sent a party config that is not an object.")
             body = {
                 "revision": _revision_of(party.get("revision"), "party reply"),
                 "config": config,
@@ -840,13 +884,16 @@ class Leader:
         self.check_mnemonic(mnemonic)
         party = self.require_party()
         member = self.my_member(party)
-        meta = _request_dict((member or {}).get("meta"), "member meta")
+        member_record = member or {}
+        if "meta" not in member_record:
+            meta = {}
+        else:
+            meta = _request_dict(member_record["meta"], "member meta")
 
-        raw_info = meta.get("Default:MatchmakingInfo_j")
-        if raw_info is None:
+        if "Default:MatchmakingInfo_j" not in meta:
             info = {"MatchmakingInfo": {}}
         else:
-            info = parse_json(raw_info)
+            info = parse_json(meta["Default:MatchmakingInfo_j"])
             if not isinstance(info, dict):
                 raise LeaderError("member Default:MatchmakingInfo_j is not an object.")
             if "MatchmakingInfo" in info:
@@ -912,12 +959,14 @@ class Leader:
                 "matchmakingId": "",
             }
 
-        party_meta = _request_dict(party.get("meta"), "party meta")
-        raw_party_info = party_meta.get("Default:PartyMatchmakingInfo_j")
-        if raw_party_info is None:
+        if "meta" not in party:
+            party_meta = {}
+        else:
+            party_meta = _request_dict(party["meta"], "party meta")
+        if "Default:PartyMatchmakingInfo_j" not in party_meta:
             info2 = {}
         else:
-            info2 = parse_json(raw_party_info)
+            info2 = parse_json(party_meta["Default:PartyMatchmakingInfo_j"])
             if not isinstance(info2, dict):
                 raise LeaderError("party Default:PartyMatchmakingInfo_j is not an object.")
         if "PartyMatchmakingInfo" in info2:

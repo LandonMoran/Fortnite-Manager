@@ -301,12 +301,18 @@ def cmd_snapshot(session):
     token, account_id = session["access_token"], session["account_id"]
     party = get_party(token, account_id)
     member = my_member(party, account_id)
-    member_meta = member.get("meta")
-    if member_meta is not None and not isinstance(member_meta, dict):
-        raise SystemExit("the member meta is not an object")
-    party_meta = party.get("meta")
-    if party_meta is not None and not isinstance(party_meta, dict):
-        raise SystemExit("the party meta is not an object")
+    if "meta" in member:
+        member_meta = member["meta"]
+        if not isinstance(member_meta, dict):
+            raise SystemExit("the member meta is not an object")
+    else:
+        member_meta = {}
+    if "meta" in party:
+        party_meta = party["meta"]
+        if not isinstance(party_meta, dict):
+            raise SystemExit("the party meta is not an object")
+    else:
+        party_meta = {}
     save = {
         "party_id": party["id"],
         "taken": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -407,11 +413,12 @@ def cmd_party_selected(args, session):
     token, account_id = session["access_token"], session["account_id"]
     party = get_party(token, account_id)
     config = _party_config(party)
-    meta = party.get("meta")
-    if meta is None:
+    if "meta" in party:
+        meta = party["meta"]
+        if not isinstance(meta, dict):
+            raise SystemExit("the party meta is not an object")
+    else:
         meta = {}
-    if not isinstance(meta, dict):
-        raise SystemExit("the party meta is not an object")
     if SELECTED in meta and not args.overwrite:
         raise SystemExit(f"{SELECTED} is already present; refusing to guess")
     value = json.dumps({"SelectedIsland": {"linkId": {"mnemonic": args.link, "version": -1}}},
@@ -436,11 +443,12 @@ def cmd_party_matchmaking(args, session):
     token, account_id = session["access_token"], session["account_id"]
     party = get_party(token, account_id)
     config = _party_config(party)
-    meta = party.get("meta")
-    if meta is None:
+    if "meta" in party:
+        meta = party["meta"]
+        if not isinstance(meta, dict):
+            raise SystemExit("the party meta is not an object")
+    else:
         meta = {}
-    if not isinstance(meta, dict):
-        raise SystemExit("the party meta is not an object")
     if PMI not in meta:
         raise SystemExit(f"{PMI} is not in the party")
     entry = decode(meta[PMI])
@@ -508,11 +516,12 @@ def cmd_restore(session, args):
     member = my_member(party, account_id)
     update = {k: v for k, v in saved_member_meta.items() if k in (INFO,) + DATA}
     old_party = saved_party_meta
-    current = party.get("meta")
-    if current is None:
+    if "meta" in party:
+        current = party["meta"]
+        if not isinstance(current, dict):
+            raise SystemExit("the party meta is not an object")
+    else:
         current = {}
-    if not isinstance(current, dict):
-        raise SystemExit("the party meta is not an object")
     party_update, party_delete = {}, []
     for key in (SELECTED, PMI):
         if key in old_party:

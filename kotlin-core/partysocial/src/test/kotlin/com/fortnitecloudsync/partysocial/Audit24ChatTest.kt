@@ -59,7 +59,7 @@ class Audit24ChatTest {
 
     @Test
     fun unread_count_must_be_a_whole_int() {
-        for (value in listOf("4294967296", "1.5", "true", "\"2\"")) {
+        for (value in listOf("null", "4294967296", "1.5", "true", "\"2\"")) {
             val transport = A24Transport(
                 PartyResponse(
                     200,
