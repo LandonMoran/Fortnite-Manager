@@ -26,6 +26,17 @@ class _Reply:
         return False
 
 
+def _by_url(main_data, tracks_data=None, tracks_error=None):
+    """Answer each public source with its own reply."""
+    def open_url(url, timeout=0):
+        if url == GEN.TRACKS_URL:
+            if tracks_error is not None:
+                raise tracks_error
+            return _Reply(tracks_data if tracks_data is not None else {"data": []})
+        return _Reply(main_data)
+    return open_url
+
+
 class BackendValueTest(unittest.TestCase):
     def test_non_string_backend_value_is_skipped(self):
         data = {
@@ -35,7 +46,7 @@ class BackendValueTest(unittest.TestCase):
                 {"id": "c", "name": "C", "type": {"backendValue": "AthenaCharacter"}},
             ]
         }
-        with mock.patch.object(GEN.urllib.request, "urlopen", return_value=_Reply(data)):
+        with mock.patch.object(GEN.urllib.request, "urlopen", side_effect=_by_url(data)):
             rows = GEN.rows_from_catalogue()
         self.assertEqual(rows, {"athenacharacter:c": "C"})
 
@@ -49,9 +60,21 @@ class BackendValueTest(unittest.TestCase):
             {"id": "zero\x00byte", "name": "Zero", "type": {"backendValue": "AthenaCharacter"}},
             {"id": "good", "name": "Good Name", "type": {"backendValue": "AthenaCharacter"}},
         ]}
-        with mock.patch.object(GEN.urllib.request, "urlopen", return_value=_Reply(data)):
+        with mock.patch.object(GEN.urllib.request, "urlopen", side_effect=_by_url(data)):
             rows = GEN.rows_from_catalogue()
         self.assertEqual(rows, {"athenacharacter:good": "Good Name"})
+
+    def test_tracks_source_failure_keeps_cosmetic_rows(self):
+        data = {"data": [
+            {"id": "hero", "name": "Hero", "type": {"backendValue": "AthenaCharacter"}},
+        ]}
+        with mock.patch.object(
+            GEN.urllib.request,
+            "urlopen",
+            side_effect=_by_url(data, tracks_error=OSError("tracks down")),
+        ):
+            rows = GEN.rows_from_catalogue()
+        self.assertEqual(rows, {"athenacharacter:hero": "Hero"})
 
     def test_writer_never_writes_a_control_character_row(self):
         import tempfile

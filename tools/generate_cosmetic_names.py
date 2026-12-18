@@ -100,8 +100,10 @@ def _read_json(url: str):
 def _add(rows: dict, prefix: str, raw_id, raw_name) -> None:
     if not isinstance(raw_id, str) or not isinstance(raw_name, str):
         return
-    item_id = _clean(raw_id)
-    name = _clean(raw_name)
+    if _has_control(raw_id) or _has_control(raw_name):
+        return
+    item_id = raw_id.strip()
+    name = raw_name.strip()
     if not item_id or not name:
         return
     if name.lower() in ("null", "none", "tbd"):
@@ -127,11 +129,17 @@ def rows_from_catalogue() -> dict:
         prefix = ALIASES.get(backend, backend)
         _add(rows, prefix, item.get("id"), item.get("name"))
 
-    tracks = _read_json(TRACKS_URL)["data"]
-    for track in tracks:
-        if not isinstance(track, dict):
-            continue
-        _add(rows, TRACK_PREFIX, track.get("id"), track.get("title"))
+    try:
+        tracks = _read_json(TRACKS_URL)["data"]
+        for track in tracks:
+            if not isinstance(track, dict):
+                continue
+            _add(rows, TRACK_PREFIX, track.get("id"), track.get("title"))
+    except Exception as error:  # noqa: BLE001 - keep the main catalogue names
+        print(
+            "The jam track catalogue could not be read, so jam track names are skipped: "
+            f"{type(error).__name__}."
+        )
     return rows
 
 
