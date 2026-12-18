@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.78] - 2026-12-18
+
+Home now reads the Blitz Royale mode from the live party, and Reload shows its map when Epic sends no rotation timer.
+
+- **Blitz Royale mode.** When the party names no playlist, the app now reads the real game link codes for Blitz Royale, Battle Royale and Reload. Home now says the mode, for example "Mode, Blitz Royale Solos. Fill on. Party of one. You are the leader." instead of "Mode, not known from the party."
+- **Reload map with no timer.** Reload now works when Epic sends no rotation timer. The app accepts a single map with no time, shows the Reload rows with the map name, and says no rotation time is known instead of "Reload's map rotation is not known".
+
 ## [1.0.77] - 2026-12-18
 
 Battle Pass claims complete and show the true Battle Stars balance right away.
