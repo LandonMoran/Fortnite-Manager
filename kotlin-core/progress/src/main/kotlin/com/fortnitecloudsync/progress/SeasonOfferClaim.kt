@@ -13,10 +13,13 @@ import java.util.UUID
  *        ExchangeGameCurrencyForSeasonPassOffer?profileId=athena&rvn=-1
  *   Authorization: bearer <token>
  *   Content-Type: application/json
- *   {"offerItemIdList":["<offerId>"]}
+ *   {"offerItemIdList":["<offerId>"],"seasonPassTemplateId":"<templateId>","additionalData":{}}
  *
  * The field name is `offerItemIdList`. An `offerId` field alone answers 400
- * `validation_failed`, so it is not used.
+ * `validation_failed`, so it is not used. `seasonPassTemplateId` names the
+ * pass's own season item (`AthenaSeason:athenaseason44` for the Battle Pass),
+ * as the Python reference sends it. Epic needs it to find the pass and check
+ * its prerequisites.
  *
  * A claim is only a success when the profile read back afterwards holds the
  * offer id in the season item's `purchased_offers`. The 200 answer is not proof
@@ -31,15 +34,37 @@ object SeasonOffers {
 
     fun url(accountId: String): String = BASE_URL + PATH + accountId + CALL
 
-    /** The body carries the offer id list, and nothing else. */
-    fun body(offerId: String): String = Json.write(
-        linkedMapOf<String, Any?>("offerItemIdList" to listOf(offerId))
+    /** The body carries the offer list, the pass template and empty additional data. */
+    fun body(offerId: String, seasonPassTemplateId: String): String = Json.write(
+        linkedMapOf<String, Any?>(
+            "offerItemIdList" to listOf(offerId),
+            "seasonPassTemplateId" to seasonPassTemplateId,
+            "additionalData" to emptyMap<String, Any?>()
+        )
     )
+
+    /**
+     * The pass's season item template id: the profile's own `AthenaSeason:`
+     * item first, then the season number from the catalogue for the Battle Pass.
+     */
+    fun templateId(
+        progress: AthenaProgress?,
+        kind: SeasonPassKind,
+        seasonNumber: Int? = null
+    ): String? {
+        val fromProfile = progress?.seasonItem(kind)?.templateId
+        if (!fromProfile.isNullOrBlank()) return fromProfile
+        if (kind == SeasonPassKind.BATTLE && seasonNumber != null) {
+            return "AthenaSeason:athenaseason$seasonNumber"
+        }
+        return null
+    }
 
     fun request(
         accountId: String,
         bearer: String,
         offerId: String,
+        seasonPassTemplateId: String,
         correlationId: String = UUID.randomUUID().toString(),
         userAgent: String = EpicUserAgent.VALUE
     ): PartyRequest = PartyRequest(
@@ -52,7 +77,7 @@ object SeasonOffers {
             "X-Epic-Correlation-ID" to correlationId,
             "User-Agent" to userAgent
         ),
-        body = body(offerId)
+        body = body(offerId, seasonPassTemplateId)
     )
 
     /**
@@ -73,9 +98,16 @@ object SeasonOffers {
     fun claimed(progress: AthenaProgress?, offerId: String): Boolean? =
         claimed(progress, SeasonPassKind.BATTLE, offerId)
 
-    /** The currency that pass holds now, or null when the profile is unknown. */
-    fun currency(progress: AthenaProgress?, kind: SeasonPassKind): Int? =
-        progress?.seasonItem(kind)?.seasonTotal
+    /**
+     * The currency that pass holds now, or null when the profile is unknown.
+     * The spendable balance is the pass's AccountResource item; the season
+     * item's `currency_season_total` is only the fallback for an older profile.
+     */
+    fun currency(progress: AthenaProgress?, kind: SeasonPassKind): Int? {
+        val source = progress ?: return null
+        return source.balance(kind.resourceTemplate)
+            ?: source.seasonItem(kind)?.seasonTotal
+    }
 
     /** The Battle Stars the profile holds now, or null when the profile is unknown. */
     fun stars(progress: AthenaProgress?): Int? = currency(progress, SeasonPassKind.BATTLE)
@@ -195,6 +227,10 @@ object ClaimText {
      */
     fun refused(body: String, kind: SeasonPassKind = SeasonPassKind.BATTLE): String {
         val text = body.lowercase(Locale.US)
+        if (text.contains("prerequisite")) {
+            return "Epic would not claim it: not all prerequisites have been met. " +
+                "Claim the earlier rewards on this page first."
+        }
         if (text.contains("not enough") || text.contains("not_enough") ||
             text.contains("insufficient") || text.contains("currency")
         ) {

@@ -30,11 +30,19 @@ enum class SeasonPassKind(
      * for the Battle Pass; the LEGO Pass and the Music Pass have no live claim
      * yet, so they never send one.
      */
-    val canClaim: Boolean
+    val canClaim: Boolean,
+    /**
+     * The AccountResource item that holds this pass's spendable currency. The
+     * season item's `currency_season_total` is not the balance after a spend.
+     */
+    val resourceTemplate: String
 ) {
-    BATTLE("Battle Pass", "br", "battle-pass", "athenaseason", true),
-    LEGO("LEGO Pass", "juno", "lego-pass", "junoseason", false),
-    MUSIC("Music Pass", "music", "festival-pass", "musicpass", false);
+    BATTLE("Battle Pass", "br", "battle-pass", "athenaseason", true,
+        "accountresource:athenabattlestar"),
+    LEGO("LEGO Pass", "juno", "lego-pass", "junoseason", false,
+        "accountresource:junoseasonpasscurrency"),
+    MUSIC("Music Pass", "music", "festival-pass", "musicpass", false,
+        "accountresource:musicpassnote");
 
     /**
      * True when a season item template names this pass. Only the part after

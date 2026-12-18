@@ -94,8 +94,18 @@ class AthenaProgress(
     val bundles: Map<String, String>,
     /** `stats.attributes.book_purchased`: the Battle Pass was bought. Null when absent. */
     val bookPurchased: Boolean?,
-    val seasonItems: List<SeasonItem>
+    val seasonItems: List<SeasonItem>,
+    /**
+     * `AccountResource:` items by lower-case template id, summed by quantity.
+     * The Battle Stars and other pass currencies balance lives here, not on the
+     * season item.
+     */
+    val resources: Map<String, Int> = emptyMap()
 ) {
+
+    /** The quantity of one AccountResource template, or null when absent. */
+    fun balance(templateId: String): Int? =
+        resources[templateId.lowercase(Locale.US)]
 
     /** The tracked quests first, then active by expiry, then everything else. */
     fun orderedQuests(): List<QuestProgress> {
@@ -182,6 +192,7 @@ class AthenaProgress(
             val quests = ArrayList<QuestProgress>()
             val bundles = LinkedHashMap<String, String>()
             val seasonItems = ArrayList<SeasonItem>()
+            val resources = LinkedHashMap<String, Int>()
 
             // A profile with missing or non-map items is a failed read, not an
             // empty profile.
@@ -195,8 +206,15 @@ class AthenaProgress(
                     emptyMap()
                 }
                 val itemId = Json.text(item["itemId"]).orEmpty().ifBlank { guid }
+                val templateKey = templateId.lowercase(Locale.US)
 
                 when {
+                    templateKey.startsWith("accountresource:") -> {
+                        val amount = Numbers.int(item["quantity"])
+                        if (amount != null && amount >= 0) {
+                            resources[templateKey] = (resources[templateKey] ?: 0) + amount
+                        }
+                    }
                     templateId.startsWith(QUEST_PREFIX) -> quests.add(
                         QuestProgress(
                             templateId = templateId,
@@ -250,7 +268,8 @@ class AthenaProgress(
                 quests = quests,
                 bundles = bundles,
                 bookPurchased = Numbers.flag(attributes["book_purchased"]),
-                seasonItems = seasonItems
+                seasonItems = seasonItems,
+                resources = resources
             )
         }
 

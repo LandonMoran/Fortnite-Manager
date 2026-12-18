@@ -62,11 +62,17 @@ class Audit19CoreProgressTest {
     @Test
     fun the_claim_body_escapes_the_offer_id() {
         val tricky = "a\"b\\c\nd"
-        val expected = Json.write(linkedMapOf<String, Any?>("offerItemIdList" to listOf(tricky)))
-        assertEquals(expected, SeasonOffers.body(tricky))
+        val expected = Json.write(
+            linkedMapOf<String, Any?>(
+                "offerItemIdList" to listOf(tricky),
+                "seasonPassTemplateId" to "AthenaSeason:athenaseason44",
+                "additionalData" to emptyMap<String, Any?>()
+            )
+        )
+        assertEquals(expected, SeasonOffers.body(tricky, "AthenaSeason:athenaseason44"))
         assertEquals(
-            """{"offerItemIdList":["plain-id"]}""",
-            SeasonOffers.body("plain-id")
+            """{"offerItemIdList":["plain-id"],"seasonPassTemplateId":"AthenaSeason:athenaseason44","additionalData":{}}""",
+            SeasonOffers.body("plain-id", "AthenaSeason:athenaseason44")
         )
     }
 }
