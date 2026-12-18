@@ -51,7 +51,7 @@ def _login(args) -> int:
         print(auth.sign_in_url())
         print("Then copy the code and run: python3 -m voiceread.main login --code CODE")
         return 2
-    session = Reader().sign_in(args.code)
+    session = Reader(allow_damaged_session=True).sign_in(args.code)
     print(f"Signed in as {session.describe()}. The session file is saved and private.")
     return 0
 

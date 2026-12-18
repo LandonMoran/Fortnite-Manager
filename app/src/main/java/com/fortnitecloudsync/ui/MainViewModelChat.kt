@@ -113,6 +113,12 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
         openChat(ChatTarget("Party chat", id, null), partyChat = true)
     }
 
+    internal override fun partyChatChanged(conversationId: String) {
+        val target = _state.value.chatTarget ?: return
+        if (target.friendId != null) return
+        if ((target.conversationId ?: "") != conversationId) closeChat()
+    }
+
     fun openWhisper(friend: Friend) {
         openChat(whisperTarget(friend), partyChat = false)
     }
@@ -297,7 +303,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
         val refusal = chatSendRefusal(
             target = target,
             text = text,
-            partyConversationId = target?.conversationId ?: state.chatConversationId,
+            partyConversationId = state.chatConversationId,
             partyRecipients = partyRecipients
         )
         if (refusal != null || target == null) {
@@ -328,7 +334,7 @@ abstract class MainViewModelChat(application: Application) : MainViewModelPartyA
                         val tools = chatTools(self)
                         val friendId = target.friendId
                         if (friendId == null) {
-                            val id = target.conversationId ?: _state.value.chatConversationId
+                            val id = _state.value.chatConversationId
                             if (id.isBlank()) throw ChatException(null, "There is no party chat yet.")
                             val recipients = _state.value.partyMembers.map { it.accountId }
                                 .filterNot { self.isNotBlank() && it == self }

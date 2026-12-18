@@ -372,9 +372,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 if (!code.isNullOrBlank()) {
                     usual = UsualMode(
                         code = code,
-                        name = target.name,
+                        name = modeName,
                         teamKey = team.key,
-                        fill = if (pending.hasFillStep) pending.fill?.on ?: usual.fill else usual.fill
+                        fill = chosenFill?.on ?: usual.fill
                     )
                     _state.value = _state.value.copy(usualMode = usual)
                 }

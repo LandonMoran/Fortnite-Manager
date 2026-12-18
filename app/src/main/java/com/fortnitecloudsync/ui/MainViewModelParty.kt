@@ -282,6 +282,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
                 leaderKnown = facts.leaderKnown,
                 chatConversationId = facts.chatConversationId
             )
+            partyChatChanged(facts.chatConversationId)
             // Home's mode line comes from this read: the playlist, the team size
             // and the fill the party itself holds. Never from a saved value. The
             // shell above this class owns that line, so the hook carries it up.
@@ -354,6 +355,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             // any more, so the top of every screen stops saying it.
             statusLine = ""
         )
+        partyChatChanged("")
     }
 
     // The party watch -------------------------------------------------------------
@@ -389,6 +391,9 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
 
     /** Hook for the chat layer to restart a load that pause dropped. */
     internal open fun chatResumed() {}
+
+    /** Hook for the chat layer when the party's conversation id changes. */
+    internal open fun partyChatChanged(conversationId: String) {}
 
     /** Hook for the shell to restart a mode list that pause dropped. */
     internal open fun modeListResumed() {}
@@ -493,6 +498,7 @@ abstract class MainViewModelParty(application: Application) : MainViewModelField
             partyFailure = null,
             chatConversationId = state.party?.chatConversationId.orEmpty()
         )
+        partyChatChanged(state.party?.chatConversationId.orEmpty())
                 onPartyRead(state, account)
         if (settings.announceJoinLeave) sayPartyChanges(changes)
         } finally {

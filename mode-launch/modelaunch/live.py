@@ -125,6 +125,9 @@ def run_live(launcher, mode, *, clock=time.monotonic, sleep=time.sleep,
         # party config or member meta stops the run before anything is sent.
         _party_config(party)
         party_table.decode_matchmaking_info(member)
+        party_table.decode_party_matchmaking_info(party)
+        _revision(_dict(party).get("revision"))
+        _revision(_dict(member).get("revision"))
 
         # Write 1: his own member meta.
         if not _write_member(launcher, party_id, account_id, member, target, logger):

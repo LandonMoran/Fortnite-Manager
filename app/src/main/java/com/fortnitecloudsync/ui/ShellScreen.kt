@@ -283,7 +283,7 @@ fun ShellScreen(
     // The countdown, said once per countdown id, on any tab.
     LaunchedEffect(presence.countdownId) {
         val line = presence.countdown
-        if (presence.countdownId > 0L && !line.isNullOrBlank()) {
+        if (presence.countdownId > 0L && !line.isNullOrBlank() && CountdownSetting.enabled) {
             CountdownAnnouncer.announce(context, line, presence.countdownId)
         }
     }

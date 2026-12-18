@@ -6,7 +6,7 @@ is set now.
 
 from __future__ import annotations
 
-from . import modes as mode_table
+from . import modes as mode_table, routes
 
 MAX_WORDS = 25
 
@@ -47,11 +47,13 @@ def list_lines(table) -> list:
     return lines
 
 
-def set_sentence(mode, status: str, saved: str = "") -> str:
+def set_sentence(mode, status: str, saved: str | None = None) -> str:
     """Say what will happen after a push."""
     name = mode.name
     unverified = not mode.confirmed
-    if saved and saved != mode.code:
+    if saved is not None and saved != mode.code:
+        if not saved:
+            return readback_failed_sentence(name)
         return sentence(f"Epic saved a different code, {saved}, so {name} may not be set; "
                         "run mode status to check")
     if status == "notified":
@@ -93,8 +95,13 @@ def readback_failed_sentence(name: str) -> str:
                     "be checked; it may be set")
 
 
-def clear_sentence(status: str) -> str:
+def clear_sentence(status: str, saved: str | None = None) -> str:
     """Say what plain Battle Royale will do after a clear."""
+    if saved is not None and saved != routes.PLAIN_BATTLE_ROYALE:
+        if not saved:
+            return readback_failed_sentence("plain Battle Royale")
+        return sentence(f"Epic saved a different code, {saved}, so plain Battle Royale "
+                        "may not be set; run mode status to check")
     if status == "notified":
         return sentence("Plain Battle Royale is set now, and Fortnite is running; "
                         "restart it if the mode does not change")
