@@ -42,7 +42,7 @@ class TruncatedReplyTest(unittest.TestCase):
             with self.assertRaises(VoiceReadError) as found:
                 net.request_json("https://example.test/path")
         message = str(found.exception)
-        self.assertIn("status 500", message)
+        self.assertIn("code 500", message)
         self.assertNotIn("\n", message)
 
 

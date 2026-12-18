@@ -64,7 +64,7 @@ class LoginScreenNoLogTest {
     @Test
     fun aSilentEpicSaysWhatToDoAndNotWhatFailed() {
         val line = SignInWords.NOT_ANSWERED_YET
-        assertEquals("Epic did not answer yet. Tap Sign in to try again.", line)
+        assertEquals("Epic did not answer yet. Choose Sign in to try again.", line)
         assertTrue("the line must name the button", line.contains("Sign in"))
         assertFalse("the line must not ask for a new code", line.contains("code", ignoreCase = true))
     }
