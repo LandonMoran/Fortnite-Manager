@@ -1,0 +1,35 @@
+name: Apply Audit 25 patch
+
+on:
+  push:
+    branches: [ fix/audit-25 ]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/audit-25
+          fetch-depth: 0
+      - name: Decode and apply
+        run: |
+          set -euo pipefail
+          for part in aa ab ac ad; do
+            base64 -d "audit25.patch.${part}.b64" > "/tmp/p.${part}"
+          done
+          cat /tmp/p.aa /tmp/p.ab /tmp/p.ac /tmp/p.ad > /tmp/audit25.patch
+          git apply --check /tmp/audit25.patch
+          git apply /tmp/audit25.patch
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          rm -f audit25.patch.*.b64
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Apply Audit 25 production fixes"
+          git push origin HEAD:fix/audit-25
