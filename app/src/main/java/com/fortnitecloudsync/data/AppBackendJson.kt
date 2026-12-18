@@ -35,10 +35,11 @@ internal fun parseSettingsState(json: JSONObject): FortniteSettingsState {
     }
 
     val changes = changesOf(json)
+    val changedIds = changedIdsOf(json)
     return FortniteSettingsState(
         ok = true,
         error = null,
-        tabs = tabsOf(json, changes.toSet()),
+        tabs = tabsOf(json, changedIds.toSet()),
         changes = changes,
         status = json.text("status")
     )
@@ -53,17 +54,20 @@ internal fun parseSettingsDelta(json: JSONObject): FortniteSettingsDelta {
             },
             tabs = emptyList(),
             changes = emptyList(),
+            changedIds = emptyList(),
             status = "",
             ms = 0.0
         )
     }
 
     val changes = changesOf(json)
+    val changedIds = changedIdsOf(json)
     return FortniteSettingsDelta(
         ok = true,
         error = null,
-        tabs = tabsOf(json, changes.toSet()),
+        tabs = tabsOf(json, changedIds.toSet()),
         changes = changes,
+        changedIds = changedIds,
         status = json.text("status"),
         ms = json.optDouble("ms", 0.0)
     )
@@ -76,7 +80,14 @@ internal fun changesOf(json: JSONObject): List<String> =
         }
     } ?: emptyList()
 
-internal fun tabsOf(json: JSONObject, changedLabels: Set<String>): List<SettingsTab> {
+internal fun changedIdsOf(json: JSONObject): List<String> =
+    json.optJSONArray("changed_ids")?.let { array ->
+        (0 until array.length()).mapNotNull { index ->
+            array.optString(index).takeIf { it.isNotBlank() }
+        }
+    } ?: emptyList()
+
+internal fun tabsOf(json: JSONObject, changedIds: Set<String>): List<SettingsTab> {
     val tabs = ArrayList<SettingsTab>()
     val tabsArray = json.optJSONArray("tabs") ?: return tabs
     for (i in 0 until tabsArray.length()) {
@@ -84,14 +95,14 @@ internal fun tabsOf(json: JSONObject, changedLabels: Set<String>): List<Settings
         tabs.add(
             SettingsTab(
                 name = tabObject.text("name"),
-                groups = parseGroups(tabObject.optJSONArray("groups"), changedLabels)
+                groups = parseGroups(tabObject.optJSONArray("groups"), changedIds)
             )
         )
     }
     return tabs
 }
 
-internal fun parseGroups(groupsArray: JSONArray?, changedLabels: Set<String>): List<SettingsGroup> {
+internal fun parseGroups(groupsArray: JSONArray?, changedIds: Set<String>): List<SettingsGroup> {
     if (groupsArray == null) return emptyList()
     val groups = ArrayList<SettingsGroup>(groupsArray.length())
     for (i in 0 until groupsArray.length()) {
@@ -99,24 +110,24 @@ internal fun parseGroups(groupsArray: JSONArray?, changedLabels: Set<String>): L
         groups.add(
             SettingsGroup(
                 heading = groupObject.text("heading"),
-                settings = parseSettings(groupObject.optJSONArray("settings"), changedLabels)
+                settings = parseSettings(groupObject.optJSONArray("settings"), changedIds)
             )
         )
     }
     return groups
 }
 
-internal fun parseSettings(settingsArray: JSONArray?, changedLabels: Set<String>): List<FortniteSetting> {
+internal fun parseSettings(settingsArray: JSONArray?, changedIds: Set<String>): List<FortniteSetting> {
     if (settingsArray == null) return emptyList()
     val settings = ArrayList<FortniteSetting>(settingsArray.length())
     for (i in 0 until settingsArray.length()) {
         val settingObject = settingsArray.optJSONObject(i) ?: continue
-        settings.add(parseSetting(settingObject, changedLabels))
+        settings.add(parseSetting(settingObject, changedIds))
     }
     return settings
 }
 
-internal fun parseSetting(json: JSONObject, changedLabels: Set<String>): FortniteSetting {
+internal fun parseSetting(json: JSONObject, changedIds: Set<String>): FortniteSetting {
     val choices = ArrayList<SettingChoice>()
     json.optJSONArray("choices")?.let { array ->
         for (i in 0 until array.length()) {
@@ -134,13 +145,14 @@ internal fun parseSetting(json: JSONObject, changedLabels: Set<String>): Fortnit
         showDescription = json.optBoolean("show_description"),
         kind = json.text("kind"),
         value = json.text("value"),
+        display = json.text("display"),
         choices = choices,
         gameDefault = if (json.has("default") && !json.isNull("default")) json.text("default") else null,
         min = json.optDouble("min", 0.0),
         max = json.optDouble("max", 0.0),
         step = json.optDouble("step", 1.0),
         decimals = json.optInt("decimals", 0),
-        changed = label in changedLabels
+        changed = json.text("id") in changedIds
     )
 }
 

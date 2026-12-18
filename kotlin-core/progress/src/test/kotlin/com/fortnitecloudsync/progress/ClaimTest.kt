@@ -189,6 +189,20 @@ class ClaimTest {
     }
 
     @Test
+    fun an_unaffordable_battle_pass_reward_says_battle_stars_plural() {
+        assertEquals(
+            "You do not have enough Battle Stars for Heartbeat Wings. " +
+                "It costs 25 Battle Stars and you have 21.",
+            ClaimText.tooDear("Heartbeat Wings", 25, 21, SeasonPassKind.BATTLE)
+        )
+        assertFalse(
+            "the Battle Pass sentence says one Battle Star",
+            ClaimText.tooDear("Heartbeat Wings", 25, 21, SeasonPassKind.BATTLE)
+                .contains("not have enough Battle Star ")
+        )
+    }
+
+    @Test
     fun the_question_asks_once_and_says_yes() {
         assertEquals("Claim Sprite Falls? Say yes.", ClaimText.question("Sprite Falls"))
         assertNull(SeasonOffers.stars(AthenaProgress.parse("not json")))

@@ -140,6 +140,7 @@ object SettingsBridge {
             state.entries = entries
             state.values = values
             val changes = changedLabels(entries, values, state.initial)
+            val changedIds = changedIdList(entries, values, state.initial)
             return json(
                 linkedMapOf<String, Any?>(
                     "ok" to true,
@@ -147,6 +148,7 @@ object SettingsBridge {
                     "value" to shown,
                     "tabs" to tabs(changed),
                     "changes" to changes,
+                    "changed_ids" to changedIds,
                     "status" to status(changes),
                     "ms" to millis(started),
                 )
@@ -219,6 +221,7 @@ object SettingsBridge {
 
     private fun full(state: Session): LinkedHashMap<String, Any?> {
         val changes = changedLabels(state.entries, state.values, state.initial)
+        val changedIds = changedIdList(state.entries, state.values, state.initial)
         val stopped = stoppingSentenceOf(state)
         val skipped = skippedSentence(state.view.skippedRows)
         val base = if (stopped.isEmpty()) status(changes) else stopped + " " + SettingsEditorWords.PARTIAL_SAVE_REFUSED
@@ -227,6 +230,7 @@ object SettingsBridge {
             "ok" to true,
             "tabs" to tabs(state.entries),
             "changes" to changes,
+            "changed_ids" to changedIds,
             "status" to status,
             "partial" to state.partial,
             "stopped" to stopped,
@@ -334,6 +338,16 @@ object SettingsBridge {
         val id = entry["id"] as String
         id in initial && values[id] != initial[id]
     }.map { it["label"] as String }
+
+    /** Ids of the settings whose value differs from the file as it was loaded. */
+    private fun changedIdList(
+        entries: List<LinkedHashMap<String, Any?>>,
+        values: Map<String, Any?>,
+        initial: Map<String, Any?>,
+    ): List<String> = entries.filter { entry ->
+        val id = entry["id"] as String
+        id in initial && values[id] != initial[id]
+    }.map { it["id"] as String }
 
     /** The tab/group tree the screen shows, built from the flat list. */
     private fun tabs(entries: List<LinkedHashMap<String, Any?>>): List<Map<String, Any?>> {

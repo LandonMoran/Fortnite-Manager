@@ -46,8 +46,10 @@ internal fun SettingRow(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    val valueText = when (setting.kind) {
-        "choice" -> setting.choices.firstOrNull { it.value == setting.value }?.label ?: setting.value
+    val valueText = when {
+        setting.kind == "keybind" && setting.display.isNotBlank() -> setting.display
+        setting.kind == "choice" ->
+            setting.choices.firstOrNull { it.value == setting.value }?.label ?: setting.value
         else -> if (setting.value.isBlank()) "Game default" else setting.value
     }
     // Only a choice or a number opens a control that changes the value. Any other

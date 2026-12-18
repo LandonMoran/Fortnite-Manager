@@ -19,6 +19,12 @@ internal sealed class UnarchivePlan {
     data class Refuse(val sentence: String) : UnarchivePlan()
 }
 
+/** The line said when a batch unarchive starts, singular for one item. */
+internal fun lockerUnarchivingSentence(count: Int): String {
+    val items = if (count == 1) "1 archived item" else "$count archived items"
+    return "Unarchiving $items now."
+}
+
 /**
  * The plan for one unarchive press.
  *
@@ -135,7 +141,7 @@ internal class LockerArchived(
             return
         }
         val count = ids.size
-        say("Unarchiving $count archived items now.")
+        say(lockerUnarchivingSentence(count))
         unarchiveIds(ids, null) {
             say(lockerUnarchivedSentence(count))
         }

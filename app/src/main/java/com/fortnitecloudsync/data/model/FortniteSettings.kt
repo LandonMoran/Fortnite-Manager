@@ -22,6 +22,7 @@ data class FortniteSetting(
     val showDescription: Boolean,
     val kind: String,
     val value: String,
+    val display: String,
     val choices: List<SettingChoice>,
     val gameDefault: String?,
     val min: Double,
@@ -66,6 +67,7 @@ data class FortniteSettingsDelta(
     val error: String?,
     val tabs: List<SettingsTab>,
     val changes: List<String>,
+    val changedIds: List<String>,
     val status: String,
     val ms: Double
 )

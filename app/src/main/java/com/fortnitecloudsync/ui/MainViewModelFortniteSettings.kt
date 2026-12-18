@@ -111,6 +111,21 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                     "The file list could not be read: " +
                         (failure?.message ?: failure?.javaClass?.simpleName ?: "unknown error")
                 )
+                // A dead saved sign-in or a refused action says its own sentence, never
+                // the generic "could not be read" line.
+                val reason = cloudRepository.downloadFailureSentence(failure)
+                    ?: Session.lastFailureSentence()
+                if (reason != null) {
+                    _state.value = _state.value.copy(
+                        settingsPickerOpen = true,
+                        settingsFileChoices = emptyList(),
+                        settingsPickerNote = reason,
+                        settingsLoaded = false,
+                        settingsFileName = ""
+                    )
+                    speak(reason)
+                    return@launchWithSettingsBusy
+                }
                 // A failed fresh read must not remove his selector. If the app already
                 // holds a good list from Home, filter it the same way and let him choose
                 // from it, with a note that this is the last list and Try again is there.
@@ -315,13 +330,14 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
                 return@launchWithSettingsBusy
             }
             // The backend sends back only the settings that changed, so replace those rows
-            // and leave the rest of the list (and the screen) alone.
-            val changedLabels = delta.changes.toSet()
+            // and leave the rest of the list (and the screen) alone. The changed flag is
+            // set by setting id, because two settings can share one label.
+            val changedIds = delta.changedIds.toSet()
             val updates = LinkedHashMap<String, FortniteSetting>()
             delta.tabs.forEach { tab ->
                 tab.groups.forEach { group ->
                     group.settings.forEach { setting ->
-                        updates[setting.id] = setting.copy(changed = setting.label in changedLabels)
+                        updates[setting.id] = setting.copy(changed = setting.id in changedIds)
                     }
                 }
             }
@@ -593,12 +609,18 @@ abstract class MainViewModelFortniteSettings(application: Application) : MainVie
         }
     }
 
-    /** The label the picker shows for a value, so TalkBack never hears a raw id. */
-    private fun spokenSettingValue(setting: FortniteSetting?, value: String?): String {
-        val text = value.orEmpty()
-        if (setting != null && setting.kind == "choice") {
-            setting.choices.firstOrNull { it.value == text }?.label?.let { return it }
-        }
-        return text
+}
+
+/** The label the picker shows for a value, so TalkBack never hears a raw id. */
+internal fun spokenSettingValue(setting: FortniteSetting?, value: String?): String {
+    val text = value.orEmpty()
+    if (setting != null && setting.kind == "choice") {
+        setting.choices.firstOrNull { it.value == text }?.label?.let { return it }
     }
+    if (setting != null && (setting.kind == "number" || setting.kind == "text") &&
+        text.isBlank()
+    ) {
+        return "Game default"
+    }
+    return text
 }

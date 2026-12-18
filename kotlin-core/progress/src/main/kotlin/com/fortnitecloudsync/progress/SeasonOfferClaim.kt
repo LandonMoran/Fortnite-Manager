@@ -179,9 +179,15 @@ object ClaimText {
         "You do not have enough Battle Stars for $name. It costs ${stars(cost)} and you have $stars."
 
     /** The same sentence with the currency of the pass on screen. */
-    fun tooDear(name: String, cost: Int, held: Int, kind: SeasonPassKind): String =
-        "You do not have enough " + PassesText.currencyUnit(kind) + " for $name. " +
+    fun tooDear(name: String, cost: Int, held: Int, kind: SeasonPassKind): String {
+        val unit = if (kind == SeasonPassKind.BATTLE) {
+            "Battle Stars"
+        } else {
+            PassesText.currencyUnit(kind)
+        }
+        return "You do not have enough $unit for $name. " +
             "It costs ${PassesText.passCurrency(cost, kind)} and you have $held."
+    }
 
     /**
      * Epic's refusal, in plain words. Its own `errorMessage` is used when it is

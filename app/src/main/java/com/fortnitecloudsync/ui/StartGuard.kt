@@ -36,7 +36,7 @@ import com.fortnitecloudsync.data.ShellTabs
  * here went stale when the tabs changed. Nothing is uploaded and nothing is
  * logged.
  */
-const val START_FAILED = "Something failed at start. The tabs below still open."
+const val START_FAILED = "Something failed at start. Restart the app to try again."
 
 /**
  * The start-up guard.

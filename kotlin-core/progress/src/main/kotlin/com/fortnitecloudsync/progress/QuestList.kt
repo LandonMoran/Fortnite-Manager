@@ -345,6 +345,7 @@ object QuestFilters {
         val minutes = left / 60_000L
         val body = when {
             minutes < 1L -> "less than a minute"
+            minutes == 1L -> "1 minute"
             minutes < 60L -> "$minutes minutes"
             minutes < 120L -> "1 hour"
             minutes < 2880L -> "${minutes / 60L} hours"
