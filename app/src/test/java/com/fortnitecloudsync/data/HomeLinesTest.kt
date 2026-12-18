@@ -181,7 +181,7 @@ class HomeLinesTest {
         assertEquals(PlayMode.BATTLE_ROYALE, ShellTabs.modeOf(null, "Zero Build Battle Royale"))
         assertTrue(ShellTabs.bar(ShellTabs.modeOf("Zero Build")).contains(ShellTab.SPRITES))
         assertEquals(PlayMode.RELOAD, ShellTabs.modeOf(null, "Zero Build Reload"))
-        assertTrue(ShellTabs.bar(ShellTabs.modeOf("Zero Build Reload")).contains(ShellTab.SPRITES))
+        assertTrue(ShellTabs.bar(ShellTabs.modeOf(null, "Zero Build Reload")).contains(ShellTab.SPRITES))
     }
 
     @Test

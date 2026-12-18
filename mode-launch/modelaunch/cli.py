@@ -63,12 +63,13 @@ def main(argv=None) -> int:
 
 def _login(args) -> int:
     if not args.code:
-        print("Open this address in a browser and sign in to Epic:")
+        print("Open this address in a browser and sign in to Epic.")
         print(auth.sign_in_url())
-        print("Then copy the code and run: python3 -m modelaunch.main login --code CODE")
+        print("Then copy the code and run this command: "
+              "python3 -m modelaunch.main login --code CODE.")
         return 2
     session = Launcher(allow_damaged_session=True).sign_in(args.code)
-    print(f"Signed in as {session.describe()}. The session file is saved and private.")
+    print(f"Signed in as {session.describe()}. The session file is private and saved.")
     return 0
 
 
