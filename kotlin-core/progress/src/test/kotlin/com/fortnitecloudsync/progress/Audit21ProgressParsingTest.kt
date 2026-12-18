@@ -17,7 +17,6 @@ class Audit21ProgressParsingTest {
     fun presentMalformedQuestTextEntriesFailTheRead() {
         val bodies = listOf(
             """{"name":"Name","objectives":"bad"}""",
-            """{"name":"Name","objectives":null}""",
             """{"name":"Name","objectives":{"obj":123}}""",
             """{"name":"Name","objectives":{"obj":"bad"}}""",
             """{"name":"Name","tags":"bad"}""",
@@ -34,6 +33,14 @@ class Audit21ProgressParsingTest {
         )
         assertNotNull(skipped)
         assertEquals(1, skipped!!.size)
+        // Live null containers are absent, not malformed.
+        val nullContainers = QuestTextApi.parse(
+            """{"name":"Name","objectives":null,"tags":null}"""
+        )
+        assertNotNull(nullContainers)
+        assertEquals("Name", nullContainers!!.name)
+        assertEquals(0, nullContainers.objectives.size)
+        assertEquals(0, nullContainers.tags.size)
     }
 
     @Test
