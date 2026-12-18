@@ -70,6 +70,15 @@ ALIASES = {
     "AthenaPetCarrier": "AthenaBackpack",
 }
 
+# Official items whose catalogue name is a placeholder ("null" or "TBD"),
+# or that mean "no item chosen". These names are always written, after the
+# catalogue is read, so the placeholder skip rule never drops them.
+EXTRA_NAMES = {
+    "athenaskydivecontrail:defaultcontrail": "None",
+    "athenaloadingscreen:lsid_defaultbg": "Default Loading Screen",
+    "athenamusicpack:musicpack_000_default": "Default Lobby Music",
+}
+
 # Jam tracks are not in the BR cosmetic catalogue. The tracks endpoint gives
 # their id and title, and the profile template prefix is SparksSong.
 TRACK_PREFIX = "SparksSong"
@@ -140,6 +149,7 @@ def rows_from_catalogue() -> dict:
             "The jam track catalogue could not be read, so jam track names are skipped: "
             f"{type(error).__name__}."
         )
+    rows.update(EXTRA_NAMES)
     return rows
 
 

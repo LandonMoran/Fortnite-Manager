@@ -87,7 +87,7 @@ class CosmeticCatalogueTest(unittest.TestCase):
         raw = io.BytesIO(json.dumps(payload).encode("utf-8"))
         with mock.patch.object(GEN.urllib.request, "urlopen", return_value=raw):
             rows = GEN.rows_from_catalogue()
-        self.assertEqual(rows, {"athenacharacter:hero": "Hero"})
+        self.assertEqual(rows, {**GEN.EXTRA_NAMES, "athenacharacter:hero": "Hero"})
 
 
 if __name__ == "__main__":

@@ -37,6 +37,32 @@ def _by_url(main_data, tracks_data=None, tracks_error=None):
     return open_url
 
 
+class ExtraNamesTest(unittest.TestCase):
+    def test_extra_names_are_written_when_catalogue_names_are_null_or_tbd(self):
+        data = {
+            "data": [
+                {"id": "DefaultContrail", "name": "null", "type": {"backendValue": "AthenaSkyDiveContrail"}},
+                {"id": "LSID_DefaultBG", "name": "null", "type": {"backendValue": "AthenaLoadingScreen"}},
+                {"id": "MusicPack_000_Default", "name": "TBD", "type": {"backendValue": "AthenaMusicPack"}},
+                {"id": "Placeholder", "name": "null", "type": {"backendValue": "AthenaCharacter"}},
+            ]
+        }
+        with mock.patch.object(GEN.urllib.request, "urlopen", side_effect=_by_url(data)):
+            rows = GEN.rows_from_catalogue()
+        self.assertEqual("None", rows["athenaskydivecontrail:defaultcontrail"])
+        self.assertEqual("Default Loading Screen", rows["athenaloadingscreen:lsid_defaultbg"])
+        self.assertEqual("Default Lobby Music", rows["athenamusicpack:musicpack_000_default"])
+        self.assertNotIn("athenacharacter:placeholder", rows)
+
+    def test_extra_names_win_over_a_catalogue_placeholder(self):
+        data = {"data": [
+            {"id": "DefaultContrail", "name": "something else", "type": {"backendValue": "AthenaSkyDiveContrail"}},
+        ]}
+        with mock.patch.object(GEN.urllib.request, "urlopen", side_effect=_by_url(data)):
+            rows = GEN.rows_from_catalogue()
+        self.assertEqual("None", rows["athenaskydivecontrail:defaultcontrail"])
+
+
 class BackendValueTest(unittest.TestCase):
     def test_non_string_backend_value_is_skipped(self):
         data = {
@@ -48,7 +74,7 @@ class BackendValueTest(unittest.TestCase):
         }
         with mock.patch.object(GEN.urllib.request, "urlopen", side_effect=_by_url(data)):
             rows = GEN.rows_from_catalogue()
-        self.assertEqual(rows, {"athenacharacter:c": "C"})
+        self.assertEqual(rows, {**GEN.EXTRA_NAMES, "athenacharacter:c": "C"})
 
     def test_control_characters_in_ids_and_names_are_skipped(self):
         data = {"data": [
@@ -62,7 +88,7 @@ class BackendValueTest(unittest.TestCase):
         ]}
         with mock.patch.object(GEN.urllib.request, "urlopen", side_effect=_by_url(data)):
             rows = GEN.rows_from_catalogue()
-        self.assertEqual(rows, {"athenacharacter:good": "Good Name"})
+        self.assertEqual(rows, {**GEN.EXTRA_NAMES, "athenacharacter:good": "Good Name"})
 
     def test_tracks_source_failure_keeps_cosmetic_rows(self):
         data = {"data": [
@@ -74,7 +100,7 @@ class BackendValueTest(unittest.TestCase):
             side_effect=_by_url(data, tracks_error=OSError("tracks down")),
         ):
             rows = GEN.rows_from_catalogue()
-        self.assertEqual(rows, {"athenacharacter:hero": "Hero"})
+        self.assertEqual(rows, {**GEN.EXTRA_NAMES, "athenacharacter:hero": "Hero"})
 
     def test_writer_never_writes_a_control_character_row(self):
         import tempfile
