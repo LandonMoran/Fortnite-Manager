@@ -310,6 +310,10 @@ class CloudSyncRecordReplayTest {
                 "Response: {\"errorMessage\": \"Token is expired\", " +
                 "\"errorCode\": \"errors.com.epicgames.account.auth_token.need_to_refresh\"}"
         name in UNREADABLE_REPLIES -> text.replace("\"success\": true", "\"success\": false")
+        // A failed sign-in clears the old session first, so the old account's tokens are gone.
+        name in FAILED_TOKEN_EXCHANGES -> text
+            .replace("\"access_token\": \"test-access-token\"", "\"access_token\": null")
+            .replace("\"account_id\": \"account-1234\"", "\"account_id\": null")
         else -> text
     }
 
@@ -344,6 +348,13 @@ class CloudSyncRecordReplayTest {
             "list_entry_not_object",
             "list_entries_not_list",
             "list_entry_name_number",
+        )
+
+        /** Failed sign-ins that must not keep the old account's tokens. */
+        val FAILED_TOKEN_EXCHANGES = setOf(
+            "token_exchange_error",
+            "token_exchange_null_error",
+            "token_exchange_zero_code",
         )
 
         /** The cases whose reply names none of the keys the reader knows. */

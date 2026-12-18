@@ -15,7 +15,7 @@ class Audit26JsonDepthTest {
             Json.parse(deep)
             fail("deeply nested JSON was accepted")
         } catch (error: Json.JsonError) {
-            assertTrue(error.message.orEmpty().contains("deep"), error.message)
+            assertTrue(error.message, error.message.orEmpty().contains("deep"))
         }
     }
 
