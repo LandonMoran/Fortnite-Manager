@@ -203,6 +203,20 @@ class PassSwitchingTest {
     }
 
     @Test
+    fun each_pass_balance_comes_from_its_own_account_resource() {
+        val body = PROFILE.replace(
+            "\"items\":{",
+            "\"items\":{\n  \"star-guid\":{\"templateId\":\"AccountResource:AthenaBattleStar\",\"quantity\":1}," +
+                "\n  \"leg-guid-r\":{\"templateId\":\"AccountResource:JunoSeasonPassCurrency\",\"quantity\":2}," +
+                "\n  \"music-guid-r\":{\"templateId\":\"AccountResource:MusicPassNote\",\"quantity\":4},"
+        )
+        val withResources = AthenaProgress.parse(body)!!
+        assertEquals(1, SeasonOffers.currency(withResources, SeasonPassKind.BATTLE))
+        assertEquals(2, SeasonOffers.currency(withResources, SeasonPassKind.LEGO))
+        assertEquals(4, SeasonOffers.currency(withResources, SeasonPassKind.MUSIC))
+    }
+
+    @Test
     fun each_pass_says_its_own_currency_and_never_a_service_id() {
         assertEquals("21 Battle Stars", PassesText.passCurrency(21, SeasonPassKind.BATTLE))
         assertEquals("1 Battle Star", PassesText.passCurrency(1, SeasonPassKind.BATTLE))
@@ -253,6 +267,7 @@ class PassSwitchingTest {
             ACCOUNT,
             "eg1~token",
             "B32692A6442C74AA7EF50FB351E03CC5",
+            "AthenaSeason:junoseason08pass_seasonasset",
             "corr-1",
             "ua"
         )
@@ -265,7 +280,8 @@ class PassSwitchingTest {
         )
         assertEquals("bearer eg1~token", request.headers["Authorization"])
         assertEquals(
-            """{"offerItemIdList":["B32692A6442C74AA7EF50FB351E03CC5"]}""",
+            """{"offerItemIdList":["B32692A6442C74AA7EF50FB351E03CC5"],""" +
+                """"seasonPassTemplateId":"AthenaSeason:junoseason08pass_seasonasset","additionalData":{}}""",
             request.body
         )
     }

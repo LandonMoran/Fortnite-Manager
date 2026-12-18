@@ -54,9 +54,9 @@ import java.io.File
  *
  * Each pass has its own catalogue (proved live on 2026-12-12) and its own
  * `AthenaSeason:` item in the athena profile. A reward is claimed only from that
- * pass's item: its `purchased_offers` holds the claimed ids and its
- * `currency_season_total` holds the currency. The rewards replies are kept for
- * the session, so choosing a pass again makes no call.
+ * pass's item: its `purchased_offers` holds the claimed ids, and the pass's
+ * `AccountResource:` item holds its spendable currency. The rewards replies are
+ * kept for the session, so choosing a pass again makes no call.
  *
  * Claiming is on for the Battle Pass, whose claim is proved live. The LEGO Pass
  * and the Music Pass have no proved claim, so their rows are plain text and one
@@ -389,7 +389,7 @@ class PassesViewModel(
         val marked = season?.withClaimed(item?.purchasedOffers.orEmpty().toSet())
         if (marked != null) catalogues[kind] = marked
 
-        val held = item?.seasonTotal
+        val held = SeasonOffers.currency(athena, kind)
         val level = item?.level
         val max = marked?.maxLevel
 
@@ -783,8 +783,17 @@ class PassesViewModel(
             speak(ClaimText.claimBusy())
             return
         }
+        val seasonNumber = catalogues[kind]?.seasonNumber
+        val seasonPassTemplateId = SeasonOffers.templateId(progress, kind, seasonNumber)
+        if (seasonPassTemplateId == null) {
+            _state.value = _state.value.copy(claimBusy = false)
+            speak("The " + kind.spokenName + " is not read yet. Refresh your passes.")
+            return
+        }
         val gen = generation
         val logGen = StatusLog.currentGeneration()
+        // Any older profile read is now stale and must not publish over this claim.
+        profileEpoch += 1
         claimJob = viewModelScope.launch {
             try {
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
@@ -798,40 +807,40 @@ class PassesViewModel(
                     return@launch
                 }
                 val response = withContext(Dispatchers.IO) {
-                    runCatching { transport.send(SeasonOffers.request(account, bearer, offerId)) }.getOrNull()
+                    runCatching {
+                        transport.send(
+                            SeasonOffers.request(account, bearer, offerId, seasonPassTemplateId)
+                        )
+                    }.getOrNull()
                 }
                 if (gen != generation) return@launch
-                if (response == null) {
-                    // No answer at all. The claim may still have arrived, so
-                    // nothing here says that it failed.
-                    _state.value = _state.value.copy(claimBusy = false)
-                    speak(ClaimText.noAnswer())
-                    return@launch
-                }
-                if (!response.isSuccess) {
-                    // Epic answered, and its answer is a refusal: nothing was claimed.
-                    _state.value = _state.value.copy(claimBusy = false)
-                    speak(ClaimText.refused(response.body, kind))
-                    return@launch
-                }
-                // A 200 is not proof: read the profile and that pass's item again.
-                // Any older profile read is now stale and must not publish over this.
-                profileEpoch += 1
+                // Read the profile again after every outcome, including a refusal or
+                // no answer. The claim response is not proof, and a stale count or
+                // claimed flag must not stay on screen after a failed or partial claim.
                 val after = withContext(Dispatchers.IO) { AthenaQuery.read(transport, bearer, account) }
                 if (gen != generation) return@launch
-                progress = after ?: progress
-                if (kind == chosen) publish(kind, catalogues[kind], progress)
+                if (after != null) {
+                    profileReadFailed = false
+                    progress = after
+                    if (kind == chosen) publish(kind, catalogues[kind], progress)
+                }
                 _state.value = _state.value.copy(claimBusy = false)
-                // A null answer means the pass was not read again, so the claim
-                // may have spent his currency. Nothing here says that it did not.
-                speak(
-                    ClaimText.result(
-                        SeasonOffers.claimed(after, kind, offerId),
-                        name,
-                        SeasonOffers.currency(after, kind),
-                        kind
-                    )
-                )
+                when {
+                    response == null -> speak(ClaimText.noAnswer())
+                    !response.isSuccess -> speak(ClaimText.refused(response.body, kind))
+                    else ->
+                        // A null answer means the pass was not read again, so the
+                        // claim may have spent his currency. Nothing here says it
+                        // did not.
+                        speak(
+                            ClaimText.result(
+                                SeasonOffers.claimed(after, kind, offerId),
+                                name,
+                                SeasonOffers.currency(after, kind),
+                                kind
+                            )
+                        )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
