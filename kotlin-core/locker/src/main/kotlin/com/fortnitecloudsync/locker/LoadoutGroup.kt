@@ -1,21 +1,101 @@
 package com.fortnitecloudsync.locker
 
 import com.fortnitecloudsync.eosparties.Json
+import java.util.Locale
 
 // One style choice on a slot. The game sends these as itemCustomizations:
 // a channel name and the tag picked on that channel.
 data class LockerVariant(val channelTag: String, val variantTag: String)
 
+/**
+ * How Fortnite marks a randomized (shuffle) slot.
+ *
+ * A slot can be random in more than one way:
+ *  - the equipped id is a random selector, such as `AthenaMusicPack:musicpack_random`;
+ *  - the slot carries a random flag or attribute, such as `"isRandom": true`;
+ *  - a style tag on the slot is random;
+ *  - the schema's `shuffleType` is `RANDOM`.
+ * A randomized slot can still hold a real item id underneath, so the id alone
+ * does not say whether the slot is random.
+ */
+object LockerRandom {
+    const val WORD = "Randomized"
+
+    fun isRandomItemId(templateId: String): Boolean {
+        val trimmed = templateId.trim()
+        if (trimmed.isEmpty()) return false
+        val tail = trimmed.substringAfterLast(':').lowercase(Locale.US)
+        return tail == "random" || tail == "randomized" ||
+            tail.endsWith("_random") || tail.endsWith("-random")
+    }
+
+    fun isRandomVariant(variant: LockerVariant): Boolean =
+        isRandomWord(variant.channelTag) || isRandomWord(variant.variantTag)
+
+    private fun isRandomWord(raw: String): Boolean {
+        val word = raw.trim().lowercase(Locale.US)
+        if (word.isEmpty()) return false
+        return word == "random" || word == "randomized" ||
+            word.endsWith("_random") || word.endsWith("-random") ||
+            word.startsWith("random_") || word.startsWith("random-")
+    }
+
+    fun isRandomShuffle(shuffle: String): Boolean {
+        val value = shuffle.trim().uppercase(Locale.US)
+        if (value.isEmpty() || value == "DISABLED" || value == "NONE" || value == "OFF") return false
+        return value == "RANDOM" || value == "ENABLED" || value == "ON" ||
+            value.contains("RANDOM") || value.contains("SHUFFLE")
+    }
+
+    /** A slot map with a random flag or attribute set to a true value. */
+    fun hasRandomFlag(slot: Map<String, Any?>): Boolean {
+        for ((key, value) in slot) {
+            val name = key.trim().lowercase(Locale.US)
+            if (name == "equippeditemid" || name == "itemcustomizations" || name == "slottemplate") continue
+            if (name == "attributes") {
+                val nested = Json.mapOrNull(value)
+                if (nested != null && hasRandomFlag(nested)) return true
+                continue
+            }
+            if (name.contains("random") || name.contains("shuffle")) {
+                if (flagIsOn(value)) return true
+            }
+        }
+        return false
+    }
+
+    fun flagIsOn(value: Any?): Boolean = when (value) {
+        true -> true
+        false -> false
+        is Number -> value.toDouble().let { it.isFinite() && it != 0.0 }
+        is String -> {
+            val text = value.trim().lowercase(Locale.US)
+            text.isNotEmpty() && text !in setOf("false", "0", "no", "off", "disabled")
+        }
+        else -> false
+    }
+}
+
 // One slot in a schema, exactly as the service sends it.
 data class LockerSlot(
     val slotTemplate: String,
     val equippedItemId: String,
-    val customizations: List<LockerVariant>
+    val customizations: List<LockerVariant>,
+    /** True when the slot itself is set to random/shuffle. */
+    val randomized: Boolean = false,
+    /** The item the game actually picked for a randomized slot, when it sends one. */
+    val resolvedEquippedItemId: String = ""
 ) {
-    val isEmpty: Boolean get() = equippedItemId.isBlank()
+    val isEmpty: Boolean get() = equippedItemId.isBlank() && !randomized
 
     /** The same slot holding a new item, with no styles carried over. */
-    fun withItem(templateId: String): LockerSlot = copy(equippedItemId = templateId, customizations = emptyList())
+    fun withItem(templateId: String): LockerSlot =
+        copy(
+            equippedItemId = templateId,
+            customizations = emptyList(),
+            randomized = false,
+            resolvedEquippedItemId = ""
+        )
 
     /** The same slot with the styles he picked. */
     fun withStyles(variants: List<LockerVariant>): LockerSlot = copy(customizations = variants)
@@ -68,12 +148,30 @@ class LockerGroup(
     fun equipped(kind: LockerSlotKind, row: Int): String =
         slotsFor(kind).firstOrNull { sameSlot(it.slotTemplate, kind.slotTemplate(row)) }?.equippedItemId.orEmpty()
 
+    /** The resolved pick of one row, when the game sent one for a randomized slot. */
+    fun resolvedEquipped(kind: LockerSlotKind, row: Int): String =
+        slotsFor(kind)
+            .firstOrNull { sameSlot(it.slotTemplate, kind.slotTemplate(row)) }
+            ?.resolvedEquippedItemId
+            .orEmpty()
+
+    /**
+     * True when this row is set to random/shuffle, by the slot itself or by the
+     * schema's `shuffleType`. A randomized slot can still hold a real item id.
+     */
+    fun isRandomized(kind: LockerSlotKind, row: Int): Boolean {
+        val slot = slotsFor(kind).firstOrNull { sameSlot(it.slotTemplate, kind.slotTemplate(row)) }
+        if (slot?.randomized == true) return true
+        return LockerRandom.isRandomShuffle(shuffle(kind.schema))
+    }
+
     /**
      * True when no schema holds a single equipped item. A group like that is a
      * failed read, not an empty locker: his account always holds items.
      */
     val isEmpty: Boolean
-        get() = schemas.values.none { slots -> slots.any { !it.isEmpty } }
+        get() = schemas.values.none { slots -> slots.any { !it.isEmpty } } &&
+            shuffles.values.none { LockerRandom.isRandomShuffle(it) }
 
     /** The whole slot list with one row changed. Every other slot is kept as it was. */
     fun changing(
@@ -232,11 +330,26 @@ class LockerGroup(
                     } else {
                         ""
                     }
+                    val resolvedEquippedItemId = if (slot.containsKey("resolvedEquippedItemId")) {
+                        val parsed = Json.text(slot["resolvedEquippedItemId"])
+                        if (parsed == null) {
+                            badSlots = true
+                            break
+                        }
+                        parsed
+                    } else {
+                        ""
+                    }
+                    val randomized = LockerRandom.isRandomItemId(equippedItemId) ||
+                        customizations.any { LockerRandom.isRandomVariant(it) } ||
+                        LockerRandom.hasRandomFlag(slot)
                     slots.add(
                         LockerSlot(
                             slotTemplate = template,
                             equippedItemId = equippedItemId,
-                            customizations = customizations
+                            customizations = customizations,
+                            randomized = randomized,
+                            resolvedEquippedItemId = resolvedEquippedItemId
                         )
                     )
                 }
@@ -299,6 +412,35 @@ class LockerGroup(
         linkedMapOf<String, Any?>(
             "loadouts" to schemas.mapValues { (_, slots) ->
                 linkedMapOf<String, Any?>("loadoutSlots" to slotMaps(slots))
+            }
+        )
+    )
+
+    /**
+     * The whole group as JSON for the Locker cache, including each schema's
+     * `shuffleType` and each slot's randomized state. [parseAnswer] reads it back
+     * so a slot opened from the cache matches the cached slot rows.
+     */
+    fun cacheSnapshot(): String = Json.write(
+        linkedMapOf<String, Any?>(
+            "loadouts" to schemas.mapValues { (schema, slots) ->
+                linkedMapOf<String, Any?>(
+                    "loadoutSlots" to slots.map { slot ->
+                        linkedMapOf<String, Any?>(
+                            "slotTemplate" to slot.slotTemplate,
+                            "equippedItemId" to slot.equippedItemId,
+                            "itemCustomizations" to slot.customizations.map { variant ->
+                                linkedMapOf<String, Any?>(
+                                    "channelTag" to variant.channelTag,
+                                    "variantTag" to variant.variantTag
+                                )
+                            },
+                            "resolvedEquippedItemId" to slot.resolvedEquippedItemId,
+                            "randomized" to slot.randomized
+                        )
+                    },
+                    "shuffleType" to shuffle(schema)
+                )
             }
         )
     )

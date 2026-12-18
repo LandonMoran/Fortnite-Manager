@@ -10,6 +10,7 @@ import com.fortnitecloudsync.locker.CosmeticNames
 import com.fortnitecloudsync.locker.LockerGroup
 import com.fortnitecloudsync.locker.LockerName
 import com.fortnitecloudsync.locker.LockerPreset
+import com.fortnitecloudsync.locker.LockerRandom
 import com.fortnitecloudsync.locker.PresetGroup
 import com.fortnitecloudsync.locker.PresetWords
 import com.fortnitecloudsync.locker.byType
@@ -27,11 +28,12 @@ internal fun lockerSlotLines(group: LockerGroup): List<LockerSlotLine> {
         // item for the whole group hid the other rows. Every row is on the
         // slot screen, each with its own item.
         val equipped = if (kind.rows > 1) {
-            val filled = kind.slots.indices.count { group.equipped(kind, it).isNotBlank() }
+            val filled = kind.slots.indices.count {
+                group.equipped(kind, it).isNotBlank() || group.isRandomized(kind, it)
+            }
             if (filled == 0) "nothing equipped" else "$filled of ${kind.rows} slots set"
         } else {
-            val id = group.equipped(kind, 0)
-            if (id.isBlank()) "nothing equipped" else LockerName.tidy(id)
+            equippedWord(group, kind, 0)
         }
         LockerSlotLine(kind.key, kind.label, equipped)
     }
@@ -42,9 +44,41 @@ internal fun lockerSlotLines(group: LockerGroup): List<LockerSlotLine> {
 }
 
 /** The equipped name of one row of one slot. */
-internal fun lockerEquippedName(group: LockerGroup, kind: LockerSlotKind, row: Int): String {
+internal fun lockerEquippedName(group: LockerGroup, kind: LockerSlotKind, row: Int): String =
+    equippedWord(group, kind, row)
+
+/** One row's equipped words: randomized, nothing equipped, or the item's name. */
+private fun equippedWord(group: LockerGroup, kind: LockerSlotKind, row: Int): String {
+    if (group.isRandomized(kind, row)) {
+        val resolved = group.resolvedEquipped(kind, row)
+        if (resolved.isNotBlank()) {
+            val name = LockerName.tidy(resolved)
+            if (name.isNotBlank() && name != CosmeticNames.NO_NAME && name != LockerRandom.WORD) {
+                return "${LockerRandom.WORD}, $name"
+            }
+        }
+        return LockerRandom.WORD
+    }
     val id = group.equipped(kind, row)
     return if (id.isBlank()) "nothing equipped" else LockerName.tidy(id)
+}
+
+/**
+ * The open-slot words for one slot. When the live group is not loaded yet, the
+ * cached slot row stands in, so opening a slot from the cache never says
+ * "nothing equipped" while the cached row says an item is set.
+ */
+internal fun lockerOpenSlot(
+    group: LockerGroup,
+    kind: LockerSlotKind,
+    cachedSlots: List<LockerSlotLine>
+): Pair<String, List<String>> {
+    if (!group.isEmpty) {
+        return lockerEquippedName(group, kind, 0) to lockerRowLabels(kind, group)
+    }
+    val cached = cachedSlots.firstOrNull { it.key == kind.key }?.equipped
+    if (!cached.isNullOrBlank()) return cached to emptyList()
+    return lockerEquippedName(group, kind, 0) to lockerRowLabels(kind, group)
 }
 
 /**
@@ -55,9 +89,7 @@ internal fun lockerRowLabels(kind: LockerSlotKind, group: LockerGroup): List<Str
     if (kind.rows > 1) {
         kind.slots.indices.map { row ->
             val label = LockerName.slotLabel(kind.slotTemplate(row))
-            val id = group.equipped(kind, row)
-            val equipped = if (id.isBlank()) "nothing equipped" else LockerName.tidy(id)
-            "$label, $equipped"
+            "$label, ${equippedWord(group, kind, row)}"
         }
     } else {
         emptyList()

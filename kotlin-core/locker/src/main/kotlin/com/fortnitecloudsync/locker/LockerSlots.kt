@@ -161,6 +161,7 @@ object LockerName {
     /** `AthenaCharacter:Character_LethalPoison` -> `Charlotte-Sensei`. */
     fun tidy(templateId: String, catalogueName: String? = null): String {
         if (templateId.isBlank()) return "nothing"
+        if (LockerRandom.isRandomItemId(templateId)) return LockerRandom.WORD
         return CosmeticNames.spoken(templateId, catalogueName)
     }
 

@@ -3,6 +3,7 @@ package com.fortnitecloudsync.ui
 import com.fortnitecloudsync.data.LockerPresetLine
 import com.fortnitecloudsync.data.LockerSlotLine
 import com.fortnitecloudsync.data.SessionLog
+import com.fortnitecloudsync.locker.LockerGroup
 import java.io.File
 import java.util.Locale
 
@@ -16,7 +17,9 @@ import java.util.Locale
 internal data class CachedLocker(
     val slots: List<LockerSlotLine>,
     val presets: List<LockerPresetLine>,
-    val itemIds: List<String>
+    val itemIds: List<String>,
+    /** The loadout group as last read, so an opened slot matches the cached rows. */
+    val group: LockerGroup? = null
 ) {
     val isEmpty: Boolean
         get() = slots.isEmpty() && presets.isEmpty() && itemIds.isEmpty()
@@ -39,6 +42,7 @@ internal class LockerCache(private val dir: File?) {
         val slots = mutableListOf<LockerSlotLine>()
         val presets = mutableListOf<LockerPresetLine>()
         val items = mutableListOf<String>()
+        var group: LockerGroup? = null
         val ok = try {
             file.bufferedReader(Charsets.UTF_8).useLines { lines ->
                 for (line in lines) {
@@ -59,6 +63,9 @@ internal class LockerCache(private val dir: File?) {
                             )
                         }
                         ITEM -> parts.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { items += it }
+                        GROUP -> if (parts.size >= 2) {
+                            group = LockerGroup.parseAnswer(parts.drop(1).joinToString("\t"))
+                        }
                     }
                 }
             }
@@ -71,7 +78,7 @@ internal class LockerCache(private val dir: File?) {
             false
         }
         if (!ok) return null
-        val cached = CachedLocker(slots, presets, items)
+        val cached = CachedLocker(slots, presets, items, group)
         return if (cached.isEmpty) null else cached
     }
 
@@ -84,6 +91,10 @@ internal class LockerCache(private val dir: File?) {
             temp.bufferedWriter(Charsets.UTF_8).use { out ->
                 for (slot in value.slots) {
                     out.write(listOf(SLOT, slot.key, slot.label, slot.equipped).joinToString("\t"))
+                    out.write("\n")
+                }
+                value.group?.let { group ->
+                    out.write(GROUP + "\t" + group.cacheSnapshot())
                     out.write("\n")
                 }
                 for (preset in value.presets) {
@@ -130,5 +141,6 @@ internal class LockerCache(private val dir: File?) {
         const val SLOT = "slot"
         const val PRESET = "preset"
         const val ITEM = "item"
+        const val GROUP = "group"
     }
 }

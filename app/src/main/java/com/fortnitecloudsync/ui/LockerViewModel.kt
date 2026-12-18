@@ -159,6 +159,9 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
             val cached = withContext(Dispatchers.IO) { cache.read(account) }
             if (gen != generation) return@launchTracked
             if (cached != null) {
+                // Restore the group with the cached rows, so opening a slot
+                // offline shows the same item the cached row says.
+                cached.group?.let { group = it }
                 val rows = withContext(Dispatchers.IO) {
                     cached.slots.ifEmpty { slotLines() }
                 }
@@ -302,12 +305,13 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
     fun openSlot(key: String) {
         val kind = LockerSlots.byKey(key) ?: return
         styleOpenSeq += 1
+        val (equipped, rows) = lockerOpenSlot(group, kind, _state.value.slots)
         _state.value = _state.value.copy(
             openKey = kind.key,
             openLabel = kind.label,
-            openEquipped = equippedName(kind, 0),
+            openEquipped = equipped,
             row = 0,
-            rows = lockerRowLabels(kind, group),
+            rows = rows,
             query = "",
             stylesFor = null,
             styles = emptyList()
@@ -541,7 +545,8 @@ class LockerViewModel(application: Application) : AndroidViewModel(application) 
         val value = CachedLocker(
             slots = _state.value.slots,
             presets = _state.value.presets,
-            itemIds = ids
+            itemIds = ids,
+            group = group.takeIf { !it.isEmpty }
         )
         val job = viewModelScope.launch(Dispatchers.IO) {
             if (gen != generation || epoch != writeEpoch) return@launch
