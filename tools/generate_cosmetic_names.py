@@ -58,6 +58,11 @@ HEADER = """# Named cosmetics for the Locker tab, from the public catalogue at
 """
 
 
+def _has_control(text: str) -> bool:
+    """True when text holds a tab, newline or any other control character."""
+    return any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in text)
+
+
 def rows_from_catalogue() -> dict:
     with urllib.request.urlopen(URL, timeout=120) as response:
         data = json.load(response)["data"]
@@ -72,14 +77,19 @@ def rows_from_catalogue() -> dict:
         if not isinstance(backend, str) or backend not in TYPES:
             continue
         raw_id = item.get("id")
-        if not isinstance(raw_id, str) or not raw_id.strip():
+        if not isinstance(raw_id, str) or _has_control(raw_id):
+            continue
+        item_id = raw_id.strip()
+        if not item_id or _has_control(item_id):
             continue
         raw_name = item.get("name")
+        if isinstance(raw_name, str) and _has_control(raw_name):
+            continue
         name = raw_name.strip() if isinstance(raw_name, str) else ""
-        if not name or name.lower() in ("null", "none", "tbd"):
+        if not name or _has_control(name) or name.lower() in ("null", "none", "tbd"):
             continue
         prefix = ALIASES.get(backend, backend)
-        rows[f"{prefix}:{raw_id.strip()}".lower()] = name
+        rows[f"{prefix}:{item_id}".lower()] = name
     return rows
 
 
@@ -92,7 +102,10 @@ def write_atomically(rows: dict) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(HEADER)
             for key in sorted(rows):
-                handle.write(f"{key}\t{rows[key]}\n")
+                name = rows[key]
+                if _has_control(key) or _has_control(name):
+                    continue
+                handle.write(f"{key}\t{name}\n")
         os.replace(temporary, OUT)
     except BaseException:
         if os.path.exists(temporary):

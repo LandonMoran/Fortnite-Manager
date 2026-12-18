@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 import time
@@ -40,15 +41,36 @@ class Session:
         return self.display_name or self.account_id or "this account"
 
 
+def _expires_seconds(value) -> int:
+    """A finite positive lifetime in whole seconds, or 0."""
+    if isinstance(value, bool) or value is None:
+        return 0
+    try:
+        if isinstance(value, str):
+            text = value.strip()
+            if not text:
+                return 0
+            number = float(text)
+        elif isinstance(value, (int, float)):
+            number = float(value)
+        else:
+            return 0
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    if not math.isfinite(number) or number <= 0:
+        return 0
+    try:
+        return int(number)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def session_from_token_reply(reply: dict, previous: Session | None = None,
                              now: float | None = None) -> Session:
     """Build a session from Epic's token reply."""
     moment = time.time() if now is None else float(now)
     previous = previous or Session()
-    try:
-        expires_in = int(reply.get("expires_in") or 0)
-    except (TypeError, ValueError):
-        expires_in = 0
+    expires_in = _expires_seconds(reply.get("expires_in"))
     def clean(value) -> str:
         return value.strip() if isinstance(value, str) else ""
 

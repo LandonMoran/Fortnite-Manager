@@ -119,9 +119,12 @@ class AnswerTest(unittest.TestCase):
         for document in (
             5,
             {"circle": "self", "presences": 5},
+            {"circle": "self", "presences": None},
             [{"circle": "self", "presences": [5]}],
             [{"circle": "self", "presences": [{"perNs": {}}]}],
+            [{"circle": "self", "presences": [{"perNs": None}]}],
             [{"circle": "self", "presences": [{"perNs": [{"ns": DEPLOYMENT, "props": []}]}]}],
+            [{"circle": "self", "presences": [{"perNs": [{"ns": DEPLOYMENT, "props": None}]}]}],
         ):
             with self.assertRaises(ValueError):
                 probe.self_props(document)

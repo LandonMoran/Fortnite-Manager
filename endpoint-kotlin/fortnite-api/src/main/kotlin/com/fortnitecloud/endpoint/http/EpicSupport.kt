@@ -60,10 +60,15 @@ internal fun JsonObject.longOrNull(name: String): Long? {
     if (!element.isJsonPrimitive) return null
     val primitive = element.asJsonPrimitive
     if (!primitive.isNumber) return null
-    return runCatching { primitive.asLong }.getOrNull()
+    val number = runCatching { primitive.asBigDecimal }.getOrNull() ?: return null
+    return runCatching { number.longValueExact() }.getOrNull()
 }
 
-internal fun JsonObject.intOrNull(name: String): Int? = longOrNull(name)?.toInt()
+internal fun JsonObject.intOrNull(name: String): Int? {
+    val value = longOrNull(name) ?: return null
+    if (value < Int.MIN_VALUE.toLong() || value > Int.MAX_VALUE.toLong()) return null
+    return value.toInt()
+}
 
 internal fun JsonObject.booleanOrNull(name: String): Boolean? {
     val element = get(name) ?: return null

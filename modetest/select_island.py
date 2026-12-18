@@ -19,6 +19,7 @@ import secrets
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -35,6 +36,13 @@ LOGIN_COMMAND = "cd mode-launch && python3 -m modelaunch.main login --code CODE"
 
 class ToolError(Exception):
     pass
+
+
+def _quote_path(value, what: str) -> str:
+    """A non-blank path id, quoted so it cannot change the endpoint path."""
+    if not isinstance(value, str) or not value.strip():
+        raise ToolError(f"{what} is missing or not valid")
+    return urllib.parse.quote(value, safe="")
 
 
 def decode(value):
@@ -191,16 +199,18 @@ def summarise(payload, account_id):
     """Pick his party out of the user payload and list every member selection."""
     if not isinstance(payload, dict):
         raise ToolError("user payload is not an object")
-    parties = payload.get("current")
-    if parties is None:
+    if "current" in payload:
+        parties = payload["current"]
+    else:
         parties = []
     if not isinstance(parties, list):
         raise ToolError("the party reply has a malformed current list")
     for party in parties:
         if not isinstance(party, dict):
             raise ToolError("a party in the reply is not an object")
-        members = party.get("members")
-        if members is None:
+        if "members" in party:
+            members = party["members"]
+        else:
             members = []
         if not isinstance(members, list):
             raise ToolError("a party member list is malformed")
@@ -426,8 +436,9 @@ def _timestamp_value(value):
 
 def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
     """Do the five steps in order and print every one."""
+    account = _quote_path(account_id, "account id")
     print("step 1: read the party")
-    status, text = transport.request("GET", f"/party/api/v1/Fortnite/user/{account_id}")
+    status, text = transport.request("GET", f"/party/api/v1/Fortnite/user/{account}")
     print(f"  GET user -> HTTP {status}")
     if status != 200:
         raise ToolError(f"cannot read the party: HTTP {status} {text[:300]}")
@@ -470,7 +481,8 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
     print_member_record(built["record"], "new value")
 
     body = build_patch_body(built["record"], member_revision)
-    url = f"/party/api/v1/Fortnite/parties/{party_id}/members/{account_id}/meta"
+    party_path = _quote_path(party_id, "party id")
+    url = f"/party/api/v1/Fortnite/parties/{party_path}/members/{account}/meta"
 
     print("step 3: the write")
     if not args.live:
@@ -495,7 +507,7 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
             raise ToolError(f"write refused: HTTP {status} {text[:300]}")
 
     print("step 4: read back")
-    status, text = transport.request("GET", f"/party/api/v1/Fortnite/user/{account_id}")
+    status, text = transport.request("GET", f"/party/api/v1/Fortnite/user/{account}")
     print(f"  GET user -> HTTP {status}")
     if status != 200:
         raise ToolError(f"cannot read back: HTTP {status} {text[:300]}")
@@ -533,8 +545,9 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
                 config = {}
             if not isinstance(config, dict):
                 raise ToolError("the party config is not an object")
+            party_path = _quote_path(party_id, "party id")
             status, text = transport.request(
-                "PATCH", f"/party/api/v1/Fortnite/parties/{party_id}",
+                "PATCH", f"/party/api/v1/Fortnite/parties/{party_path}",
                 {"revision": party_revision, "config": config,
                  "meta": {"update": {PARTY_KEY: meta[PARTY_KEY]}}})
             print(f"  PATCH party meta + config -> HTTP {status}")
@@ -543,15 +556,16 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
         else:
             print(f"  {PARTY_KEY} is not in the party, party write skipped")
 
+        party_path = _quote_path(party_id, "party id")
         status, text = transport.request(
-            "DELETE", f"/party/api/v1/Fortnite/parties/{party_id}/members/{account_id}")
+            "DELETE", f"/party/api/v1/Fortnite/parties/{party_path}/members/{account}")
         print(f"  DELETE own membership -> HTTP {status}")
         if status not in (200, 204):
             raise ToolError(f"removal refused: HTTP {status} {text[:300]}")
 
         for i in range(13):
             sleep_fn(5)
-            status, text = transport.request("GET", f"/party/api/v1/Fortnite/user/{account_id}")
+            status, text = transport.request("GET", f"/party/api/v1/Fortnite/user/{account}")
             if status != 200:
                 print(f"  +{(i + 1) * 5}s: GET {status}")
                 continue

@@ -692,14 +692,17 @@ class SessionKeeper(
             return fail(dead = response.status in DEAD_STATUSES)
         }
 
-        val newAccess = field(response.body, "access_token") ?: return fail(dead = false)
-        // Single use: keep the new refresh token, every time.
-        val newRefresh = field(response.body, "refresh_token") ?: refresh
+        val newAccess = field(response.body, "access_token")
+            ?.takeIf { it.isNotBlank() } ?: return fail(dead = false)
+        // Single use: keep the new refresh token, every time. A blank reply
+        // token never replaces the saved refresh token.
+        val newRefresh = field(response.body, "refresh_token")
+            ?.takeIf { it.isNotBlank() } ?: refresh
         val accessSeconds = numberField(response.body, "expires_in")
             ?: DEFAULT_ACCESS_SECONDS
         val refreshSeconds = numberField(response.body, "refresh_expires")
             ?.takeIf { it > 0 }
-            ?: numberField(response.body, "refresh_expires_in")
+            ?: numberField(response.body, "refresh_expires_in")?.takeIf { it > 0 }
 
         renewalFailed = false
         // A store that cannot write must never close the app. The token in hand is

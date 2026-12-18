@@ -98,7 +98,7 @@ class QuestTruthSpeechTest {
     fun a_multi_stage_quest_names_the_stage_it_is_on() {
         val text = QuestTextApi.parse(
             """{"name":"Search Golden Chests","description":"Search Golden Chests",
-               "objectives":{"q_obj0":{"description":null,"count":7,
+               "objectives":{"q_obj0":{"count":7,
                "displayStage":2,"displayMaxStage":3}}}"""
         )!!
 
@@ -111,7 +111,7 @@ class QuestTruthSpeechTest {
     @Test
     fun a_quest_with_no_stage_data_says_no_stage_at_all() {
         val text = QuestTextApi.parse(
-            """{"name":"Search chests","objectives":{"q_obj0":{"description":null,"count":5}}}"""
+            """{"name":"Search chests","objectives":{"q_obj0":{"count":5}}}"""
         )!!
 
         assertNull(text.stageLine())
@@ -122,7 +122,7 @@ class QuestTruthSpeechTest {
     fun a_last_stage_is_named_the_same_way() {
         val text = QuestTextApi.parse(
             """{"name":"Search Golden Chests","objectives":{"q_obj0":
-               {"description":null,"count":7,"displayStage":3,"displayMaxStage":3}}}"""
+               {"count":7,"displayStage":3,"displayMaxStage":3}}}"""
         )!!
 
         assertEquals("Stage 3.", text.stageLine())

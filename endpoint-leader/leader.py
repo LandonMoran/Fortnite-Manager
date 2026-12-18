@@ -77,6 +77,13 @@ class LeaderError(Exception):
     """A problem the user must read. Messages never contain a token."""
 
 
+def _quote_path(value, what: str) -> str:
+    """A non-blank path id, quoted so it cannot change the endpoint path."""
+    if not isinstance(value, str) or not value.strip():
+        raise LeaderError("%s is missing or not valid." % what)
+    return urllib.parse.quote(value, safe="")
+
+
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Keep Authorization only on the same origin, and never downgrade to HTTP."""
 
@@ -513,9 +520,10 @@ class Leader:
 
         Source: EpicGames/PartyService/Party/PartyInfo.md and the working kit.
         """
+        account_id = _quote_path(self.session.account_id, "account id")
         status, payload = _request(
             "GET",
-            "%s/party/api/v1/Fortnite/user/%s" % (PARTY_BASE, self.session.account_id),
+            "%s/party/api/v1/Fortnite/user/%s" % (PARTY_BASE, account_id),
             bearer=self.token(),
         )
         if status != 200 or not isinstance(payload, dict):
@@ -533,9 +541,10 @@ class Leader:
         Source: EpicGames/PartyService/Party/PartyInfo.md (party lookup used by
         fortnitepy's `party_lookup`).
         """
+        quoted_party_id = _quote_path(party_id, "party id")
         status, payload = _request(
             "GET",
-            "%s/party/api/v1/Fortnite/parties/%s" % (PARTY_BASE, party_id),
+            "%s/party/api/v1/Fortnite/parties/%s" % (PARTY_BASE, quoted_party_id),
             bearer=self.token(),
         )
         if status != 200 or not isinstance(payload, dict):
@@ -669,10 +678,12 @@ class Leader:
             "urn:epic:invite:platformdata_s": "",
             "urn:epic:member:dn_s": self.session.display_name,
         }
+        quoted_target = _quote_path(target_id, "friend id")
+        quoted_party = _quote_path(party["id"], "party id")
         status, payload = _request(
             "POST",
             "%s/party/api/v1/Fortnite/parties/%s/invites/%s?sendPing=true"
-            % (PARTY_BASE, party["id"], target_id),
+            % (PARTY_BASE, quoted_party, quoted_target),
             bearer=self.token(),
             body=body,
         )
@@ -734,7 +745,11 @@ class Leader:
             status, payload = _request(
                 "PATCH",
                 "%s/party/api/v1/Fortnite/parties/%s/members/%s/meta"
-                % (PARTY_BASE, party_id, self.session.account_id),
+                % (
+                    PARTY_BASE,
+                    _quote_path(party_id, "party id"),
+                    _quote_path(self.session.account_id, "account id"),
+                ),
                 bearer=self.token(),
                 body=body,
             )
@@ -770,7 +785,8 @@ class Leader:
             }
             status, payload = _request(
                 "PATCH",
-                "%s/party/api/v1/Fortnite/parties/%s" % (PARTY_BASE, party_id),
+                "%s/party/api/v1/Fortnite/parties/%s"
+                % (PARTY_BASE, _quote_path(party_id, "party id")),
                 bearer=self.token(),
                 body=body,
             )
@@ -796,17 +812,18 @@ class Leader:
             % (LINKS_BASE, urllib.parse.quote(mnemonic, safe="")),
             bearer=self.token(),
         )
-        if status == 200 and isinstance(payload, dict):
-            metadata = payload.get("metadata")
-            title = (metadata.get("title") if isinstance(metadata, dict) else None) or payload.get("mnemonic")
-            print("mnemonic %s resolves: %s" % (mnemonic, title))
-            return
         if status == 404:
             raise LeaderError(
                 "Epic does not know mnemonic %r, so the party would ignore it"
                 % mnemonic
             )
-        print("warning: mnemonic check answered %s, continuing" % status)
+        if status != 200:
+            raise LeaderError("mnemonic check failed: " + epic_error(status, payload))
+        if not isinstance(payload, dict):
+            raise LeaderError("mnemonic check returned no usable record.")
+        metadata = payload.get("metadata")
+        title = (metadata.get("title") if isinstance(metadata, dict) else None) or payload.get("mnemonic")
+        print("mnemonic %s resolves: %s" % (mnemonic, title))
 
     def set_playlist(self, mnemonic: str) -> None:
         """Write islandSelection into this account's own member meta, then the
@@ -1108,7 +1125,11 @@ class Leader:
         status, payload = _request(
             "DELETE",
             "%s/party/api/v1/Fortnite/parties/%s/members/%s"
-            % (PARTY_BASE, party_id, self.session.account_id),
+            % (
+                PARTY_BASE,
+                _quote_path(party_id, "party id"),
+                _quote_path(self.session.account_id, "account id"),
+            ),
             bearer=self.token(),
         )
         if status not in (200, 204):

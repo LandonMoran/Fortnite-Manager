@@ -71,6 +71,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 class MainActivity : ComponentActivity() {
 
@@ -94,7 +96,7 @@ class MainActivity : ComponentActivity() {
         // A shortcut tap on a new Activity counts once. A recreated Activity
         // restores the count it saved, so rotation never switches twice.
         quickSwitchRequest = savedInstanceState?.getInt(KEY_QUICK_SWITCH_REQUEST, 0) ?: 0
-        if (savedInstanceState == null && intent?.action == ACTION_QUICK_SWITCH) {
+        if (savedInstanceState == null && isQuickSwitch(intent)) {
             quickSwitchRequest += 1
         }
 
@@ -441,7 +443,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == ACTION_QUICK_SWITCH) {
+        if (isQuickSwitch(intent)) {
             quickSwitchRequest += 1
         }
     }
@@ -608,7 +610,9 @@ class MainActivity : ComponentActivity() {
             .setLongLabel(getString(R.string.shortcut_usual_mode_long))
             .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
             .setIntent(
-                Intent(this, MainActivity::class.java).setAction(ACTION_QUICK_SWITCH)
+                Intent(this, MainActivity::class.java)
+                    .setAction(ACTION_QUICK_SWITCH)
+                    .putExtra(EXTRA_QUICK_SWITCH_TOKEN, quickSwitchToken())
             )
             .build()
         val pinned = runCatching { ShortcutManagerCompat.requestPinShortcut(this, shortcut, null) }
@@ -620,9 +624,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Only the app's own shortcut may ask for a mode switch. The token is made
+     * once per install and kept in private preferences, so another installed app
+     * cannot start this exported Activity with the action alone.
+     */
+    private fun isQuickSwitch(intent: Intent?): Boolean {
+        if (intent?.action != ACTION_QUICK_SWITCH) return false
+        val supplied = intent.getStringExtra(EXTRA_QUICK_SWITCH_TOKEN) ?: return false
+        val expected = quickSwitchToken()
+        return MessageDigest.isEqual(
+            expected.toByteArray(Charsets.UTF_8),
+            supplied.toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    /** The unguessable per-install token put in the pinned shortcut intent. */
+    private fun quickSwitchToken(): String {
+        val prefs = getSharedPreferences(QUICK_SWITCH_PREFS, MODE_PRIVATE)
+        prefs.getString(KEY_QUICK_SWITCH_TOKEN, null)?.takeIf { it.isNotBlank() }?.let { return it }
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        val token = bytes.joinToString("") { "%02x".format(it) }
+        prefs.edit().putString(KEY_QUICK_SWITCH_TOKEN, token).commit()
+        return token
+    }
+
     companion object {
         /** The shortcut uses this action. */
         const val ACTION_QUICK_SWITCH = "com.fortnitecloudsync.action.SWITCH_USUAL_MODE"
+
+        /** The per-install secret extra that proves the shortcut came from the app. */
+        private const val EXTRA_QUICK_SWITCH_TOKEN = "com.fortnitecloudsync.extra.QUICK_SWITCH_TOKEN"
+        private const val QUICK_SWITCH_PREFS = "quick-switch-token"
+        private const val KEY_QUICK_SWITCH_TOKEN = "token"
 
         /** Saved request count, so a recreated Activity never switches twice. */
         private const val KEY_QUICK_SWITCH_REQUEST = "quick-switch-request"

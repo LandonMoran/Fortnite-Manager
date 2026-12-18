@@ -261,9 +261,10 @@ def _write_member(launcher, party_id: str, account_id: str, member, code: str,
 
 def _party_config(party) -> dict:
     """The party config, an empty object when absent, refused when malformed."""
-    raw_config = _dict(party).get("config")
-    if raw_config is None:
+    party_dict = _dict(party)
+    if "config" not in party_dict:
         return {}
+    raw_config = party_dict["config"]
     if isinstance(raw_config, dict):
         return raw_config
     raise ModeLaunchError(
@@ -272,7 +273,8 @@ def _party_config(party) -> dict:
 
 def _send_party(launcher, party_id: str, party, code: str) -> None:
     config = _party_config(party)
-    info = party_table.build_party_matchmaking_info(code)
+    existing = party_table.decode_party_matchmaking_info(party)
+    info = party_table.build_party_matchmaking_info(code, existing)
     body = {
         "config": config,
         "revision": _revision(_dict(party).get("revision")),

@@ -19,7 +19,7 @@ private const val ONE = "quest_s44_bp_br_c1_04"
 private val LIST = """
 {"data":{"quests":{"quest:$ONE":{
  "name":"Quest_S44_BP_BR_C1_04","description":"Damage opponents beyond 50 meters",
- "objectives":{"${ONE}_obj0":{"description":null,"count":2000}},
+ "objectives":{"${ONE}_obj0":{"count":2000}},
  "tags":["QuestCategory.BR.S44.BattlePass"]}}}}
 """.trimIndent()
 

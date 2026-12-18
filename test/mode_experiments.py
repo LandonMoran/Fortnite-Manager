@@ -16,11 +16,13 @@ import argparse
 import copy
 import http.client
 import json
+import math
 import os
 import secrets
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 BASE = "https://party-service-prod.ol.epicgames.com"
@@ -55,6 +57,13 @@ def load_session():
 
 def _dict(value):
     return value if isinstance(value, dict) else {}
+
+
+def _quote_path(value, what: str) -> str:
+    """A non-blank path id, quoted so it cannot change the endpoint path."""
+    if not isinstance(value, str) or not value.strip():
+        raise SystemExit(f"{what} is missing or not valid")
+    return urllib.parse.quote(value, safe="")
 
 
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -129,7 +138,8 @@ def decode(value):
 
 
 def get_party(token, account_id):
-    status, text = call(token, "GET", f"/party/api/v1/Fortnite/user/{account_id}")
+    account = _quote_path(account_id, "account id")
+    status, text = call(token, "GET", f"/party/api/v1/Fortnite/user/{account}")
     if status != 200:
         raise SystemExit(f"GET user -> HTTP {status}: {text[:300]}")
     try:
@@ -138,16 +148,18 @@ def get_party(token, account_id):
         raise SystemExit("the party reply is not valid JSON") from None
     if not isinstance(payload, dict):
         raise SystemExit("the party reply is not an object")
-    parties = payload.get("current")
-    if parties is None:
+    if "current" in payload:
+        parties = payload["current"]
+    else:
         parties = []
     if not isinstance(parties, list):
         raise SystemExit("the party reply has a malformed current list")
     for party in parties:
         if not isinstance(party, dict):
             raise SystemExit("a party in the reply is not an object")
-        members = party.get("members")
-        if members is None:
+        if "members" in party:
+            members = party["members"]
+        else:
             members = []
         if not isinstance(members, list):
             raise SystemExit("a party member list is malformed")
@@ -261,7 +273,9 @@ def patch(token, url, body):
 
 
 def member_url(party, account_id):
-    return f"/party/api/v1/Fortnite/parties/{party['id']}/members/{account_id}/meta"
+    party_id = _quote_path(party.get("id"), "party id")
+    account = _quote_path(account_id, "account id")
+    return f"/party/api/v1/Fortnite/parties/{party_id}/members/{account}/meta"
 
 
 def settings_block(build, team, fill, ranked, matchfill, region):
@@ -381,9 +395,9 @@ def cmd_set_mode(args, session):
 
 def _party_config(party):
     """The party config for a party PATCH: absent is {}, malformed is refused."""
-    config = party.get("config")
-    if config is None:
+    if "config" not in party:
         return {}
+    config = party["config"]
     if not isinstance(config, dict):
         raise SystemExit("the party config is not an object")
     return config
@@ -409,7 +423,8 @@ def cmd_party_selected(args, session):
     if not args.live:
         print("dry run, nothing sent")
         return 0
-    url = f"/party/api/v1/Fortnite/parties/{party['id']}"
+    party_path = _quote_path(party.get("id"), "party id")
+    url = f"/party/api/v1/Fortnite/parties/{party_path}"
     if not patch(token, url, {"revision": party.get("revision"), "config": config,
                             "meta": {"update": update}}):
         return 1
@@ -436,9 +451,20 @@ def cmd_party_matchmaking(args, session):
         raise SystemExit("PartyMatchmakingInfo is missing")
     print(f"before: playlistName={info.get('playlistName')!r} revision={info.get('playlistRevision')} "
           f"region={info.get('regionId')!r} linkCode={info.get('linkCode')!r}")
+    if "playlistRevision" not in info:
+        raise SystemExit("playlistRevision is missing")
+    raw_revision = info.get("playlistRevision")
+    if isinstance(raw_revision, bool) or not isinstance(raw_revision, (int, float)):
+        raise SystemExit("playlistRevision is not a number")
     try:
-        revision = int(info.get("playlistRevision") or 0)
-    except (TypeError, ValueError):
+        number = float(raw_revision)
+    except (TypeError, ValueError, OverflowError):
+        raise SystemExit("playlistRevision is not a number") from None
+    if not math.isfinite(number) or number != int(number):
+        raise SystemExit("playlistRevision is not a number")
+    try:
+        revision = int(raw_revision)
+    except (TypeError, ValueError, OverflowError):
         raise SystemExit("playlistRevision is not a number") from None
     info["playlistName"] = args.link
     info["playlistRevision"] = revision + 1
@@ -450,7 +476,8 @@ def cmd_party_matchmaking(args, session):
     if not args.live:
         print("dry run, nothing sent")
         return 0
-    url = f"/party/api/v1/Fortnite/parties/{party['id']}"
+    party_path = _quote_path(party.get("id"), "party id")
+    url = f"/party/api/v1/Fortnite/parties/{party_path}"
     if not patch(token, url, {"revision": party.get("revision"), "config": config,
                             "meta": {"update": {PMI: value}}}):
         return 1
@@ -503,7 +530,8 @@ def cmd_restore(session, args):
         return 1
     if party_body is not None:
         print(f"restore party update={sorted(party_update)} delete={party_delete}")
-        if not patch(token, f"/party/api/v1/Fortnite/parties/{party['id']}", party_body):
+        party_path = _quote_path(party.get("id"), "party id")
+        if not patch(token, f"/party/api/v1/Fortnite/parties/{party_path}", party_body):
             return 1
     watch(token, account_id, "restored", waits=(0, 5))
     return 0

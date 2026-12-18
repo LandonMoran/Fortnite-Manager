@@ -35,9 +35,13 @@ def friends(payload) -> dict:
         if not isinstance(row, dict) or not isinstance(row.get("accountId"), str) \
                 or not row["accountId"]:
             raise VoiceReadError("Epic's friend list answer is not in the expected format.")
+        if "favorite" in row:
+            favourite = _favourite(row["favorite"])
+        else:
+            favourite = False
         people.append({
             "account_id": row["accountId"],
-            "favourite": bool(row.get("favorite")),
+            "favourite": favourite,
             "alias": str(row.get("alias") or ""),
         })
     return {
@@ -45,6 +49,20 @@ def friends(payload) -> dict:
         "favourite_count": sum(1 for person in people if person["favourite"]),
         "friends": people,
     }
+
+
+def _favourite(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("true", "1"):
+            return True
+        if text in ("false", "0"):
+            return False
+    raise VoiceReadError("Epic's friend list answer is not in the expected format.")
 
 
 # -- presence -------------------------------------------------------------
@@ -180,13 +198,13 @@ def party(payload, me: str = "") -> dict:
         if not isinstance(member, dict) or not isinstance(member.get("account_id"), str) \
                 or not member["account_id"]:
             raise VoiceReadError("Epic's party answer is not in the expected format.")
-        raw_meta = member.get("meta")
-        if raw_meta is None:
-            meta = {}
-        elif isinstance(raw_meta, dict):
+        if "meta" in member:
+            raw_meta = member["meta"]
+            if not isinstance(raw_meta, dict):
+                raise VoiceReadError("Epic's party answer is not in the expected format.")
             meta = raw_meta
         else:
-            raise VoiceReadError("Epic's party answer is not in the expected format.")
+            meta = {}
         members.append({
             "account_id": str(member["account_id"]),
             "ready": _ready(meta),

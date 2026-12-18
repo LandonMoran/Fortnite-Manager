@@ -39,6 +39,31 @@ class BackendValueTest(unittest.TestCase):
             rows = GEN.rows_from_catalogue()
         self.assertEqual(rows, {"athenacharacter:c": "C"})
 
+    def test_control_characters_in_ids_and_names_are_skipped(self):
+        data = {"data": [
+            {"id": "tab\tid", "name": "Tab Id", "type": {"backendValue": "AthenaCharacter"}},
+            {"id": "new\nline", "name": "Newline Id", "type": {"backendValue": "AthenaCharacter"}},
+            {"id": "carriage\r", "name": "Carriage Id", "type": {"backendValue": "AthenaCharacter"}},
+            {"id": "ok", "name": "Bad\tName", "type": {"backendValue": "AthenaCharacter"}},
+            {"id": "ok2", "name": "Bad\nName", "type": {"backendValue": "AthenaCharacter"}},
+            {"id": "zero\x00byte", "name": "Zero", "type": {"backendValue": "AthenaCharacter"}},
+            {"id": "good", "name": "Good Name", "type": {"backendValue": "AthenaCharacter"}},
+        ]}
+        with mock.patch.object(GEN.urllib.request, "urlopen", return_value=_Reply(data)):
+            rows = GEN.rows_from_catalogue()
+        self.assertEqual(rows, {"athenacharacter:good": "Good Name"})
+
+    def test_writer_never_writes_a_control_character_row(self):
+        import tempfile
+        rows = {"athenacharacter:good": "Good", "athenacharacter:bad": "Bad\tName"}
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "names.txt"
+            with mock.patch.object(GEN, "OUT", str(target)):
+                GEN.write_atomically(rows)
+            text = target.read_text(encoding="utf-8")
+        self.assertIn("athenacharacter:good\tGood\n", text)
+        self.assertNotIn("Bad\tName", text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,7 +13,7 @@ import org.junit.Test
 private const val RETRY_LIST = """
 {"data":{"quests":{"quest:quest_s44_bp_br_c1_04":{
  "name":"Quest_S44_BP_BR_C1_04","description":"Damage opponents beyond 50 meters",
- "objectives":{"quest_s44_bp_br_c1_04_obj0":{"description":null,"count":2000}},
+ "objectives":{"quest_s44_bp_br_c1_04_obj0":{"count":2000}},
  "tags":["QuestCategory.BR.S44.BattlePass"]}}}}
 """
 

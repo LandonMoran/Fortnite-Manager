@@ -12,7 +12,7 @@ import java.util.Locale
 private fun textC1() = QuestTextApi.parse(
     """
     {"name":"Quest_S44_BP_BR_C1_04","description":"Damage opponents beyond 50 meters",
-     "objectives":{"quest_s44_bp_br_c1_04_obj0":{"description":null,"count":2000}},
+     "objectives":{"quest_s44_bp_br_c1_04_obj0":{"count":2000}},
      "tags":["QuestCategory.BR.S44.BattlePass.MarkedBullet.Drop.02"]}
     """
 )!!

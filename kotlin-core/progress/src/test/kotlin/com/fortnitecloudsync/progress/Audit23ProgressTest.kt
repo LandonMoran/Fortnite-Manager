@@ -63,9 +63,13 @@ class Audit23ProgressTest {
     fun present_non_string_quest_text_fields_fail_the_read() {
         val bodies = listOf(
             """{"name":123,"description":"D"}""",
+            """{"name":null,"description":"D"}""",
             """{"name":"N","description":123}""",
+            """{"name":"N","description":null}""",
             """{"name":"N","objectives":{"o":{"description":123,"count":1}}}""",
+            """{"name":"N","objectives":{"o":{"description":null,"count":1}}}""",
             """{"name":"N","subtype":123}""",
+            """{"name":"N","subtype":null}""",
             """{"name":"N","subtype":[]}"""
         )
         for (body in bodies) {
@@ -75,9 +79,9 @@ class Audit23ProgressTest {
                 QuestTextApi.parseAll("""{"data":{"quests":{"quest:one":$body}}}""")
             )
         }
-        // Absent and null optional fields stay absent text.
+        // Absent optional fields stay absent text.
         val ok = QuestTextApi.parse(
-            """{"name":"N","description":null,"objectives":{"o":{"description":null,"count":1}},"subtype":null}"""
+            """{"name":"N","objectives":{"o":{"count":1}}}"""
         )
         assertNotNull(ok)
         assertEquals("N", ok!!.name)

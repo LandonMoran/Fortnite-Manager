@@ -38,6 +38,20 @@ class EpicTooManyRedirects(message: String) : EpicHttpException(message)
 /** A connection, TLS or malformed-response failure. */
 class EpicNetworkError(message: String, cause: Throwable? = null) : EpicHttpException(message, cause)
 
+private fun readLimited(input: InputStream, limit: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        if (out.size().toLong() + count > limit.toLong()) {
+            throw EpicNetworkError("response body is too large")
+        }
+        out.write(buffer, 0, count)
+    }
+    return out.toByteArray()
+}
+
 /** One HTTP response, with the body already decompressed the way `requests` does it. */
 class RawResponse(
     val status: Int,
@@ -74,7 +88,11 @@ class RawResponse(
         for (encoding in encodings.asReversed()) {
             out = when (encoding) {
                 "gzip", "x-gzip" -> try {
-                    GZIPInputStream(ByteArrayInputStream(out)).use { it.readBytes() }
+                    GZIPInputStream(ByteArrayInputStream(out)).use {
+                        readLimited(it, RawHttpClient.MAX_REPLY_BYTES)
+                    }
+                } catch (error: EpicNetworkError) {
+                    throw error
                 } catch (error: Exception) {
                     throw EpicNetworkError("The reply could not be decompressed.", error)
                 }
@@ -87,7 +105,11 @@ class RawResponse(
 
     private fun inflate(raw: ByteArray): ByteArray {
         val firstError = try {
-            return InflaterInputStream(ByteArrayInputStream(raw)).use { it.readBytes() }
+            return InflaterInputStream(ByteArrayInputStream(raw)).use {
+                readLimited(it, RawHttpClient.MAX_REPLY_BYTES)
+            }
+        } catch (error: EpicNetworkError) {
+            throw error
         } catch (error: Exception) {
             error
         }
@@ -100,6 +122,9 @@ class RawResponse(
             while (!inflater.finished()) {
                 val n = inflater.inflate(buffer)
                 if (n > 0) {
+                    if (out.size().toLong() + n > RawHttpClient.MAX_REPLY_BYTES.toLong()) {
+                        throw EpicNetworkError("response body is too large")
+                    }
                     out.write(buffer, 0, n)
                 } else if (inflater.needsInput() || inflater.needsDictionary()) {
                     break
@@ -125,11 +150,22 @@ object RawHttpClient {
     /** `requests` stops after 30 redirects. */
     const val MAX_REDIRECTS = 30
 
+    /** Largest reply body this client will read or decompress, in bytes (16 MiB). */
+    const val MAX_REPLY_BYTES = 16 * 1024 * 1024
+
     fun request(
         method: String,
         url: String,
         headers: LinkedHashMap<String, String>,
         body: ByteArray?,
+    ): RawResponse = request(method, url, headers, body, ::sendOnce)
+
+    internal fun request(
+        method: String,
+        url: String,
+        headers: LinkedHashMap<String, String>,
+        body: ByteArray?,
+        send: (String, String, LinkedHashMap<String, String>, ByteArray?) -> RawResponse,
     ): RawResponse {
         var currentUrl = url
         var currentMethod = method
@@ -138,7 +174,7 @@ object RawHttpClient {
         var redirects = 0
 
         while (true) {
-            val response = sendOnce(currentMethod, currentUrl, currentHeaders, currentBody)
+            val response = send(currentMethod, currentUrl, currentHeaders, currentBody)
             if (response.status !in REDIRECTS) return response
             val location = response.header("Location")
             if (location.isNullOrEmpty()) return response
@@ -146,7 +182,13 @@ object RawHttpClient {
             redirects++
             if (redirects > MAX_REDIRECTS) throw EpicTooManyRedirects("Exceeded 30 redirects.")
             val next = resolve(currentUrl, location)
+            val oldScheme = PyText.urlParse(currentUrl).scheme.lowercase(Locale.ROOT)
             val scheme = PyText.urlParse(next).scheme.lowercase(Locale.ROOT)
+            if (oldScheme == "https" && scheme != "https") {
+                throw EpicNetworkError(
+                    "Refusing redirect from HTTPS to ${scheme.ifBlank { "no scheme" }}.",
+                )
+            }
             if (scheme != "http" && scheme != "https") {
                 throw EpicInvalidSchema("No connection adapters were found for ${pythonRepr(next)}")
             }
@@ -194,7 +236,7 @@ object RawHttpClient {
         location
     }
 
-    private fun sendOnce(
+    internal fun sendOnce(
         method: String,
         url: String,
         headers: LinkedHashMap<String, String>,
@@ -320,10 +362,12 @@ object RawHttpClient {
             ?.trim()?.toLongOrNull()
         if (length != null) {
             if (length < 0) throw EpicNetworkError("bad Content-Length")
-            if (length > Int.MAX_VALUE) throw EpicNetworkError("response body is too large")
+            if (length > MAX_REPLY_BYTES.toLong()) {
+                throw EpicNetworkError("response body is too large")
+            }
             return readExactly(input, length.toInt())
         }
-        return input.readBytes()
+        return readLimited(input, MAX_REPLY_BYTES)
     }
 
     private fun readChunked(input: InputStream): ByteArray {
@@ -331,21 +375,30 @@ object RawHttpClient {
         while (true) {
             val line = readLine(input) ?: break
             val sizeText = line.substringBefore(';').trim()
-            val size = sizeText.toIntOrNull(16) ?: throw EpicNetworkError("bad chunk size")
-            if (size == 0) {
+            val size = sizeText.toLongOrNull(16) ?: throw EpicNetworkError("bad chunk size")
+            if (size < 0) throw EpicNetworkError("bad chunk size")
+            if (size == 0L) {
                 while (true) {
                     val trailer = readLine(input) ?: break
                     if (trailer.isEmpty()) break
                 }
                 break
             }
-            out.write(readExactly(input, size))
+            if (size > MAX_REPLY_BYTES.toLong() ||
+                out.size().toLong() + size > MAX_REPLY_BYTES.toLong()
+            ) {
+                throw EpicNetworkError("response body is too large")
+            }
+            out.write(readExactly(input, size.toInt()))
             readLine(input)
         }
         return out.toByteArray()
     }
 
     private fun readExactly(input: InputStream, size: Int): ByteArray {
+        if (size < 0 || size > MAX_REPLY_BYTES) {
+            throw EpicNetworkError("response body is too large")
+        }
         val out = ByteArray(size)
         var read = 0
         while (read < size) {
