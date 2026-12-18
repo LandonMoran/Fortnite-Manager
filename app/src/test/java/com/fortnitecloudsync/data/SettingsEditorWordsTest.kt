@@ -121,6 +121,18 @@ class SettingsEditorWordsTest {
     }
 
     @Test
+    fun a_file_with_one_setting_says_one_setting_and_not_one_settings() {
+        assertEquals(
+            "Opened ClientSettings.sav. It holds 1 setting in 1 tab.",
+            SettingsEditorWords.openedFrom("ClientSettings.sav", 1, 1)
+        )
+        assertEquals(
+            "Opened ClientSettings.sav. It holds 2 settings in 1 tab.",
+            SettingsEditorWords.openedFrom("ClientSettings.sav", 2, 1)
+        )
+    }
+
+    @Test
     fun a_change_names_the_setting_and_both_values() {
         val line = SettingsEditorWords.change("Show FPS", "on", "off")
         assertEquals("Show FPS. It was on. It is now off.", line)
