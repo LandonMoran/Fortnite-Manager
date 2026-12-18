@@ -111,7 +111,7 @@ class HomeLinesTest {
     @Test
     fun home_party_line_keeps_unknown_size_and_zero_player_wording() {
         assertEquals("Party found; size not known.", HomeLines.party(null, null, read = true, hasParty = true))
-        assertEquals("Party, no players in it.", HomeLines.party(0, null, read = true, hasParty = true))
+        assertEquals("No players in the party.", HomeLines.party(0, null, read = true, hasParty = true))
     }
 
     @Test
@@ -181,7 +181,7 @@ class HomeLinesTest {
         assertEquals(PlayMode.BATTLE_ROYALE, ShellTabs.modeOf(null, "Zero Build Battle Royale"))
         assertTrue(ShellTabs.bar(ShellTabs.modeOf("Zero Build")).contains(ShellTab.SPRITES))
         assertEquals(PlayMode.RELOAD, ShellTabs.modeOf(null, "Zero Build Reload"))
-        assertTrue(ShellTabs.bar(ShellTabs.modeOf(null, "Zero Build Reload")).contains(ShellTab.SPRITES))
+        assertTrue(ShellTabs.bar(ShellTabs.modeOf("Zero Build Reload")).contains(ShellTab.SPRITES))
     }
 
     @Test

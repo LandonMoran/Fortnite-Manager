@@ -150,7 +150,8 @@ object TabSpeech {
             ?: return state.sentence?.takeIf { it.isNotBlank() }
                 ?: "Epic sent no number. $mode."
         val place = if (state.inMatch) "In a match." else "Not in a match."
-        return "$count players left. $mode. $place"
+        val left = if (count == 1) "1 player left" else "$count players left"
+        return "$left. $mode. $place"
     }
 
     /** The Locker tab: how many slots and presets were read, never more than that. */

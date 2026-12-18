@@ -69,7 +69,7 @@ class Audit13FixesTest {
         val mode = source("data/ModeChange.kt")
         assertTrue(mode.contains("val fill = if (solo) null else request.fill"))
         val voice = source("data/ChangeVoice.kt")
-        assertTrue(voice.contains("val fill = if (isSolo(request.teamKey)) \"\" else \", \${fillWord(request.fill)}\""))
+        assertTrue(voice.contains("val fill = if (isSolo(request.teamKey)) \"\" else fillPart(request.fill)"))
     }
 
     @Test

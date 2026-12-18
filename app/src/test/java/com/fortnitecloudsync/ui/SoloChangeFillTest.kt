@@ -75,7 +75,7 @@ class SoloChangeFillTest {
         )
         assertTrue(
             "ChangeVoice must omit fill for Solo",
-            voice.contains("val fill = if (isSolo(request.teamKey)) \"\" else \", \${fillWord(request.fill)}\"")
+            voice.contains("val fill = if (isSolo(request.teamKey)) \"\" else fillPart(request.fill)")
         )
         assertTrue(
             "Solo read-back must drop the party Fill before speaking",
