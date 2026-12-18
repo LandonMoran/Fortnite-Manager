@@ -91,7 +91,13 @@ fun ProgressTab(state: ProgressUiState, actions: ProgressActions) {
                     enabled = !state.busy,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .semantics { contentDescription = "Refresh your progress" }
+                        .semantics {
+                            contentDescription = if (state.busy) {
+                                "Refresh your progress. Wait for the read to finish."
+                            } else {
+                                "Refresh your progress"
+                            }
+                        }
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))

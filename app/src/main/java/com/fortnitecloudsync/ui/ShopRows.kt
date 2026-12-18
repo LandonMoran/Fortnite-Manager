@@ -250,7 +250,8 @@ internal fun BuyConfirmDialog(state: ShopUiState, actions: ShopActions) {
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .semantics {
-                        contentDescription = "Confirm buy"
+                        contentDescription =
+                            "Buy ${state.openName} for ${state.openPriceText}. This completes the purchase."
                     }
             ) { Text("Buy ${state.openName} for ${state.openPriceText}") }
         },
@@ -258,7 +259,9 @@ internal fun BuyConfirmDialog(state: ShopUiState, actions: ShopActions) {
             TextButton(
                 onClick = actions.cancelBuy,
                 enabled = !state.buying,
-                modifier = Modifier.semantics { contentDescription = "Keep browsing. $question" }
+                modifier = Modifier.semantics {
+                    contentDescription = "Keep browsing. Nothing is bought."
+                }
             ) { Text("Keep browsing") }
         }
     )
@@ -296,7 +299,10 @@ internal fun RefundDialog(
                 enabled = enabled,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
-                    .semantics { contentDescription = "Refund ${purchase.name}. $question" }
+                    .semantics {
+                        contentDescription =
+                            "Refund ${purchase.name}. The V-Bucks return to your balance."
+                    }
             ) { Text("Refund ${purchase.name}") }
         },
         dismissButton = {
@@ -304,7 +310,7 @@ internal fun RefundDialog(
                 onClick = actions.cancelRefund,
                 enabled = enabled,
                 modifier = Modifier.semantics {
-                    contentDescription = "Keep ${purchase.name}. $question"
+                    contentDescription = "Keep ${purchase.name}. Nothing is refunded."
                 }
             ) { Text("Keep ${purchase.name}") }
         }
