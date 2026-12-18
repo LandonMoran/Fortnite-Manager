@@ -218,7 +218,11 @@ class Friends(
             val record = Json.mapOrNull(item) ?: return null
             val id = Json.text(record["accountId"]).orEmpty()
             if (id.isBlank()) return null
-            if (blocked(record)) continue
+            when (blocked(record)) {
+                null -> return null
+                true -> continue
+                false -> Unit
+            }
             val name = Json.text(record["displayName"])
                 ?: Json.text(record["alias"])
                 ?: ""
@@ -503,10 +507,17 @@ class Friends(
             .take(MAX_RESULTS)
     }
 
-    private fun blocked(record: Map<String, Any?>): Boolean =
-        Json.listOrNull(record["groups"]).orEmpty()
-            .mapNotNull { Json.text(it) }
-            .any { it.equals("BLOCKED", ignoreCase = true) }
+    /** True when the entry is blocked, false when not, null when groups are malformed. */
+    private fun blocked(record: Map<String, Any?>): Boolean? {
+        if (!record.containsKey("groups")) return false
+        val groups = Json.listOrNull(record["groups"]) ?: return null
+        var found = false
+        for (group in groups) {
+            val name = Json.text(group) ?: return null
+            if (name.equals("BLOCKED", ignoreCase = true)) found = true
+        }
+        return found
+    }
 
     companion object {
         const val DEFAULT_FRIENDS_BASE_URL = "https://friends-public-service-prod06.ol.epicgames.com"

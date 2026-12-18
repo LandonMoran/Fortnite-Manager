@@ -91,10 +91,18 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
 
         def origin(parts):
             scheme = parts.scheme.lower()
-            port = parts.port or (443 if scheme == "https" else 80 if scheme == "http" else None)
+            try:
+                port = parts.port
+            except ValueError:
+                return None
+            port = port or (443 if scheme == "https" else 80 if scheme == "http" else None)
             return (parts.hostname or "", port, scheme)
 
-        if origin(old) != origin(new):
+        old_origin = origin(old)
+        new_origin = origin(new)
+        if old_origin is None or new_origin is None:
+            return None
+        if old_origin != new_origin:
             for store in (redirected.headers, redirected.unredirected_hdrs):
                 for key in list(store):
                     if key.lower() == "authorization":
@@ -877,7 +885,9 @@ class Leader:
         matchmaking.setdefault("readyStatus", "NotReady")
         matchmaking.setdefault("travelId", "")
         matchmaking.setdefault("worldSessionId", "")
-        if not isinstance(matchmaking.get("currentIsland"), dict):
+        if "currentIsland" in matchmaking and not isinstance(matchmaking["currentIsland"], dict):
+            raise LeaderError("member currentIsland is not an object.")
+        if "currentIsland" not in matchmaking:
             matchmaking["currentIsland"] = {
                 "island": json.dumps(default_island()),
                 "timestamp": 0,
@@ -885,20 +895,27 @@ class Leader:
                 "matchmakingId": "",
             }
 
+        party_meta = _request_dict(party.get("meta"), "party meta")
+        raw_party_info = party_meta.get("Default:PartyMatchmakingInfo_j")
+        if raw_party_info is None:
+            info2 = {}
+        else:
+            info2 = parse_json(raw_party_info)
+            if not isinstance(info2, dict):
+                raise LeaderError("party Default:PartyMatchmakingInfo_j is not an object.")
+        if "PartyMatchmakingInfo" in info2:
+            party_info = info2["PartyMatchmakingInfo"]
+            if not isinstance(party_info, dict):
+                raise LeaderError("party PartyMatchmakingInfo is not an object.")
+        else:
+            party_info = {}
+            info2["PartyMatchmakingInfo"] = party_info
+
         self.patch_member_meta(
             {"Default:MatchmakingInfo_j": json.dumps(info, separators=(",", ":"))}
         )
         print("wrote islandSelection LinkId=%s to member meta" % mnemonic)
 
-        party = self.require_party()
-        party_meta = _request_dict(party.get("meta"), "party meta")
-        info2 = parse_json(party_meta.get("Default:PartyMatchmakingInfo_j")) or {}
-        if not isinstance(info2, dict):
-            info2 = {}
-        party_info = info2.setdefault("PartyMatchmakingInfo", {})
-        if not isinstance(party_info, dict):
-            party_info = {}
-            info2["PartyMatchmakingInfo"] = party_info
         party_info.update(
             {
                 "buildId": -1,

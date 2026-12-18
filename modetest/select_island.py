@@ -176,9 +176,15 @@ def _validate_party(party):
     if not isinstance(party_id, str) or not party_id.strip():
         raise ToolError("the party has no readable id")
     revision = party.get("revision")
-    if isinstance(revision, bool) or not isinstance(revision, (int, float)) or int(revision) != revision:
+    if isinstance(revision, bool) or not isinstance(revision, (int, float)):
         raise ToolError("the party revision is missing or not a number")
-    return party_id, int(revision)
+    try:
+        number = int(revision)
+    except (TypeError, ValueError, OverflowError):
+        raise ToolError("the party revision is missing or not a number") from None
+    if number != revision:
+        raise ToolError("the party revision is missing or not a number")
+    return party_id, number
 
 
 def summarise(payload, account_id):
@@ -258,10 +264,18 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
 
         def origin(parts):
             scheme = parts.scheme.lower()
-            port = parts.port or (443 if scheme == "https" else 80 if scheme == "http" else None)
+            try:
+                port = parts.port
+            except ValueError:
+                return None
+            port = port or (443 if scheme == "https" else 80 if scheme == "http" else None)
             return (parts.hostname or "", port, scheme)
 
-        if origin(old) != origin(new):
+        old_origin = origin(old)
+        new_origin = origin(new)
+        if old_origin is None or new_origin is None:
+            return None
+        if old_origin != new_origin:
             for store in (redirected.headers, redirected.unredirected_hdrs):
                 for key in list(store):
                     if key.lower() == "authorization":
@@ -344,10 +358,32 @@ def _is_stale(text):
 
 
 def _revision_from_error(text):
-    for pattern in (r'"revision"\s*:\s*(\d+)', r"revision[^0-9]{0,30}(\d+)"):
-        found = re.search(pattern, text or "")
+    """Read the current revision from a stale-revision reply.
+
+    The reply may carry the number in a JSON field or in the error message.
+    Never take the numeric error code (51018) as a revision.
+    """
+    raw = text or ""
+    cleaned = re.sub(r'"(?:numericErrorCode|errorCode)"\s*:\s*("[^"]*"|\d+)', "", raw)
+    candidates = []
+    for pattern in (
+        r'"revision"\s*:\s*(\d+)',
+        r'"(?:current|expected|actual|server|latest)Revision"\s*:\s*(\d+)',
+        r'"(?:current|expected|actual|server|latest)_revision"\s*:\s*(\d+)',
+    ):
+        found = re.search(pattern, raw)
         if found:
-            return int(found.group(1))
+            candidates.append(int(found.group(1)))
+    for pattern in (
+        r"(?:current|expected|actual|server|latest)\s+(?:one|revision)\s*(?:is|:)?\s*[\[\(]?\s*(\d+)",
+        r"revision[^0-9]{0,30}(\d+)",
+    ):
+        found = re.search(pattern, cleaned, re.IGNORECASE)
+        if found:
+            candidates.append(int(found.group(1)))
+    for value in candidates:
+        if value != int(STALE_REVISION):
+            return value
     return None
 
 

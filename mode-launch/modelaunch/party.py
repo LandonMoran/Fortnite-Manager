@@ -229,7 +229,10 @@ def parse_timestamp(value):
     if not text:
         return None
     if text.replace(".", "", 1).isdigit():
-        return _from_epoch(float(text))
+        try:
+            return _from_epoch(float(text))
+        except (ValueError, OverflowError):
+            return None
     try:
         return datetime.strptime(text, ISO_MILLISECONDS).replace(tzinfo=timezone.utc)
     except ValueError:
@@ -263,10 +266,13 @@ def to_milliseconds(moment: datetime) -> int:
 
 def one_second_later(value):
     """The timestamp one second after ``value``, or ``None``."""
-    moment = parse_timestamp(value)
-    if moment is None:
+    try:
+        moment = parse_timestamp(value)
+        if moment is None:
+            return None
+        return moment + timedelta(seconds=1)
+    except (OverflowError, OSError, ValueError):
         return None
-    return moment + timedelta(seconds=1)
 
 
 # -- the write body --------------------------------------------------------

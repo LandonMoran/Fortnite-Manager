@@ -434,9 +434,22 @@ class QuestTextApi(
 
         private data class ReadOutcome(val text: QuestText?, val malformed: Boolean)
 
+        private data class TextRead(val ok: Boolean, val value: String)
+
+        /** A missing or null field is absent text; any other non-string value is malformed. */
+        private fun optionalText(root: Map<String, Any?>, key: String): TextRead {
+            if (!root.containsKey(key) || root[key] == null) return TextRead(true, "")
+            val text = Json.text(root[key]) ?: return TextRead(false, "")
+            return TextRead(true, text)
+        }
+
         private fun readOutcome(root: Map<String, Any?>): ReadOutcome {
-            val name = plain(Json.text(root["name"]).orEmpty())
-            val description = plain(Json.text(root["description"]).orEmpty())
+            val nameRead = optionalText(root, "name")
+            if (!nameRead.ok) return ReadOutcome(null, true)
+            val descriptionRead = optionalText(root, "description")
+            if (!descriptionRead.ok) return ReadOutcome(null, true)
+            val name = plain(nameRead.value)
+            val description = plain(descriptionRead.value)
             val objectivesMap = if (root.containsKey("objectives")) {
                 Json.mapOrNull(root["objectives"]) ?: return ReadOutcome(null, true)
             } else {
@@ -445,9 +458,11 @@ class QuestTextApi(
             val objectives = LinkedHashMap<String, QuestObjective>()
             for ((id, raw) in objectivesMap) {
                 val objective = Json.mapOrNull(raw) ?: return ReadOutcome(null, true)
+                val objectiveDescription = optionalText(objective, "description")
+                if (!objectiveDescription.ok) return ReadOutcome(null, true)
                 objectives[id] = QuestObjective(
                     id = id,
-                    description = plain(Json.text(objective["description"]).orEmpty()),
+                    description = plain(objectiveDescription.value),
                     // No count in the text stays null: it is never made 1.
                     count = Numbers.int(objective["count"]),
                     stage = Numbers.int(objective["displayStage"]),
@@ -467,13 +482,15 @@ class QuestTextApi(
             } else {
                 emptyList()
             }
+            val subtypeRead = optionalText(root, "subtype")
+            if (!subtypeRead.ok) return ReadOutcome(null, true)
             return ReadOutcome(
                 QuestText(
                     name = name,
                     description = description,
                     objectives = objectives,
                     tags = tags,
-                    subtype = Json.text(root["subtype"]).orEmpty()
+                    subtype = subtypeRead.value
                 ),
                 false
             )

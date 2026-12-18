@@ -112,8 +112,12 @@ object PartyStateParser {
         }
         val record = Json.mapOrNull(recordValue) ?: unreadable()
         // A record with no id is not a party: an empty object is not a party
-        // with a blank id.
-        val id = Json.text(record["id"]).orEmpty()
+        // with a blank id. A present id of another type is malformed.
+        val id = if (!record.containsKey("id")) {
+            ""
+        } else {
+            Json.text(record["id"]) ?: unreadable()
+        }
         if (id.isBlank()) return null
         val memberList = if (record.containsKey("members")) {
             Json.listOrNull(record["members"]) ?: unreadable()
@@ -130,7 +134,11 @@ object PartyStateParser {
             // The same account twice is one player: a repeated record made the
             // party size too big and said one player twice.
             memberIds = members.map { it.accountId }.filter { it.isNotEmpty() }.distinct(),
-            chatConversationId = Json.text(record["chat_conversation_id"]).orEmpty(),
+            chatConversationId = if (!record.containsKey("chat_conversation_id")) {
+                ""
+            } else {
+                Json.text(record["chat_conversation_id"]) ?: unreadable()
+            },
             members = members,
             meta = metaOf(record)
         )
@@ -218,7 +226,11 @@ object PartyStateParser {
         if (id.isEmpty()) unreadable()
         return PartyConnection(
             id = id,
-            deploymentId = Json.text(connection["deployment_id"]) ?: EosPartyApi.FORTNITE_DEPLOYMENT_ID,
+            deploymentId = if (!connection.containsKey("deployment_id")) {
+                EosPartyApi.FORTNITE_DEPLOYMENT_ID
+            } else {
+                Json.text(connection["deployment_id"]) ?: unreadable()
+            },
             meta = metaOf(connection)
         )
     }

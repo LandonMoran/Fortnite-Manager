@@ -76,7 +76,9 @@ class EpicHttpClient internal constructor(
                     .sortedBy { if (it is Inet4Address) 0 else 1 }
         })
         .followRedirects(true)
-        .followSslRedirects(true)
+        // Cross-scheme redirects are refused so a 307/308 write is never resent
+        // over http:// after an https:// call.
+        .followSslRedirects(false)
         .addInterceptor(logging)
         .addNetworkInterceptor(wireHeaders)
         .build()

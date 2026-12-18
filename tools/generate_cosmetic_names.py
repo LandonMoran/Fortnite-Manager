@@ -69,7 +69,7 @@ def rows_from_catalogue() -> dict:
         if not isinstance(item_type, dict):
             continue
         backend = item_type.get("backendValue")
-        if backend not in TYPES:
+        if not isinstance(backend, str) or backend not in TYPES:
             continue
         raw_id = item.get("id")
         if not isinstance(raw_id, str) or not raw_id.strip():

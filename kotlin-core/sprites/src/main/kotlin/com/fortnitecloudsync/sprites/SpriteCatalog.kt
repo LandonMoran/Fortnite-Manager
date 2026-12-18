@@ -191,9 +191,11 @@ class SpriteCatalog internal constructor(
 
         /** A number arrives as a number. Anything else is no number at all. */
         private fun number(value: Any?): Int? = when (value) {
-            is Long -> value.toInt()
             is Int -> value
-            is Double -> value.toInt()
+            is Long -> if (value in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) value.toInt() else null
+            is Double -> if (value.isFinite() && value % 1.0 == 0.0 &&
+                value >= Int.MIN_VALUE.toDouble() && value <= Int.MAX_VALUE.toDouble()
+            ) value.toInt() else null
             is String -> value.toIntOrNull()
             else -> null
         }

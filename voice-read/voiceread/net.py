@@ -31,10 +31,18 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
 
         def origin(parts):
             scheme = parts.scheme.lower()
-            port = parts.port or (443 if scheme == "https" else 80 if scheme == "http" else None)
+            try:
+                port = parts.port
+            except ValueError:
+                return None
+            port = port or (443 if scheme == "https" else 80 if scheme == "http" else None)
             return (parts.hostname or "", port, scheme)
 
-        if origin(old) != origin(new):
+        old_origin = origin(old)
+        new_origin = origin(new)
+        if old_origin is None or new_origin is None:
+            return None
+        if old_origin != new_origin:
             for store in (redirected.headers, redirected.unredirected_hdrs):
                 for key in list(store):
                     if key.lower() == "authorization":

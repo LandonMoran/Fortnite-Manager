@@ -604,8 +604,9 @@ fun parseFileRecovering(data: ByteArray): RecoveredFile {
             throw SettingsFileError("The settings file is a version this app does not know, so it was not opened.")
         }
         val size = header.u32()
+        checkDeclaredSize(size)
         val raw = try {
-            inflate(data.copyOfRange(16, data.size))
+            inflate(data.copyOfRange(16, data.size), size)
         } catch (e: DataFormatException) {
             throw SettingsFileError("the settings file could not be decompressed")
         } catch (e: IllegalArgumentException) {
@@ -635,8 +636,9 @@ fun parseFile(data: ByteArray): SettingsFile {
             throw SettingsFileError("The settings file is a version this app does not know, so it was not opened.")
         }
         val size = header.u32()
+        checkDeclaredSize(size)
         val raw = try {
-            inflate(data.copyOfRange(16, data.size))
+            inflate(data.copyOfRange(16, data.size), size)
         } catch (e: DataFormatException) {
             throw SettingsFileError("the settings file could not be decompressed")
         } catch (e: IllegalArgumentException) {
@@ -725,19 +727,32 @@ internal fun zlib(bytes: ByteArray, level: Int): ByteArray {
     }
 }
 
+/** Largest save this app will decompress. A real settings file is far smaller. */
+internal const val MAX_INFLATED_SIZE: Long = 64L * 1024 * 1024
+
+private fun checkDeclaredSize(size: Long) {
+    if (size < 0 || size > MAX_INFLATED_SIZE) {
+        throw SettingsFileError("the settings file could not be decompressed")
+    }
+}
+
 @Throws(DataFormatException::class)
-internal fun inflate(bytes: ByteArray): ByteArray {
+internal fun inflate(bytes: ByteArray, limit: Long = MAX_INFLATED_SIZE): ByteArray {
     val inflater = Inflater()
     try {
         inflater.setInput(bytes)
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(64 * 1024)
+        val cap = minOf(limit, MAX_INFLATED_SIZE)
         while (!inflater.finished()) {
             val n = inflater.inflate(buffer)
             if (n == 0) {
                 if (inflater.needsInput() || inflater.needsDictionary()) throw DataFormatException("truncated")
                 break
             }
+            // Stop as soon as the output passes the declared size, before the
+            // whole corrupt stream is expanded in memory.
+            if (out.size().toLong() + n > cap) throw DataFormatException("output exceeds its declared size")
             out.write(buffer, 0, n)
         }
         return out.toByteArray()

@@ -38,6 +38,17 @@ class TokenRedactorTest {
     }
 
     @Test
+    fun `redacts a bare eg1 token without a bearer prefix`() {
+        val token = "eg1~secret-token-value-1234567890"
+        val text = "The server said invalid token $token here."
+
+        val redacted = TokenRedactor.redact(text)
+
+        assertFalse(redacted.contains("secret-token-value"))
+        assertTrue(redacted.contains("<redacted>"))
+    }
+
+    @Test
     fun `plain text stays unchanged`() {
         val text = "The party revision is 7 and the member count is 2."
         assertTrue(TokenRedactor.redact(text) == text)

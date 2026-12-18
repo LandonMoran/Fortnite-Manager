@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -145,6 +146,7 @@ fun WebLoginScreen(
     fun leave() {
         captured = true
         finishing = false
+        clearLoginBrowserData()
         step("Sign-in closed by the app user.")
         onCancel()
     }
@@ -404,7 +406,11 @@ fun WebLoginScreen(
     }
 
     DisposableEffect(Unit) {
-        onDispose { webView.destroy() }
+        onDispose {
+            // Never leave an Epic session behind for the next account or the next sign-in.
+            clearLoginBrowserData()
+            webView.destroy()
+        }
     }
 
     Scaffold(
@@ -512,6 +518,14 @@ fun WebLoginScreen(
             }
         }
     }
+}
+
+/** Clears the login WebView cookies and web storage on the main thread. */
+private fun clearLoginBrowserData() {
+    val cookies = CookieManager.getInstance()
+    cookies.removeAllCookies(null)
+    cookies.flush()
+    WebStorage.getInstance().deleteAllData()
 }
 
 /** Where a URL points, for the log: scheme and host and path, never the query. */

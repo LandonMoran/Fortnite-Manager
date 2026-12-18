@@ -66,7 +66,12 @@ class ChatKey(
         }
         val jwt = Json.text(answer["jwt"])?.takeIf { it.isNotBlank() }
             ?: throw ChatException(response.status, "I could not set up chat. Try again in a moment.")
-        val expiration = Json.text(answer["expiration"]).orEmpty()
+        // A key without a readable expiry would be stored and rejected on the
+        // next read, so every get() would register another key at Epic. Refuse
+        // the malformed reply instead.
+        val expiration = Json.text(answer["expiration"])
+            ?.takeIf { it.isNotBlank() && ChatBody.parseTime(it) != null }
+            ?: throw ChatException(response.status, "I could not set up chat. Try again in a moment.")
 
         store.write(
             Json.write(

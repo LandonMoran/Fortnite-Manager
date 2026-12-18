@@ -209,13 +209,33 @@ class LockerGroup(
                             badSlots = true
                             break
                         }
-                        customizations.add(LockerVariant(channel, Json.text(variant["variantTag"]).orEmpty()))
+                        val tag = if (variant.containsKey("variantTag")) {
+                            val parsed = Json.text(variant["variantTag"])
+                            if (parsed == null) {
+                                badSlots = true
+                                break
+                            }
+                            parsed
+                        } else {
+                            ""
+                        }
+                        customizations.add(LockerVariant(channel, tag))
                     }
                     if (badSlots) break
+                    val equippedItemId = if (slot.containsKey("equippedItemId")) {
+                        val parsed = Json.text(slot["equippedItemId"])
+                        if (parsed == null) {
+                            badSlots = true
+                            break
+                        }
+                        parsed
+                    } else {
+                        ""
+                    }
                     slots.add(
                         LockerSlot(
                             slotTemplate = template,
-                            equippedItemId = Json.text(slot["equippedItemId"]).orEmpty(),
+                            equippedItemId = equippedItemId,
                             customizations = customizations
                         )
                     )
