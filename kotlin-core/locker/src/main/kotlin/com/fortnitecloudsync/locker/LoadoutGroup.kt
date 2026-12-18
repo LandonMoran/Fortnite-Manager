@@ -82,13 +82,20 @@ data class LockerSlot(
     val equippedItemId: String,
     val customizations: List<LockerVariant>,
     /** True when the slot itself is set to random/shuffle. */
-    val randomized: Boolean = false
+    val randomized: Boolean = false,
+    /** The item the game actually picked for a randomized slot, when it sends one. */
+    val resolvedEquippedItemId: String = ""
 ) {
     val isEmpty: Boolean get() = equippedItemId.isBlank() && !randomized
 
     /** The same slot holding a new item, with no styles carried over. */
     fun withItem(templateId: String): LockerSlot =
-        copy(equippedItemId = templateId, customizations = emptyList(), randomized = false)
+        copy(
+            equippedItemId = templateId,
+            customizations = emptyList(),
+            randomized = false,
+            resolvedEquippedItemId = ""
+        )
 
     /** The same slot with the styles he picked. */
     fun withStyles(variants: List<LockerVariant>): LockerSlot = copy(customizations = variants)
@@ -140,6 +147,13 @@ class LockerGroup(
 
     fun equipped(kind: LockerSlotKind, row: Int): String =
         slotsFor(kind).firstOrNull { sameSlot(it.slotTemplate, kind.slotTemplate(row)) }?.equippedItemId.orEmpty()
+
+    /** The resolved pick of one row, when the game sent one for a randomized slot. */
+    fun resolvedEquipped(kind: LockerSlotKind, row: Int): String =
+        slotsFor(kind)
+            .firstOrNull { sameSlot(it.slotTemplate, kind.slotTemplate(row)) }
+            ?.resolvedEquippedItemId
+            .orEmpty()
 
     /**
      * True when this row is set to random/shuffle, by the slot itself or by the
@@ -316,6 +330,16 @@ class LockerGroup(
                     } else {
                         ""
                     }
+                    val resolvedEquippedItemId = if (slot.containsKey("resolvedEquippedItemId")) {
+                        val parsed = Json.text(slot["resolvedEquippedItemId"])
+                        if (parsed == null) {
+                            badSlots = true
+                            break
+                        }
+                        parsed
+                    } else {
+                        ""
+                    }
                     val randomized = LockerRandom.isRandomItemId(equippedItemId) ||
                         customizations.any { LockerRandom.isRandomVariant(it) } ||
                         LockerRandom.hasRandomFlag(slot)
@@ -324,7 +348,8 @@ class LockerGroup(
                             slotTemplate = template,
                             equippedItemId = equippedItemId,
                             customizations = customizations,
-                            randomized = randomized
+                            randomized = randomized,
+                            resolvedEquippedItemId = resolvedEquippedItemId
                         )
                     )
                 }
@@ -410,6 +435,7 @@ class LockerGroup(
                                     "variantTag" to variant.variantTag
                                 )
                             },
+                            "resolvedEquippedItemId" to slot.resolvedEquippedItemId,
                             "randomized" to slot.randomized
                         )
                     },

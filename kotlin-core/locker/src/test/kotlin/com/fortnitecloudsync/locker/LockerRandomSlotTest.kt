@@ -108,6 +108,33 @@ class LockerRandomSlotTest {
     }
 
     @Test
+    fun a_real_random_lobby_music_slot_keeps_its_resolved_pick_and_writes_the_random_id() {
+        val realSlot = """{"equippedItemId":"AthenaMusicPack:musicpack_random","itemCustomizations":[],"resolvedEquippedItemId":"AthenaMusicPack:musicpack_157_radish_nightnight","resolvedItemCustomizations":[],"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LobbyMusic"}"""
+        val group = groupWith(LockerSlots.PLATFORM_SCHEMA, realSlot)
+        val slot = group.slotsFor(LockerSlots.lobbyMusic).single()
+        assertTrue(slot.randomized)
+        assertEquals("AthenaMusicPack:musicpack_random", slot.equippedItemId)
+        assertEquals("AthenaMusicPack:musicpack_157_radish_nightnight", slot.resolvedEquippedItemId)
+        assertTrue(group.isRandomized(LockerSlots.lobbyMusic, 0))
+        assertEquals("AthenaMusicPack:musicpack_random", group.equipped(LockerSlots.lobbyMusic, 0))
+        assertEquals(
+            "AthenaMusicPack:musicpack_157_radish_nightnight",
+            group.resolvedEquipped(LockerSlots.lobbyMusic, 0)
+        )
+
+        val body = LockerGroup.writeBody(LockerSlots.PLATFORM_SCHEMA, group.slotsFor(LockerSlots.lobbyMusic))
+        assertTrue(body.contains("AthenaMusicPack:musicpack_random"))
+        assertFalse(body.contains("resolvedEquippedItemId"))
+        assertFalse(body.contains("musicpack_157_radish_nightnight"))
+
+        val restored = LockerGroup.parse(group.cacheSnapshot())
+        assertEquals(
+            "AthenaMusicPack:musicpack_157_radish_nightnight",
+            restored.resolvedEquipped(LockerSlots.lobbyMusic, 0)
+        )
+    }
+
+    @Test
     fun a_cache_snapshot_keeps_the_random_slot_and_shuffle() {
         val group = groupWith(
             LockerSlots.PLATFORM_SCHEMA,

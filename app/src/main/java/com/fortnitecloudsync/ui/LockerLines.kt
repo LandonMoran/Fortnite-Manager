@@ -49,7 +49,16 @@ internal fun lockerEquippedName(group: LockerGroup, kind: LockerSlotKind, row: I
 
 /** One row's equipped words: randomized, nothing equipped, or the item's name. */
 private fun equippedWord(group: LockerGroup, kind: LockerSlotKind, row: Int): String {
-    if (group.isRandomized(kind, row)) return LockerRandom.WORD
+    if (group.isRandomized(kind, row)) {
+        val resolved = group.resolvedEquipped(kind, row)
+        if (resolved.isNotBlank()) {
+            val name = LockerName.tidy(resolved)
+            if (name.isNotBlank() && name != CosmeticNames.NO_NAME && name != LockerRandom.WORD) {
+                return "${LockerRandom.WORD}, $name"
+            }
+        }
+        return LockerRandom.WORD
+    }
     val id = group.equipped(kind, row)
     return if (id.isBlank()) "nothing equipped" else LockerName.tidy(id)
 }

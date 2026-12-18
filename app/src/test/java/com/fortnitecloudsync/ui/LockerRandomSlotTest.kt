@@ -82,6 +82,35 @@ class LockerRandomSlotTest {
     }
 
     @Test
+    fun the_real_lobby_music_slot_keeps_its_resolved_pick_and_falls_back_when_the_name_is_unknown() {
+        val realSlot = """{"equippedItemId":"AthenaMusicPack:musicpack_random","itemCustomizations":[],"resolvedEquippedItemId":"AthenaMusicPack:musicpack_157_radish_nightnight","resolvedItemCustomizations":[],"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LobbyMusic"}"""
+        val group = group(LockerSlots.PLATFORM_SCHEMA, realSlot)
+        val slot = group.slotsFor(LockerSlots.lobbyMusic).single()
+        assertEquals("AthenaMusicPack:musicpack_random", slot.equippedItemId)
+        assertEquals("AthenaMusicPack:musicpack_157_radish_nightnight", slot.resolvedEquippedItemId)
+        assertEquals("Randomized", lockerEquippedName(group, LockerSlots.lobbyMusic, 0))
+    }
+
+    @Test
+    fun a_random_slot_with_a_known_resolved_pick_shows_randomized_and_the_pick() {
+        val resolvedSlot = """{"equippedItemId":"AthenaMusicPack:musicpack_random","itemCustomizations":[],"resolvedEquippedItemId":"AthenaDance:eid_floss","resolvedItemCustomizations":[],"slotTemplate":"CosmeticLoadoutSlotTemplate:LoadoutSlot_LobbyMusic"}"""
+        val group = group(LockerSlots.PLATFORM_SCHEMA, resolvedSlot)
+        val row = lockerSlotLines(group).first { it.key == "music" }
+        assertEquals("Randomized, Floss", row.equipped)
+        assertEquals("Randomized, Floss", lockerEquippedName(group, LockerSlots.lobbyMusic, 0))
+    }
+
+    @Test
+    fun a_normal_slot_ignores_its_resolved_id() {
+        val skin = LockerSlots.byKey("skin")!!
+        val group = group(
+            LockerSlots.CHARACTER_SCHEMA,
+            """{"slotTemplate":"LoadoutSlot_Character","equippedItemId":"AthenaCharacter:character_lethalpoison","itemCustomizations":[],"resolvedEquippedItemId":"AthenaCharacter:character_skye"}"""
+        )
+        assertEquals("Charlotte-Sensei", lockerEquippedName(group, skin, 0))
+    }
+
+    @Test
     fun a_normal_slot_keeps_its_existing_words() {
         val skin = LockerSlots.byKey("skin")!!
         val group = group(

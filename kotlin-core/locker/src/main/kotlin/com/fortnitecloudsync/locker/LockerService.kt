@@ -116,6 +116,11 @@ class LockerService(private val api: LockerApi) {
                     } else {
                         ""
                     }
+                    val resolvedEquippedItemId = if (slot.containsKey("resolvedEquippedItemId")) {
+                        Json.text(slot["resolvedEquippedItemId"]) ?: throw presetUnreadable()
+                    } else {
+                        ""
+                    }
                     val randomized = LockerRandom.isRandomItemId(equippedItemId) ||
                         customizations.any { LockerRandom.isRandomVariant(it) } ||
                         LockerRandom.hasRandomFlag(slot)
@@ -123,7 +128,8 @@ class LockerService(private val api: LockerApi) {
                         slotTemplate = template,
                         equippedItemId = equippedItemId,
                         customizations = customizations,
-                        randomized = randomized
+                        randomized = randomized,
+                        resolvedEquippedItemId = resolvedEquippedItemId
                     )
                 }
             }
