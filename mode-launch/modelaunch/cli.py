@@ -69,7 +69,7 @@ def _login(args) -> int:
               "python3 -m modelaunch.main login --code CODE.")
         return 2
     session = Launcher(allow_damaged_session=True).sign_in(args.code)
-    print(f"Signed in as {session.describe()}. The session file is private and saved.")
+    print(f"Signed in as {session.describe()}. The session file is saved and private.")
     return 0
 
 
