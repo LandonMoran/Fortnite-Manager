@@ -8,6 +8,9 @@
 package com.fortnitecloud.epic
 
 internal object MiniJson {
+    /** Deepest object or array nesting this reader accepts. */
+    private const val MAX_DEPTH = 128
+
     /** One value at [start], and the index just after it, or null when there is no value. */
     fun rawDecode(text: String, start: Int): Pair<Any?, Int>? = try {
         val reader = Reader(text, start)
@@ -20,12 +23,24 @@ internal object MiniJson {
     private class JsonError : Exception()
 
     private class Reader(private val text: String, var pos: Int) {
+        private var depth = 0
+
+        private fun nested(read: () -> Any?): Any? {
+            depth++
+            if (depth > MAX_DEPTH) throw JsonError()
+            try {
+                return read()
+            } finally {
+                depth--
+            }
+        }
+
         fun value(): Any? {
             whitespace()
             if (pos >= text.length) fail()
             return when (text[pos]) {
-                '{' -> objectValue()
-                '[' -> arrayValue()
+                '{' -> nested { objectValue() }
+                '[' -> nested { arrayValue() }
                 '"' -> stringValue()
                 't' -> literal("true", true)
                 'f' -> literal("false", false)
