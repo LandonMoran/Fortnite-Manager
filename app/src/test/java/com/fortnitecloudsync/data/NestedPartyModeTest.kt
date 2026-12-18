@@ -108,9 +108,16 @@ class NestedPartyModeTest {
     }
 
     @Test
-    fun an_experience_code_alone_is_not_taken_as_a_playlist() {
+    fun a_real_game_level_experience_code_alone_is_read_as_the_mode_code() {
         rememberModeNamesFixture()
         val record = party(mapOf("Default:MatchmakingInfo_j" to matchmakingInfo))
+        assertEquals("experience_br", PartyStatusLine.playlistCode(record, me))
+    }
+
+    @Test
+    fun an_unknown_experience_code_alone_is_not_taken_as_a_playlist() {
+        rememberModeNamesFixture()
+        val record = party(mapOf("Default:MatchmakingInfo_j" to islandInfo("experience_creative_xyz", null)))
         assertEquals(null, PartyStatusLine.playlistCode(record, me))
     }
 
