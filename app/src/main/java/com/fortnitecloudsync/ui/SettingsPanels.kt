@@ -104,6 +104,7 @@ private const val ACCOUNT_SCREEN = "account"
 
 @Composable
 private fun SettingsSubScreen(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    val top = rememberTabTop()
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -124,6 +125,7 @@ private fun SettingsSubScreen(title: String, onBack: () -> Unit, content: @Compo
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .padding(start = 8.dp)
+                    .tabTop(top)
                     .semantics { heading() }
             )
         }
@@ -302,6 +304,7 @@ private fun CountdownSwitch() {
 
 @Composable
 private fun FortniteSettingsTab(state: AppState, actions: ShellActions) {
+    val top = rememberTabTop()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -315,7 +318,9 @@ private fun FortniteSettingsTab(state: AppState, actions: ShellActions) {
         Text(
             "Fortnite settings. These are your game's own settings.",
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier
+                .tabTop(top)
+                .semantics { heading() }
         )
         Text(
             "This lists the settings files in your Epic cloud storage. You choose the one " +
@@ -371,7 +376,7 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
         }
         item {
             OnOffRow(
-                name = "the opening status line",
+                name = "Say the status line when the app opens",
                 on = settings.announceStatusOnOpen,
                 stored = settings.isStored(AppSettings.ANNOUNCE_ON_OPEN),
                 onClick = { actions.announceOnOpen(!settings.announceStatusOnOpen) }
@@ -431,7 +436,7 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
         item { SettingLabel("Ask before switching mode", onOff(settings.askBeforeSwitch)) }
         item {
             OnOffRow(
-                name = "the mode switch question",
+                name = "Ask before switching mode",
                 on = settings.askBeforeSwitch,
                 stored = settings.isStored(AppSettings.ASK_BEFORE_SWITCH),
                 onClick = { actions.askBeforeSwitch(!settings.askBeforeSwitch) }
@@ -446,7 +451,7 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
         }
         item {
             OnOffRow(
-                name = "party join, leave, leader and ready speech",
+                name = "Tell me when someone joins, leaves or gets ready in my party",
                 on = settings.announceJoinLeave,
                 stored = settings.isStored(AppSettings.ANNOUNCE_JOIN_LEAVE),
                 onClick = { actions.announceJoinLeave(!settings.announceJoinLeave) }
@@ -461,7 +466,7 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
         }
         item {
             OnOffRow(
-                name = "the switch vibration",
+                name = "Confirm a switch with a short vibration",
                 on = settings.vibrateOnSwitch,
                 stored = settings.isStored(AppSettings.VIBRATE_ON_SWITCH),
                 onClick = { actions.vibrateOnSwitch(!settings.vibrateOnSwitch) }
@@ -471,7 +476,7 @@ private fun AppSettingsTab(state: AppState, actions: ShellActions) {
         item { SettingLabel("Keep the party link on when the app is away", onOff(settings.partyLinkOn)) }
         item {
             OnOffRow(
-                name = "the party link",
+                name = "Keep the party link on when the app is away",
                 on = settings.partyLinkOn,
                 stored = settings.isStored(AppSettings.PARTY_LINK),
                 onClick = { actions.partyLink(!settings.partyLinkOn) }
@@ -546,7 +551,7 @@ private fun SettingLabel(title: String, value: String) {
 
 @Composable
 private fun OnOffRow(name: String, on: Boolean, stored: Boolean, onClick: () -> Unit) {
-    val action = if (on) "Turn off $name" else "Turn on $name"
+    val action = if (on) "Turn it off" else "Turn it on"
     // The name, the state, then what this row does: never a row that looks
     // editable and does nothing. A value that was never saved is said as the
     // app's default, not as a state he chose.
