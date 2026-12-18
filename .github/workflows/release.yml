@@ -79,7 +79,7 @@ jobs:
         run: bash run_tests.sh
 
       - name: Run modetest tests
-        run: python3 -m pytest modetest/test_launch_mode.py modetest/test_select_island.py modetest/test_audit22.py modetest/test_audit23.py
+        run: python3 -m pytest modetest/test_launch_mode.py modetest/test_select_island.py modetest/test_audit22.py modetest/test_audit23.py modetest/test_audit25.py
 
       - name: Run presence probe tests
         working-directory: kotlin-core/presence/tools
@@ -99,6 +99,9 @@ jobs:
 
       - name: Run audit 23 Python tests
         run: python3 -m unittest discover -s test -p 'test_audit23*.py' -v
+
+      - name: Run audit 25 Python tests
+        run: python3 -m unittest discover -s test -p 'test_audit25_python.py' -v
 
       - name: Run endpoint-leader tests
         run: python3 -m unittest discover -s endpoint-leader/tests -p 'test_*.py' -v

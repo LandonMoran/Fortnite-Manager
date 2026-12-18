@@ -54,6 +54,9 @@ class EpicGamesAuth(
 
     /** `exchange_code_login`: the form POST and its messages are the same as Python's. */
     fun exchangeCodeLogin(exchangeCode: String): Pair<Boolean, String> {
+        // A new sign-in starts from nothing. The old account must not answer for the new one,
+        // and a failed sign-in must not hand back the tokens of the account before it.
+        clearSession()
         val url = "$accountBaseUrl/account/api/oauth/token"
         val headers = linkedMapOf(
             "Authorization" to "basic ${getAuthHeader()}",

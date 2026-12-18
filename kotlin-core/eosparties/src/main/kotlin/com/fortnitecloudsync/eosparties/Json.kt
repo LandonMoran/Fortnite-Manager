@@ -84,6 +84,9 @@ object Json {
 
     class JsonError(message: String) : Exception(message)
 
+    /** Deepest object or array nesting this reader accepts. */
+    const val MAX_DEPTH = 128
+
     fun parse(text: String): Any? {
         val reader = Reader(text)
         val value = reader.readValue()
@@ -101,6 +104,17 @@ object Json {
 
     private class Reader(private val text: String) {
         var position = 0
+        private var depth = 0
+
+        private fun nested(read: () -> Any?): Any? {
+            depth++
+            if (depth > MAX_DEPTH) throw JsonError("nesting is too deep")
+            try {
+                return read()
+            } finally {
+                depth--
+            }
+        }
 
         fun done() = position >= text.length
 
@@ -112,8 +126,8 @@ object Json {
             skipSpace()
             if (done()) throw JsonError("unexpected end of input")
             return when (val c = text[position]) {
-                '{' -> readObject()
-                '[' -> readArray()
+                '{' -> nested { readObject() }
+                '[' -> nested { readArray() }
                 '"' -> readString()
                 't' -> literal("true", true)
                 'f' -> literal("false", false)
