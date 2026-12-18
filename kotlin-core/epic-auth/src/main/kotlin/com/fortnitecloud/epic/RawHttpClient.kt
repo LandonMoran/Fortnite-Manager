@@ -153,6 +153,12 @@ object RawHttpClient {
     /** Largest reply body this client will read or decompress, in bytes (16 MiB). */
     const val MAX_REPLY_BYTES = 16 * 1024 * 1024
 
+    /** Largest status line, response header line or chunk-size line, in bytes. */
+    const val MAX_LINE_BYTES = 16 * 1024
+
+    /** Largest number of response header lines this client will read. */
+    const val MAX_HEADER_COUNT = 100
+
     fun request(
         method: String,
         url: String,
@@ -279,12 +285,18 @@ object RawHttpClient {
             out.flush()
 
             val input = BufferedInputStream(socket.getInputStream())
-            val statusLine = readLine(input) ?: throw EpicNetworkError("empty response from $host")
+            val statusLine = readLine(input, MAX_LINE_BYTES, "status line")
+                ?: throw EpicNetworkError("empty response from $host")
             val status = parseStatus(statusLine)
             val responseHeaders = mutableListOf<Pair<String, String>>()
+            var headerCount = 0
             while (true) {
-                val line = readLine(input) ?: break
+                val line = readLine(input, MAX_LINE_BYTES, "response header line") ?: break
                 if (line.isEmpty()) break
+                headerCount += 1
+                if (headerCount > MAX_HEADER_COUNT) {
+                    throw EpicNetworkError("too many response headers")
+                }
                 val colon = line.indexOf(':')
                 if (colon < 0) continue
                 responseHeaders.add(line.substring(0, colon).trim() to line.substring(colon + 1).trim())
@@ -373,13 +385,13 @@ object RawHttpClient {
     private fun readChunked(input: InputStream): ByteArray {
         val out = ByteArrayOutputStream()
         while (true) {
-            val line = readLine(input) ?: break
+            val line = readLine(input, MAX_LINE_BYTES, "chunk size line") ?: break
             val sizeText = line.substringBefore(';').trim()
             val size = sizeText.toLongOrNull(16) ?: throw EpicNetworkError("bad chunk size")
             if (size < 0) throw EpicNetworkError("bad chunk size")
             if (size == 0L) {
                 while (true) {
-                    val trailer = readLine(input) ?: break
+                    val trailer = readLine(input, MAX_LINE_BYTES, "chunk trailer line") ?: break
                     if (trailer.isEmpty()) break
                 }
                 break
@@ -390,7 +402,7 @@ object RawHttpClient {
                 throw EpicNetworkError("response body is too large")
             }
             out.write(readExactly(input, size.toInt()))
-            readLine(input)
+            readLine(input, MAX_LINE_BYTES, "chunk line")
         }
         return out.toByteArray()
     }
@@ -409,7 +421,7 @@ object RawHttpClient {
         return out
     }
 
-    private fun readLine(input: InputStream): String? {
+    private fun readLine(input: InputStream, limit: Int, what: String): String? {
         val out = ByteArrayOutputStream()
         while (true) {
             val value = input.read()
@@ -419,6 +431,7 @@ object RawHttpClient {
                 val end = if (bytes.isNotEmpty() && bytes.last() == '\r'.code.toByte()) bytes.size - 1 else bytes.size
                 return String(bytes, 0, end, StandardCharsets.ISO_8859_1)
             }
+            if (out.size() >= limit) throw EpicNetworkError("$what is too long")
             out.write(value)
         }
     }

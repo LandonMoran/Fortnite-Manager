@@ -517,7 +517,7 @@ def test_rejoin_uses_the_validated_party_revision():
     assert party_patch[2]["revision"] == 8
 
 
-def test_rejoin_with_null_party_config_sends_an_empty_object():
+def test_rejoin_with_null_party_config_is_refused(capsys):
     payload = user_payload()
     payload["current"][0]["config"] = None
     changed = build()["record"]
@@ -528,13 +528,14 @@ def test_rejoin_with_null_party_config_sends_an_empty_object():
         (204, ""),
         (200, json.dumps(readback)),
         (204, ""),
-        (204, ""),
-        (200, json.dumps({"current": [], "pending": []})),
-        (200, json.dumps(user_payload(record=changed, revision=1))),
     ])
-    assert run(["--link", "playlist_defaultsquad", "--live", "--rejoin"], transport) == 0
-    party_patch = [call for call in transport.calls if call[0] == "PATCH"][1]
-    assert party_patch[2]["config"] == {}
+    code = tool.main(["--link", "playlist_defaultsquad", "--live", "--rejoin"],
+                     transport=transport, session={"account_id": ACCOUNT},
+                     now_fn=lambda: NOW, sleep_fn=lambda _: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "stopped: " in out
+    assert [call[0] for call in transport.calls] == ["GET", "PATCH", "GET"]
 
 
 def test_rejoin_with_non_object_party_config_is_refused(capsys):

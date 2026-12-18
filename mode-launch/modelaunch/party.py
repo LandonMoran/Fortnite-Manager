@@ -128,11 +128,11 @@ def decode_matchmaking_info(member) -> dict:
     A missing value is empty; a present value that is not valid mode info is
     refused, so a write never replaces the member's real settings.
     """
-    raw_meta = _dict(member).get("meta")
-    if raw_meta is not None and not isinstance(raw_meta, dict):
+    member_dict = _dict(member)
+    if "meta" in member_dict and not isinstance(member_dict.get("meta"), dict):
         raise ModeLaunchError(
             "Epic sent member meta that is not an object, so nothing was changed.")
-    meta = _dict(raw_meta)
+    meta = _dict(member_dict.get("meta"))
     if MEMBER_META_KEY not in meta:
         return {}
     value = _parse_member_info(meta.get(MEMBER_META_KEY))

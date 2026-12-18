@@ -74,6 +74,16 @@ import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
 
+/** True only for the app's shortcut action with the matching per-install token. */
+internal fun quickSwitchTokenMatches(action: String?, supplied: String?, expected: String?): Boolean {
+    if (action != MainActivity.ACTION_QUICK_SWITCH) return false
+    if (supplied == null || expected.isNullOrBlank()) return false
+    return MessageDigest.isEqual(
+        expected.toByteArray(Charsets.UTF_8),
+        supplied.toByteArray(Charsets.UTF_8)
+    )
+}
+
 class MainActivity : ComponentActivity() {
 
     private val notificationPermission =
@@ -632,11 +642,7 @@ class MainActivity : ComponentActivity() {
     private fun isQuickSwitch(intent: Intent?): Boolean {
         if (intent?.action != ACTION_QUICK_SWITCH) return false
         val supplied = intent.getStringExtra(EXTRA_QUICK_SWITCH_TOKEN) ?: return false
-        val expected = quickSwitchToken()
-        return MessageDigest.isEqual(
-            expected.toByteArray(Charsets.UTF_8),
-            supplied.toByteArray(Charsets.UTF_8)
-        )
+        return quickSwitchTokenMatches(intent.action, supplied, quickSwitchToken())
     }
 
     /** The unguessable per-install token put in the pinned shortcut intent. */

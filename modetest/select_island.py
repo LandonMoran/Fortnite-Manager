@@ -13,6 +13,7 @@ import argparse
 import copy
 import http.client
 import json
+import math
 import os
 import re
 import secrets
@@ -222,10 +223,13 @@ def summarise(payload, account_id):
                 rows = []
                 for other in members:
                     row = {"id": other.get("account_id"), "role": other.get("role")}
-                    meta = other.get("meta")
-                    if meta is not None and not isinstance(meta, dict):
-                        raise ToolError("a member meta is not an object")
-                    raw = (meta or {}).get(KEY)
+                    if "meta" in other:
+                        meta = other["meta"]
+                        if not isinstance(meta, dict):
+                            raise ToolError("a member meta is not an object")
+                    else:
+                        meta = {}
+                    raw = meta.get(KEY)
                     if raw:
                         obj = decode(raw)
                         if not isinstance(obj, dict):
@@ -352,10 +356,18 @@ def load_session(path=None):
     if (not isinstance(token, str) or not token.strip()
             or not isinstance(account, str) or not account.strip()):
         raise ToolError(f"the session file has no sign-in; run: {LOGIN_COMMAND}")
-    try:
-        expires_at = float(data.get("expires_at") or 0)
-    except (TypeError, ValueError):
-        raise ToolError(f"the session file at {path} is damaged; run: {LOGIN_COMMAND}") from None
+    if "expires_at" not in data:
+        expires_at = 0.0
+    else:
+        raw_expiry = data["expires_at"]
+        if isinstance(raw_expiry, bool):
+            raise ToolError(f"the session file at {path} is damaged; run: {LOGIN_COMMAND}")
+        try:
+            expires_at = float(raw_expiry)
+        except (TypeError, ValueError, OverflowError):
+            raise ToolError(f"the session file at {path} is damaged; run: {LOGIN_COMMAND}") from None
+        if not math.isfinite(expires_at) or expires_at < 0 or expires_at > 10 ** 12:
+            raise ToolError(f"the session file at {path} is damaged; run: {LOGIN_COMMAND}")
     if expires_at - REFRESH_MARGIN_SECONDS <= time.time():
         raise ToolError(f"the session is expired; run: {LOGIN_COMMAND}")
     return data
@@ -527,10 +539,13 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
 
     if args.rejoin:
         print("step 5: rejoin")
-        raw_meta = party.get("meta")
-        if raw_meta is not None and not isinstance(raw_meta, dict):
-            raise ToolError("the party meta is not an object")
-        meta = dict(raw_meta or {})
+        if "meta" in party:
+            raw_meta = party["meta"]
+            if not isinstance(raw_meta, dict):
+                raise ToolError("the party meta is not an object")
+            meta = dict(raw_meta)
+        else:
+            meta = {}
         if PARTY_KEY in meta:
             pmi = decode(meta[PARTY_KEY])
             if not isinstance(pmi, dict):
@@ -540,11 +555,12 @@ def run(args, transport, account_id, now_fn=time.time, sleep_fn=time.sleep):
                 raise ToolError("the party PartyMatchmakingInfo is missing")
             entry["playlistName"] = args.link
             meta[PARTY_KEY] = json.dumps(pmi)
-            config = party.get("config")
-            if config is None:
+            if "config" not in party:
                 config = {}
-            if not isinstance(config, dict):
-                raise ToolError("the party config is not an object")
+            else:
+                config = party["config"]
+                if not isinstance(config, dict):
+                    raise ToolError("the party config is not an object")
             party_path = _quote_path(party_id, "party id")
             status, text = transport.request(
                 "PATCH", f"/party/api/v1/Fortnite/parties/{party_path}",

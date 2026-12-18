@@ -55,7 +55,7 @@ class EpicChat(
 
     /** A missing unread count stays null; a present one must be a whole Int. */
     private fun unreadOf(record: Map<String, Any?>): Int? {
-        if (!record.containsKey("unreadCount") || record["unreadCount"] == null) return null
+        if (!record.containsKey("unreadCount")) return null
         val number = record["unreadCount"] as? Number ?: throw ChatException(null, UNREADABLE)
         val value = number.toDouble()
         if (!value.isFinite() || value != Math.rint(value) ||
