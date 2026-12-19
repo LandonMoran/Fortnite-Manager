@@ -23,7 +23,10 @@ data class EpicRequest(
     val method: String,
     val url: String,
     val headers: List<Pair<String, String>>,
-    val body: String?
+    val body: String?,
+    /** Optional per-call limits. Null uses the transport's Python (5, 10) limits. */
+    val connectTimeoutMs: Int? = null,
+    val readTimeoutMs: Int? = null
 ) {
     fun render(): String {
         val uri = URI(url)
@@ -151,8 +154,8 @@ class HttpUrlConnectionTransport : EpicTransport {
         val connection = URL(request.url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = request.method
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
+            connection.connectTimeout = request.connectTimeoutMs ?: CONNECT_TIMEOUT_MS
+            connection.readTimeout = request.readTimeoutMs ?: READ_TIMEOUT_MS
             request.headers.forEach { (name, value) ->
                 if (!name.equals("Content-Length", ignoreCase = true)) {
                     connection.setRequestProperty(name, value)

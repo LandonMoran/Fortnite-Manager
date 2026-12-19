@@ -35,6 +35,15 @@ internal object SessionRequests {
             body = refreshTokenBody(refreshToken)
         )
 
+    /**
+     * Timeouts for the one verify call inside the launch proof. The request
+     * bytes stay identical to Python; only the wait is shorter, so one verify
+     * call finishes well inside [SessionKeeper.PROVE_LIMIT_MS] even when the
+     * phone tries more than one address.
+     */
+    const val VERIFY_CONNECT_TIMEOUT_MS = 3_000
+    const val VERIFY_READ_TIMEOUT_MS = 5_000
+
     /** The one cheap call that needs a real token: Epic's own token check. */
     fun verify(token: String): EpicRequest = EpicRequest(
         method = "GET",
@@ -46,6 +55,8 @@ internal object SessionRequests {
             "Accept-Encoding" to "gzip, deflate",
             "Connection" to "keep-alive"
         ),
-        body = null
+        body = null,
+        connectTimeoutMs = VERIFY_CONNECT_TIMEOUT_MS,
+        readTimeoutMs = VERIFY_READ_TIMEOUT_MS
     )
 }
