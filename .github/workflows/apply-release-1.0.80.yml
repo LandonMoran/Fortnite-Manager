@@ -1,0 +1,45 @@
+name: Apply release 1.0.80 changelog entry
+
+on:
+  push:
+    branches: ["release/1.0.80"]
+    paths: [".github/workflows/apply-release-1.0.80.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release/1.0.80
+      - name: Add the CHANGELOG entry and remove this workflow
+        run: |
+          set -e
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('CHANGELOG.md')
+          text = p.read_text()
+          entry = '''## [1.0.80] - 2026-12-19
+
+A mode change no longer shows a false error while Fortnite is still updating the party.
+
+- **Mode change confirmation.** After you pick a mode, the app reads the party again for up to about 25 seconds. It confirms the change as soon as the new mode appears. If the wait runs out, it says "The mode change is not confirmed yet. Refresh the party to check." It no longer says the mode change failed.
+
+'''
+          anchor = '## [1.0.79] - 2026-12-19'
+          if '## [1.0.80]' not in text:
+              if anchor not in text:
+                  raise SystemExit('missing 1.0.79 anchor')
+              text = text.replace(anchor, entry + anchor, 1)
+              p.write_text(text)
+          PY
+          git rm -q .github/workflows/apply-release-1.0.80.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "Release 1.0.80: add changelog entry"
+          git push origin HEAD:release/1.0.80
