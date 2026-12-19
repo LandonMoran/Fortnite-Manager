@@ -37,7 +37,7 @@ android {
     }
 
     // Release APKs are signed with a private key that is NOT in this repository.
-    // The key comes only from an Actions secret, written to a temporary file by
+    // The key is an Actions secret, written to a temporary file by
     // .github/workflows/release.yml for the signing step only and then deleted.
     // With no key in the environment there is no release signing config, so a
     // release cannot be signed with a repository key or a debug key.
