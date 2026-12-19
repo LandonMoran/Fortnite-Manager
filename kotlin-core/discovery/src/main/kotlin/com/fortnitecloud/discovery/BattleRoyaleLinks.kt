@@ -148,14 +148,17 @@ private sealed class PlaylistResult {
  *
  * Reload does not let the player pick a map: Epic picks it and rotates it. Each
  * entry names its map in `subtitle`, holds its length in `duration` seconds, and
- * maps the generic names to that map's own codes in `sub_link_codes`.
+ * maps each stable mode code to that map's own link code in `sub_link_codes`.
+ * The key is the mode code matchmaking accepts, for example
+ * `playlist_sunflowernobuildsolo`; the value is the map's own code, for example
+ * `playlist_omegaentrustnobuildsolo`.
  */
 data class ReloadSlot(
     /** The map's name, from `subtitle`, for example `Springfield`. */
     val map: String,
     /** How long this map stays live, in seconds. */
     val durationSeconds: Int,
-    /** The 12 codes of this map, in his order: Build, Zero Build, Ranked, Ranked Zero Build. */
+    /** The 12 stable mode codes of this map, in his order: Build, Zero Build, Ranked, Ranked Zero Build. */
     val codes: List<BrPlaylist>
 )
 
@@ -413,10 +416,13 @@ object BattleRoyaleLinks {
      * Reload's rotation, from the parent link's `metadata.rotation`.
      *
      * Each entry is one map: `subtitle` is its name, `duration` is its length in
-     * seconds, and `sub_link_codes` maps the generic names to that map's own
-     * codes. A duration of 0 is valid: Epic sends it when there is one live map
-     * and no timed rotation. The code is the value, so a row always sends the
-     * live map's code. An entry with no code is kept out of the list.
+     * seconds, and `sub_link_codes` maps each stable mode code (the key, for
+     * example `playlist_sunflowernobuildsolo`) to that map's own link code (the
+     * value, for example `playlist_omegaentrustnobuildsolo`). The key is the code
+     * the game queues with; the value is only the map's link for this entry. A
+     * row sends the key, so Reload rows keep working when Epic rotates the map.
+     * A duration of 0 is valid: Epic sends it when there is one live map and no
+     * timed rotation. An entry with no code is kept out of the list.
      */
     fun rotation(body: String): List<ReloadSlot> {
         val root = parse(body) ?: return emptyList()
@@ -441,9 +447,11 @@ object BattleRoyaleLinks {
                 ?: return emptyList()
             if (codes.size() == 0) return emptyList()
             val rows = mutableListOf<BrPlaylist>()
-            for ((_, value) in codes.entrySet()) {
-                val code = value.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            for ((key, value) in codes.entrySet()) {
+                val mapCode = value.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
                     ?.asString?.trim().orEmpty()
+                if (mapCode.isEmpty()) return emptyList()
+                val code = key.trim()
                 if (code.isEmpty()) return emptyList()
                 val playlist = BrPlaylist(
                     mnemonic = code,
