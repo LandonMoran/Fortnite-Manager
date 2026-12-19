@@ -28,10 +28,12 @@ not need to uninstall the old version first.
 
 ## Recent releases
 
+- **1.0.80**: Mode changes wait for Fortnite to update the party. If the new
+  mode does not appear in about 25 seconds, the app says the change is not
+  confirmed yet and asks you to refresh the party. It no longer shows a false
+  error.
 - **1.0.79**: Your saved sign-in stays after you reopen the app, even when Epic
   answers slowly. Reload mode changes work again, with Solo, Duo and Squad.
-- **1.0.78**: Home names the Blitz Royale mode from your live party. Reload
-  shows its map even when Epic sends no rotation time.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full release history.
 
