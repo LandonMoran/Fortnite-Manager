@@ -23,13 +23,7 @@ jobs:
           from pathlib import Path
           p = Path('CHANGELOG.md')
           text = p.read_text()
-          entry = '''## [1.0.80] - 2026-12-19
-
-A mode change no longer shows a false error while Fortnite is still updating the party.
-
-- **Mode change confirmation.** After you pick a mode, the app reads the party again for up to about 25 seconds. It confirms the change as soon as the new mode appears. If the wait runs out, it says "The mode change is not confirmed yet. Refresh the party to check." It no longer says the mode change failed.
-
-'''
+          entry = "## [1.0.80] - 2026-12-19\n\nA mode change no longer shows a false error while Fortnite is still updating the party.\n\n- **Mode change confirmation.** After you pick a mode, the app reads the party again for up to about 25 seconds. It confirms the change as soon as the new mode appears. If the wait runs out, it says \"The mode change is not confirmed yet. Refresh the party to check.\" It no longer says the mode change failed.\n\n"
           anchor = '## [1.0.79] - 2026-12-19'
           if '## [1.0.80]' not in text:
               if anchor not in text:
