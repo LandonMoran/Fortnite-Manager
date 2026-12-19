@@ -40,6 +40,11 @@ Notes:
   route mints which token.
 - The launch link needs an Epic token, not an opaque device-key token. The app
   trades its saved sign-in for that token in `LaunchToken`.
+- The shop catalog reader accepts `metaInfo` as an object (old shape), as a
+  list of key/value entries, or as null. The live catalog keeps `itemGrants`
+  at the top level. Daily offers come from `BRDailyStorefront` and
+  `BRWeeklyStorefront`; this changes only how the reply is read, not any
+  request bytes.
 - The app never calls Epic from a test. Tests use fake transports or local mock
   servers.
 
