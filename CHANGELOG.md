@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.79] - 2026-12-19
+
+Saved sign-in stays through a slow startup check, and Reload mode changes work again.
+
+- **Saved sign-in stays after reopen.** At launch, the app checks your saved sign-in up to 3 times, with a short pause between tries. It keeps the checking message on screen while it tries. If Epic does not answer, the app keeps your sign-in. It asks you to sign in again only when Epic really refuses it.
+- **Reload mode changes work.** Reload rows now send the mode code from Epic's live rotation, the code Epic accepts. Epic refused the old code, so the queue broke. Reload shows Solo, Duo and Squad. It has no Trio.
+
 ## [1.0.78] - 2026-12-18
 
 Home now reads the Blitz Royale mode from the live party, and Reload shows its map when Epic sends no rotation timer.

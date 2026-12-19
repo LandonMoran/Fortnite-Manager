@@ -52,6 +52,13 @@ key. `Session` is the app-wide entry point and also clears the session on sign
 out and on **Forget this device**. A pending sign-out is finished at the next
 launch before any saved sign-in is proved.
 
+The startup proof of a saved sign-in retries up to 3 times with a 1.5 second
+pause between tries. It keeps the checking state while it retries. A timeout or
+no answer never clears the saved sign-in. The sign-in is cleared only on a real
+401 or 403 reply from Epic. The verify request uses a 3 second connect timeout
+and a 5 second read timeout, so one check fits inside the 15 second proof limit.
+The request bytes stay identical to the Python reference.
+
 Different Epic services take different token classes. `TokenRoutes` is the one
 place that maps a service to its token route. The party, chat and friends
 services take one class; the locker, shop and mode list take another; presence
