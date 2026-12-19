@@ -1,8 +1,11 @@
 package com.fortnitecloudsync.data
 
 import com.fortnitecloud.discovery.BrPlaylist
+import com.fortnitecloud.discovery.ReloadRotation
+import com.fortnitecloud.discovery.ReloadSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -101,6 +104,71 @@ class ModeSwitchTest {
         assertEquals("POST", post.method)
         assertTrue(post.url.endsWith("/launch/link/playlist_nobuildbr_squad"))
         assertEquals("{}", post.body)
+    }
+
+    @Test
+    fun the_reload_zero_build_switch_sends_the_stable_key_and_the_agreed_bytes() {
+        try {
+            val map = "Doomsday"
+            val codes = listOf(
+                "playlist_sunflowersolo",
+                "playlist_sunflowernobuildsolo",
+                "playlist_sunflowernobuildduo",
+                "playlist_sunflowernobuildsquads"
+            ).map { code ->
+                BrPlaylist(
+                    mnemonic = code,
+                    title = "",
+                    productTag = "",
+                    parentExperience = "experience_reload",
+                    experience = "experience_reload",
+                    mapName = map
+                )
+            }
+            BattleRoyaleModes.rememberReload(
+                ReloadRotation(listOf(ReloadSlot(map, 0, codes))),
+                ""
+            )
+
+            val targets = listOf(
+                Triple(BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO, "playlist_sunflowernobuildsolo"),
+                Triple(BattleRoyaleMode.ZERO_BUILD, TeamSize.DUO, "playlist_sunflowernobuildduo"),
+                Triple(BattleRoyaleMode.ZERO_BUILD, TeamSize.SQUAD, "playlist_sunflowernobuildsquads"),
+                Triple(BattleRoyaleMode.BUILD, TeamSize.SOLO, "playlist_sunflowersolo")
+            )
+            for ((mode, team, code) in targets) {
+                LaunchGuard.clear()
+                val row = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, mode, team)!!
+                assertEquals(code, row.code)
+                assertFalse("the map value must not be sent", row.code.contains("omegaentrust"))
+
+                val transport = FakeTransport(200 to NOTIFIED)
+                val result = ModeSwitch({ TOKEN }, transport)
+                    .launchCode(row.code, row.team.key, row.title)
+                assertTrue(result.ok)
+                assertEquals("one POST only", 1, transport.requests.size)
+                assertEquals(
+                    "POST /api/content/v2/launch/link/$code HTTP/1.1\n" +
+                        "Host: content-service.bfda.live.use1a.on.epicgames.com\n" +
+                        "Authorization: bearer TOKEN\n" +
+                        "Content-Type: application/json\n" +
+                        "User-Agent: python-requests/2.34.2\n" +
+                        "Accept: */*\n" +
+                        "Accept-Encoding: gzip, deflate\n" +
+                        "Connection: keep-alive\n" +
+                        "Content-Length: 2\n\n" +
+                        "{}",
+                    transport.requests[0].render()
+                )
+            }
+            assertNull(
+                "Reload's live rotation has no Trio option",
+                BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, TeamSize.TRIO)
+            )
+        } finally {
+            BattleRoyaleModes.rememberReload(null, "")
+            LaunchGuard.clear()
+        }
     }
 
     @Test

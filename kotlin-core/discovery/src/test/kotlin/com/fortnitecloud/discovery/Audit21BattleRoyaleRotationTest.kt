@@ -50,5 +50,6 @@ class Audit21BattleRoyaleRotationTest {
         assertEquals(1, slots.size)
         assertEquals("Springfield", slots.single().map)
         assertEquals(1200, slots.single().durationSeconds)
+        assertEquals("playlist_sunflowersolo", slots.single().codes.single().mnemonic)
     }
 }
