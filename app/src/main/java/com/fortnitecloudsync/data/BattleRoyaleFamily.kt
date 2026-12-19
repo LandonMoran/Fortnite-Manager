@@ -326,8 +326,9 @@ object BattleRoyale {
     fun confirmed(pair: BattleRoyalePair): String =
         "${pair.title}. The party holds it now."
 
-    /** Said when the party record cannot be read after a code was sent. */
-    const val NOT_READ = "The party could not be read, so the mode change is not confirmed."
+    /** Said when the wait ends before the party record shows the sent code. */
+    const val NOT_READ =
+        "The mode change is not confirmed yet. Refresh the party to check."
 
     /** Said when the party record still carries another code after the change. */
     fun notHeld(pair: BattleRoyalePair): String =
