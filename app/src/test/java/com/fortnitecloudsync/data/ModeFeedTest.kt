@@ -58,7 +58,7 @@ private val RELOAD_PARENT =
         listOf(
             "playlist_sunflowersolo" to "playlist_squidgroundssolo",
             "playlist_sunflowerduo" to "playlist_squidgroundsduo",
-            "playlist_sunflowersquads" to "playlist_squidgroundssquads",
+            "playlist_sunflowersquads" to "playlist_squidgroundsquads",
             "playlist_sunflowernobuildsolo" to "playlist_squidgroundsnobuildsolo",
             "playlist_sunflowernobuildduo" to "playlist_squidgroundsnobuildduo",
             "playlist_sunflowernobuildsquads" to "playlist_squidgroundsnobuildsquads",
