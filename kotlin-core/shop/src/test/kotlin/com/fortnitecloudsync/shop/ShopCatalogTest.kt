@@ -53,9 +53,9 @@ class ShopCatalogTest {
     private val catalog = ShopCatalog.parse(CATALOG)
 
     @Test
-    fun the_daily_part_is_the_daily_storefront_only() {
+    fun the_daily_part_holds_the_daily_and_weekly_storefronts() {
         assertEquals(
-            listOf("v2:/aaa111", "v2:/bbb222", "v2:/ccc333"),
+            listOf("v2:/aaa111", "v2:/bbb222", "v2:/ccc333", "v2:/fff666"),
             catalog.daily.map { it.offerId }
         )
     }
@@ -113,11 +113,97 @@ class ShopCatalogTest {
     }
 
     @Test
-    fun the_weekly_shop_is_read_but_never_shown() {
-        assertTrue(catalog.storefronts.any { it.name == "BRWeeklyStorefront" })
-        assertEquals(4, catalog.storefronts.size)
-        assertTrue(catalog.daily.none { it.offerId == "v2:/fff666" })
+    fun the_weekly_offers_are_shown_with_their_name_and_price() {
+        val weekly = catalog.daily.first { it.offerId == "v2:/fff666" }
+
+        assertEquals("Weekly Thing", weekly.name)
+        assertEquals(500, weekly.vbucks)
+        assertEquals("500 V-Bucks", weekly.spokenPrice)
+        assertEquals(listOf("athenacharacter:character_weekly"), weekly.itemIds)
         assertTrue(catalog.featured.none { it.offerId == "v2:/fff666" })
+    }
+
+    @Test
+    fun the_live_shape_with_list_meta_info_and_top_level_grants_parses() {
+        val body = """
+        {"storefronts":[
+          {"name":"BRDailyStorefront","catalogEntries":[
+            {"offerId":"v2:/daily-live","devName":"[VIRTUAL]1 x Spike for 600 MtxCurrency",
+             "offerType":"StaticPrice",
+             "prices":[{"currencyType":"MtxCurrency","finalPrice":600}],
+             "metaInfo":[{"key":"NewDisplayAssetPath","value":"sid_placeholder_1"}],
+             "itemGrants":[{"templateId":"AthenaCharacter:character_spike","quantity":1}],
+             "categories":["Outfit"]}
+          ]},
+          {"name":"BRWeeklyStorefront","catalogEntries":[
+            {"offerId":"v2:/weekly-live","devName":"[VIRTUAL]1 x Flakey the Snowbird for 1200 MtxCurrency",
+             "offerType":"StaticPrice",
+             "prices":[{"currencyType":"MtxCurrency","regularPrice":1200,"finalPrice":1200}],
+             "metaInfo":[{"key":"NewDisplayAssetPath","value":"sid_placeholder_2"},
+                         {"key":"bundleId","value":"DynamicBundle:character_airkringle"}],
+             "itemGrants":[{"templateId":"AthenaCharacter:character_airkringle","quantity":1}],
+             "categories":["Outfit"]},
+            {"offerId":"v2:/weekly-null-meta","devName":"[VIRTUAL]1 x Iron Man for 1500 MtxCurrency",
+             "offerType":"StaticPrice",
+             "prices":[{"currencyType":"MtxCurrency","regularPrice":1500,"finalPrice":1500}],
+             "metaInfo":null,
+             "itemGrants":[{"templateId":"AthenaCharacter:character_ironman","quantity":1}]},
+            {"offerId":"v2:/weekly-bundle","devName":"[VIRTUAL]1 x Golden Spatula Bundle",
+             "offerType":"DynamicBundle",
+             "prices":[],
+             "metaInfo":[{"key":"bundleId","value":"DynamicBundle:spatula"}],
+             "itemGrants":[{"templateId":"AthenaPickaxe:pickaxe_spatula","quantity":1}]}
+          ]}
+        ]}
+        """.trimIndent()
+
+        val parsed = ShopCatalog.parseOrNull(body)!!
+
+        assertEquals(
+            listOf("v2:/daily-live", "v2:/weekly-live", "v2:/weekly-null-meta", "v2:/weekly-bundle"),
+            parsed.daily.map { it.offerId }
+        )
+        val flakey = parsed.daily.first { it.offerId == "v2:/weekly-live" }
+        assertEquals("Flakey the Snowbird", flakey.name)
+        assertEquals(1200, flakey.vbucks)
+        assertEquals("1,200 V-Bucks", flakey.spokenPrice)
+        assertEquals(listOf("athenacharacter:character_airkringle"), flakey.itemIds)
+        val ironMan = parsed.daily.first { it.offerId == "v2:/weekly-null-meta" }
+        assertNull("the bundle has no V-Bucks price", parsed.daily.first { it.offerId == "v2:/weekly-bundle" }.vbucks)
+        assertEquals("The price is not known", parsed.daily.first { it.offerId == "v2:/weekly-bundle" }.spokenPrice)
+        assertEquals(listOf("athenacharacter:character_ironman"), ironMan.itemIds)
+    }
+
+    @Test
+    fun the_old_object_meta_info_grants_still_work() {
+        val body = """{"storefronts":[{"name":"BRDailyStorefront","catalogEntries":[
+            {"offerId":"v2:/old","devName":"[VIRTUAL]1 x Old Cat for 800 MtxCurrency",
+             "prices":[{"currencyType":"MtxCurrency","finalPrice":800}],
+             "metaInfo":{"itemGrants":[{"templateId":"AthenaCharacter:character_old"}]}}
+        ]}]}"""
+
+        val offer = ShopCatalog.parseOrNull(body)!!.daily.single()
+
+        assertEquals(listOf("athenacharacter:character_old"), offer.itemIds)
+    }
+
+    @Test
+    fun a_malformed_meta_info_or_grant_still_fails_the_catalog() {
+        val badBodies = listOf(
+            """{"storefronts":[{"name":"BRWeeklyStorefront","catalogEntries":[
+                {"offerId":"v2:/a","devName":"Item","metaInfo":"bad"}]}]}""",
+            """{"storefronts":[{"name":"BRWeeklyStorefront","catalogEntries":[
+                {"offerId":"v2:/a","devName":"Item","metaInfo":["bad"]}]}]}""",
+            """{"storefronts":[{"name":"BRWeeklyStorefront","catalogEntries":[
+                {"offerId":"v2:/a","devName":"Item","metaInfo":[],"itemGrants":"bad"}]}]}""",
+            """{"storefronts":[{"name":"BRWeeklyStorefront","catalogEntries":[
+                {"offerId":"v2:/a","devName":"Item","metaInfo":{},"itemGrants":[{"templateId":""}]}]}]}""",
+            """{"storefronts":[{"name":"BRWeeklyStorefront","catalogEntries":[
+                {"offerId":"v2:/a","devName":"Item","prices":"bad"}]}]}"""
+        )
+        for (bad in badBodies) {
+            assertNull("malformed catalog must fail: $bad", ShopCatalog.parseOrNull(bad))
+        }
     }
 
     @Test

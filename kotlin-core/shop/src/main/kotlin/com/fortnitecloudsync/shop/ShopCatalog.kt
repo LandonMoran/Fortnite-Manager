@@ -64,8 +64,9 @@ data class ShopStorefront(val name: String, val offers: List<ShopOffer>)
 /**
  * The whole catalog, which is about 1.7 MB and holds every storefront.
  *
- * The daily part is `BRDailyStorefront`. The featured part is `BRSFeatured`
- * and `BRSpecialFeatured`. Nothing else is shown.
+ * The daily part is `BRDailyStorefront` and `BRWeeklyStorefront`: the live
+ * shop moved its main offers into `BRWeeklyStorefront`. The featured part is
+ * `BRSFeatured` and `BRSpecialFeatured`. Nothing else is shown.
  */
 class ShopCatalog(val storefronts: List<ShopStorefront>) {
 
@@ -73,8 +74,12 @@ class ShopCatalog(val storefronts: List<ShopStorefront>) {
     // keys its rows by offer id, so a daily id the shop repeats made two rows with
     // one key, and Compose throws on a repeated key: that closed the app.
     val daily: List<ShopOffer>
-        get() = storefronts.firstOrNull { it.name.equals(DAILY_STOREFRONT, ignoreCase = true) }
-            ?.offers.orEmpty()
+        get() = storefronts
+            .filter {
+                it.name.equals(DAILY_STOREFRONT, ignoreCase = true) ||
+                    it.name.equals(WEEKLY_STOREFRONT, ignoreCase = true)
+            }
+            .flatMap { it.offers }
             .distinctBy { it.offerId }
 
     val featured: List<ShopOffer>
@@ -97,6 +102,7 @@ class ShopCatalog(val storefronts: List<ShopStorefront>) {
 
     companion object {
         const val DAILY_STOREFRONT = "BRDailyStorefront"
+        const val WEEKLY_STOREFRONT = "BRWeeklyStorefront"
         const val FEATURED_STOREFRONT = "BRSFeatured"
         const val SPECIAL_FEATURED_STOREFRONT = "BRSpecialFeatured"
 
@@ -179,8 +185,11 @@ class ShopCatalog(val storefronts: List<ShopStorefront>) {
         }
 
         /**
-         * The items an offer grants. Some entries keep them under metaInfo.
-         * A present grant list with a malformed entry fails the offer.
+         * The items an offer grants. Some old entries keep them under an object
+         * metaInfo. The live catalog sends metaInfo as a list of {key, value}
+         * objects (or null) with the grants in top-level itemGrants. A present
+         * grant list with a malformed entry, or a metaInfo of another type,
+         * fails the offer.
          */
         private fun grants(entry: Map<String, Any?>): List<String>? {
             val direct = if (entry.containsKey("itemGrants")) {
@@ -189,11 +198,21 @@ class ShopCatalog(val storefronts: List<ShopStorefront>) {
                 emptyList()
             }
             val rawMeta = entry["metaInfo"]
-            val meta = if (rawMeta == null) emptyList() else {
-                val metaMap = Json.mapOrNull(rawMeta) ?: return null
-                if (metaMap.containsKey("itemGrants")) {
-                    Json.listOrNull(metaMap["itemGrants"]) ?: return null
-                } else {
+            val meta = when {
+                rawMeta == null -> emptyList()
+                Json.mapOrNull(rawMeta) != null -> {
+                    val metaMap = Json.mapOrNull(rawMeta)!!
+                    if (metaMap.containsKey("itemGrants")) {
+                        Json.listOrNull(metaMap["itemGrants"]) ?: return null
+                    } else {
+                        emptyList()
+                    }
+                }
+                else -> {
+                    val metaList = Json.listOrNull(rawMeta) ?: return null
+                    for (value in metaList) {
+                        Json.mapOrNull(value) ?: return null
+                    }
                     emptyList()
                 }
             }
