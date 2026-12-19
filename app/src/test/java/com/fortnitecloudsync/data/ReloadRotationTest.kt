@@ -20,22 +20,22 @@ private val CHICAGO: ZoneId = ZoneId.of("America/Chicago")
 private const val AT_8_59_PM = 1_797_303_540L
 private const val AT_9_01_PM = 1_797_303_660L
 
-private fun slot(map: String, slug: String, durationSeconds: Int = 1200): ReloadSlot = ReloadSlot(
+private fun slot(map: String, durationSeconds: Int = 1200): ReloadSlot = ReloadSlot(
     map = map,
     durationSeconds = durationSeconds,
     codes = listOf(
-        "playlist_${slug}solo",
-        "playlist_${slug}duo",
-        "playlist_${slug}squads",
-        "playlist_${slug}nobuildsolo",
-        "playlist_${slug}nobuildduo",
-        "playlist_${slug}nobuildsquads",
-        "playlist_habanero_${slug}_solo",
-        "playlist_habanero_${slug}_duos",
-        "playlist_habanero_${slug}_squads",
-        "playlist_habanero_nobuild_${slug}_solo",
-        "playlist_habanero_nobuild_${slug}_duos",
-        "playlist_habanero_nobuild_${slug}_squads"
+        "playlist_sunflowersolo",
+        "playlist_sunflowerduo",
+        "playlist_sunflowersquads",
+        "playlist_sunflowernobuildsolo",
+        "playlist_sunflowernobuildduo",
+        "playlist_sunflowernobuildsquads",
+        "playlist_habanero_sunflower_solo",
+        "playlist_habanero_sunflower_duos",
+        "playlist_habanero_sunflower_squads",
+        "playlist_habanero_nobuild_sunflower_solo",
+        "playlist_habanero_nobuild_sunflower_duos",
+        "playlist_habanero_nobuild_sunflower_squads"
     ).map { code ->
         BrPlaylist(
             mnemonic = code,
@@ -50,9 +50,9 @@ private fun slot(map: String, slug: String, durationSeconds: Int = 1200): Reload
 
 private val ROTATION = ReloadRotation(
     listOf(
-        slot("Squid Grounds", "squidgrounds"),
-        slot("Surf City Remix", "surfcityremix"),
-        slot("Springfield", "springfield")
+        slot("Squid Grounds"),
+        slot("Surf City Remix"),
+        slot("Springfield")
     )
 )
 
@@ -101,29 +101,36 @@ class ReloadRotationTest {
     }
 
     @Test
-    fun a_slot_change_moves_the_rows_to_the_next_map_codes() {
+    fun a_slot_change_moves_the_rows_to_the_next_map_with_the_stable_codes() {
         val before = BattleRoyale.rowsFor(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.BUILD)
-            .map { it.code }
         BattleRoyaleModes.clock = { AT_9_01_PM }
         val after = BattleRoyale.rowsFor(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.BUILD)
-            .map { it.code }
 
         assertEquals(
             listOf(
-                "playlist_springfieldsolo",
-                "playlist_springfieldduo",
-                "playlist_springfieldsquads"
+                "Reload, Springfield, Build, Solo",
+                "Reload, Springfield, Build, Duo",
+                "Reload, Springfield, Build, Squad"
             ),
-            before
+            before.map { it.title }
         )
         assertEquals(
             listOf(
-                "playlist_squidgroundssolo",
-                "playlist_squidgroundsduo",
-                "playlist_squidgroundssquads"
+                "Reload, Squid Grounds, Build, Solo",
+                "Reload, Squid Grounds, Build, Duo",
+                "Reload, Squid Grounds, Build, Squad"
             ),
-            after
+            after.map { it.title }
         )
+        assertEquals(
+            listOf(
+                "playlist_sunflowersolo",
+                "playlist_sunflowerduo",
+                "playlist_sunflowersquads"
+            ),
+            before.map { it.code }
+        )
+        assertEquals(before.map { it.code }, after.map { it.code })
     }
 
     @Test
@@ -143,7 +150,8 @@ class ReloadRotationTest {
             ),
             rows.map { it.title }
         )
-        assertTrue(codes.all { it.contains("springfield") })
+        assertTrue(rows.all { it.map == "Springfield" })
+        assertTrue(codes.all { it.contains("sunflower") })
         assertFalse(codes.any { it.contains("squidgrounds") || it.contains("surfcityremix") })
     }
 
@@ -174,16 +182,16 @@ class ReloadRotationTest {
     }
 
     @Test
-    fun the_reload_switch_uses_the_live_maps_ranked_code_and_moves_at_a_slot_change() {
+    fun the_reload_switch_uses_the_stable_ranked_code_and_moves_at_a_slot_change() {
         val row = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, TeamSize.SQUAD)!!
         assertEquals("Reload, Springfield, Zero Build, Squad", row.title)
-        assertEquals("playlist_springfieldnobuildsquads", row.code)
+        assertEquals("playlist_sunflowernobuildsquads", row.code)
 
         assertEquals("Reload, Springfield, Zero Build, Squad, Ranked", BattleRoyale.flipRanked(row))
         assertTrue(RankedChoice.isOn(row))
         val on = BattleRoyale.forSwitch(row, true)
         assertTrue(on.ranked)
-        assertEquals("playlist_habanero_nobuild_springfield_squads", on.code)
+        assertEquals("playlist_habanero_nobuild_sunflower_squads", on.code)
         assertEquals("Reload, Springfield, Zero Build, Squad, Ranked", on.title)
 
         // 9:01 PM: Squid Grounds is live now, and the switch is still on.
@@ -196,33 +204,33 @@ class ReloadRotationTest {
         )
         val sent = BattleRoyale.forSwitch(moved, true)
         assertTrue(sent.ranked)
-        assertEquals("playlist_habanero_nobuild_squidgrounds_squads", sent.code)
+        assertEquals("playlist_habanero_nobuild_sunflower_squads", sent.code)
         assertEquals("Reload, Squid Grounds, Zero Build, Squad, Ranked", sent.title)
         assertEquals("Squid Grounds", sent.map)
-        assertEquals(sent, BattleRoyale.pairOf("playlist_habanero_nobuild_squidgrounds_squads"))
+        assertEquals(sent, BattleRoyale.pairOf("playlist_habanero_nobuild_sunflower_squads"))
 
-        // The switch off sends the normal code of the map that is live now.
+        // The switch off sends the stable normal code of the mode.
         assertEquals("Reload, Squid Grounds, Zero Build, Squad", BattleRoyale.flipRanked(moved))
         assertFalse(RankedChoice.isOn(moved))
         assertEquals(
-            "playlist_squidgroundsnobuildsquads",
+            "playlist_sunflowernobuildsquads",
             BattleRoyale.forSwitch(moved, false).code
         )
     }
 
     @Test
-    fun the_reload_ranked_rows_are_the_live_maps_own_codes() {
+    fun the_reload_ranked_rows_use_the_stable_ranked_codes() {
         val ranked = BattleRoyale.rankedPairs.filter { it.game == BattleRoyale.GAME_RELOAD }
 
         assertEquals(6, ranked.size)
         assertEquals(
             listOf(
-                "playlist_habanero_springfield_solo",
-                "playlist_habanero_springfield_duos",
-                "playlist_habanero_springfield_squads",
-                "playlist_habanero_nobuild_springfield_solo",
-                "playlist_habanero_nobuild_springfield_duos",
-                "playlist_habanero_nobuild_springfield_squads"
+                "playlist_habanero_sunflower_solo",
+                "playlist_habanero_sunflower_duos",
+                "playlist_habanero_sunflower_squads",
+                "playlist_habanero_nobuild_sunflower_solo",
+                "playlist_habanero_nobuild_sunflower_duos",
+                "playlist_habanero_nobuild_sunflower_squads"
             ),
             ranked.map { it.code }
         )
@@ -234,7 +242,7 @@ class ReloadRotationTest {
 
     @Test
     fun a_zero_duration_map_is_live_now_and_shows_its_rows_without_a_countdown() {
-        val rotation = ReloadRotation(listOf(slot("Doomsday", "omegaentrust", durationSeconds = 0)))
+        val rotation = ReloadRotation(listOf(slot("Doomsday", durationSeconds = 0)))
         BattleRoyaleModes.rememberReload(rotation, "")
         val nav = ModeNav().openBattleRoyale().openGame(BattleRoyale.GAME_RELOAD)
         val rows = BattleRoyale.rows.filter { it.game == BattleRoyale.GAME_RELOAD }
@@ -253,12 +261,12 @@ class ReloadRotationTest {
         )
         assertEquals(
             listOf(
-                "playlist_omegaentrustsolo",
-                "playlist_omegaentrustduo",
-                "playlist_omegaentrustsquads",
-                "playlist_omegaentrustnobuildsolo",
-                "playlist_omegaentrustnobuildduo",
-                "playlist_omegaentrustnobuildsquads"
+                "playlist_sunflowersolo",
+                "playlist_sunflowerduo",
+                "playlist_sunflowersquads",
+                "playlist_sunflowernobuildsolo",
+                "playlist_sunflowernobuildduo",
+                "playlist_sunflowernobuildsquads"
             ),
             rows.map { it.code }
         )
@@ -271,7 +279,7 @@ class ReloadRotationTest {
 
         val ranked = BattleRoyale.rankedPairs.filter { it.game == BattleRoyale.GAME_RELOAD }
         assertEquals(6, ranked.size)
-        assertTrue(ranked.all { it.code.contains("habanero") && it.code.contains("omegaentrust") })
+        assertTrue(ranked.all { it.code.contains("habanero") && it.code.contains("sunflower") })
     }
 
     @Test
