@@ -28,6 +28,9 @@ import com.fortnitecloudsync.data.SearchRow
 import com.fortnitecloudsync.data.TargetKind
 import com.fortnitecloudsync.data.ModeChange
 import com.fortnitecloudsync.data.ModeNames
+import com.fortnitecloudsync.data.ModeReadBack
+import com.fortnitecloudsync.data.ModeReadBackVerdict
+import com.fortnitecloudsync.data.ModeReadBackWait
 import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.searchRow
 import com.fortnitecloudsync.data.startTeam
@@ -95,27 +98,19 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-/** Said when a live search could not be made, so no matches are claimed. */
 internal const val SEARCH_NOT_AVAILABLE = "Live search is not available. Showing your modes."
 
-/** Said when a saved Reload code cannot be mapped to a live map, so nothing is sent. */
 internal const val RELOAD_MAP_NOT_RESOLVED =
     "The live Reload map could not be loaded, so nothing was sent."
 
-/** The tab bar and the Mode tab: the switch, the search, the switch question. */
 abstract class MainViewModelShell(application: Application) : MainViewModelAppSettings(application) {
-
-    // The shell ------------------------------------------------------------------
 
     fun selectTab(tab: ShellTab) {
         _state.value = _state.value.copy(shell = _state.value.shell.open(tab))
         if (tab == ShellTab.PARTY) {
-            // The Party tab opened: a party failure from before is forgotten.
             Session.retryParty()
             loadFriends()
             refreshParty(announce = true)
-            // The link is kept by the foreground service, so it stays up when the
-            // app is not in front. A phone without a saved sign-in starts nothing.
             LinkService.startOffMain(getApplication())
         }
     }
@@ -124,10 +119,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         _state.value = _state.value.copy(shell = _state.value.shell.stopChoosing())
     }
 
-    /**
-     * A team size was said. A solo target has no fill step, so it asks privacy next;
-     * a duo, trio or squad asks fill first. Nothing is sent until the last answer.
-     */
+    
     fun chooseTeam(teamKey: String) {
         val target = _state.value.shell.choosingTarget ?: return
         val team = TeamSize.byKey(teamKey) ?: return
@@ -135,7 +127,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         _state.value = _state.value.copy(shell = _state.value.shell.startChange(team.key))
     }
 
-    /** Fill was answered: ask privacy next, or send at once when a shortcut asked only Fill. */
+    
     fun chooseFill(fill: Fill) {
         val pending = _state.value.shell.pendingChange ?: return
         if (pending.fillOnly) {
@@ -147,13 +139,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         _state.value = _state.value.copy(shell = _state.value.shell.withFill(fill))
     }
 
-    /** Keep the current fill and continue to privacy, or send a Fill-only shortcut. */
+    
     fun keepFill() {
         val pending = _state.value.shell.pendingChange ?: return
         val fill = FillForChange.of(null, _state.value.partyFill, usual.fill)
         if (fill == null) {
-            // The Fill question offers Fill on and No fill directly, so keep it
-            // open and explain that both answers are available.
             speak(FillForChange.CHOOSE)
             return
         }
@@ -166,33 +156,28 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         _state.value = _state.value.copy(shell = _state.value.shell.withFill(fill))
     }
 
-    /** Privacy was answered: send the change now, in his order. */
+    
     fun choosePrivacy(open: Boolean) {
         val pending = _state.value.shell.pendingChange ?: return
         _state.value = _state.value.copy(shell = _state.value.shell.stopChange())
         runChange(pending, if (open) Joinability.OPEN else Joinability.INVITE_ONLY)
     }
 
-    /** Privacy was left alone: send the change without touching privacy. */
+    
     fun keepPrivacy() {
         val pending = _state.value.shell.pendingChange ?: return
         _state.value = _state.value.copy(shell = _state.value.shell.stopChange())
         runChange(pending, null)
     }
 
-    /** He stopped the change. Nothing is sent. */
+    
     fun cancelChange() {
         if (_state.value.shell.pendingChange == null) return
         _state.value = _state.value.copy(shell = _state.value.shell.stopChange())
         speak("No change made.")
     }
 
-    /**
-     * Switch to the mode he picked last, by its own link code and its own name.
-     *
-     * Nothing is chosen here: the code and the name came from the reply that
-     * listed the row. With no code kept, one sentence says so and nothing is sent.
-     */
+    
     fun switchMode(teamKey: String?) {
         val code = usual.code
         if (code.isBlank()) {
@@ -211,27 +196,23 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         launchSwitch(code, name, teamKey)
     }
 
-    /** He said yes to the switch question. */
+    
     fun confirmSwitch() {
         val pending = _state.value.pendingSwitch ?: return
         _state.value = _state.value.copy(pendingSwitch = null)
         launchSwitch(pending.code, pending.name, pending.teamKey)
     }
 
-    /** He said no. Nothing is sent. */
+    
     fun cancelSwitch() {
         if (_state.value.pendingSwitch == null) return
         _state.value = _state.value.copy(pendingSwitch = null)
         speak("No switch made.")
     }
 
-    /** A shortcut, a search result or a yes: switch with no questions. */
+    
     internal fun launchSwitch(code: String, name: String, teamKey: String?) {
         val team = TeamSize.byKey(teamKey ?: usual.teamKey) ?: TeamSize.SOLO
-        // A Reload code saved in an earlier slot names its old map. Send the
-        // live map's code for the same play type, team size and Ranked state.
-        // On a cold start the live list is not read yet, so read it once on IO
-        // before resolving that old code.
         val reloadName = BattleRoyale.modeName(BattleRoyale.GAME_RELOAD, null)
         if (BattleRoyale.rows.isEmpty() &&
             (BattleRoyale.isReloadCode(code) || name == reloadName)
@@ -268,12 +249,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         runChange(PendingChange(target, team.key), privacy = null)
     }
 
-    /**
-     * One change, in his order: mode, team size, fill, privacy, then the read-back.
-     *
-     * The state sentence is spoken before anything is sent. A second tap while
-     * this runs hears [ChangeGate.LOADING] and sends nothing.
-     */
+    
     internal fun runChange(pending: PendingChange, privacy: Joinability?) {
         if (!changeGate.begin()) {
             speak(ChangeGate.LOADING)
@@ -282,7 +258,6 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         val gen = sessionGeneration
         val pauseAtStart = partyPauseEpoch()
         if (!partyShellInFront()) {
-            // The app is paused: refuse the change before it speaks or sends.
             changeGate.end()
             return
         }
@@ -297,10 +272,6 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     speak("That team size is not in the app's list. Nothing was sent.")
                     return@launchWithLoading
                 }
-                // A search row carries its own link title (for example "Squad"),
-                // while the party record names the mode (for example "Battle
-                // Royale"). Read back against the canonical mode name for the
-                // target's playlist code.
                 val modeName = target.code?.trim()?.takeIf { it.isNotEmpty() }
                     ?.let { ModeNames.title(it) } ?: target.name
                 val account = withContext(Dispatchers.IO) { Session.accountId() }
@@ -309,18 +280,12 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 val now = PartyNowReader.of(
                     partyState, usual, account.orEmpty(), _state.value.joinability
                 )
-                // Keep the live party's Fill for the "Now" line, even when the
-                // target is Solo: the line describes the party before the change.
-                // His answer wins, then the live party, then the value he chose to save.
-                // A solo target has no fill step, so it never sends or speaks Fill.
                 val chosenFill = if (pending.hasFillStep) {
                     FillForChange.of(pending.fill, _state.value.partyFill, usual.fill)
                 } else null
                 if (chosenFill == null && pending.hasFillStep) {
                     if (!live()) return@launchWithLoading
                     if (!fillControlVisible(_state.value)) {
-                        // No Home Fill switch is on screen (no party, or a Solo party).
-                        // Ask Fill with the existing question instead of dead-ending.
                         _state.value = _state.value.copy(shell = _state.value.shell.askFill(pending))
                         speak(FillForChange.ASK)
                     } else {
@@ -328,10 +293,6 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     }
                     return@launchWithLoading
                 }
-                // Keep the live party's Fill for the "Now" line. The chosen Fill
-                // is used only for the write and the after-state.
-                // A privacy write always carries a fresh invite permission: the
-                // cached value may be stale, and an unknown value sends nothing.
                 val invite = if (privacy != null) {
                     readInvitePermission(account.orEmpty())
                 } else {
@@ -344,18 +305,19 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     return@launchWithLoading
                 }
                 speak(ChangeVoice.now(now))
-                // Let the sentence be read before the first request starts.
                 delay(1_200)
                 if (gen != sessionGeneration) return@launchWithLoading
                 if (!live()) return@launchWithLoading
 
+                changeBeforeCode = partyState.party?.let {
+                    PartyStatusLine.playlistCode(it, account.orEmpty())
+                }
                 val runner = ModeChange(
                     launch = { key, chosenTeam ->
                         val switcher = ModeSwitch(
                             tokenProvider = { Session.launchToken() },
                             failure = { Session.launchFailureSentence() }
                         )
-                        // The code the reply gave for this row, and its own name.
                         switcher.launchCode(target.code ?: key, chosenTeam, target.name)
                     },
                     setFill = { fill ->
@@ -386,7 +348,6 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 }
                 if (gen != sessionGeneration) return@launchWithLoading
                 if (!live()) return@launchWithLoading
-                // The "Now" sentence was spoken before the change; the rest is new.
                 speak(outcome.sentences.drop(1).joinToString(" "))
                 if (!outcome.ok) {
                     log(outcome.detail)
@@ -415,10 +376,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
     }
 
-    /**
-     * Read the party back after a change. Up to four reads, because the client
-     * writes its new record a moment after the launch link reaches it.
-     */
+    
     private fun readBackNow(
         modeName: String,
         modeCode: String?,
@@ -427,36 +385,33 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         privacy: Joinability?,
         aborted: () -> Boolean = { false }
     ): PartyNow? {
-        // Runs on the worker thread inside ModeChange.run, so the token read here
-        // is off the UI thread.
         val gen = sessionGeneration
         if (aborted()) return null
         val account = Session.accountId() ?: return null
         val token = Session.launchToken() ?: return null
-        var last: PartyNow? = null
-        repeat(4) { attempt ->
+        val beforeCode = changeBeforeCode
+        val reader = LegacyPartyRead(
+            transport = UrlConnectionTransport(),
+            accessToken = { token },
+            selfAccountId = account,
+            log = { line -> log(line, gen) },
+            renewToken = { Session.freshEpicToken() }
+        )
+        fun readOnce(): Pair<PartyNow, String?>? {
             if (aborted()) return null
-            val state = runCatching {
-                LegacyPartyRead(
-                    transport = UrlConnectionTransport(),
-                    accessToken = { token },
-                    selfAccountId = account,
-                    log = { line -> log(line, gen) },
-                    renewToken = { Session.freshEpicToken() }
-                ).state()
-            }.getOrNull() ?: return@repeat
+            val state = runCatching { reader.state() }.getOrNull() ?: return null
             if (aborted()) return null
             partyState = state
-            val privacyState = runCatching {
-                PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()
-            }.getOrNull()
+            val privacyState = if (privacy != null) {
+                runCatching {
+                    PartyPrivacy({ Session.epicToken() }, { account }).read().getOrNull()
+                }.getOrNull()
+            } else null
             if (aborted()) return null
             val rawNow = PartyNowReader.of(state, usual, account, privacyState?.joinability)
             val partyCode = state.party?.let { PartyStatusLine.playlistCode(it, account) }
             val codeMatches = !modeCode.isNullOrBlank() &&
                 partyCode?.equals(modeCode, ignoreCase = true) == true
-            // A non-family code has no team-size suffix, so the party size is not
-            // the team size: accept the team key that was requested when the code matches.
             val acceptRequestedTeam = codeMatches && PartyStatusLine.teamFromCode(partyCode) == null
             val now = rawNow.copy(
                 modeName = if (codeMatches && !rawNow.modeName.equals(modeName, ignoreCase = true)) {
@@ -472,27 +427,43 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 },
                 teamFromPartySize = if (acceptRequestedTeam) false else rawNow.teamFromPartySize
             )
-            last = now
-            val backTeam = now.teamKey
-                ?: PartyStatusLine.teamFromCode(now.teamWord)
-                ?: TeamSize.values().firstOrNull {
-                    it.label.equals(now.teamWord, ignoreCase = true)
-                }?.key
-                ?: now.teamWord
-            val matches = (now.modeName.equals(modeName, ignoreCase = true) || codeMatches) &&
-                backTeam.equals(teamKey, ignoreCase = true) &&
-                (fill == null || now.fill == fill) &&
-                (privacy == null || now.joinability == privacy)
-            if (matches) return now
-            if (attempt < 3) {
-                Thread.sleep(900)
-                if (aborted()) return null
-            }
+            return now to partyCode
         }
-        return if (aborted()) null else last
+        val expected = modeCode.orEmpty()
+        val result: ModeReadBack<Pair<PartyNow, String?>> = ModeReadBackWait.await(
+            expected = expected,
+            beforeCode = beforeCode,
+            aborted = aborted,
+            isOtherMode = { code ->
+                if (expected.isBlank()) true
+                else BattleRoyale.isPairCode(code) || !BattleRoyale.isPairCode(expected)
+            },
+            codeOf = { pair -> pair.second },
+            matches = { (now, partyCode) ->
+                val codeMatches = !modeCode.isNullOrBlank() &&
+                    partyCode?.equals(modeCode, ignoreCase = true) == true
+                val backTeam = now.teamKey
+                    ?: PartyStatusLine.teamFromCode(now.teamWord)
+                    ?: TeamSize.values().firstOrNull {
+                        it.label.equals(now.teamWord, ignoreCase = true)
+                    }?.key
+                    ?: now.teamWord
+                (now.modeName.equals(modeName, ignoreCase = true) || codeMatches) &&
+                    backTeam.equals(teamKey, ignoreCase = true) &&
+                    (fill == null || now.fill == fill) &&
+                    (privacy == null || now.joinability == privacy)
+            },
+            read = { readOnce() }
+        )
+        val last = result.last ?: return null
+        return if (result.verdict == ModeReadBackVerdict.NOT_CONFIRMED) {
+            last.first.copy(readUnconfirmed = true)
+        } else {
+            last.first
+        }
     }
 
-    /** A short buzz, so he feels that the switch worked. */
+    
     internal fun vibrate() {
         runCatching {
             val vibrator = getApplication<Application>()
@@ -501,7 +472,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
     }
 
-    /** One tap on a search result: the same steps as a live mode row. */
+    
     fun switchToResult(result: ModeResult) {
         openTarget(searchRow(result))
     }
@@ -527,18 +498,15 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         refreshPartyInternal()
     }
 
-    /** The widget button and the home screen shortcut land here. */
+    
     fun switchUsualMode() {
         switchMode(usual.teamKey)
     }
 
-    /** Bumped for each typed query and live search, so an old answer never clears a new busy flag. */
+    
     private var searchAttempt = 0L
 
-    /**
-     * He typed in the search box. Nothing is sent and no list is typed in here:
-     * the rows arrive only when he asks Fortnite for them.
-     */
+    
     fun searchModes(query: String) {
         searchAttempt += 1
         _state.value = _state.value.copy(
@@ -549,7 +517,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         )
     }
 
-    /** Ask Epic for live matches by name, with their player counts. Typing stays offline. */
+    
     fun searchLive() {
         val query = _state.value.searchQuery.trim()
         if (query.isBlank()) return
@@ -577,13 +545,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     }.getOrNull()
                 }
             }
-            // A sign-out, a pause or a changed query makes this answer stale.
             val stale = gen != sessionGeneration || !partyShellInFront() ||
                 partyPauseEpoch() != pauseAtStart ||
                 _state.value.searchQuery.trim() != query ||
                 attemptId != searchAttempt
             if (stale) {
-                // Do not leave Search stuck busy, but never clear a newer search's busy flag.
                 if (gen == sessionGeneration && attemptId == searchAttempt) {
                     _state.value = _state.value.copy(searchBusy = false)
                 }
@@ -604,17 +570,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
     }
 
-    // The Mode screen's live list -----------------------------------------------
-
-    /**
-     * Read the live mode names once after sign-in, with no line said.
-     *
-     * The party line and the party mode change need a name for the party's
-     * playlist code. Before, the names were only read when the Mode tab opened,
-     * so a fresh start said the party mode was not known. This one background
-     * read fills the names; a failure says nothing and the Mode tab still loads
-     * its own list.
-     */
+    
     fun prefetchModeNames() {
         if (BattleRoyale.rows.isNotEmpty()) return
         viewModelScope.launch {
@@ -624,10 +580,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
     }
 
-    /**
-     * The Mode screen opened. One read of the links API, unless it was already
-     * read; a list that came back empty is tried again on the next open.
-     */
+    
     fun loadModes() {
         val current = _state.value
         if (current.modeListLoading) return
@@ -637,13 +590,17 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
 
     private var modeListDropped = false
 
+    
+    @Volatile
+    private var changeBeforeCode: String? = null
+
     internal override fun modeListResumed() {
         if (!modeListDropped) return
         modeListDropped = false
         if (!_state.value.modeListLoaded) refreshModes()
     }
 
-    /** He pressed Refresh. Always asks Epic, once. */
+    
     fun refreshModes() {
         if (_state.value.modeListLoading) return
         val gen = sessionGeneration
@@ -659,7 +616,6 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 gen == sessionGeneration && partyShellInFront() &&
                     partyPauseEpoch() == pauseAtStart
             if (!live()) {
-                // Drop a late answer, and never leave Refresh stuck busy after a pause.
                 if (gen == sessionGeneration) {
                     _state.value = _state.value.copy(modeListLoading = false)
                     modeListDropped = true
@@ -670,8 +626,6 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             val pairs = attempt.getOrNull().orEmpty()
             modeListDropped = false
             if (pairs.isEmpty()) {
-                // A failed refresh keeps the good list from before, and the
-                // sentence says which of the two it is.
                 val hadList = BattleRoyale.rows.isNotEmpty()
                 val note = if (hadList) {
                     ModeFeed.REFRESH_FAILED_SENTENCE
@@ -701,15 +655,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
     }
 
-    /**
-     * One tap on a Battle Royale team size.
-     *
-     * The pair names its own playlist code and its own team size, so no team-size
-     * question is asked and Fill and privacy are left as they are. The mode's one
-     * Ranked switch chooses between the normal code and the ranked code for the
-     * same game, map, play type and team size. With Ranked on and no ranked code
-     * for that team size, the normal code is sent and the sentence says why.
-     */
+    
     fun startBattleRoyale(pair: BattleRoyalePair) {
         if (!changeGate.begin()) {
             speak(ChangeGate.LOADING)
@@ -732,17 +678,18 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 val chosen = if (pick.sentence != null) {
                     if (!live()) return@launchWithLoading
                     speak(pick.sentence)
-                    // Let the sentence be read before the launch starts.
                     delay(1_200)
                     if (gen != sessionGeneration) return@launchWithLoading
                     if (!live()) return@launchWithLoading
-                    // Resolve again after the wait, in case Reload's slot changed.
                     BattleRoyale.pick(pair).pair
                 } else {
                     pick.pair
                 }
                 if (gen != sessionGeneration) return@launchWithLoading
                 if (!live()) return@launchWithLoading
+                val beforeCode = partyState.party?.let {
+                    PartyStatusLine.playlistCode(it, account.orEmpty())
+                }
                 val report = withContext(Dispatchers.IO) {
                     ModeSwitch(
                         tokenProvider = { Session.launchToken() },
@@ -754,16 +701,13 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                 logDetail("Battle Royale ${chosen.mode.name} ${chosen.team.key}: ${report.detail}")
                 speak(report.spoken)
                 if (!report.ok) return@launchWithLoading
-                // The proof is the party record, not the reply: the code has to be
-                // the one the party carries now.
                 val held = withContext(Dispatchers.IO) {
-                    readPartyCodeNow(account, chosen.code) { !live() }
+                    readPartyCodeNow(account, chosen.code, beforeCode) { !live() }
                 }
                 if (gen != sessionGeneration) return@launchWithLoading
                 if (!live()) return@launchWithLoading
-                when {
-                    held == null -> speak(BattleRoyale.NOT_READ)
-                    held.equals(chosen.code, ignoreCase = true) -> {
+                when (held.verdict) {
+                    ModeReadBackVerdict.CONFIRMED -> {
                         if (!live()) return@launchWithLoading
                         speak(BattleRoyale.confirmed(chosen))
                         val acceptedPartyId = partyState.party?.id.orEmpty()
@@ -779,7 +723,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                         _state.value = _state.value.copy(usualMode = usual)
                         if (settings.vibrateOnSwitch) vibrate()
                     }
-                    else -> speak(BattleRoyale.notHeld(chosen))
+                    ModeReadBackVerdict.NOT_HELD -> speak(BattleRoyale.notHeld(chosen))
+                    ModeReadBackVerdict.NOT_CONFIRMED -> speak(BattleRoyale.NOT_READ)
                 }
                 if (!live()) return@launchWithLoading
                 afterModeSwitch(gen, live = { live() })
@@ -789,22 +734,19 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
     }
 
-    /**
-     * The playlist code the party record carries now, read up to four times.
-     *
-     * The game writes its own record a moment after the launch link reaches it, so
-     * a first read that still holds the old code, or no code, is not a failure:
-     * the reads continue until the sent code is held. Null means no read answered
-     * a party at all, which is said as not read.
-     */
+    
     private fun readPartyCodeNow(
         account: String?,
         expected: String,
+        beforeCode: String?,
         aborted: () -> Boolean = { false }
-    ): String? {
+    ): ModeReadBack<PartyState> {
         val gen = sessionGeneration
-        if (aborted()) return null
-        val token = Session.launchToken() ?: return null
+        if (aborted()) {
+            return ModeReadBack(null, null, ModeReadBackVerdict.NOT_CONFIRMED, aborted = true)
+        }
+        val token = Session.launchToken()
+            ?: return ModeReadBack(null, null, ModeReadBackVerdict.NOT_CONFIRMED)
         val reader = LegacyPartyRead(
             transport = UrlConnectionTransport(),
             accessToken = { token },
@@ -812,50 +754,36 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             log = { line -> log(line, gen) },
             renewToken = { Session.freshEpicToken() }
         )
-        var last: String? = null
-        repeat(4) { attempt ->
-            if (aborted()) return null
-            val state = runCatching { reader.state() }.getOrNull()
-            if (state != null) {
-                if (aborted()) return null
-                partyState = state
-                val code = state.party?.let {
-                    PartyStatusLine.playlistCode(it, account.orEmpty())
+        return ModeReadBackWait.await(
+            expected = expected,
+            beforeCode = beforeCode,
+            aborted = aborted,
+            isOtherMode = { code -> BattleRoyale.isPairCode(code) },
+            codeOf = { state ->
+                state.party?.let { PartyStatusLine.playlistCode(it, account.orEmpty()) }
+            },
+            read = {
+                if (aborted()) null else {
+                    val state = runCatching { reader.state() }.getOrNull()
+                    if (state != null && !aborted()) partyState = state
+                    state
                 }
-                last = code
-                if (code != null && code.equals(expected, ignoreCase = true)) return code
             }
-            if (attempt < 3) {
-                Thread.sleep(900)
-                if (aborted()) return null
-            }
-        }
-        return if (aborted()) null else last
+        )
     }
 
-    /** Says which kind of target it is, then starts that target's own steps. */
+    
     private fun openTarget(row: SearchRow) {
         val target = ChangeTarget.row(row)
         _state.value = _state.value.copy(shell = _state.value.shell.choose(target))
         speak(target.kindSpoken)
-        // A record with no team size offers none, so the team size he already
-        // plays is used. One playlist code serves every team size, and a change
-        // with no team size could never be sent.
         if (target.teams.isEmpty()) {
             val team = startTeam(row, usual.teamKey)
             _state.value = _state.value.copy(shell = _state.value.shell.startChange(team))
         }
     }
 
-    // Home ----------------------------------------------------------------------
-
-    /**
-     * Read what Home shows: his level and XP from the athena profile, then the
-     * live party.
-     *
-     * The level is a plain number with no cap. A failed read says so and keeps no
-     * number, so Home never shows an old level as if it were read now.
-     */
+    
     fun refreshHome() {
         if (_state.value.homeBusy) return
         val gen = sessionGeneration
@@ -902,18 +830,11 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
     }
 
-    // The cloud file list ---------------------------------------------------------
-
-    /**
-     * Read the cloud file list. The settings editor needs it to find the settings
-     * file that Epic holds, so the list stays a small read with no screen of its
-     * own. Nothing is downloaded, uploaded or deleted from here.
-     */
+    
     internal suspend fun refreshFilesInternal() = withContext(Dispatchers.IO) {
         val gen = sessionGeneration
         val account = Session.accountId()
         if (gen != sessionGeneration) return@withContext
-        // The saved sign-in lives in encrypted storage: never read it on the UI thread.
         if (!authRepository.isAuthenticated) {
             log("Not signed in to Epic. Sign in to Epic, then refresh the file list.", gen)
             return@withContext
@@ -940,11 +861,8 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             }
     }
 
-    /**
-     * Keep the party facts Home reads. The mode line is built from these alone,
-     * so a saved value can never stand in for the live party.
-     */
-    /** The party was read: Home's mode line is filled from this read alone. */
+    
+    
     override fun onPartyRead(party: PartyState, accountId: String) {
         notePartyFacts(party, accountId)
     }
