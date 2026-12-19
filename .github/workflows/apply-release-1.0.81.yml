@@ -21,7 +21,6 @@ jobs:
           set -e
           python3 - <<'PY'
           from pathlib import Path
-
           p = Path('app/build.gradle.kts')
           t = p.read_text()
           old = 'versionCode = 82\n        versionName = "1.0.80"'
@@ -29,31 +28,13 @@ jobs:
           if new not in t:
               assert old in t, 'missing version anchor'
               p.write_text(t.replace(old, new, 1))
-
           p = Path('README.md')
           t = p.read_text()
-          old = '''## Recent releases
-
-- **1.0.80**: Mode changes wait for Fortnite to update the party. If the new
-  mode does not appear in about 25 seconds, the app says the change is not
-  confirmed yet and asks you to refresh the party. It no longer shows a false
-  error.
-- **1.0.79**: Your saved sign-in stays after you reopen the app, even when Epic
-  answers slowly. Reload mode changes work again, with Solo, Duo and Squad.
-'''
-          new = '''## Recent releases
-
-- **1.0.81**: The Item shop opens again and shows the current offers. It also
-  shows the weekly offers. Buying and refunds work as before.
-- **1.0.80**: Mode changes wait for Fortnite to update the party. If the new
-  mode does not appear in about 25 seconds, the app says the change is not
-  confirmed yet and asks you to refresh the party. It no longer shows a false
-  error.
-'''
+          old = '## Recent releases\n\n- **1.0.80**: Mode changes wait for Fortnite to update the party. If the new\n  mode does not appear in about 25 seconds, the app says the change is not\n  confirmed yet and asks you to refresh the party. It no longer shows a false\n  error.\n- **1.0.79**: Your saved sign-in stays after you reopen the app, even when Epic\n  answers slowly. Reload mode changes work again, with Solo, Duo and Squad.\n'
+          new = '## Recent releases\n\n- **1.0.81**: The Item shop opens again and shows the current offers. It also\n  shows the weekly offers. Buying and refunds work as before.\n- **1.0.80**: Mode changes wait for Fortnite to update the party. If the new\n  mode does not appear in about 25 seconds, the app says the change is not\n  confirmed yet and asks you to refresh the party. It no longer shows a false\n  error.\n'
           if new not in t:
               assert old in t, 'missing README anchor'
               p.write_text(t.replace(old, new, 1))
-
           p = Path('docs/endpoints.md')
           t = p.read_text()
           anchor = '- The launch link needs an Epic token, not an opaque device-key token. The app\n  trades its saved sign-in for that token in `LaunchToken`.\n'
@@ -61,16 +42,9 @@ jobs:
           if note not in t:
               assert anchor in t, 'missing endpoints anchor'
               p.write_text(t.replace(anchor, anchor + note, 1))
-
           p = Path('CHANGELOG.md')
           t = p.read_text()
-          entry = '''## [1.0.81] - 2026-12-19
-
-The Item shop opens again and shows the current offers.
-
-- **Item shop.** The Item shop now opens again and shows the current offers. Epic changed the shop list format, and the app could not read it before. The app now reads the new format and the old one. It also shows the weekly offers that Epic moved into their own section. Buying and refunds are unchanged.
-
-'''
+          entry = '## [1.0.81] - 2026-12-19\n\nThe Item shop opens again and shows the current offers.\n\n- **Item shop.** The Item shop now opens again and shows the current offers. Epic changed the shop list format, and the app could not read it before. The app now reads the new format and the old one. It also shows the weekly offers that Epic moved into their own section. Buying and refunds are unchanged.\n\n'
           anchor = '## [1.0.80] - 2026-12-19'
           if '## [1.0.81]' not in t:
               assert anchor in t, 'missing CHANGELOG anchor'
