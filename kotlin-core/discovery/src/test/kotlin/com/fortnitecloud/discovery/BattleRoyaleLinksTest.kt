@@ -83,7 +83,7 @@ private val RELOAD_PARENT =
         ).joinToString(",") + "]}}"
 
 // Proved live on 2026-12-18: one slot, subtitle Doomsday, alt_subtitle present,
-// duration 0 (no timed rotation), and the 12 omegaentrust map codes.
+// duration 0 (no timed rotation), and 12 canonical keys mapped to omegaentrust map codes.
 private val DOOMSDAY_RELOAD_PARENT =
     """{"linkType":"valkyrie:application","mnemonic":"experience_reload",""" +
         """"metadata":{"title":"Reload","rotation":[""" +
@@ -251,25 +251,26 @@ class BattleRoyaleLinksTest {
     }
 
     @Test
-    fun a_reload_row_comes_from_the_live_map_codes() {
+    fun a_reload_row_sends_the_stable_key_and_keeps_the_live_map_name() {
         val read = read()
         val live = read.reload!!.liveAt(0)!!
 
         assertEquals("Squid Grounds", live.slot.map)
         assertEquals(12, live.slot.codes.size)
         val solo = live.slot.codes.first { it.variant == BrPlaylist.BUILD && it.teamKey == "solo" }
-        assertEquals("playlist_squidgroundssolo", solo.mnemonic)
+        assertEquals("playlist_sunflowersolo", solo.mnemonic)
         assertEquals("Reload, Squid Grounds, Solo", solo.spokenName)
         val zeroBuild = live.slot.codes.first {
             it.variant == BrPlaylist.ZERO_BUILD && it.teamKey == "duo"
         }
-        assertEquals("playlist_squidgroundsnobuildduo", zeroBuild.mnemonic)
+        assertEquals("playlist_sunflowernobuildduo", zeroBuild.mnemonic)
         assertEquals("Reload, Squid Grounds, Zero Build, Duo", zeroBuild.spokenName)
+        assertFalse(live.slot.codes.any { it.mnemonic.contains("squidgrounds") })
         assertFalse(live.slot.codes.any { it.spokenName == "Solo" }, "no row is a bare Solo")
     }
 
     @Test
-    fun the_ranked_zero_build_squad_row_uses_the_live_maps_ranked_no_build_squad_code() {
+    fun the_ranked_zero_build_squad_row_uses_the_stable_ranked_no_build_squad_key() {
         val read = read()
         val live = read.reload!!.liveAt(3086)!!
 
@@ -277,7 +278,7 @@ class BattleRoyaleLinksTest {
         val row = live.slot.codes.first {
             it.variant == BrPlaylist.RANKED_ZERO_BUILD && it.teamKey == "squad"
         }
-        assertEquals("playlist_habanero_nobuild_springfield_squads", row.mnemonic)
+        assertEquals("playlist_habanero_nobuild_sunflower_squads", row.mnemonic)
         assertEquals("Reload, Springfield, Ranked Zero Build, Squad", row.spokenName)
     }
 
@@ -306,9 +307,10 @@ class BattleRoyaleLinksTest {
         assertEquals("Doomsday", slot.map)
         assertEquals(0, slot.durationSeconds)
         assertEquals(12, slot.codes.size)
-        assertTrue(slot.codes.any { it.mnemonic == "playlist_omegaentrustsolo" })
-        assertTrue(slot.codes.any { it.mnemonic == "playlist_omegaentrustnobuildduo" })
-        assertTrue(slot.codes.any { it.mnemonic == "playlist_habanero_omegaentrust_duos" })
+        assertEquals("playlist_sunflowersolo", slot.codes.first { it.variant == BrPlaylist.BUILD && it.teamKey == "solo" }.mnemonic)
+        assertEquals("playlist_sunflowernobuildduo", slot.codes.first { it.variant == BrPlaylist.ZERO_BUILD && it.teamKey == "duo" }.mnemonic)
+        assertEquals("playlist_habanero_sunflower_duos", slot.codes.first { it.variant == BrPlaylist.RANKED && it.teamKey == "duo" }.mnemonic)
+        assertTrue(slot.codes.none { it.mnemonic.contains("omegaentrust") }, "a row sends the stable key, not the map value")
 
         for (seconds in listOf(0L, 3086L, 1_797_303_540L)) {
             val live = rotation.liveAt(seconds)!!
