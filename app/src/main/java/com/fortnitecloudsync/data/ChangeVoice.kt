@@ -98,9 +98,9 @@ object ChangeVoice {
         return sentence("$head The party says $what${fillPartFor(state)}")
     }
 
-    /** The party could not be read back after a change. */
+    /** The party record did not show the new mode in time, or could not be read back. */
     fun unconfirmed(): String =
-        sentence("The change is not confirmed. The party could not be read back")
+        sentence("The change is not confirmed yet. Refresh the party to check")
 
     /**
      * `, fill on`, `, no fill`, or `, fill not known`. Nothing at all only when the
