@@ -156,9 +156,14 @@ class ModeFeedTest {
             pairs.drop(8).size
         )
         assertTrue(
-            "every Reload row is the live map's own code",
-            pairs.drop(8).all { it.code.contains("squidgrounds") }
+            "every Reload row sends the stable mode code, not the map's own code",
+            pairs.drop(8).all { it.code.contains("sunflower") }
         )
+        assertTrue(
+            "every Reload row still names the live map",
+            pairs.drop(8).all { it.title.startsWith("Reload, Squid Grounds") }
+        )
+        assertFalse(pairs.drop(8).any { it.code.contains("squidgrounds") })
         assertEquals(
             "the mnemonic is what a tap sends",
             "playlist_nobuildbr_duo",

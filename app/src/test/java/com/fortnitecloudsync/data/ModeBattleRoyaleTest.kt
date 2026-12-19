@@ -42,23 +42,23 @@ private const val AT_8_59_PM = 1_797_303_540L
 private const val AT_9_01_PM = 1_797_303_660L
 private val CHICAGO: ZoneId = ZoneId.of("America/Chicago")
 
-/** One Reload map, with the 12 codes that start it. */
-private fun reloadSlot(map: String, slug: String) = ReloadSlot(
+/** One Reload map, with the 12 stable mode codes that start it. */
+private fun reloadSlot(map: String) = ReloadSlot(
     map = map,
     durationSeconds = 1200,
     codes = listOf(
-        "playlist_${slug}solo",
-        "playlist_${slug}duo",
-        "playlist_${slug}squads",
-        "playlist_${slug}nobuildsolo",
-        "playlist_${slug}nobuildduo",
-        "playlist_${slug}nobuildsquads",
-        "playlist_habanero_${slug}_solo",
-        "playlist_habanero_${slug}_duos",
-        "playlist_habanero_${slug}_squads",
-        "playlist_habanero_nobuild_${slug}_solo",
-        "playlist_habanero_nobuild_${slug}_duos",
-        "playlist_habanero_nobuild_${slug}_squads"
+        "playlist_sunflowersolo",
+        "playlist_sunflowerduo",
+        "playlist_sunflowersquads",
+        "playlist_sunflowernobuildsolo",
+        "playlist_sunflowernobuildduo",
+        "playlist_sunflowernobuildsquads",
+        "playlist_habanero_sunflower_solo",
+        "playlist_habanero_sunflower_duos",
+        "playlist_habanero_sunflower_squads",
+        "playlist_habanero_nobuild_sunflower_solo",
+        "playlist_habanero_nobuild_sunflower_duos",
+        "playlist_habanero_nobuild_sunflower_squads"
     ).map { code ->
         BrPlaylist(
             mnemonic = code,
@@ -125,9 +125,9 @@ class ModeBattleRoyaleTest {
         BattleRoyaleModes.rememberReload(
             ReloadRotation(
                 listOf(
-                    reloadSlot("Squid Grounds", "squidgrounds"),
-                    reloadSlot("Surf City Remix", "surfcityremix"),
-                    reloadSlot("Springfield", "springfield")
+                    reloadSlot("Squid Grounds"),
+                    reloadSlot("Surf City Remix"),
+                    reloadSlot("Springfield")
                 )
             ),
             ""
@@ -305,25 +305,25 @@ class ModeBattleRoyaleTest {
     }
 
     @Test
-    fun a_reload_row_from_the_last_slot_sends_the_live_map_code() {
+    fun a_reload_row_from_the_last_slot_sends_the_stable_code_and_the_live_map() {
         val before = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)!!
-        assertEquals("playlist_springfieldnobuildsolo", before.code)
+        assertEquals("playlist_sunflowernobuildsolo", before.code)
         BattleRoyaleModes.clock = { AT_9_01_PM }
 
         val pick = BattleRoyale.pick(before)
-        assertEquals("playlist_squidgroundsnobuildsolo", pick.pair.code)
+        assertEquals("playlist_sunflowernobuildsolo", pick.pair.code)
         assertEquals("Squid Grounds", pick.pair.map)
         assertEquals("Reload, Squid Grounds, Zero Build, Solo", pick.pair.title)
 
-        // With Ranked on, the stale row still resolves to the live map's twin.
+        // With Ranked on, the stale row still resolves to the stable ranked twin.
         RankedChoice.set(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.ZERO_BUILD, true)
         val ranked = BattleRoyale.pick(before)
-        assertEquals("playlist_habanero_nobuild_squidgrounds_solo", ranked.pair.code)
+        assertEquals("playlist_habanero_nobuild_sunflower_solo", ranked.pair.code)
         assertTrue(ranked.pair.ranked)
     }
 
     @Test
-    fun every_game_names_its_own_mode_and_a_saved_reload_code_follows_the_live_slot() {
+    fun every_game_names_its_own_mode_and_a_saved_reload_code_stays_valid() {
         val brBuild = BattleRoyale.pair(BattleRoyale.GAME_BR, BattleRoyaleMode.BUILD, TeamSize.SOLO)!!
         val brZero = BattleRoyale.pair(BattleRoyale.GAME_BR, BattleRoyaleMode.ZERO_BUILD, TeamSize.SOLO)!!
         val reloadBuild = BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.BUILD, TeamSize.SOLO)!!
@@ -337,23 +337,27 @@ class ModeBattleRoyaleTest {
         assertEquals("Blitz Royale", blitz.modeName)
 
         ModeNames.remember(BattleRoyale.rows)
-        assertEquals(reloadBuild.code, BattleRoyale.currentReloadCode("playlist_springfieldsolo"))
+        assertEquals(reloadBuild.code, BattleRoyale.currentReloadCode("playlist_sunflowersolo"))
         assertNull(BattleRoyale.currentReloadCode(brBuild.code))
         BattleRoyaleModes.clock = { AT_9_01_PM }
-        assertEquals("playlist_squidgroundssolo", BattleRoyale.currentReloadCode("playlist_springfieldsolo"))
+        assertEquals("playlist_sunflowersolo", BattleRoyale.currentReloadCode("playlist_sunflowersolo"))
+        assertEquals(
+            "Reload, Squid Grounds, Build, Solo",
+            BattleRoyale.pair(BattleRoyale.GAME_RELOAD, BattleRoyaleMode.BUILD, TeamSize.SOLO)!!.title
+        )
     }
 
     @Test
     fun after_a_cold_start_a_saved_reload_code_is_known_but_needs_the_live_list() {
         ModeNames.remember(BattleRoyale.rows)
-        assertTrue(BattleRoyale.isReloadCode("playlist_springfieldsolo"))
+        assertTrue(BattleRoyale.isReloadCode("playlist_sunflowersolo"))
         assertFalse(BattleRoyale.isReloadCode("playlist_defaultsolo"))
         assertFalse(BattleRoyale.isReloadCode(""))
 
         BattleRoyaleModes.reset()
         assertTrue(BattleRoyale.rows.isEmpty())
-        assertTrue(BattleRoyale.isReloadCode("playlist_springfieldsolo"))
-        assertNull(BattleRoyale.currentReloadCode("playlist_springfieldsolo"))
+        assertTrue(BattleRoyale.isReloadCode("playlist_sunflowersolo"))
+        assertNull(BattleRoyale.currentReloadCode("playlist_sunflowersolo"))
     }
 
     @Test
