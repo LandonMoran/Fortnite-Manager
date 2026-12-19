@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.81] - 2026-12-19
+
+The Item shop opens again and shows the current offers.
+
+- **Item shop.** The Item shop now opens again and shows the current offers. Epic changed the shop list format, and the app could not read it before. The app now reads the new format and the old one. It also shows the weekly offers that Epic moved into their own section. Buying and refunds are unchanged.
+
 ## [1.0.80] - 2026-12-19
 
 A mode change no longer shows a false error while Fortnite is still updating the party.
