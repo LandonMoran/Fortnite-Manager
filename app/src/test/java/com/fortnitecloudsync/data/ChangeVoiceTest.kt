@@ -78,7 +78,7 @@ class ChangeVoiceTest {
     @Test
     fun a_party_that_cannot_be_read_is_not_reported_as_changed() {
         assertEquals(
-            "The change is not confirmed. The party could not be read back.",
+            "The change is not confirmed yet. Refresh the party to check.",
             ChangeVoice.unconfirmed()
         )
     }

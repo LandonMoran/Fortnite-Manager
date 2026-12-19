@@ -23,7 +23,9 @@ data class PartyNow(
     val joinability: Joinability? = null,
     val teamKey: String? = null,
     /** True when the team key came from the party size, not from the code. */
-    val teamFromPartySize: Boolean = false
+    val teamFromPartySize: Boolean = false,
+    /** True when the read-back ran out before the party wrote the new mode. */
+    val readUnconfirmed: Boolean = false
 )
 
 /** One change, in his order: mode, team size, fill, privacy. */
@@ -114,6 +116,12 @@ class ModeChange(
         if (after == null) {
             sentences += ChangeVoice.unconfirmed()
             return ChangeOutcome(false, sentences, "read-back: no party")
+        }
+        if (after.readUnconfirmed) {
+            // The record did not show the new mode in time, or the read failed.
+            // Never report that as a failed change.
+            sentences += ChangeVoice.unconfirmed()
+            return ChangeOutcome(false, sentences, "read-back: not confirmed yet")
         }
 
         val held = mutableListOf<String>()

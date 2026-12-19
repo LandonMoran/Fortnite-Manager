@@ -601,6 +601,10 @@ class ModeBattleRoyaleTest {
         for (line in listOf(BattleRoyale.confirmed(pair), BattleRoyale.notHeld(pair), BattleRoyale.NOT_READ)) {
             assertFalse("a code is never read: $line", line.contains("playlist_"))
         }
+        assertTrue(BattleRoyale.NOT_READ.contains("not confirmed yet"))
+        assertTrue(BattleRoyale.NOT_READ.contains("Refresh the party to check"))
+        assertFalse(BattleRoyale.NOT_READ.contains("did not take"))
+        assertFalse(BattleRoyale.NOT_READ.contains("try again"))
     }
 
     @Test
