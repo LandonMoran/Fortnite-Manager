@@ -86,9 +86,14 @@ The reply status says what happened:
 The launch service needs an Epic token, not an opaque device-key token. The app
 trades its saved sign-in for that token in `LaunchToken` before the call.
 
-The party read-back is the proof. The app says a change took only when the
-party record holds the expected mode. If the party cannot be read back, the app
-says the change is not confirmed.
+The party read-back is the proof. After the launch link is sent, the app polls
+the party for up to 25 seconds, with a 0.9 second pause between reads. It stops
+at once when the party record holds the expected mode code. If the wait runs
+out while the last read still has the previous code, no code, or a failed read,
+the app says "The mode change is not confirmed yet. Refresh the party to check."
+It does not report that case as a failed change. A different mode of the same
+family in the final read is still reported as not held. The launch-link request
+bytes and endpoints are unchanged.
 
 The app can also change a running client through the launch link. It reports
 what Epic holds; it cannot see the game screen.

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.80] - 2026-12-19
+
+A mode change no longer shows a false error while Fortnite is still updating the party.
+
+- **Mode change confirmation.** After you pick a mode, the app reads the party again for up to about 25 seconds. It confirms the change as soon as the new mode appears. If the wait runs out, it says "The mode change is not confirmed yet. Refresh the party to check." It no longer says the mode change failed.
+
 ## [1.0.79] - 2026-12-19
 
 Saved sign-in stays through a slow startup check, and Reload mode changes work again.
