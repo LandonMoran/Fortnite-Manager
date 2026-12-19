@@ -30,7 +30,15 @@ The Mode screen nests rows the way Fortnite does:
    type and team size.
 
 Reload's live map and its time left are shown in the heading. Reload has no map
-choice step because Epic rotates the map.
+choice step because Epic rotates the map. Reload has Solo, Duo and Squad rows.
+It has no Trio row.
+
+Each Reload row sends the stable mode code from the key of `sub_link_codes` in
+Epic's live rotation record, not the map's own playlist code. For example, the
+Sunflower map sends `playlist_sunflowernobuildsolo`, not
+`playlist_omegaentrustnobuildsolo`. Epic matchmaking refuses the map's own code
+with result 103. The switch stays one
+`POST /api/content/v2/launch/link/{code}` request with body `{}`.
 
 Every step has a Back row and the phone's back gesture goes up one step.
 

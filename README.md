@@ -26,6 +26,15 @@ The package name is `com.fortnitecloudsync`.
 All builds use the same release signing key. Updates install in place, so you do
 not need to uninstall the old version first.
 
+## Recent releases
+
+- **1.0.79**: Your saved sign-in stays after you reopen the app, even when Epic
+  answers slowly. Reload mode changes work again, with Solo, Duo and Squad.
+- **1.0.78**: Home names the Blitz Royale mode from your live party. Reload
+  shows its map even when Epic sends no rotation time.
+
+See [CHANGELOG.md](CHANGELOG.md) for the full release history.
+
 ## First sign-in
 
 1. Open Fortnite Manager.
