@@ -1,5 +1,7 @@
 package com.fortnitecloudsync.data
 
+import com.fortnitecloudsync.data.token.SessionKeeper
+import com.fortnitecloudsync.data.token.SessionRequests
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,6 +82,21 @@ class ModeSwitchTransportTest {
             deflater.end()
         }
         return out.toByteArray()
+    }
+
+    @Test
+    fun the_verify_call_uses_shorter_timeouts_than_the_python_transport_default() {
+        // The request bytes stay the same; only the verify wait is shorter, so one
+        // verify call finishes well inside the 15 second launch proof limit.
+        val verify = SessionRequests.verify("eg1~saved")
+        assertEquals(SessionRequests.VERIFY_CONNECT_TIMEOUT_MS, verify.connectTimeoutMs)
+        assertEquals(SessionRequests.VERIFY_READ_TIMEOUT_MS, verify.readTimeoutMs)
+        assertEquals(3_000, SessionRequests.VERIFY_CONNECT_TIMEOUT_MS)
+        assertEquals(5_000, SessionRequests.VERIFY_READ_TIMEOUT_MS)
+        assertTrue(
+            "one verify call must finish well inside the launch proof limit",
+            verify.connectTimeoutMs!! + verify.readTimeoutMs!! < SessionKeeper.PROVE_LIMIT_MS
+        )
     }
 
     @Test

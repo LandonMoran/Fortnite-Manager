@@ -34,6 +34,7 @@ import com.fortnitecloudsync.data.TeamSize
 import com.fortnitecloudsync.data.UsualMode
 import com.fortnitecloudsync.data.Wording
 import com.fortnitecloudsync.data.model.CloudFile
+import com.fortnitecloudsync.data.token.SavedSignInRetry
 import com.fortnitecloudsync.data.token.SessionKeeper
 import com.fortnitecloudsync.data.token.SignInProof
 import com.fortnitecloudsync.data.model.FortniteSetting
@@ -153,9 +154,42 @@ class MainViewModel(application: Application) : MainViewModelAuth(application) {
                 // The store is read before the proof, so "the sign-in never started"
                 // and "the sign-in is gone" are never said with the same words.
                 val ready = Session.isReady()
-                val proof = withTimeoutOrNull(START_CHECK_LIMIT_MS) {
-                    withContext(Dispatchers.IO) { authRepository.startSession() }
+                val savedSignIn = ready && withContext(Dispatchers.IO) { Session.hasSignIn() }
+                if (!stillCurrent()) return@launch
+                // A saved sign-in that is being checked is not signed out. Keep the
+                // checking state until Epic gives a real answer, so a slow network
+                // never looks like a lost sign-in.
+                if (savedSignIn && !_state.value.isAuthenticated) {
+                    _state.value = _state.value.copy(
+                        signInError = null,
+                        savedSignInRetry = false,
+                        savedSignInChecking = true,
+                        sessionProof = null
+                    )
                 }
+                val proof = SavedSignInRetry().prove(
+                    saved = savedSignIn,
+                    proveOnce = {
+                        withTimeoutOrNull(START_CHECK_LIMIT_MS) {
+                            withContext(Dispatchers.IO) { authRepository.startSession() }
+                        }
+                    },
+                    onRetry = { retryNumber, _ ->
+                        if (stillCurrent() && savedSignIn) {
+                            log(
+                                "Launch check: Epic did not answer (attempt $retryNumber of " +
+                                    "${SavedSignInRetry.ATTEMPTS}). Trying again.",
+                                gen
+                            )
+                            _state.value = _state.value.copy(
+                                signInError = null,
+                                savedSignInRetry = false,
+                                savedSignInChecking = true,
+                                sessionProof = null
+                            )
+                        }
+                    }
+                )
                 if (!stillCurrent()) return@launch
                 if (proof == null) {
                     // The check did not answer in time. The saved sign-in is kept, and
