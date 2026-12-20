@@ -34,7 +34,10 @@ drop a party that stops answering the game connection.
 ## Fill
 
 Fill lives in the party meta key `Default:PreferredPrivacy_s` as `Fill` or
-`NoFill`.
+`NoFill`. The same key carries the Creative island launch privacy for a Party
+choice island: `Fill` launches Public and `Private` launches Private. The
+Creative screen writes that choice with the same party PATCH, checks the party
+leader, reads the party back, and only then sends the island launch link.
 
 - The **Fill** switch on Home reads this key from the live party.
 - A fill write sends one party PATCH with the party revision and reads the

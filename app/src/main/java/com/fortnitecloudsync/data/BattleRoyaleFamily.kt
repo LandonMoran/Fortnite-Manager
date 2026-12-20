@@ -505,6 +505,9 @@ sealed class ModeRow {
     /** The one merged Battle Royale entry. It is the first row of the tab. */
     data object BattleRoyaleEntry : ModeRow()
 
+    /** The Creative entry: search fortnite.gg or enter an island code. */
+    data object CreativeEntry : ModeRow()
+
     /** One game: Battle Royale, Reload or Blitz Royale. */
     data class GameRow(val game: String, val name: String) : ModeRow()
 
@@ -521,16 +524,16 @@ sealed class ModeRow {
 /**
  * The rows of the Mode tab for one step.
  *
- * The top step is the one Battle Royale entry. The steps under it hold one level
- * of the Battle Royale family each, in his order: the games, then the play
- * types, then the team sizes. Every one of them ends in one Back row, so a
- * screen reader can always go up one step. Reload names its live map in the
- * heading, and the map is never a row to choose.
+ * The top step is the Battle Royale entry and the Creative entry. The steps
+ * under Battle Royale hold one level of the family each, in his order: the
+ * games, then the play types, then the team sizes. Every one of them ends in
+ * one Back row, so a screen reader can always go up one step. Reload names its
+ * live map in the heading, and the map is never a row to choose.
  */
 object ModeList {
 
     fun rows(nav: ModeNav): List<ModeRow> = when (nav.step) {
-        ModeStep.ROOT -> listOf(ModeRow.BattleRoyaleEntry)
+        ModeStep.ROOT -> listOf(ModeRow.BattleRoyaleEntry, ModeRow.CreativeEntry)
 
         ModeStep.GAMES -> buildList {
             BattleRoyale.games.forEach { (key, name) -> add(ModeRow.GameRow(key, name)) }

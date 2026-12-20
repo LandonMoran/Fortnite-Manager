@@ -8,6 +8,7 @@ dependencies {
     implementation(libs.gson)
     testImplementation(platform(libs.junit5.bom))
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.okhttp.mockwebserver)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

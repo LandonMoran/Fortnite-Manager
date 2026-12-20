@@ -273,6 +273,31 @@ class ModeSwitch(
     }
 
     /**
+     * Start one Creative island by its code, with the words for an island.
+     *
+     * One POST and no links check: the island decides its own team size, and the
+     * reply is the proof. Only a `200` with `"status":"notified"` counts as sent,
+     * so he hears "Sent Star Wars Droid Tycoon to Fortnite." only when Epic told
+     * the game. [name] is the island's name, and it is the only thing spoken: the
+     * code stays in the log.
+     */
+    fun startCreativeIsland(code: String, name: String? = null): SwitchReport {
+        val trimmed = code.trim()
+        if (trimmed.isEmpty()) {
+            return SwitchReport(
+                false,
+                "An island needs a link code. Nothing was sent.",
+                "island empty"
+            )
+        }
+        return send(trimmed, islandLabel(name), null, island = true)
+    }
+
+    /** What an island is called out loud: the name, or "the island". */
+    private fun islandLabel(name: String?): String =
+        name?.trim()?.takeIf { it.isNotEmpty() } ?: "the island"
+
+    /**
      * Switch to any live link code, passed through as given.
      *
      * The code and its team size come from the reply that listed the row; the app
@@ -306,7 +331,8 @@ class ModeSwitch(
     private fun send(
         code: String,
         modeName: String,
-        team: TeamSize?
+        team: TeamSize?,
+        island: Boolean = false
     ): SwitchReport {
         val token = tokenProvider()
         if (token.isNullOrBlank()) {
@@ -325,7 +351,7 @@ class ModeSwitch(
         // 2026-12-14: the mnemonic read answers 404 and link-entries answers null).
         // The pair's own table fixes the size, so the size is checked there and the
         // links read is skipped. A code that is not one of the eight keeps the read.
-        val pair = BattleRoyale.pairOf(code)
+        val pair = if (island) null else BattleRoyale.pairOf(code)
         if (pair != null && team != null && team != pair.team) {
             return SwitchReport(
                 false,
@@ -335,9 +361,10 @@ class ModeSwitch(
             )
         }
 
-        // Epic refuses a code it does not know, so the links check runs for a
-        // playlist that is not one of the family's own pairs.
-        if (pair == null) {
+        // An island sets its own team size, and Epic refuses a code it does not
+        // know, so the links check is for a playlist only. The island path is the
+        // one POST that was proved live on 2026-12-12, byte for byte.
+        if (!island && pair == null) {
             // The live maximum team size, not a hard-coded guess. A missing value
             // means the team cannot be checked, so nothing is sent.
             val maximum = try {
@@ -375,7 +402,8 @@ class ModeSwitch(
         } catch (e: Exception) {
             return SwitchReport(
                 false,
-                "The mode did not change. The request failed: " + reason(e),
+                (if (island) "The island did not start. The request failed: "
+                else "The mode did not change. The request failed: ") + reason(e),
                 "code=$code error=${reason(e)}"
             )
         } finally {
@@ -387,17 +415,20 @@ class ModeSwitch(
         return when {
             response.status == 200 && state == "notified" -> SwitchReport(
                 true,
-                "Epic told the game to switch. The lobby should change now.",
+                if (island) "Sent $modeName to Fortnite."
+                else "Epic told the game to switch. The lobby should change now.",
                 detail
             )
             response.status == 200 && state == "queued" -> SwitchReport(
                 true,
-                "Epic saved the switch. The game will use it the next time it starts.",
+                if (island) "Fortnite is closed. Epic saved $modeName for the next start."
+                else "Epic saved the switch. The game will use it the next time it starts.",
                 detail
             )
             else -> SwitchReport(
                 false,
-                "The mode did not change. " + epicReason(response.status, response.body),
+                (if (island) "The island did not start. " else "The mode did not change. ") +
+                    epicReason(response.status, response.body),
                 detail
             )
         }

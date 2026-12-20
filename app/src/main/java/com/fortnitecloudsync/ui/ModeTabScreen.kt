@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,20 @@ import com.fortnitecloudsync.data.TeamSize
 internal fun ModeTab(state: AppState, actions: ShellActions) {
     // One read when the screen opens. The Refresh button does the next one.
     LaunchedEffect(Unit) { actions.loadModes() }
+    // Creative has its own screen. The Mode tab's search and the Battle Royale
+    // list stay below it, so going back returns to the same place.
+    var creativeOpen by rememberSaveable { mutableStateOf(false) }
+    if (creativeOpen) {
+        CreativeScreen(
+            state = state,
+            actions = actions,
+            onBack = {
+                actions.closeCreative()
+                creativeOpen = false
+            }
+        )
+        return
+    }
     val trimmedQuery = state.searchQuery.trim()
     // The finished query lives in AppState, so a rotation keeps the "No game mode"
     // line and the answer a query change clears is cleared in one place.
@@ -149,7 +164,11 @@ internal fun ModeTab(state: AppState, actions: ShellActions) {
         }
 
         // The live links mode list, loaded once when this screen opens.
-        ModeListScreen(state, actions)
+        ModeListScreen(
+            state = state,
+            actions = actions,
+            onOpenCreative = { creativeOpen = true }
+        )
     }
 }
 
@@ -412,18 +431,19 @@ internal fun ChoiceButton(
     spoken: String,
     onClick: () -> Unit,
     /** False while the value it would change has not been read yet. */
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier
 ) {
-    val modifier = Modifier
+    val controlModifier = modifier
         .heightIn(min = 56.dp)
         .semantics { contentDescription = spoken }
     // The control speaks one sentence; its own label adds nothing a second time.
     if (selected) {
-        Button(onClick = onClick, enabled = enabled, modifier = modifier) {
+        Button(onClick = onClick, enabled = enabled, modifier = controlModifier) {
             Text(text, modifier = Modifier.clearAndSetSemantics {})
         }
     } else {
-        OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier) {
+        OutlinedButton(onClick = onClick, enabled = enabled, modifier = controlModifier) {
             Text(text, modifier = Modifier.clearAndSetSemantics {})
         }
     }

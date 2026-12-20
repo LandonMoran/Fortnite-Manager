@@ -40,12 +40,14 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fortnitecloud.discovery.CreativeIsland
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloudsync.data.BattleRoyaleMode
 import com.fortnitecloudsync.data.ChangeStep
 import com.fortnitecloudsync.data.CountdownSetting
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
+import com.fortnitecloudsync.data.IslandLaunchPrivacy
 import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.LockerActions
 import com.fortnitecloudsync.data.LockerUiState
@@ -98,6 +100,16 @@ data class ShellActions(
     val startPair: (com.fortnitecloudsync.data.BattleRoyalePair) -> Unit = {},
     /** Flip the one Ranked switch of a game and play type: the next tap sends the other code. */
     val toggleRanked: (String, BattleRoyaleMode) -> Unit = { _, _ -> },
+    /** Creative islands: search fortnite.gg, look up a code or choose one. */
+    val creativeQuery: (String) -> Unit = {},
+    val creativeCode: (String) -> Unit = {},
+    val searchCreative: () -> Unit = {},
+    val lookupCreativeCode: () -> Unit = {},
+    val chooseCreativeIsland: (CreativeIsland) -> Unit = {},
+    val chooseCreativePrivacy: (IslandLaunchPrivacy) -> Unit = {},
+    val startCreativeIsland: () -> Unit = {},
+    /** Leave the Creative screen and cancel its pending reads. */
+    val closeCreative: () -> Unit = {},
     /** Open the live mode list under Settings from Home. */
     val openMode: () -> Unit = {},
     val acceptInvite: (PartyInvite) -> Unit = {},

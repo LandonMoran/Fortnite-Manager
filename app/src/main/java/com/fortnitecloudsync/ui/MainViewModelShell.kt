@@ -19,9 +19,13 @@ import com.fortnitecloudsync.data.ChangeRequest
 import com.fortnitecloudsync.data.ChangeTarget
 import com.fortnitecloudsync.data.ChangeVoice
 import com.fortnitecloudsync.data.CloudStorageRepository
+import com.fortnitecloudsync.data.CreativeIslandPrivacy
+import com.fortnitecloudsync.data.CreativeMode
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
+import com.fortnitecloudsync.data.IslandLaunchPrivacy
+import com.fortnitecloudsync.data.IslandPrivacyWriteReport
 import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.ModeFeed
 import com.fortnitecloudsync.data.SearchRow
@@ -32,6 +36,7 @@ import com.fortnitecloudsync.data.ModeReadBack
 import com.fortnitecloudsync.data.ModeReadBackVerdict
 import com.fortnitecloudsync.data.ModeReadBackWait
 import com.fortnitecloudsync.data.ModeSwitch
+import com.fortnitecloudsync.data.SwitchReport
 import com.fortnitecloudsync.data.searchRow
 import com.fortnitecloudsync.data.startTeam
 import com.fortnitecloudsync.data.PartyChanges
@@ -59,6 +64,9 @@ import com.fortnitecloudsync.data.token.SignInProof
 import com.fortnitecloudsync.data.model.FortniteSetting
 import com.fortnitecloudsync.data.model.SettingsGroup
 import com.fortnitecloudsync.data.model.SettingsTab
+import com.fortnitecloud.discovery.CreativeIsland
+import com.fortnitecloud.discovery.CreativeIslands
+import com.fortnitecloud.discovery.IslandPrivacy
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.ModeSearch
 import com.fortnitecloud.discovery.UrlConnectionTransport as DiscoveryTransport
@@ -735,6 +743,336 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     }
 
     
+    // Creative islands ---------------------------------------------------------
+
+    private var creativeSearchAttempt = 0L
+    private var creativeLookupAttempt = 0L
+    private var creativePrivacyAttempt = 0L
+
+    /** Typing in the Creative search field clears the last answer, like the mode search. */
+    fun creativeQuery(text: String) {
+        creativeSearchAttempt += 1
+        creativeLookupAttempt += 1
+        creativePrivacyAttempt += 1
+        _state.value = _state.value.copy(
+            creativeQuery = text,
+            creativeSearchBusy = false,
+            creativeLookupBusy = false,
+            creativeResults = emptyList(),
+            creativeSelected = null,
+            creativePrivacyBusy = false,
+            creativePrivacyChoice = IslandLaunchPrivacy.PUBLIC,
+            creativeNote = ""
+        )
+    }
+
+    /** Typing an island code cancels a code lookup that has not answered yet. */
+    fun creativeCode(text: String) {
+        creativeLookupAttempt += 1
+        _state.value = _state.value.copy(
+            creativeCodeInput = text,
+            creativeLookupBusy = false,
+            creativeNote = ""
+        )
+    }
+
+    /** Leaving the Creative screen cancels its pending reads so none can speak on the Mode list. */
+    fun closeCreative() {
+        creativeSearchAttempt += 1
+        creativeLookupAttempt += 1
+        creativePrivacyAttempt += 1
+        _state.value = _state.value.copy(
+            creativeSearchBusy = false,
+            creativeLookupBusy = false,
+            creativePrivacyBusy = false,
+            creativePrivacyChoice = IslandLaunchPrivacy.PUBLIC,
+            creativeNote = ""
+        )
+    }
+
+    /** Searches fortnite.gg for Creative islands by name. No Epic sign-in is needed. */
+    fun searchCreative() {
+        val query = _state.value.creativeQuery.trim()
+        if (query.isEmpty()) {
+            speak(CreativeMode.EMPTY_QUERY)
+            return
+        }
+        if (!partyShellInFront()) return
+        val gen = sessionGeneration
+        val pauseAtStart = partyPauseEpoch()
+        creativeLookupAttempt += 1
+        creativePrivacyAttempt += 1
+        val attemptId = ++creativeSearchAttempt
+        _state.value = _state.value.copy(
+            creativeSearchBusy = true,
+            creativeLookupBusy = false,
+            creativeResults = emptyList(),
+            creativeSelected = null,
+            creativePrivacyBusy = false,
+            creativePrivacyChoice = IslandLaunchPrivacy.PUBLIC,
+            creativeNote = ""
+        )
+        viewModelScope.launch {
+            val attempt = withContext(Dispatchers.IO) {
+                runCatching { CreativeIslands().search(query) }
+            }
+            val stale = gen != sessionGeneration || !partyShellInFront() ||
+                partyPauseEpoch() != pauseAtStart ||
+                _state.value.creativeQuery.trim() != query ||
+                attemptId != creativeSearchAttempt
+            if (stale) {
+                if (gen == sessionGeneration && attemptId == creativeSearchAttempt) {
+                    _state.value = _state.value.copy(creativeSearchBusy = false)
+                }
+                return@launch
+            }
+            val islands = attempt.getOrNull()
+            if (islands == null) {
+                val line = creativeFailure(attempt.exceptionOrNull(), CreativeIslands.SEARCH_FAILED)
+                _state.value = _state.value.copy(creativeSearchBusy = false, creativeNote = line)
+                speak(line)
+            } else {
+                val note = if (islands.isEmpty()) {
+                    "No Creative islands match \"$query\". Try a shorter name."
+                } else {
+                    ""
+                }
+                _state.value = _state.value.copy(
+                    creativeSearchBusy = false,
+                    creativeResults = islands,
+                    creativeNote = note
+                )
+                if (note.isNotBlank()) speak(note)
+            }
+        }
+    }
+
+    /** Looks up one island code, then reads its queue privacy beside the result. */
+    fun lookupCreativeCode() {
+        val raw = _state.value.creativeCodeInput.trim()
+        val code = CreativeIsland.normalizeCode(raw)
+        if (code == null) {
+            val line = CreativeIslands.BAD_CODE
+            _state.value = _state.value.copy(creativeNote = line)
+            speak(line)
+            return
+        }
+        if (!partyShellInFront()) return
+        val gen = sessionGeneration
+        val pauseAtStart = partyPauseEpoch()
+        creativeSearchAttempt += 1
+        creativePrivacyAttempt += 1
+        val attemptId = ++creativeLookupAttempt
+        _state.value = _state.value.copy(
+            creativeSearchBusy = false,
+            creativeLookupBusy = true,
+            creativeResults = emptyList(),
+            creativeSelected = null,
+            creativePrivacyBusy = false,
+            creativePrivacyChoice = IslandLaunchPrivacy.PUBLIC,
+            creativeNote = ""
+        )
+        viewModelScope.launch {
+            val attempt = withContext(Dispatchers.IO) {
+                runCatching { CreativeIslands().byCode(code) }
+            }
+            val stale = gen != sessionGeneration || !partyShellInFront() ||
+                partyPauseEpoch() != pauseAtStart ||
+                CreativeIsland.normalizeCode(_state.value.creativeCodeInput) != code ||
+                attemptId != creativeLookupAttempt
+            if (stale) {
+                if (gen == sessionGeneration && attemptId == creativeLookupAttempt) {
+                    _state.value = _state.value.copy(creativeLookupBusy = false)
+                }
+                return@launch
+            }
+            val island = attempt.getOrNull()
+            if (island == null) {
+                val line = if (attempt.isFailure) {
+                    creativeFailure(attempt.exceptionOrNull(), CreativeIslands.CODE_LOOKUP_FAILED)
+                } else {
+                    CreativeMode.NO_MATCH
+                }
+                _state.value = _state.value.copy(creativeLookupBusy = false, creativeNote = line)
+                speak(line)
+            } else {
+                _state.value = _state.value.copy(
+                    creativeLookupBusy = false,
+                    creativeSelected = island,
+                    creativeResults = emptyList(),
+                    creativeNote = ""
+                )
+                // Show the Epic result now. The privacy page is read beside it and
+                // never holds up the selected island or the Start button.
+                if (island.privacy == IslandPrivacy.UNKNOWN) {
+                    speak("Selected ${island.spokenTitle}. Reading the island's privacy.")
+                    readIslandPrivacy(island)
+                } else {
+                    speak(
+                        "Selected ${island.spokenTitle}. " +
+                            CreativeMode.privacySpoken(island.privacy, _state.value.creativePrivacyChoice)
+                    )
+                }
+            }
+        }
+    }
+
+    /** Chooses a listed island and reads its queue privacy when it is not known yet. */
+    fun chooseCreativeIsland(island: CreativeIsland) {
+        if (!partyShellInFront()) return
+        val needsPrivacy = island.privacy == IslandPrivacy.UNKNOWN
+        creativePrivacyAttempt += 1
+        _state.value = _state.value.copy(
+            creativeSelected = island,
+            creativePrivacyBusy = needsPrivacy,
+            creativePrivacyChoice = IslandLaunchPrivacy.PUBLIC,
+            creativeNote = ""
+        )
+        if (!needsPrivacy) {
+            speak(
+                "Selected ${island.spokenTitle}. " +
+                    CreativeMode.privacySpoken(island.privacy, _state.value.creativePrivacyChoice)
+            )
+        } else {
+            speak("Selected ${island.spokenTitle}. Reading the island's privacy.")
+            readIslandPrivacy(island)
+        }
+    }
+
+    /** Chooses Public or Private for a Party choice island. Nothing is sent yet. */
+    fun chooseCreativePrivacy(privacy: IslandLaunchPrivacy) {
+        val island = _state.value.creativeSelected ?: return
+        if (island.privacy != IslandPrivacy.PARTY_CHOICE) return
+        if (_state.value.isLoading) return
+        _state.value = _state.value.copy(creativePrivacyChoice = privacy)
+        speak(CreativeMode.privacyChoiceSpoken(privacy))
+    }
+
+    /**
+     * Reads the selected island's queue privacy beside the selected island.
+     * Only the same island is updated. The result is announced only while the
+     * app is still in front, so a late reply cannot speak over another tab.
+     */
+    private fun readIslandPrivacy(island: CreativeIsland) {
+        val gen = sessionGeneration
+        val pauseAtStart = partyPauseEpoch()
+        val privacyId = ++creativePrivacyAttempt
+        val code = island.code
+        _state.value = _state.value.copy(creativePrivacyBusy = true)
+        viewModelScope.launch {
+            val privacy = withContext(Dispatchers.IO) {
+                runCatching { CreativeIslands().privacy(code) }
+                    .getOrDefault(IslandPrivacy.UNKNOWN)
+            }
+            if (gen != sessionGeneration || privacyId != creativePrivacyAttempt) return@launch
+            val current = _state.value.creativeSelected
+            if (current?.code != code) return@launch
+            val updated = current.copy(privacy = privacy)
+            _state.value = _state.value.copy(
+                creativeSelected = updated,
+                creativeResults = _state.value.creativeResults.map {
+                    if (it.code == code) it.copy(privacy = privacy) else it
+                },
+                creativePrivacyBusy = false
+            )
+            if (!partyShellInFront() || partyPauseEpoch() != pauseAtStart) return@launch
+            val line = if (privacy == IslandPrivacy.UNKNOWN) {
+                "Island privacy for ${updated.spokenTitle} was not read. " +
+                    "The island starts with Fortnite's default."
+            } else {
+                "Island privacy for ${updated.spokenTitle}. " +
+                    CreativeMode.privacySpoken(privacy, _state.value.creativePrivacyChoice)
+            }
+            speak(line)
+        }
+    }
+
+    /**
+     * Starts the selected island. A Party choice island first writes its
+     * chosen Public or Private launch privacy to the party and reads the party
+     * back; only then does the launch link get sent.
+     */
+    fun startCreativeIsland() {
+        val island = _state.value.creativeSelected
+        if (island == null) {
+            speak(CreativeMode.NO_ISLAND_CHOSEN)
+            return
+        }
+        if (_state.value.creativePrivacyBusy) {
+            speak(CreativeMode.PRIVACY_WAITING)
+            return
+        }
+        if (!changeGate.begin()) {
+            speak(ChangeGate.LOADING)
+            return
+        }
+        val gen = sessionGeneration
+        val pauseAtStart = partyPauseEpoch()
+        if (!partyShellInFront()) {
+            changeGate.end()
+            return
+        }
+        creativePrivacyAttempt += 1
+        val choice = _state.value.creativePrivacyChoice
+        fun live(): Boolean =
+            gen == sessionGeneration && partyShellInFront() && partyPauseEpoch() == pauseAtStart
+        launchWithLoading {
+            try {
+                val outcome: Pair<IslandPrivacyWriteReport?, SwitchReport?> = withContext(Dispatchers.IO) {
+                    val account = Session.accountId()
+                    val privacyReport = if (island.privacy == IslandPrivacy.PARTY_CHOICE) {
+                        CreativeIslandPrivacy(
+                            tokenProvider = { Session.epicToken() },
+                            accountIdProvider = { account }
+                        ).set(choice)
+                    } else {
+                        null
+                    }
+                    val blocked = privacyReport != null && !privacyReport.ok &&
+                        !(privacyReport.partyMissing && choice == IslandLaunchPrivacy.PUBLIC)
+                    if (blocked) {
+                        privacyReport to null
+                    } else {
+                        val launch = ModeSwitch(
+                            tokenProvider = { Session.launchToken() },
+                            failure = { Session.launchFailureSentence() }
+                        ).startCreativeIsland(island.code, island.spokenTitle)
+                        privacyReport to launch
+                    }
+                }
+                if (gen != sessionGeneration) return@launchWithLoading
+                if (!live()) return@launchWithLoading
+                val (privacyReport, launchReport) = outcome
+                if (privacyReport != null) {
+                    logDetail("Creative privacy ${island.code}: ${privacyReport.detail}")
+                }
+                if (launchReport == null) {
+                    speak(privacyReport?.spoken ?: CreativeMode.PRIVACY_WAITING)
+                    return@launchWithLoading
+                }
+                logDetail("Creative island ${island.code}: ${launchReport.detail}")
+                val spoken = if (privacyReport?.ok == true) {
+                    "${privacyReport.spoken} ${launchReport.spoken}"
+                } else {
+                    launchReport.spoken
+                }
+                speak(spoken)
+                if (launchReport.ok && settings.vibrateOnSwitch) vibrate()
+            } finally {
+                changeGate.end()
+            }
+        }
+    }
+
+    private fun creativeFailure(error: Throwable?, fallback: String): String {
+        val sentence = when (error) {
+            is com.fortnitecloud.discovery.DiscoveryFailure -> error.message
+            is com.fortnitecloud.discovery.DiscoveryHttpException -> error.message
+            else -> null
+        }
+        return sentence?.takeIf { it.isNotBlank() && it.endsWith(".") } ?: fallback
+    }
+
     private fun readPartyCodeNow(
         account: String?,
         expected: String,

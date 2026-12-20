@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.fortnitecloudsync.data.BattleRoyale
 import com.fortnitecloudsync.data.BattleRoyaleMode
+import com.fortnitecloudsync.data.CreativeMode
 import com.fortnitecloudsync.data.BattleRoyaleModes
 import com.fortnitecloudsync.data.BattleRoyalePair
 import com.fortnitecloudsync.data.ModeFeed
@@ -63,7 +64,11 @@ import kotlinx.coroutines.delay
  * a screen reader never gets stuck.
  */
 @Composable
-internal fun ModeListScreen(state: AppState, actions: ShellActions) {
+internal fun ModeListScreen(
+    state: AppState,
+    actions: ShellActions,
+    onOpenCreative: () -> Unit = {}
+) {
     // The step he is on, kept across a rotation. The top of the tab is step one.
     var saved by rememberSaveable { mutableStateOf(ModeNav().encode()) }
     val nav = ModeNav.decode(saved)
@@ -200,6 +205,14 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
                         saved = nav.openBattleRoyale().encode()
                     }
 
+                    ModeRow.CreativeEntry -> ModeCard(
+                        label = CreativeMode.NAME,
+                        detail = CreativeMode.DETAIL,
+                        spoken = CreativeMode.ENTRY_SPOKEN
+                    ) {
+                        onOpenCreative()
+                    }
+
                     is ModeRow.GameRow -> ModeCard(
                         label = row.name,
                         detail = "",
@@ -237,6 +250,7 @@ internal fun ModeListScreen(state: AppState, actions: ShellActions) {
 /** One key per row, so a redraw keeps every node in its place. */
 private fun rowKey(row: ModeRow): String = when (row) {
     ModeRow.BattleRoyaleEntry -> "br:entry"
+    ModeRow.CreativeEntry -> "creative:entry"
     is ModeRow.GameRow -> "br:game:${row.game}"
     is ModeRow.PlayTypeRow -> "br:type:${row.mode.name}"
     is ModeRow.TeamRow -> "br:team:${row.pair.game}:${row.pair.mode.name}:${row.pair.team.key}"
