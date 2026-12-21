@@ -146,6 +146,8 @@ athenabackpack:backpack_bravebuild	Raven's Stare
 athenabackpack:backpack_brawngraze	Ducky Momo Plushie
 athenabackpack:backpack_brawngraze_guitar	Agent G Sharp
 athenabackpack:backpack_brawnybass	Powder Keg
+athenabackpack:backpack_breachcastleact	Seafue Skimboard
+athenabackpack:backpack_breachcastleaward	Neon Tfue
 athenabackpack:backpack_brightbuckles	Snowshadow Slingpack
 athenabackpack:backpack_brightion	Traveler-Class Tekpack
 athenabackpack:backpack_brinegleam	Bunny Hops
@@ -766,6 +768,7 @@ athenabackpack:backpack_ionvial	Vector Shroud
 athenabackpack:backpack_ironblaze	Japor Snippet
 athenabackpack:backpack_ironclash	Wastelander's Wheel
 athenabackpack:backpack_ironlilac	Hope Star
+athenabackpack:backpack_islanddepth	Chip Griffin
 athenabackpack:backpack_ivorybrite	Double-Bladed Skully Satchel
 athenabackpack:backpack_ivorydwell	Ace's Cozy Pack
 athenabackpack:backpack_ivycross	Charmer's Coil
@@ -1678,6 +1681,7 @@ athenabackpack:backpack_waywardrebel	Star Woofer
 athenabackpack:backpack_wealthlambfate	Super Cape
 athenabackpack:backpack_weaveharbor	Never Back Down
 athenabackpack:backpack_weldflush	Flower-Flower Fruit
+athenabackpack:backpack_whistleslogan	Principessa Plushie
 athenabackpack:backpack_wideplane	Yoda
 athenabackpack:backpack_wideplane_drum	Endorian Drum Kit
 athenabackpack:backpack_wideplane_guitar	Seven-string Hallikset
@@ -2913,6 +2917,8 @@ athenacharacter:character_bravebuild	Marshall Never More
 athenacharacter:character_bravebuildsuper	Rap Boy
 athenacharacter:character_brawngraze	Buff Perry
 athenacharacter:character_brawnybass	Fish Thicc
+athenacharacter:character_breachcastleact	Seafue
+athenacharacter:character_breachcastleaward	Tfue
 athenacharacter:character_brightbionic	Luminary Hypatia
 athenacharacter:character_brightdisk	Heroic Hope
 athenacharacter:character_brightion	Comet
@@ -3458,6 +3464,7 @@ athenacharacter:character_ionvial	Verity
 athenacharacter:character_ironblaze	Padmé Amidala
 athenacharacter:character_ironclash	Wastelander Dummy
 athenacharacter:character_ironlilac_sly	Shadow Blade Hope
+athenacharacter:character_islanddepth	Classic Peter Griffin
 athenacharacter:character_ivorybrite	Fashion Elite Skully
 athenacharacter:character_ivorydwell	Inoxtag
 athenacharacter:character_ivycross	Ani Konda
@@ -4323,6 +4330,7 @@ athenacharacter:character_weaveharbor	Nick Eh 30
 athenacharacter:character_weepingwoodsfestive	Winterfest Bushranger
 athenacharacter:character_weldflush	Ms. All Sunday
 athenacharacter:character_whimsydelve	The Girl
+athenacharacter:character_whistleslogan	Glenn Quagmire
 athenacharacter:character_wickedmindfncs	Chaos Champion
 athenacharacter:character_wideplane	Dagobah Luke
 athenacharacter:character_widowfoam	Vagatha
@@ -6015,6 +6023,7 @@ athenadance:eid_brainflame	SHE DID IT AGAIN
 athenadance:eid_brakepedal	Zargnut Invisibility
 athenadance:eid_brandcreed	Test of Will
 athenadance:eid_brawnybass	Flaky Feast
+athenadance:eid_breachcastle	The Win-dow
 athenadance:eid_breakboy	Switchstep
 athenadance:eid_breakdance	Breakin'
 athenadance:eid_breakdance2	Breakneck
@@ -6081,6 +6090,7 @@ athenadance:eid_cargolying	No No No...
 athenadance:eid_carrotcake	Mischief Flip
 athenadance:eid_carrymazeflap	Electrified Flex
 athenadance:eid_cartwheel	Cartwheelin'
+athenadance:eid_cashcraze	Spend Dat
 athenadance:eid_cashier_hgq8x	Good Guy
 athenadance:eid_casinoreaper	Duelist's Card Trick
 athenadance:eid_cattlejar	Test Your Strength
@@ -6725,6 +6735,7 @@ athenadance:eid_intertwine	Culture Festival Dance
 athenadance:eid_irishjig	Step It Up
 athenadance:eid_ironlilac	Battle Blessing
 athenadance:eid_irons	Curling Iron
+athenadance:eid_islanddepth	Hurt Knee
 athenadance:eid_isolate	Destroy me
 athenadance:eid_ivorydwell	Lil' 4x4
 athenadance:eid_ivystub	Psychokinesis
@@ -6957,6 +6968,7 @@ athenadance:eid_modernmix	Chandelier
 athenadance:eid_monarch	Bracelets of Hephaestus
 athenadance:eid_montecarlo	Freemix
 athenadance:eid_montekeyboard	Keyed Up
+athenadance:eid_moonbeams	KGB
 athenadance:eid_moonwalking	Moon Bounce
 athenadance:eid_mooseporch	Fireworks Salvo
 athenadance:eid_moptwirl	Clean Up
@@ -7668,6 +7680,7 @@ athenadance:eid_wellplayed	Good Game, Well Played
 athenadance:eid_whereismatt	Where Is Matt?
 athenadance:eid_whirlwind	Whirlwind
 athenadance:eid_whisk	Classy
+athenadance:eid_whistleslogan	Giggity-Giggity-Goo!
 athenadance:eid_wiggle	Wiggle
 athenadance:eid_wiggleraisin	Wiggle
 athenadance:eid_wildthings	Childlike Things
@@ -8372,6 +8385,7 @@ athenadance:emoticon_bentbaton	Storm Beast's LOL
 athenadance:emoticon_berryflight	Roxberry
 athenadance:emoticon_bloomscar	Chopper's Jolly Roger
 athenadance:emoticon_bolddorm	100 Thieves
+athenadance:emoticon_breachcastle	Winkfue
 athenadance:emoticon_briskimp	Prince's Flake
 athenadance:emoticon_briskreign	King Chillin'
 athenadance:emoticon_brokengravel	No Rats
@@ -8441,6 +8455,8 @@ athenadance:emoticon_hydrodrift	Pack Leader
 athenadance:emoticon_iciclecane	Windfrost's Facepalm
 athenadance:emoticon_indoorlace	Happy Mei Mei
 athenadance:emoticon_infinitebr	Run It Again
+athenadance:emoticon_islanddepthbreath	Cheerful Chip
+athenadance:emoticon_jeweltest	What the Deuce?
 athenadance:emoticon_kartrocket	Burning GG Dice
 athenadance:emoticon_knavegourd	Sweet Fish
 athenadance:emoticon_lanternfest26	Love The Game
@@ -8585,6 +8601,7 @@ athenadance:emoticon_sproutkeep	Heart's Beat
 athenadance:emoticon_squibblysquid	No Fishsticks
 athenadance:emoticon_squidglisten	POW!! ZAP!!! BANG!
 athenadance:emoticon_steedshimmer	Dasha's Hiss
+athenadance:emoticon_storystern	Bothered Brian
 athenadance:emoticon_stridemice	Daft Helmets
 athenadance:emoticon_stw_f2p	Save the World Mood
 athenadance:emoticon_summerroadtrip2025	Cool Sun
@@ -9115,6 +9132,7 @@ athenadance:spray_brawnybass	The Muscle
 athenadance:spray_brawnybass2	Buffer Fish
 athenadance:spray_brcup	The Cup
 athenadance:spray_brcup4	Surf's Cup
+athenadance:spray_breachcastle	Caught By Tfue
 athenadance:spray_briskreign	Ice King's Grasp
 athenadance:spray_briskreign2	Foundation On Ice
 athenadance:spray_briskreigncc	Ice Kingdom Crest
@@ -13511,6 +13529,8 @@ athenapickaxe:pickaxe_bravebuild	Axe 'Bout Me
 athenapickaxe:pickaxe_brawngraze	Perry the Inaction Figure
 athenapickaxe:pickaxe_brawngraze_guitar	Agent G Sharp
 athenapickaxe:pickaxe_brawnybass	Dumbbell Driver
+athenapickaxe:pickaxe_breachcastleact	Seafue Slicer
+athenapickaxe:pickaxe_breachcastleaward	The Crosshair
 athenapickaxe:pickaxe_brightion	Rip Wrecker
 athenapickaxe:pickaxe_brinegleam	Lola's Game Ball
 athenapickaxe:pickaxe_briskreign	Exalted Scepter
@@ -14894,6 +14914,7 @@ athenapickaxe:pickaxe_ionvial	Variable Slicer
 athenapickaxe:pickaxe_ironblaze	Royal Naboo Staff
 athenapickaxe:pickaxe_ironclash	Dummy Smacker
 athenapickaxe:pickaxe_ironlilac	Night Kama
+athenapickaxe:pickaxe_islanddepth	The Ostrich
 athenapickaxe:pickaxe_ivorybrite	Skully Light Club
 athenapickaxe:pickaxe_ivorydwell	Kaizen Mountain Axes
 athenapickaxe:pickaxe_ivycross	Snakebite Slasher
@@ -15744,6 +15765,7 @@ athenapickaxe:pickaxe_waywardrebelfncs	FNCS Tape Decker
 athenapickaxe:pickaxe_wealthlambfate	Crystal Smasher
 athenapickaxe:pickaxe_weaveharbor	Eh Crown
 athenapickaxe:pickaxe_weldflush	Slalom Vine
+athenapickaxe:pickaxe_whistleslogan	Quagmire's Fuzzy Dice
 athenapickaxe:pickaxe_wideplane	Yoda's Cane
 athenapickaxe:pickaxe_wideplane_drum	Endorian Drum Kit
 athenapickaxe:pickaxe_wideplane_guitar	Seven-string Hallikset
@@ -16254,6 +16276,7 @@ cosmeticcompanion:companion_headwhale	Leviathan Jr.
 cosmeticcompanion:companion_honeysting	Beebo
 cosmeticcompanion:companion_hoppybun	Bun Bun Jr.
 cosmeticcompanion:companion_icyscarf	Globey
+cosmeticcompanion:companion_jeweltest	Stewie Griffin
 cosmeticcompanion:companion_knavegourd	Jack-O'-Cat
 cosmeticcompanion:companion_lavarex	Magnus
 cosmeticcompanion:companion_listdizzy	Morgana (P5R)
@@ -16289,6 +16312,7 @@ cosmeticcompanion:companion_sniffrust	Dodger
 cosmeticcompanion:companion_snugloaf	Calm Capy
 cosmeticcompanion:companion_spendplume	Patrick Star
 cosmeticcompanion:companion_spheredaily	Dog (Pen & Ink)
+cosmeticcompanion:companion_storystern	Brian Griffin
 cosmeticcompanion:companion_talonscone	Scales
 cosmeticcompanion:companion_tapitime	Bobomi
 cosmeticcompanion:companion_teapup	Teacup Chi-Pup
