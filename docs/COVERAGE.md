@@ -17,6 +17,7 @@ old operation audit from the app-shell branch.
 | Battle Pass and other passes | Done | Battle Pass, LEGO Pass and Festival Pass; rewards, levels, currency and a claim with confirm and profile read-back where the catalogue proves a claim |
 | Sprites | Done, read only | Owned Sprites, season grouping, Sprite Dust, starter Sprite, this season's free list and level cap |
 | Mode list | Done | Live Battle Royale family from links, Reload map rotation, Ranked switch, nested team sizes, search |
+| Creative islands | Done | Search fortnite.gg, look up an island code with Epic's public island data, choose Public or Private on a Party choice island, start the island by code |
 | Mode switch | Done | Launch link with launch token, one change at a time, party read-back |
 | Party | Done | Live party read, members, leader, kick, promote, leave, Party link service, party watch |
 | Fill and privacy | Done | Fill from duo up; joinability Open, Invite only and Closed; invite permission; revision guard and read-back |
@@ -39,7 +40,8 @@ old operation audit from the app-shell branch.
 | Chat push events | Not built | The app reads history and sends messages. Unread counters are read, not maintained. |
 | Last-online presence | Not read | The route needs a namespace value the account data does not contain. |
 | Party creation | Not built in the app | The app reads and changes an existing party. It does not create a new party or hold an XMPP socket. |
-| Old Discover and Creative mode paths | Removed | Modes come from Epic's links family. The app no longer has the old Discover/Creative panels. |
+| Old Discover panels | Removed | Battle Royale modes come from Epic's links family. Creative islands come from fortnite.gg and Epic's public island data. |
+| Creative privacy write | Done | Fortnite uses the party key `Default:PreferredPrivacy_s`: `Fill` launches a Creative island Public and `Private` launches it Private. On a Party choice island the app writes the chosen value with the party PATCH, reads the party back, then sends the launch link. Creator-set Public or Private islands are shown as fixed. |
 | Old member-select and Discover searches | Removed | The live links family is the one mode source. |
 
 ## Limits to keep in mind

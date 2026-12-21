@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.82] - 2026-12-20
+
+Creative islands come back to the Mode tab, with a real Public or Private choice on Party choice islands.
+
+- **Find and start Creative islands.** Search fortnite.gg by name or look up an island by its 12-digit code. Start a selected island with Epic's launch link. The island code lookup uses Epic's public island data.
+- **Choose island privacy.** On a Party choice island, choose Public or Private. The app writes your choice to the party, reads the party back, then starts the island. Creator-fixed Public or Private islands show their fixed setting.
+- **Read fortnite.gg directly.** The app reads fortnite.gg without a proxy. If the plain read is refused or gets a Cloudflare challenge, it tries once more directly with browser-style TLS and browser headers.
+
 ## [1.0.81] - 2026-12-19
 
 The Item shop opens again and shows the current offers.

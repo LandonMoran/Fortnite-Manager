@@ -147,9 +147,9 @@ class ModeBattleRoyaleTest {
     private fun games() = ModeNav().openBattleRoyale()
 
     @Test
-    fun battle_royale_is_the_only_row_at_the_top() {
+    fun the_top_lists_battle_royale_then_creative() {
         val rows = ModeList.rows(ModeNav())
-        assertEquals(listOf(ModeRow.BattleRoyaleEntry), rows)
+        assertEquals(listOf(ModeRow.BattleRoyaleEntry, ModeRow.CreativeEntry), rows)
     }
 
     @Test

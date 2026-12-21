@@ -16,6 +16,7 @@ import com.fortnitecloudsync.data.CloudStorageRepository
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
+import com.fortnitecloudsync.data.IslandLaunchPrivacy
 import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.PartyChanges
@@ -36,6 +37,7 @@ import com.fortnitecloudsync.data.token.SignInProof
 import com.fortnitecloudsync.data.model.FortniteSetting
 import com.fortnitecloudsync.data.model.SettingsGroup
 import com.fortnitecloudsync.data.model.SettingsTab
+import com.fortnitecloud.discovery.CreativeIsland
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloudsync.eosparties.AcceptPartyInvite
 import com.fortnitecloudsync.eosparties.EosPartyApi
@@ -309,6 +311,18 @@ data class AppState(
     val modeListLoading: Boolean = false,
     val modeListLoaded: Boolean = false,
     val modeListNote: String = "",
+
+    // Creative islands, from fortnite.gg and Epic's public island data.
+    val creativeQuery: String = "",
+    val creativeCodeInput: String = "",
+    val creativeSearchBusy: Boolean = false,
+    val creativeLookupBusy: Boolean = false,
+    val creativePrivacyBusy: Boolean = false,
+    /** The Public or Private choice for a Party choice island at launch. */
+    val creativePrivacyChoice: IslandLaunchPrivacy = IslandLaunchPrivacy.PUBLIC,
+    val creativeResults: List<CreativeIsland> = emptyList(),
+    val creativeSelected: CreativeIsland? = null,
+    val creativeNote: String = "",
 
     // Home. The level and the XP come from the athena profile, and the mode line
     // comes from the live party and from nothing else.
