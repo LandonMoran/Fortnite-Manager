@@ -160,8 +160,8 @@ class LockerFastReadTest {
             itemIds = listOf("AthenaCharacter:Character_LethalPoison", "AthenaCharacter:Character_Skye")
         )
 
-        cache.write("eb996fd7339542dbb00ffc511a8ba7fd", value)
-        val read = cache.read("eb996fd7339542dbb00ffc511a8ba7fd")
+        cache.write("0123456789abcdef0123456789abcdef", value)
+        val read = cache.read("0123456789abcdef0123456789abcdef")
 
         assertEquals(value, read)
         assertNull("a second account saw the first one's cache", cache.read("0123456789abcdef"))
@@ -172,6 +172,6 @@ class LockerFastReadTest {
     fun a_cache_that_was_never_written_is_not_a_cache() {
         val cache = LockerCache(File(folder.newFolder("empty"), "missing"))
 
-        assertNull(cache.read("eb996fd7339542dbb00ffc511a8ba7fd"))
+        assertNull(cache.read("0123456789abcdef0123456789abcdef"))
     }
 }

@@ -1,24 +1,24 @@
 package com.fortnitecloudsync.data
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** The Creative screen offers Public/Private for Party choice islands and writes before launch. */
+/** A Party choice island shows Fortnite's in-game privacy note; launch sends only the island link. */
 class CreativePrivacyChoiceTest {
 
     private fun app(file: String): String =
         File("src/main/java/com/fortnitecloudsync/$file").readText()
 
     @Test
-    fun theCreativeScreenOffersPrivacyChoiceForPartyChoiceIslands() {
+    fun theCreativeScreenShowsTheGamePrivacyNoteWithNoChoiceControls() {
         val screen = app("ui/CreativeScreen.kt")
-        assertTrue("Creative screen offers a privacy choice", screen.contains("chooseCreativePrivacy"))
-        assertTrue("Creative screen draws choice buttons", screen.contains("ChoiceButton"))
-        assertTrue("the choice is only for Party choice islands", screen.contains("IslandPrivacy.PARTY_CHOICE"))
+        assertFalse("Creative screen offers no fake privacy choice", screen.contains("chooseCreativePrivacy"))
+        assertFalse("Creative screen imports no launch privacy choice", screen.contains("IslandLaunchPrivacy"))
+        assertTrue("Creative screen shows the privacy detail", screen.contains("CreativeMode.privacyDetail"))
         assertTrue("Creative screen shows the privacy value", screen.contains("island.privacy.label"))
-        assertTrue("Creative screen speaks each choice and its state", screen.contains("CreativeMode.privacyButtonSpoken"))
-        assertTrue("Creative screen uses the choice on Start", screen.contains("CreativeMode.startSpoken"))
+        assertTrue("Creative screen uses the privacy note on Start", screen.contains("CreativeMode.startSpoken"))
     }
 
     @Test
@@ -34,13 +34,12 @@ class CreativePrivacyChoiceTest {
     }
 
     @Test
-    fun thePrivacyWriteHappensBeforeTheIslandLaunch() {
+    fun theIslandLaunchSendsNoPartyPrivacyPatch() {
         val start = app("ui/MainViewModelShell.kt").substringAfter("fun startCreativeIsland()")
-        val writeAt = start.indexOf("CreativeIslandPrivacy(")
-        val launchAt = start.indexOf(".startCreativeIsland(island.code")
-        assertTrue("the launch path writes island privacy", writeAt >= 0)
-        assertTrue("the launch path sends the island code", launchAt >= 0)
-        assertTrue("the privacy write runs before the launch link", writeAt < launchAt)
+        assertFalse("the launch path writes no island privacy", start.contains("CreativeIslandPrivacy"))
+        assertFalse("the launch path sends no PreferredPrivacy key", start.contains("PreferredPrivacy_s"))
+        assertFalse("the launch path does not wait on a party hold", start.contains(".setAndHold("))
+        assertTrue("the launch path sends the island code", start.contains(".startCreativeIsland(island.code"))
         assertTrue("the launch waits for the privacy read", start.contains("creativePrivacyBusy"))
     }
 }

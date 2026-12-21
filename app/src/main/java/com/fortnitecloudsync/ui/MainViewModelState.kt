@@ -16,7 +16,6 @@ import com.fortnitecloudsync.data.CloudStorageRepository
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
-import com.fortnitecloudsync.data.IslandLaunchPrivacy
 import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.ModeSwitch
 import com.fortnitecloudsync.data.PartyChanges
@@ -318,8 +317,6 @@ data class AppState(
     val creativeSearchBusy: Boolean = false,
     val creativeLookupBusy: Boolean = false,
     val creativePrivacyBusy: Boolean = false,
-    /** The Public or Private choice for a Party choice island at launch. */
-    val creativePrivacyChoice: IslandLaunchPrivacy = IslandLaunchPrivacy.PUBLIC,
     val creativeResults: List<CreativeIsland> = emptyList(),
     val creativeSelected: CreativeIsland? = null,
     val creativeNote: String = "",

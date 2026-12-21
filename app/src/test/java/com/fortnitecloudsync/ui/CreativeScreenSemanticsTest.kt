@@ -10,13 +10,12 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import com.fortnitecloud.discovery.CreativeIsland
 import com.fortnitecloud.discovery.IslandPrivacy
 import com.fortnitecloudsync.data.CreativeMode
-import com.fortnitecloudsync.data.IslandLaunchPrivacy
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -78,56 +77,22 @@ class CreativeScreenSemanticsTest {
     }
 
     @Test
-    fun aPartyChoiceIslandOffersPublicAndPrivate() {
-        var chosen: IslandLaunchPrivacy? = null
+    fun aPartyChoiceIslandShowsFortnitesSettingWithNoChoiceControls() {
         val island = CreativeIsland(
             code = "3729-0643-9775",
             title = "Some Island",
             privacy = IslandPrivacy.PARTY_CHOICE
         )
-        show(
-            AppState(creativeSelected = island),
-            ShellActions(chooseCreativePrivacy = { chosen = it })
-        )
+        show(AppState(creativeSelected = island))
 
         compose.onNodeWithContentDescription(CreativeMode.privacySpoken(IslandPrivacy.PARTY_CHOICE))
             .assertExists()
+        compose.onAllNodesWithText("Public").assertCountEquals(0)
+        compose.onAllNodesWithText("Private").assertCountEquals(0)
         compose.onNodeWithContentDescription(
-            CreativeMode.privacyButtonSpoken(IslandLaunchPrivacy.PUBLIC, selected = true)
-        ).assertExists()
-        compose.onNodeWithContentDescription(
-            CreativeMode.privacyButtonSpoken(IslandLaunchPrivacy.PRIVATE, selected = false)
+            CreativeMode.startSpoken("Some Island", IslandPrivacy.PARTY_CHOICE)
         )
             .assertHasClickAction()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitForIdle()
-
-        assertEquals(IslandLaunchPrivacy.PRIVATE, chosen)
-        compose.onNodeWithContentDescription("Start Some Island as Public. Opens it in Fortnite.")
-            .assertIsEnabled()
-    }
-
-    @Test
-    fun theSelectedPrivateChoiceIsSpokenAndUsedOnStart() {
-        val island = CreativeIsland(
-            code = "3729-0643-9775",
-            title = "Some Island",
-            privacy = IslandPrivacy.PARTY_CHOICE
-        )
-        show(
-            AppState(
-                creativeSelected = island,
-                creativePrivacyChoice = IslandLaunchPrivacy.PRIVATE
-            )
-        )
-
-        compose.onNodeWithContentDescription(
-            CreativeMode.privacySpoken(IslandPrivacy.PARTY_CHOICE, IslandLaunchPrivacy.PRIVATE)
-        ).assertExists()
-        compose.onNodeWithContentDescription(
-            CreativeMode.privacyButtonSpoken(IslandLaunchPrivacy.PRIVATE, selected = true)
-        ).assertExists()
-        compose.onNodeWithContentDescription("Start Some Island as Private. Opens it in Fortnite.")
             .assertIsEnabled()
     }
 
@@ -142,13 +107,9 @@ class CreativeScreenSemanticsTest {
 
         compose.onNodeWithContentDescription(CreativeMode.privacySpoken(IslandPrivacy.PRIVATE))
             .assertExists()
-        compose.onAllNodesWithContentDescription(
-            CreativeMode.privacyButtonSpoken(IslandLaunchPrivacy.PRIVATE, selected = true)
-        ).assertCountEquals(0)
-        compose.onAllNodesWithContentDescription(
-            CreativeMode.privacyButtonSpoken(IslandLaunchPrivacy.PUBLIC, selected = false)
-        ).assertCountEquals(0)
-        compose.onNodeWithContentDescription("Start Some Island. Opens it in Fortnite.")
+        compose.onNodeWithContentDescription(
+            CreativeMode.startSpoken("Some Island", IslandPrivacy.PRIVATE)
+        )
             .assertIsEnabled()
     }
 }

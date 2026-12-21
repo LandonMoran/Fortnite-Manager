@@ -28,6 +28,9 @@ not need to uninstall the old version first.
 
 ## Recent releases
 
+- **1.0.83**: The Creative screen now says that Fortnite controls a Party choice
+  island's privacy in the game. The app removed the Public/Private selector and
+  the party privacy write that did not work.
 - **1.0.82**: Creative islands are back in the Mode tab. Search fortnite.gg by
   name or enter an island code, choose Public or Private on a Party choice
   island, and start the island. The app reads fortnite.gg directly with no
@@ -166,9 +169,9 @@ entries.
 - Tapping a team size starts that mode with a launch link. The app reads your
   party back and says whether the party took the new mode.
 - **Creative islands** opens to island search on fortnite.gg and a 12-digit code
-  lookup. On a Party choice island, choose Public or Private. The app writes
-  your choice to the party, reads it back, then starts the island. Islands with
-  a fixed Public or Private setting show that setting and cannot be changed.
+  lookup. On a Party choice island, Fortnite uses the privacy set in your game.
+  The app cannot change it and says so on the screen. Islands with a fixed
+  Public or Private setting show that setting and cannot be changed.
 
 For a playlist change, the app asks for Fill (from a duo up) and privacy before
 it sends. A solo change has no Fill step. It sends one change at a time and

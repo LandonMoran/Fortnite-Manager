@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-private const val LIVE_SELF = "eb996fd7339542dbb00ffc511a8ba7fd"
+private const val LIVE_SELF = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 /**
  * The live party shape Landon reported on 2026-12-18: Blitz Royale on Xbox,

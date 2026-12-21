@@ -34,10 +34,18 @@ drop a party that stops answering the game connection.
 ## Fill
 
 Fill lives in the party meta key `Default:PreferredPrivacy_s` as `Fill` or
-`NoFill`. The same key carries the Creative island launch privacy for a Party
-choice island: `Fill` launches Public and `Private` launches Private. The
-Creative screen writes that choice with the same party PATCH, checks the party
-leader, reads the party back, and only then sends the island launch link.
+`NoFill`.
+
+A Party choice Creative island does not use this key for its launch privacy.
+Live test 2026-12-21: Fortnite launched the selected island with
+`MatchmakingSettingsV1.privacy = Fill` while the party held
+`Default:PreferredPrivacy_s = Private`, `Default:PrivacySettings_j` Private and
+the full Private config. Fortnite rewrote `PreferredPrivacy_s` and
+`PrivacySettings_j` back to Fill and Public after a launch. Joinability stayed
+as written but did not change the island privacy. A write to the member
+selection privacy was overwritten at launch too. The Creative screen therefore
+sends no party privacy write and says that Fortnite's in-game setting controls
+the island privacy.
 
 - The **Fill** switch on Home reads this key from the live party.
 - A fill write sends one party PATCH with the party revision and reads the

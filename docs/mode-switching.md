@@ -108,9 +108,12 @@ is not retried after a refusal. After a short quiet time the next tap works.
 - Fill is the party key `Default:PreferredPrivacy_s`.
 - Privacy is the party joinability (`OPEN`, `INVITE_ONLY`, `CLOSED`) and invite
   permission.
-- A Party choice Creative island writes its chosen Public (`Fill`) or Private
-  (`Private`) launch privacy to `Default:PreferredPrivacy_s` before the launch
-  link, and reads the party back first.
+- A Party choice Creative island takes its launch privacy from Fortnite's own
+  in-game setting. The app does not write a party privacy key: live test
+  2026-12-21 showed that `Default:PreferredPrivacy_s`, `PrivacySettings_j`, the
+  full Private party config and the member selection privacy did not make the
+  Creative launch use Private. The screen says so and sends only the island
+  launch link.
 - The app reads the party before a privacy write so it does not overwrite a
   value it did not see.
 - Each write reads the party back and speaks the result from that record.

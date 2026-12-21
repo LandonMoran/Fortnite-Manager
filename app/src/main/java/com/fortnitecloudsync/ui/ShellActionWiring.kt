@@ -41,7 +41,6 @@ internal fun shellActions(
     searchCreative = { viewModel.searchCreative() },
     lookupCreativeCode = { viewModel.lookupCreativeCode() },
     chooseCreativeIsland = { island -> viewModel.chooseCreativeIsland(island) },
-    chooseCreativePrivacy = { privacy -> viewModel.chooseCreativePrivacy(privacy) },
     startCreativeIsland = { viewModel.startCreativeIsland() },
     closeCreative = { viewModel.closeCreative() },
     openMode = { viewModel.openMode() },
