@@ -1,6 +1,5 @@
 package com.fortnitecloudsync.data
 
-import com.fortnitecloud.discovery.IslandPrivacy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,65 +92,6 @@ class CreativeIslandLaunchTest {
         assertFalse(report.ok)
         assertTrue(report.spoken.startsWith("Not signed in to Epic."))
         assertTrue(transport.requests.isEmpty())
-    }
-
-    @Test
-    fun theIslandPrivacyWordsAreClear() {
-        assertEquals("Party choice", IslandPrivacy.PARTY_CHOICE.label)
-        assertEquals(
-            "Party choice. Public is selected. Choose Private for only your party.",
-            CreativeMode.privacySpoken(IslandPrivacy.PARTY_CHOICE)
-        )
-        assertEquals(
-            "Party choice. Private is selected. Choose Public for anyone to join.",
-            CreativeMode.privacySpoken(IslandPrivacy.PARTY_CHOICE, IslandLaunchPrivacy.PRIVATE)
-        )
-        assertEquals(
-            "Island privacy was not read. The island starts with Fortnite's default.",
-            CreativeMode.privacySpoken(IslandPrivacy.UNKNOWN)
-        )
-        assertTrue(CreativeMode.privacyDetail(IslandPrivacy.PUBLIC).contains("Anyone can join this island"))
-        assertTrue(CreativeMode.privacyDetail(IslandPrivacy.PRIVATE).contains("Only your party can join this island"))
-        assertTrue(CreativeMode.privacyDetail(IslandPrivacy.PARTY_CHOICE).contains("Choose Public or Private"))
-        assertEquals(
-            "Island privacy will be Private. Only your party can join the island.",
-            CreativeMode.privacyChoiceSpoken(IslandLaunchPrivacy.PRIVATE)
-        )
-        assertEquals(
-            "Private. Only your party can join the island. Selected.",
-            CreativeMode.privacyButtonSpoken(IslandLaunchPrivacy.PRIVATE, selected = true)
-        )
-        assertEquals(
-            "Public. Anyone can join the island. Not selected. Choose Public.",
-            CreativeMode.privacyButtonSpoken(IslandLaunchPrivacy.PUBLIC, selected = false)
-        )
-        assertEquals(
-            "Start Droid Tycoon as Private. Opens it in Fortnite.",
-            CreativeMode.startSpoken(
-                "Droid Tycoon",
-                IslandPrivacy.PARTY_CHOICE,
-                IslandLaunchPrivacy.PRIVATE
-            )
-        )
-        assertEquals(
-            "Start Droid Tycoon. Opens it in Fortnite.",
-            CreativeMode.startSpoken(
-                "Droid Tycoon",
-                IslandPrivacy.PRIVATE,
-                IslandLaunchPrivacy.PUBLIC
-            )
-        )
-        for (privacy in listOf(
-            IslandPrivacy.PUBLIC,
-            IslandPrivacy.PRIVATE,
-            IslandPrivacy.PARTY_CHOICE,
-            IslandPrivacy.UNKNOWN
-        )) {
-            assertTrue(
-                "${privacy.name} spoken line ends in a full stop",
-                CreativeMode.privacySpoken(privacy).endsWith(".")
-            )
-        }
     }
 
     @Test

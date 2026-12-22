@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [1.0.83] - 2026-12-21
+
+The app cannot change Creative privacy, so the Creative privacy option is removed.
+
+- **Creative privacy removed.** Fortnite controls a Creative island's privacy in the game. The app cannot change it from outside. Live tests showed that Fortnite launched a Creative island Public while the party held Private in the party keys, joinability, the full Private party config, and the member selection. The app removed the Public/Private selector, the privacy note, the island privacy labels and the party privacy write. Creative now lets you search fortnite.gg, look up an island code and start the island, with no privacy words on the screen. Start sends only the island launch link.
+- **Fake ids in tests.** Four old tests used the live account id; they now use fake fixture ids.
+
 ## [1.0.82] - 2026-12-20
 
 Creative islands come back to the Mode tab, with a real Public or Private choice on Party choice islands.

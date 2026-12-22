@@ -47,7 +47,6 @@ import com.fortnitecloudsync.data.ChangeStep
 import com.fortnitecloudsync.data.CountdownSetting
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
-import com.fortnitecloudsync.data.IslandLaunchPrivacy
 import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.LockerActions
 import com.fortnitecloudsync.data.LockerUiState
@@ -106,7 +105,6 @@ data class ShellActions(
     val searchCreative: () -> Unit = {},
     val lookupCreativeCode: () -> Unit = {},
     val chooseCreativeIsland: (CreativeIsland) -> Unit = {},
-    val chooseCreativePrivacy: (IslandLaunchPrivacy) -> Unit = {},
     val startCreativeIsland: () -> Unit = {},
     /** Leave the Creative screen and cancel its pending reads. */
     val closeCreative: () -> Unit = {},

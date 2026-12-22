@@ -39,17 +39,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fortnitecloud.discovery.CreativeIsland
-import com.fortnitecloud.discovery.IslandPrivacy
 import com.fortnitecloudsync.data.CreativeMode
-import com.fortnitecloudsync.data.IslandLaunchPrivacy
 
 /**
  * Creative islands: search fortnite.gg by name or look up one island code,
  * then start the selected island in Fortnite.
- *
- * A Party choice island offers Public and Private. The app writes the chosen
- * launch privacy to the party before it sends the island code. A creator-set
- * Public or Private island is shown as fixed text with no choice control.
  */
 @Composable
 internal fun CreativeScreen(
@@ -242,7 +236,7 @@ private fun CreativeIslandRow(island: CreativeIsland, onClick: () -> Unit) {
     }
 }
 
-/** The selected island, its privacy choice, and the start button. */
+/** The selected island and the start button. */
 @Composable
 private fun SelectedIslandCard(
     island: CreativeIsland,
@@ -294,77 +288,14 @@ private fun SelectedIslandCard(
                 )
             }
 
-            Text(
-                CreativeMode.PRIVACY_HEADING,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics {
-                    heading()
-                    contentDescription = CreativeMode.PRIVACY_HEADING
-                }
-            )
-            if (state.creativePrivacyBusy) {
-                Text(
-                    CreativeMode.PRIVACY_BUSY,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.semantics {
-                        contentDescription = CreativeMode.PRIVACY_BUSY
-                        liveRegion = LiveRegionMode.Polite
-                    }
-                )
-            } else {
-                val privacyLine = CreativeMode.privacySpoken(
-                    island.privacy,
-                    state.creativePrivacyChoice
-                )
-                Column(
-                    modifier = Modifier.semantics(mergeDescendants = true) {
-                        contentDescription = privacyLine
-                    },
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        island.privacy.label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.clearAndSetSemantics {}
-                    )
-                    Text(
-                        CreativeMode.privacyDetail(island.privacy),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clearAndSetSemantics {}
-                    )
-                }
-                if (island.privacy == IslandPrivacy.PARTY_CHOICE) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (choice in listOf(
-                            IslandLaunchPrivacy.PUBLIC,
-                            IslandLaunchPrivacy.PRIVATE
-                        )) {
-                            val selected = state.creativePrivacyChoice == choice
-                            ChoiceButton(
-                                text = choice.label,
-                                selected = selected,
-                                spoken = CreativeMode.privacyButtonSpoken(choice, selected),
-                                onClick = { actions.chooseCreativePrivacy(choice) },
-                                enabled = !state.isLoading,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                }
-            }
             Button(
                 onClick = actions.startCreativeIsland,
-                enabled = !state.isLoading && !state.creativePrivacyBusy,
+                enabled = !state.isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .semantics {
-                        contentDescription = CreativeMode.startSpoken(
-                            island.spokenTitle,
-                            island.privacy,
-                            state.creativePrivacyChoice
-                        )
+                        contentDescription = CreativeMode.startSpoken(island.spokenTitle)
                     }
             ) {
                 Text(

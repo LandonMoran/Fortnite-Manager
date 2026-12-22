@@ -17,7 +17,7 @@ import org.junit.Test
  */
 class NestedPartyModeTest {
 
-    private val me = "eb996fd7339542dbb00ffc511a8ba7fd"
+    private val me = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
     private val matchmakingData2 = """
         {"MatchmakingData2":{"groupMemberData":{"playlistVersion":2},

@@ -28,10 +28,12 @@ not need to uninstall the old version first.
 
 ## Recent releases
 
+- **1.0.83**: The app cannot change Creative privacy, so the Creative screen no
+  longer shows or changes island privacy. Search fortnite.gg, look up an island
+  code, and start the island.
 - **1.0.82**: Creative islands are back in the Mode tab. Search fortnite.gg by
-  name or enter an island code, choose Public or Private on a Party choice
-  island, and start the island. The app reads fortnite.gg directly with no
-  proxy.
+  name or enter an island code, and start the island. The app reads fortnite.gg
+  directly with no proxy.
 - **1.0.81**: The Item shop opens again and shows the current offers. It also
   shows the weekly offers. Buying and refunds work as before.
 - **1.0.80**: Mode changes wait for Fortnite to update the party. If the new
@@ -166,9 +168,7 @@ entries.
 - Tapping a team size starts that mode with a launch link. The app reads your
   party back and says whether the party took the new mode.
 - **Creative islands** opens to island search on fortnite.gg and a 12-digit code
-  lookup. On a Party choice island, choose Public or Private. The app writes
-  your choice to the party, reads it back, then starts the island. Islands with
-  a fixed Public or Private setting show that setting and cannot be changed.
+  lookup. Choose an island and tap Start to open it in Fortnite.
 
 For a playlist change, the app asks for Fill (from a duo up) and privacy before
 it sends. A solo change has no Fill step. It sends one change at a time and

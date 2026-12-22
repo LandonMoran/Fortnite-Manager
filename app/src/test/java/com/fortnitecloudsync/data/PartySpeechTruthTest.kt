@@ -16,7 +16,7 @@ import org.junit.Test
  * that was never named, and "this match" with no match.
  */
 // Fake ids. They are not real accounts: every test builds its own.
-private const val ME_ACCOUNT = "eb996fd7339542dbb00ffc511a8ba7fd"
+private const val ME_ACCOUNT = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 private const val FRIEND_ACCOUNT = "0123456789abcdef0123456789abcdef"
 
 class PartySpeechTruthTest {

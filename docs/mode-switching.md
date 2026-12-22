@@ -108,9 +108,8 @@ is not retried after a refusal. After a short quiet time the next tap works.
 - Fill is the party key `Default:PreferredPrivacy_s`.
 - Privacy is the party joinability (`OPEN`, `INVITE_ONLY`, `CLOSED`) and invite
   permission.
-- A Party choice Creative island writes its chosen Public (`Fill`) or Private
-  (`Private`) launch privacy to `Default:PreferredPrivacy_s` before the launch
-  link, and reads the party back first.
+- Creative islands do not use this key. The app does not read, show or change
+  Creative island privacy. See [Party and social](party-and-social.md).
 - The app reads the party before a privacy write so it does not overwrite a
   value it did not see.
 - Each write reads the party back and speaks the result from that record.

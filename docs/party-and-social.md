@@ -34,10 +34,12 @@ drop a party that stops answering the game connection.
 ## Fill
 
 Fill lives in the party meta key `Default:PreferredPrivacy_s` as `Fill` or
-`NoFill`. The same key carries the Creative island launch privacy for a Party
-choice island: `Fill` launches Public and `Private` launches Private. The
-Creative screen writes that choice with the same party PATCH, checks the party
-leader, reads the party back, and only then sends the island launch link.
+`NoFill`.
+
+Creative islands do not use this key. The app does not read, show or change a
+Creative island's privacy: the app cannot make a Creative island Private from
+outside, so it sends only the island launch link. See [Coverage](COVERAGE.md)
+for the live test record.
 
 - The **Fill** switch on Home reads this key from the live party.
 - A fill write sends one party PATCH with the party revision and reads the
@@ -65,8 +67,8 @@ kept.
 
 ## Party link service
 
-`PartyLinkService` is a foreground service. Its notification shows the last real
-connection result.
+`PartyLinkService` is a foreground service. Its notification shows the last
+real connection result.
 
 - The heartbeat is 15 seconds while the screen is on and 60 seconds while it is
   off.

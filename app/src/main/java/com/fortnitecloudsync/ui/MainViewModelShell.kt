@@ -19,13 +19,10 @@ import com.fortnitecloudsync.data.ChangeRequest
 import com.fortnitecloudsync.data.ChangeTarget
 import com.fortnitecloudsync.data.ChangeVoice
 import com.fortnitecloudsync.data.CloudStorageRepository
-import com.fortnitecloudsync.data.CreativeIslandPrivacy
 import com.fortnitecloudsync.data.CreativeMode
 import com.fortnitecloudsync.data.DownloadSaver
 import com.fortnitecloudsync.data.Fill
 import com.fortnitecloudsync.data.InvitePermission
-import com.fortnitecloudsync.data.IslandLaunchPrivacy
-import com.fortnitecloudsync.data.IslandPrivacyWriteReport
 import com.fortnitecloudsync.data.Joinability
 import com.fortnitecloudsync.data.ModeFeed
 import com.fortnitecloudsync.data.SearchRow
@@ -66,7 +63,6 @@ import com.fortnitecloudsync.data.model.SettingsGroup
 import com.fortnitecloudsync.data.model.SettingsTab
 import com.fortnitecloud.discovery.CreativeIsland
 import com.fortnitecloud.discovery.CreativeIslands
-import com.fortnitecloud.discovery.IslandPrivacy
 import com.fortnitecloud.discovery.ModeResult
 import com.fortnitecloud.discovery.ModeSearch
 import com.fortnitecloud.discovery.UrlConnectionTransport as DiscoveryTransport
@@ -747,21 +743,17 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
 
     private var creativeSearchAttempt = 0L
     private var creativeLookupAttempt = 0L
-    private var creativePrivacyAttempt = 0L
 
     /** Typing in the Creative search field clears the last answer, like the mode search. */
     fun creativeQuery(text: String) {
         creativeSearchAttempt += 1
         creativeLookupAttempt += 1
-        creativePrivacyAttempt += 1
         _state.value = _state.value.copy(
             creativeQuery = text,
             creativeSearchBusy = false,
             creativeLookupBusy = false,
             creativeResults = emptyList(),
             creativeSelected = null,
-            creativePrivacyBusy = false,
-            creativePrivacyChoice = IslandLaunchPrivacy.PUBLIC,
             creativeNote = ""
         )
     }
@@ -780,12 +772,9 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
     fun closeCreative() {
         creativeSearchAttempt += 1
         creativeLookupAttempt += 1
-        creativePrivacyAttempt += 1
         _state.value = _state.value.copy(
             creativeSearchBusy = false,
             creativeLookupBusy = false,
-            creativePrivacyBusy = false,
-            creativePrivacyChoice = IslandLaunchPrivacy.PUBLIC,
             creativeNote = ""
         )
     }
@@ -801,15 +790,12 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         val gen = sessionGeneration
         val pauseAtStart = partyPauseEpoch()
         creativeLookupAttempt += 1
-        creativePrivacyAttempt += 1
         val attemptId = ++creativeSearchAttempt
         _state.value = _state.value.copy(
             creativeSearchBusy = true,
             creativeLookupBusy = false,
             creativeResults = emptyList(),
             creativeSelected = null,
-            creativePrivacyBusy = false,
-            creativePrivacyChoice = IslandLaunchPrivacy.PUBLIC,
             creativeNote = ""
         )
         viewModelScope.launch {
@@ -847,7 +833,7 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         }
     }
 
-    /** Looks up one island code, then reads its queue privacy beside the result. */
+    /** Looks up one island code and selects it. */
     fun lookupCreativeCode() {
         val raw = _state.value.creativeCodeInput.trim()
         val code = CreativeIsland.normalizeCode(raw)
@@ -861,15 +847,12 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
         val gen = sessionGeneration
         val pauseAtStart = partyPauseEpoch()
         creativeSearchAttempt += 1
-        creativePrivacyAttempt += 1
         val attemptId = ++creativeLookupAttempt
         _state.value = _state.value.copy(
             creativeSearchBusy = false,
             creativeLookupBusy = true,
             creativeResults = emptyList(),
             creativeSelected = null,
-            creativePrivacyBusy = false,
-            creativePrivacyChoice = IslandLaunchPrivacy.PUBLIC,
             creativeNote = ""
         )
         viewModelScope.launch {
@@ -902,104 +885,26 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
                     creativeResults = emptyList(),
                     creativeNote = ""
                 )
-                // Show the Epic result now. The privacy page is read beside it and
-                // never holds up the selected island or the Start button.
-                if (island.privacy == IslandPrivacy.UNKNOWN) {
-                    speak("Selected ${island.spokenTitle}. Reading the island's privacy.")
-                    readIslandPrivacy(island)
-                } else {
-                    speak(
-                        "Selected ${island.spokenTitle}. " +
-                            CreativeMode.privacySpoken(island.privacy, _state.value.creativePrivacyChoice)
-                    )
-                }
+                speak("Selected ${island.spokenTitle}.")
             }
         }
     }
 
-    /** Chooses a listed island and reads its queue privacy when it is not known yet. */
+    /** Chooses a listed island as the selected island. */
     fun chooseCreativeIsland(island: CreativeIsland) {
         if (!partyShellInFront()) return
-        val needsPrivacy = island.privacy == IslandPrivacy.UNKNOWN
-        creativePrivacyAttempt += 1
         _state.value = _state.value.copy(
             creativeSelected = island,
-            creativePrivacyBusy = needsPrivacy,
-            creativePrivacyChoice = IslandLaunchPrivacy.PUBLIC,
             creativeNote = ""
         )
-        if (!needsPrivacy) {
-            speak(
-                "Selected ${island.spokenTitle}. " +
-                    CreativeMode.privacySpoken(island.privacy, _state.value.creativePrivacyChoice)
-            )
-        } else {
-            speak("Selected ${island.spokenTitle}. Reading the island's privacy.")
-            readIslandPrivacy(island)
-        }
+        speak("Selected ${island.spokenTitle}.")
     }
 
-    /** Chooses Public or Private for a Party choice island. Nothing is sent yet. */
-    fun chooseCreativePrivacy(privacy: IslandLaunchPrivacy) {
-        val island = _state.value.creativeSelected ?: return
-        if (island.privacy != IslandPrivacy.PARTY_CHOICE) return
-        if (_state.value.isLoading) return
-        _state.value = _state.value.copy(creativePrivacyChoice = privacy)
-        speak(CreativeMode.privacyChoiceSpoken(privacy))
-    }
-
-    /**
-     * Reads the selected island's queue privacy beside the selected island.
-     * Only the same island is updated. The result is announced only while the
-     * app is still in front, so a late reply cannot speak over another tab.
-     */
-    private fun readIslandPrivacy(island: CreativeIsland) {
-        val gen = sessionGeneration
-        val pauseAtStart = partyPauseEpoch()
-        val privacyId = ++creativePrivacyAttempt
-        val code = island.code
-        _state.value = _state.value.copy(creativePrivacyBusy = true)
-        viewModelScope.launch {
-            val privacy = withContext(Dispatchers.IO) {
-                runCatching { CreativeIslands().privacy(code) }
-                    .getOrDefault(IslandPrivacy.UNKNOWN)
-            }
-            if (gen != sessionGeneration || privacyId != creativePrivacyAttempt) return@launch
-            val current = _state.value.creativeSelected
-            if (current?.code != code) return@launch
-            val updated = current.copy(privacy = privacy)
-            _state.value = _state.value.copy(
-                creativeSelected = updated,
-                creativeResults = _state.value.creativeResults.map {
-                    if (it.code == code) it.copy(privacy = privacy) else it
-                },
-                creativePrivacyBusy = false
-            )
-            if (!partyShellInFront() || partyPauseEpoch() != pauseAtStart) return@launch
-            val line = if (privacy == IslandPrivacy.UNKNOWN) {
-                "Island privacy for ${updated.spokenTitle} was not read. " +
-                    "The island starts with Fortnite's default."
-            } else {
-                "Island privacy for ${updated.spokenTitle}. " +
-                    CreativeMode.privacySpoken(privacy, _state.value.creativePrivacyChoice)
-            }
-            speak(line)
-        }
-    }
-
-    /**
-     * Starts the selected island. A Party choice island first writes its
-     * chosen Public or Private launch privacy to the party and reads the party
-     * back; only then does the launch link get sent.
-     */
+    /** Starts the selected island with one launch link. */
     fun startCreativeIsland() {
         val island = _state.value.creativeSelected
         if (island == null) {
             speak(CreativeMode.NO_ISLAND_CHOSEN)
-            return
-        }
-        if (_state.value.creativePrivacyBusy) {
-            speak(CreativeMode.PRIVACY_WAITING)
             return
         }
         if (!changeGate.begin()) {
@@ -1012,51 +917,20 @@ abstract class MainViewModelShell(application: Application) : MainViewModelAppSe
             changeGate.end()
             return
         }
-        creativePrivacyAttempt += 1
-        val choice = _state.value.creativePrivacyChoice
         fun live(): Boolean =
             gen == sessionGeneration && partyShellInFront() && partyPauseEpoch() == pauseAtStart
         launchWithLoading {
             try {
-                val outcome: Pair<IslandPrivacyWriteReport?, SwitchReport?> = withContext(Dispatchers.IO) {
-                    val account = Session.accountId()
-                    val privacyReport = if (island.privacy == IslandPrivacy.PARTY_CHOICE) {
-                        CreativeIslandPrivacy(
-                            tokenProvider = { Session.epicToken() },
-                            accountIdProvider = { account }
-                        ).set(choice)
-                    } else {
-                        null
-                    }
-                    val blocked = privacyReport != null && !privacyReport.ok &&
-                        !(privacyReport.partyMissing && choice == IslandLaunchPrivacy.PUBLIC)
-                    if (blocked) {
-                        privacyReport to null
-                    } else {
-                        val launch = ModeSwitch(
-                            tokenProvider = { Session.launchToken() },
-                            failure = { Session.launchFailureSentence() }
-                        ).startCreativeIsland(island.code, island.spokenTitle)
-                        privacyReport to launch
-                    }
+                val launchReport: SwitchReport = withContext(Dispatchers.IO) {
+                    ModeSwitch(
+                        tokenProvider = { Session.launchToken() },
+                        failure = { Session.launchFailureSentence() }
+                    ).startCreativeIsland(island.code, island.spokenTitle)
                 }
                 if (gen != sessionGeneration) return@launchWithLoading
                 if (!live()) return@launchWithLoading
-                val (privacyReport, launchReport) = outcome
-                if (privacyReport != null) {
-                    logDetail("Creative privacy ${island.code}: ${privacyReport.detail}")
-                }
-                if (launchReport == null) {
-                    speak(privacyReport?.spoken ?: CreativeMode.PRIVACY_WAITING)
-                    return@launchWithLoading
-                }
                 logDetail("Creative island ${island.code}: ${launchReport.detail}")
-                val spoken = if (privacyReport?.ok == true) {
-                    "${privacyReport.spoken} ${launchReport.spoken}"
-                } else {
-                    launchReport.spoken
-                }
-                speak(spoken)
+                speak(launchReport.spoken)
                 if (launchReport.ok && settings.vibrateOnSwitch) vibrate()
             } finally {
                 changeGate.end()
