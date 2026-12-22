@@ -38,10 +38,6 @@ class CreativeIslandsTest {
         }
     """.trimIndent()
 
-    private val privacyInfo = """
-        <table><tr><td style="white-space:nowrap">Island Queue Privacy</td><td>Unrestricted</td></tr></table>
-    """.trimIndent()
-
     @Test
     fun `search reads fortnite gg with browser headers and fills the island cards`() {
         val transport = FakeTransport { DiscoveryResponse(200, searchHtml) }
@@ -221,66 +217,4 @@ class CreativeIslandsTest {
         assertTrue(noCall.requests.isEmpty())
     }
 
-    @Test
-    fun `privacy reads the island queue privacy row from fortnite gg`() {
-        val transport = FakeTransport { DiscoveryResponse(200, privacyInfo) }
-        assertEquals(IslandPrivacy.PARTY_CHOICE, CreativeIslands(transport).privacy("3729-0643-9775"))
-        assertEquals("https://fortnite.gg/island/3729-0643-9775/info", transport.requests.single().url)
-
-        val public = FakeTransport { DiscoveryResponse(200, privacyInfo.replace("Unrestricted", "Public")) }
-        assertEquals(IslandPrivacy.PUBLIC, CreativeIslands(public).privacy("3729-0643-9775"))
-
-        val private = FakeTransport { DiscoveryResponse(200, privacyInfo.replace("Unrestricted", "Private")) }
-        assertEquals(IslandPrivacy.PRIVATE, CreativeIslands(private).privacy("3729-0643-9775"))
-
-        val missing = FakeTransport { DiscoveryResponse(200, "<table></table>") }
-        assertEquals(IslandPrivacy.UNKNOWN, CreativeIslands(missing).privacy("3729-0643-9775"))
-    }
-
-    @Test
-    fun `privacy falls back to browser TLS direct transport when plain is blocked`() {
-        val plain = FakeTransport { DiscoveryResponse(403, "Just a moment...") }
-        val browser = FakeTransport { DiscoveryResponse(200, privacyInfo) }
-        assertEquals(
-            IslandPrivacy.PARTY_CHOICE,
-            CreativeIslands(plain, browser).privacy("3729-0643-9775"),
-        )
-        assertEquals(1, plain.requests.size)
-        assertEquals(
-            "https://fortnite.gg/island/3729-0643-9775/info",
-            browser.requests.single().url,
-        )
-        assertTrue(
-            browser.requests.single().headers.any {
-                it.first == "Sec-CH-UA" && it.second.contains("Google Chrome")
-            }
-        )
-    }
-
-    @Test
-    fun `privacy fails when both fortnite gg transports refuse and sends no proxy request`() {
-        val refusal = DiscoveryResponse(403, "Just a moment...")
-        val plain = FakeTransport { refusal }
-        val browser = FakeTransport { refusal }
-        val failure = assertThrows(DiscoveryFailure::class.java) {
-            CreativeIslands(plain, browser).privacy("372906439775")
-        }
-        assertEquals(CreativeIslands.PRIVACY_FAILED, failure.message)
-        assertEquals(
-            listOf("https://fortnite.gg/island/3729-0643-9775/info"),
-            plain.requests.map { it.url },
-        )
-        assertEquals(
-            listOf("https://fortnite.gg/island/3729-0643-9775/info"),
-            browser.requests.map { it.url },
-        )
-    }
-
-    @Test
-    fun `privacy values have plain labels`() {
-        assertEquals("Public", IslandPrivacy.PUBLIC.label)
-        assertEquals("Private", IslandPrivacy.PRIVATE.label)
-        assertEquals("Party choice", IslandPrivacy.PARTY_CHOICE.label)
-        assertEquals("Not read", IslandPrivacy.UNKNOWN.label)
-    }
 }

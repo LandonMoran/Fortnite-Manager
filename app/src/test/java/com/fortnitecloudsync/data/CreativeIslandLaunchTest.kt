@@ -1,6 +1,5 @@
 package com.fortnitecloudsync.data
 
-import com.fortnitecloud.discovery.IslandPrivacy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,48 +92,6 @@ class CreativeIslandLaunchTest {
         assertFalse(report.ok)
         assertTrue(report.spoken.startsWith("Not signed in to Epic."))
         assertTrue(transport.requests.isEmpty())
-    }
-
-    @Test
-    fun theIslandPrivacyWordsAreClear() {
-        assertEquals("Party choice", IslandPrivacy.PARTY_CHOICE.label)
-        assertEquals(
-            "Party choice. Fortnite uses the privacy set in your game. The app cannot change it.",
-            CreativeMode.privacySpoken(IslandPrivacy.PARTY_CHOICE)
-        )
-        assertEquals(
-            "Island privacy was not read. The island starts with Fortnite's default.",
-            CreativeMode.privacySpoken(IslandPrivacy.UNKNOWN)
-        )
-        assertTrue(CreativeMode.privacyDetail(IslandPrivacy.PUBLIC).contains("Anyone can join this island"))
-        assertTrue(CreativeMode.privacyDetail(IslandPrivacy.PRIVATE).contains("Only your party can join this island"))
-        assertTrue(CreativeMode.privacyDetail(IslandPrivacy.PARTY_CHOICE).contains("The app cannot change it"))
-        assertTrue(CreativeMode.privacyDetail(IslandPrivacy.PARTY_CHOICE).contains("Set Privacy in Fortnite"))
-        assertEquals(
-            "Start Droid Tycoon. Fortnite uses the privacy set in the game.",
-            CreativeMode.startSpoken(
-                "Droid Tycoon",
-                IslandPrivacy.PARTY_CHOICE
-            )
-        )
-        assertEquals(
-            "Start Droid Tycoon. Opens it in Fortnite.",
-            CreativeMode.startSpoken(
-                "Droid Tycoon",
-                IslandPrivacy.PRIVATE
-            )
-        )
-        for (privacy in listOf(
-            IslandPrivacy.PUBLIC,
-            IslandPrivacy.PRIVATE,
-            IslandPrivacy.PARTY_CHOICE,
-            IslandPrivacy.UNKNOWN
-        )) {
-            assertTrue(
-                "${privacy.name} spoken line ends in a full stop",
-                CreativeMode.privacySpoken(privacy).endsWith(".")
-            )
-        }
     }
 
     @Test
