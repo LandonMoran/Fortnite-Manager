@@ -44,10 +44,6 @@ import com.fortnitecloudsync.data.CreativeMode
 /**
  * Creative islands: search fortnite.gg by name or look up one island code,
  * then start the selected island in Fortnite.
- *
- * A creator-set Public or Private island is shown as fixed text. On a Party
- * choice island, Fortnite uses the privacy set in the game; the app does not
- * write a party privacy key.
  */
 @Composable
 internal fun CreativeScreen(
@@ -240,7 +236,7 @@ private fun CreativeIslandRow(island: CreativeIsland, onClick: () -> Unit) {
     }
 }
 
-/** The selected island, its privacy note, and the start button. */
+/** The selected island and the start button. */
 @Composable
 private fun SelectedIslandCard(
     island: CreativeIsland,
@@ -292,55 +288,14 @@ private fun SelectedIslandCard(
                 )
             }
 
-            Text(
-                CreativeMode.PRIVACY_HEADING,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics {
-                    heading()
-                    contentDescription = CreativeMode.PRIVACY_HEADING
-                }
-            )
-            if (state.creativePrivacyBusy) {
-                Text(
-                    CreativeMode.PRIVACY_BUSY,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.semantics {
-                        contentDescription = CreativeMode.PRIVACY_BUSY
-                        liveRegion = LiveRegionMode.Polite
-                    }
-                )
-            } else {
-                val privacyLine = CreativeMode.privacySpoken(island.privacy)
-                Column(
-                    modifier = Modifier.semantics(mergeDescendants = true) {
-                        contentDescription = privacyLine
-                    },
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        island.privacy.label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.clearAndSetSemantics {}
-                    )
-                    Text(
-                        CreativeMode.privacyDetail(island.privacy),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clearAndSetSemantics {}
-                    )
-                }
-            }
             Button(
                 onClick = actions.startCreativeIsland,
-                enabled = !state.isLoading && !state.creativePrivacyBusy,
+                enabled = !state.isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .semantics {
-                        contentDescription = CreativeMode.startSpoken(
-                            island.spokenTitle,
-                            island.privacy
-                        )
+                        contentDescription = CreativeMode.startSpoken(island.spokenTitle)
                     }
             ) {
                 Text(

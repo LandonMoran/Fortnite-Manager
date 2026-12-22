@@ -4,42 +4,16 @@ import com.google.gson.JsonParser
 import java.net.URLEncoder
 
 /**
- * The privacy an island allows for its matchmaking queue.
- *
- * Fortnite's Creative settings call these Public, Private and Party Choice. The
- * public island record spells Party Choice as `Unrestricted`. This is the
- * island's own policy, read from fortnite.gg. A Party Choice island lets the
- * app offer Public or Private at launch; the app wording lives in CreativeMode.
- */
-enum class IslandPrivacy(val label: String) {
-    PUBLIC("Public"),
-    PRIVATE("Private"),
-    PARTY_CHOICE("Party choice"),
-    UNKNOWN("Not read");
-
-    companion object {
-        /** Reads fortnite.gg's `Island Queue Privacy` value. */
-        fun fromFortniteGg(raw: String): IslandPrivacy = when (raw.trim().lowercase()) {
-            "unrestricted", "party choice" -> PARTY_CHOICE
-            "public", "public only" -> PUBLIC
-            "private", "private only" -> PRIVATE
-            else -> UNKNOWN
-        }
-    }
-}
-
-/**
  * One Creative island from fortnite.gg or Epic's public island data.
  *
- * [privacy] is the island's queue policy. [playersNow] is fortnite.gg's count
- * when the island came from the search page; the Data API does not send one.
+ * [playersNow] is fortnite.gg's count when the island came from the search
+ * page; the Data API does not send one.
  */
 data class CreativeIsland(
     val code: String,
     val title: String,
     val creator: String = "",
     val playersNow: Int? = null,
-    val privacy: IslandPrivacy = IslandPrivacy.UNKNOWN,
 ) {
     /** The name said aloud, with a plain fallback when there is no title. */
     val spokenTitle: String get() = title.trim().ifBlank { UNNAMED }
@@ -91,8 +65,6 @@ data class CreativeIsland(
  *   headers and parses the island cards.
  * - An island code reads Epic's public Data API at
  *   `https://api.fortnite.com/ecosystem/v1/islands/{code}` with FA11y's headers.
- * - The island's queue privacy comes from fortnite.gg's `/island/{code}/info`
- *   table, row `Island Queue Privacy`.
  *
  * fortnite.gg is read directly with browser headers. A plain direct read goes
  * first. If fortnite.gg refuses it or sends a Cloudflare challenge, a second
@@ -145,14 +117,6 @@ class CreativeIslands(
             title = string("title")?.trim().orEmpty(),
             creator = string("creatorCode")?.trim().orEmpty(),
         )
-    }
-
-    /** Reads the island's queue privacy from fortnite.gg's info page. */
-    fun privacy(rawCode: String): IslandPrivacy {
-        val code = CreativeIsland.normalizeCode(rawCode)
-            ?: throw DiscoveryFailure(BAD_CODE)
-        val html = getPage("$SITE/island/$code/info", browserHeaders(), PRIVACY_FAILED)
-        return parsePrivacy(html)
     }
 
     private fun browserHeaders(): List<Pair<String, String>> = listOf(
@@ -240,14 +204,6 @@ class CreativeIslands(
         return found.values.toList()
     }
 
-    /** Parses `Island Queue Privacy` from fortnite.gg's info page. */
-    internal fun parsePrivacy(html: String): IslandPrivacy {
-        val raw = PRIVACY_ROW.find(html)?.groupValues?.get(1)
-            ?: PRIVACY_TEXT.find(html)?.groupValues?.get(1)
-            ?: return IslandPrivacy.UNKNOWN
-        return IslandPrivacy.fromFortniteGg(clean(raw))
-    }
-
     private fun parsePlayers(raw: String): Int? {
         val cleaned = raw.uppercase().replace(",", "").trim()
         if (cleaned.isEmpty()) return null
@@ -302,7 +258,6 @@ class CreativeIslands(
 
         const val BAD_CODE = "An island code has 12 digits, like 1234-5678-9012."
         const val SEARCH_FAILED = "fortnite.gg did not answer the island search. Try again in a moment."
-        const val PRIVACY_FAILED = "fortnite.gg did not answer the island's privacy. Try again in a moment."
         const val CODE_LOOKUP_FAILED = "The island code lookup did not answer. Try again in a moment."
 
         // The card can carry extra attributes in any order. The code is kept as
@@ -327,14 +282,6 @@ class CreativeIslands(
         private val PLAYERS = Regex(
             """<div[^>]*class=["'][^"']*\bplayers\b[^"']*["'][^>]*>\s*<svg\b.*?(?:/>|</svg>)\s*([0-9.,]+[KMB]?)\s*</div>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-        )
-        private val PRIVACY_ROW = Regex(
-            """Island\s+Queue\s+Privacy\s*</t[dh]>\s*<t[dh][^>]*>(.*?)</t[dh]>""",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-        )
-        private val PRIVACY_TEXT = Regex(
-            """Island\s+Queue\s+Privacy\s+([A-Za-z ]+)""",
-            RegexOption.IGNORE_CASE,
         )
         private val TAG = Regex("""<[^>]*>""")
         private val WHITESPACE = Regex("""\s+""")

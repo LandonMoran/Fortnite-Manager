@@ -184,7 +184,7 @@ data class PendingSwitch(
 /** Where a chat goes: the party, or one friend. */
 data class ChatTarget(val title: String, val conversationId: String?, val friendId: String?)
 
-/** One line of a chat, with the name TalkBack says. */
+/** One line of a chat, with the name TalkBack says it. */
 data class ChatLine(val id: String, val sender: String, val text: String, val mine: Boolean)
 
 /** The chat key, kept in the app's own files so it survives a launch. */
@@ -316,7 +316,6 @@ data class AppState(
     val creativeCodeInput: String = "",
     val creativeSearchBusy: Boolean = false,
     val creativeLookupBusy: Boolean = false,
-    val creativePrivacyBusy: Boolean = false,
     val creativeResults: List<CreativeIsland> = emptyList(),
     val creativeSelected: CreativeIsland? = null,
     val creativeNote: String = "",
