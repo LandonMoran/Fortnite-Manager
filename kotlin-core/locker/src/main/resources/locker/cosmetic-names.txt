@@ -46,6 +46,7 @@ athenabackpack:backpack_applepound	Playful Cloud
 athenabackpack:backpack_apprentice	Mind's Eye
 athenabackpack:backpack_apronchow	Freddy's Back Boiler
 athenabackpack:backpack_apronchow_guitar	Freddy's Boilermaker
+athenabackpack:backpack_aptlygoose	Gifted Game Console
 athenabackpack:backpack_aquapeony	Tidal Floatie
 athenabackpack:backpack_arcanaagate	Daphne's Mystery Locket
 athenabackpack:backpack_arcticiceblue	Gohan's Cape
@@ -114,7 +115,9 @@ athenabackpack:backpack_bitfight	Skelly Bitz
 athenabackpack:backpack_bittersweet	Artillery Cooler
 athenabackpack:backpack_blankslate	Ascender's Wings
 athenabackpack:backpack_blazerveil	Clutch & Dagger
+athenabackpack:backpack_bleachpolo	Cyborg's Stocking
 athenabackpack:backpack_blessflan	Swords of Fire and Steel
+athenabackpack:backpack_blinksouter	Snuggly Silkie
 athenabackpack:backpack_blob_guitar	Slurp Blaster
 athenabackpack:backpack_blobrock	Homegrown Gym
 athenabackpack:backpack_blobrock_mic	Shweat Serenade
@@ -146,6 +149,8 @@ athenabackpack:backpack_bravebuild	Raven's Stare
 athenabackpack:backpack_brawngraze	Ducky Momo Plushie
 athenabackpack:backpack_brawngraze_guitar	Agent G Sharp
 athenabackpack:backpack_brawnybass	Powder Keg
+athenabackpack:backpack_breachcastleact	Seafue Skimboard
+athenabackpack:backpack_breachcastleaward	Neon Tfue
 athenabackpack:backpack_brightbuckles	Snowshadow Slingpack
 athenabackpack:backpack_brightion	Traveler-Class Tekpack
 athenabackpack:backpack_brinegleam	Bunny Hops
@@ -300,6 +305,7 @@ athenabackpack:backpack_craneanchor	Trap Television
 athenabackpack:backpack_cranegame	Clawz Retro
 athenabackpack:backpack_cranelaugh	Eternal Fortune
 athenabackpack:backpack_crawlytech	Lil' Pippa
+athenabackpack:backpack_crayongush	Glep
 athenabackpack:backpack_creamdecoy	Queen's Piece
 athenabackpack:backpack_creamdecoy_mic	Falsetto Fianchetto
 athenabackpack:backpack_creamskull_guitar	Marty's Gibson ES-345
@@ -660,6 +666,7 @@ athenabackpack:backpack_gummibarren	Wasteland Stoneshell
 athenabackpack:backpack_gumoutlaw	Bubbly Blowpack
 athenabackpack:backpack_hacker	Route Kit
 athenabackpack:backpack_hadtummy	Hadouken To Go
+athenabackpack:backpack_haikuheron	Snowflake
 athenabackpack:backpack_hammervice	Selina's Treasure Tote
 athenabackpack:backpack_hangedgrit	Airbound Ammunition
 athenabackpack:backpack_hangnine	Sharkie
@@ -766,6 +773,7 @@ athenabackpack:backpack_ionvial	Vector Shroud
 athenabackpack:backpack_ironblaze	Japor Snippet
 athenabackpack:backpack_ironclash	Wastelander's Wheel
 athenabackpack:backpack_ironlilac	Hope Star
+athenabackpack:backpack_islanddepth	Chip Griffin
 athenabackpack:backpack_ivorybrite	Double-Bladed Skully Satchel
 athenabackpack:backpack_ivorydwell	Ace's Cozy Pack
 athenabackpack:backpack_ivycross	Charmer's Coil
@@ -1020,6 +1028,8 @@ athenabackpack:backpack_orb_drum	Eerie Orbs
 athenabackpack:backpack_orbtwirl	Celebration Ball
 athenabackpack:backpack_orinblitz	Destined Fate Blade
 athenabackpack:backpack_orinchai	Celestial Guide
+athenabackpack:backpack_ouchbonus	Evenstar
+athenabackpack:backpack_ouchbonuscape	Aragorn's Cloak
 athenabackpack:backpack_outergarment	Maximal Emblem
 athenabackpack:backpack_outershell_drumstick	Ekonik
 athenabackpack:backpack_outershell_guitar	Shatter Sonic
@@ -1156,6 +1166,8 @@ athenabackpack:backpack_prodigyhaughty	Lavish Louie
 athenabackpack:backpack_prodigysage	Cerulean Clawpack
 athenabackpack:backpack_prolificcrest	Builder's Crest
 athenabackpack:backpack_prongcling	Prismo
+athenabackpack:backpack_psychicaioli	Gandalf's Fireworks
+athenabackpack:backpack_psychicaiolicape	Gandalf's Cloak
 athenabackpack:backpack_psychicaphid	Astral Mantis
 athenabackpack:backpack_puffinsmile	Spider-Man Noir's Satchel
 athenabackpack:backpack_purecereal	Ghost Face's Kit
@@ -1215,6 +1227,7 @@ athenabackpack:backpack_rankedsquish	O.X.R. Ranker
 athenabackpack:backpack_rankedtrooper	Zadie's Blade
 athenabackpack:backpack_raredelight	Rift Ribbon
 athenabackpack:backpack_raspberrypaw	Kawaii Cuddle Jr.
+athenabackpack:backpack_razorcurate	Eye of Sauron
 athenabackpack:backpack_rebelclaw	Renegade Rustcat
 athenabackpack:backpack_rebelfur	Garou Guard
 athenabackpack:backpack_rebeltempo	Power Scabbard
@@ -1232,6 +1245,7 @@ athenabackpack:backpack_reliableelk	MrDiamond Eyes
 athenabackpack:backpack_reload_astroanode	De-Rezz Tally
 athenabackpack:backpack_remotecontrol	Earth Rumble Belt
 athenabackpack:backpack_renegadewhip	Black Cat Backpack
+athenabackpack:backpack_repsslate	Smiling Friend
 athenabackpack:backpack_reptilianocean	Gorgon's Aegis
 athenabackpack:backpack_reptilianocean_mic	Gorgonik Mic
 athenabackpack:backpack_retrophotographer	Snapshot Pack
@@ -1287,6 +1301,7 @@ athenabackpack:backpack_saltybrim_pin	Backup Ring Portal
 athenabackpack:backpack_samerabbit	Lil Abilisk
 athenabackpack:backpack_sandalsite	Casey's Golf Bag
 athenabackpack:backpack_sandalsite_guitar	Casey Jones' Special
+athenabackpack:backpack_sandedferry	Murder Drone Wings
 athenabackpack:backpack_satincheddar	Frozone's Shield
 athenabackpack:backpack_satirecaneode	Power Morpher
 athenabackpack:backpack_saxopop	Starlit Heart
@@ -1335,6 +1350,7 @@ athenabackpack:backpack_shinystar	Brite's Shield
 athenabackpack:backpack_shirttilapia	T-Spheres
 athenabackpack:backpack_shiverflame	Raider's Trophy
 athenabackpack:backpack_shonestays	Widow's Kiss
+athenabackpack:backpack_shortershrubs	Solver Wings
 athenabackpack:backpack_shortrack	Cue Kit
 athenabackpack:backpack_shovelcrop	Yoruichi's Cape
 athenabackpack:backpack_shrimpstroll	T-Rex Topiary
@@ -1594,6 +1610,7 @@ athenabackpack:backpack_trackwaver	Mercy's Valkyrie Wings
 athenabackpack:backpack_tractorfair	Mining Robot Head
 athenabackpack:backpack_trafficblab	Carbonite Fishstick
 athenabackpack:backpack_traffichat	Bunsen Backburner
+athenabackpack:backpack_trapsoven	Robin's Order
 athenabackpack:backpack_treasurehunter_brigade	Goldy Duffel
 athenabackpack:backpack_tremormark	Mike's Backpack
 athenabackpack:backpack_trickcratecape	She-Ra's Cape
@@ -1623,6 +1640,7 @@ athenabackpack:backpack_underground_drum	Disruptor Kit
 athenabackpack:backpack_undergroundrebel	Legend's Modkit
 athenabackpack:backpack_uniquebeetle_bass	Maelstrummer
 athenabackpack:backpack_unluckyroll	Shogun's Pennants
+athenabackpack:backpack_unmixedmocha	Raven's Snow Globe
 athenabackpack:backpack_upbeatiguana	Adid-a-lotl Backpack
 athenabackpack:backpack_urchinquota_guitar	MadKat Smirk Axe
 athenabackpack:backpack_uskthump	World's Best Boss Mug
@@ -1678,6 +1696,7 @@ athenabackpack:backpack_waywardrebel	Star Woofer
 athenabackpack:backpack_wealthlambfate	Super Cape
 athenabackpack:backpack_weaveharbor	Never Back Down
 athenabackpack:backpack_weldflush	Flower-Flower Fruit
+athenabackpack:backpack_whistleslogan	Principessa Plushie
 athenabackpack:backpack_wideplane	Yoda
 athenabackpack:backpack_wideplane_drum	Endorian Drum Kit
 athenabackpack:backpack_wideplane_guitar	Seven-string Hallikset
@@ -1709,6 +1728,8 @@ athenabackpack:backpack_zebrascramble_bone	Piñata Brian
 athenabackpack:backpack_zencrash	Mini Mu Ren
 athenabackpack:backpack_zenithpair	HamiKuma's Bucket of Treats
 athenabackpack:backpack_zirconsweep	Beacon Glass
+athenabackpack:backpack_zoneolive	Legolas' Cloak
+athenabackpack:backpack_zoneolive_pack	Legolas' Quiver
 athenabackpack:bid_001_bluesquire	Squire Shield
 athenabackpack:bid_002_royaleknight	Royale Shield
 athenabackpack:bid_003_redknight	Red Shield
@@ -2819,6 +2840,7 @@ athenacharacter:character_anvilalarmrobin	Lil Tecca
 athenacharacter:character_applepound	Toji Fushiguro
 athenacharacter:character_apprentice	Nezumi
 athenacharacter:character_apronchow	Freddy Krueger
+athenacharacter:character_aptlygoose	Rugged Beast Boy
 athenacharacter:character_aquapeony	Tide Strider
 athenacharacter:character_arcanaagate	Daphne Blake
 athenacharacter:character_arcticbreeze	Agent Blanc
@@ -2883,7 +2905,9 @@ athenacharacter:character_bites	Bytes
 athenacharacter:character_bitfight	Pixie
 athenacharacter:character_bittersweet	Pineapple Pete
 athenacharacter:character_blazerveil	Antonia
+athenacharacter:character_bleachpolo	Chill Cyborg
 athenacharacter:character_blessflan	FIRE Master Kai
+athenacharacter:character_blinksouter	Cabin Cozy Starfire
 athenacharacter:character_blobrock	Brock
 athenacharacter:character_blockstack	Wrixel
 athenacharacter:character_blockstack_ziggy	Wrixel
@@ -2913,6 +2937,8 @@ athenacharacter:character_bravebuild	Marshall Never More
 athenacharacter:character_bravebuildsuper	Rap Boy
 athenacharacter:character_brawngraze	Buff Perry
 athenacharacter:character_brawnybass	Fish Thicc
+athenacharacter:character_breachcastleact	Seafue
+athenacharacter:character_breachcastleaward	Tfue
 athenacharacter:character_brightbionic	Luminary Hypatia
 athenacharacter:character_brightdisk	Heroic Hope
 athenacharacter:character_brightion	Comet
@@ -3054,6 +3080,7 @@ athenacharacter:character_craftglue	Himiko Toga
 athenacharacter:character_craneanchor	Billy
 athenacharacter:character_cranelaugh	Lady of Cranes
 athenacharacter:character_crawlytech	Dr. Theodore Flyesbee
+athenacharacter:character_crayongush	Allan
 athenacharacter:character_creamdecoy	Ivory Queen
 athenacharacter:character_creamskull_dove	Marty McFly
 athenacharacter:character_crimpperfume	Chlorophyll Ivy
@@ -3372,6 +3399,7 @@ athenacharacter:character_habitatsecurity_f	Cavalry Captain
 athenacharacter:character_habitatsecurity_g	Tank Gunner
 athenacharacter:character_hacker	The Administrator
 athenacharacter:character_hadtummy	Ryu (Street Fighter 2026)
+athenacharacter:character_haikuheron	Holiday Kim K
 athenacharacter:character_hammervice	Coastal Catwoman
 athenacharacter:character_hangnine	Malibu
 athenacharacter:character_hangspec_screech	Yoo-mi
@@ -3458,6 +3486,7 @@ athenacharacter:character_ionvial	Verity
 athenacharacter:character_ironblaze	Padmé Amidala
 athenacharacter:character_ironclash	Wastelander Dummy
 athenacharacter:character_ironlilac_sly	Shadow Blade Hope
+athenacharacter:character_islanddepth	Classic Peter Griffin
 athenacharacter:character_ivorybrite	Fashion Elite Skully
 athenacharacter:character_ivorydwell	Inoxtag
 athenacharacter:character_ivycross	Ani Konda
@@ -3674,6 +3703,7 @@ athenacharacter:character_omelettepop	Hensey
 athenacharacter:character_openended	Invincible
 athenacharacter:character_orinblitz	Oathbound Orin
 athenacharacter:character_orinchai	Prince Orin
+athenacharacter:character_ouchbonus	Aragorn
 athenacharacter:character_outergarment	Optimus Primal
 athenacharacter:character_outletverve	Fernet
 athenacharacter:character_outlinelove	Daenerys Targaryen
@@ -3820,6 +3850,7 @@ athenacharacter:character_prodigyfire	Joni the Scarlet
 athenacharacter:character_prodigyhaughty	Formal Lucien West
 athenacharacter:character_prodigysage	Huntress Helsie
 athenacharacter:character_prongcling	Fionna the Human
+athenacharacter:character_psychicaioli	Gandalf the Grey
 athenacharacter:character_psychicaphid	Zain
 athenacharacter:character_puffinsmile	Spider-Man Noir
 athenacharacter:character_pumpkinpunk_glitch	Chrome Punk
@@ -3865,6 +3896,7 @@ athenacharacter:character_rankedtroopernoble	Elite Zadie
 athenacharacter:character_raredelightsail	Rosy Rift Goddess Ariana
 athenacharacter:character_raspberrypaw_gummy	Kawaii Team Leader
 athenacharacter:character_raveneon	Beat Man
+athenacharacter:character_razorcurate	Sauron
 athenacharacter:character_rebarghoul	Heartbreaker Shadow
 athenacharacter:character_rebelclaw_aviator	Renegade Lynx
 athenacharacter:character_rebelfur	Lycan West
@@ -3883,6 +3915,7 @@ athenacharacter:character_relaystick	Horizon
 athenacharacter:character_relaystickbounty	Cosma
 athenacharacter:character_remotecontrol	Toph Beifong
 athenacharacter:character_renegadewhip	Deja Grimm
+athenacharacter:character_repsslate	Charlie
 athenacharacter:character_reptilianocean_sleek	Medusa
 athenacharacter:character_retroblade	Pixel Polli
 athenacharacter:character_retrophotographer	Lavendra
@@ -3936,6 +3969,7 @@ athenacharacter:character_saltlattice	Sakara
 athenacharacter:character_saltybrim_pin	Sonic the Hedgehog
 athenacharacter:character_samerabbit	Mantis
 athenacharacter:character_sandalsite	Casey Jones
+athenacharacter:character_sandedferry	Serial Designation N
 athenacharacter:character_satincheddar	Frozone
 athenacharacter:character_satirecane_ode	Green Ranger
 athenacharacter:character_saxopop	Hana Park
@@ -3979,6 +4013,7 @@ athenacharacter:character_shinystar	BriteStar
 athenacharacter:character_shirttilapia	Mister Terrific
 athenacharacter:character_shiverflame_ace	Brite Raider
 athenacharacter:character_shonestays	Widowmaker
+athenacharacter:character_shortershrubs	Uzi
 athenacharacter:character_shortrack	2-Ball
 athenacharacter:character_shovelcrop	Yoruichi Shihoin
 athenacharacter:character_shrimpstroll	Edward Scissorhands
@@ -4232,6 +4267,7 @@ athenacharacter:character_toymonkeyorca	GHOST Monks
 athenacharacter:character_trackwaver	Mercy
 athenacharacter:character_tractorfair	Garog
 athenacharacter:character_traffichat_boba	Joss
+athenacharacter:character_trapsoven	Boarder Robin
 athenacharacter:character_treasurehunter_brigade	Treasured Aura
 athenacharacter:character_treasurehunterfashionsfncs	Championship Aura
 athenacharacter:character_tremormark	Mike Wheeler
@@ -4263,6 +4299,7 @@ athenacharacter:character_undergroundrebel_fashion	Vengeance Jones
 athenacharacter:character_uniquebeetle	Cosmic Armor Singularity
 athenacharacter:character_unluckyroll	Shogun X
 athenacharacter:character_unluckyroll_npc	Shogun X
+athenacharacter:character_unmixedmocha	Winter Chic Raven
 athenacharacter:character_upbeatiguana	Chill Challenger
 athenacharacter:character_upbeatiguana_b	Glam Gunner
 athenacharacter:character_upbeatiguana_c	Vogue Vigilante
@@ -4323,6 +4360,7 @@ athenacharacter:character_weaveharbor	Nick Eh 30
 athenacharacter:character_weepingwoodsfestive	Winterfest Bushranger
 athenacharacter:character_weldflush	Ms. All Sunday
 athenacharacter:character_whimsydelve	The Girl
+athenacharacter:character_whistleslogan	Glenn Quagmire
 athenacharacter:character_wickedmindfncs	Chaos Champion
 athenacharacter:character_wideplane	Dagobah Luke
 athenacharacter:character_widowfoam	Vagatha
@@ -4350,6 +4388,7 @@ athenacharacter:character_zebrascramble_npc	NPC
 athenacharacter:character_zencrash	Carter Wu
 athenacharacter:character_zenithpair	HamiKuma
 athenacharacter:character_zirconsweep	Trace
+athenacharacter:character_zoneolive	Legolas
 athenacharacter:cid_001_athena_commando_f_default	Recruit
 athenacharacter:cid_002_athena_commando_f_default	Recruit
 athenacharacter:cid_003_athena_commando_f_default	Recruit
@@ -5866,6 +5905,7 @@ athenadance:eid_apprentice	I Need You to Concentrate
 athenadance:eid_apprenticeswirl	Hypnot-Eyes
 athenadance:eid_aprilbevie	Illegal
 athenadance:eid_apronchow	Freddy's Coming
+athenadance:eid_aptlygoose	Ice Bear-eaker
 athenadance:eid_aquapeony	Rescue Run
 athenadance:eid_arcanaagate	Creepy Canvas
 athenadance:eid_arcticiceblue	Gohan's Charging Up
@@ -6015,6 +6055,7 @@ athenadance:eid_brainflame	SHE DID IT AGAIN
 athenadance:eid_brakepedal	Zargnut Invisibility
 athenadance:eid_brandcreed	Test of Will
 athenadance:eid_brawnybass	Flaky Feast
+athenadance:eid_breachcastle	The Win-dow
 athenadance:eid_breakboy	Switchstep
 athenadance:eid_breakdance	Breakin'
 athenadance:eid_breakdance2	Breakneck
@@ -6081,6 +6122,7 @@ athenadance:eid_cargolying	No No No...
 athenadance:eid_carrotcake	Mischief Flip
 athenadance:eid_carrymazeflap	Electrified Flex
 athenadance:eid_cartwheel	Cartwheelin'
+athenadance:eid_cashcraze	Spend Dat
 athenadance:eid_cashier_hgq8x	Good Guy
 athenadance:eid_casinoreaper	Duelist's Card Trick
 athenadance:eid_cattlejar	Test Your Strength
@@ -6186,6 +6228,7 @@ athenadance:eid_couchcushion	JUST DANCE 2
 athenadance:eid_countingstars	Atmosphere
 athenadance:eid_countyfrog	Jellyfish Jam
 athenadance:eid_countyfrog_loaf	Lil' Big Jellyfish
+athenadance:eid_courtcase	BAD
 athenadance:eid_courtorder	Gavel Banger
 athenadance:eid_covertshadow	Glowstar
 athenadance:eid_cowboydance	Knee Slapper
@@ -6197,6 +6240,7 @@ athenadance:eid_crackshotclock	Around the Clock
 athenadance:eid_crackshotdance	Crackdown
 athenadance:eid_craftglue	Toga's Glee
 athenadance:eid_craneanchor	Billy's Tricycle
+athenadance:eid_crayongush	Mr. Boss Dance
 athenadance:eid_crazydance	Droop
 athenadance:eid_crazydanceraisin	Droop
 athenadance:eid_crazyfeet	Crazy Feet
@@ -6577,6 +6621,7 @@ athenadance:eid_gumball	Brain Candy
 athenadance:eid_gunspinnerteacup	Syrup Slinger
 athenadance:eid_gwaradance	Bold Stance
 athenadance:eid_hackysack	Sackin'
+athenadance:eid_haikuheron	Selfie Control
 athenadance:eid_hailingcab	Taxi!
 athenadance:eid_halfcourt	Mona Lisa
 athenadance:eid_halftime	Oblivion
@@ -6725,6 +6770,7 @@ athenadance:eid_intertwine	Culture Festival Dance
 athenadance:eid_irishjig	Step It Up
 athenadance:eid_ironlilac	Battle Blessing
 athenadance:eid_irons	Curling Iron
+athenadance:eid_islanddepth	Hurt Knee
 athenadance:eid_isolate	Destroy me
 athenadance:eid_ivorydwell	Lil' 4x4
 athenadance:eid_ivystub	Psychokinesis
@@ -6957,6 +7003,7 @@ athenadance:eid_modernmix	Chandelier
 athenadance:eid_monarch	Bracelets of Hephaestus
 athenadance:eid_montecarlo	Freemix
 athenadance:eid_montekeyboard	Keyed Up
+athenadance:eid_moonbeams	KGB
 athenadance:eid_moonwalking	Moon Bounce
 athenadance:eid_mooseporch	Fireworks Salvo
 athenadance:eid_moptwirl	Clean Up
@@ -7132,6 +7179,7 @@ athenadance:eid_prongcling	Mathematical Fist Bump
 athenadance:eid_prosper	Perfect Score
 athenadance:eid_provisitorprotest	Welcome!
 athenadance:eid_psychic_7so2z	Gangnam Style
+athenadance:eid_psychicaioli	You Shall Not Pass!
 athenadance:eid_psychicreader	Mind Reader
 athenadance:eid_pump	Pumpernickel
 athenadance:eid_pumpkindance	Pump It Up
@@ -7173,6 +7221,7 @@ athenadance:eid_rampcanal	Shadow Summoner
 athenadance:eid_rankedprogression	Burn Bright
 athenadance:eid_rascals	Roll Call
 athenadance:eid_raspberrypaw	Yatta!
+athenadance:eid_razorcurate	Eye of Sauron
 athenadance:eid_realcrown	Ranker's Flourish
 athenadance:eid_realm	Imperial March
 athenadance:eid_rebelclaw	Doze Dab
@@ -7233,6 +7282,7 @@ athenadance:eid_rubysnapper	Wheel Of Better Things
 athenadance:eid_ruckus	The Rick Dance
 athenadance:eid_ruckus_follower	The Rick Dance
 athenadance:eid_ruckusmini_hw9yf	Get Schwifty
+athenadance:eid_ruffriders	PASSENGER
 athenadance:eid_rumble_female	Sakura's Victory Sway
 athenadance:eid_rumble_male	Blanka Backflip
 athenadance:eid_runningman	Running Man
@@ -7249,6 +7299,7 @@ athenadance:eid_saltybrim	Go Super Sonic
 athenadance:eid_saltysumo	Sumo Salt Throw
 athenadance:eid_salute	Salute
 athenadance:eid_sandalsite	Casey Jones Taunt
+athenadance:eid_sandedferry	Solver Slide
 athenadance:eid_sandmansion	Sand Castle
 athenadance:eid_sandwichbop	Go Mufasa
 athenadance:eid_santaclara	São Paulo
@@ -7668,6 +7719,7 @@ athenadance:eid_wellplayed	Good Game, Well Played
 athenadance:eid_whereismatt	Where Is Matt?
 athenadance:eid_whirlwind	Whirlwind
 athenadance:eid_whisk	Classy
+athenadance:eid_whistleslogan	Giggity-Giggity-Goo!
 athenadance:eid_wiggle	Wiggle
 athenadance:eid_wiggleraisin	Wiggle
 athenadance:eid_wildthings	Childlike Things
@@ -8370,8 +8422,10 @@ athenadance:emoticon_avenuepole	Waka Waka
 athenadance:emoticon_bandsoda	Hi Slurpuppy!
 athenadance:emoticon_bentbaton	Storm Beast's LOL
 athenadance:emoticon_berryflight	Roxberry
+athenadance:emoticon_bingobush	The One Ring
 athenadance:emoticon_bloomscar	Chopper's Jolly Roger
 athenadance:emoticon_bolddorm	100 Thieves
+athenadance:emoticon_breachcastle	Winkfue
 athenadance:emoticon_briskimp	Prince's Flake
 athenadance:emoticon_briskreign	King Chillin'
 athenadance:emoticon_brokengravel	No Rats
@@ -8424,6 +8478,7 @@ athenadance:emoticon_fruitfire	Springfield Heart Hands
 athenadance:emoticon_funkyfeather	Cluster's Cheers
 athenadance:emoticon_galaxyswish	Nebula Bone
 athenadance:emoticon_gardentidy	ISABEL
+athenadance:emoticon_geckowheat	Worried Pim
 athenadance:emoticon_geoidtuskcup	Po!
 athenadance:emoticon_gnatgala	TGIF
 athenadance:emoticon_graffititon	ROY G Barf
@@ -8441,6 +8496,8 @@ athenadance:emoticon_hydrodrift	Pack Leader
 athenadance:emoticon_iciclecane	Windfrost's Facepalm
 athenadance:emoticon_indoorlace	Happy Mei Mei
 athenadance:emoticon_infinitebr	Run It Again
+athenadance:emoticon_islanddepthbreath	Cheerful Chip
+athenadance:emoticon_jeweltest	What the Deuce?
 athenadance:emoticon_kartrocket	Burning GG Dice
 athenadance:emoticon_knavegourd	Sweet Fish
 athenadance:emoticon_lanternfest26	Love The Game
@@ -8585,6 +8642,7 @@ athenadance:emoticon_sproutkeep	Heart's Beat
 athenadance:emoticon_squibblysquid	No Fishsticks
 athenadance:emoticon_squidglisten	POW!! ZAP!!! BANG!
 athenadance:emoticon_steedshimmer	Dasha's Hiss
+athenadance:emoticon_storystern	Bothered Brian
 athenadance:emoticon_stridemice	Daft Helmets
 athenadance:emoticon_stw_f2p	Save the World Mood
 athenadance:emoticon_summerroadtrip2025	Cool Sun
@@ -9115,6 +9173,7 @@ athenadance:spray_brawnybass	The Muscle
 athenadance:spray_brawnybass2	Buffer Fish
 athenadance:spray_brcup	The Cup
 athenadance:spray_brcup4	Surf's Cup
+athenadance:spray_breachcastle	Caught By Tfue
 athenadance:spray_briskreign	Ice King's Grasp
 athenadance:spray_briskreign2	Foundation On Ice
 athenadance:spray_briskreigncc	Ice Kingdom Crest
@@ -10498,6 +10557,7 @@ athenaglider:glider_prairieskip	Wasteland Speeder
 athenaglider:glider_prismatic	Prismatic
 athenaglider:glider_privatejet	Jack's Sled
 athenaglider:glider_proxytest	Glider
+athenaglider:glider_psychicaioli	Gwaihir the Windlord
 athenaglider:glider_puzzleshed	Jake Chute
 athenaglider:glider_quartz	Everything's End
 athenaglider:glider_quichelorrainelime	Private Jet
@@ -11780,6 +11840,7 @@ athenaitemwrap:wrap_shinysear	Luxury Protector
 athenaitemwrap:wrap_shinystar	Brave and Brite
 athenaitemwrap:wrap_shiverflame	Wasteland Brite
 athenaitemwrap:wrap_shonestays	Widowmaker's Salute
+athenaitemwrap:wrap_shortershrubs	Drone Special
 athenaitemwrap:wrap_shovelcrop	Shunko Raijin Senkei Style
 athenaitemwrap:wrap_silentnovel	Mmm... Donuts
 athenaitemwrap:wrap_silenttempoblue	Timeless Age
@@ -11899,6 +11960,7 @@ athenaitemwrap:wrap_totalflock	Raiden Lightning Bolt
 athenaitemwrap:wrap_toughpack	Zipped Up
 athenaitemwrap:wrap_trackwaver	Mark of Mercy
 athenaitemwrap:wrap_traffichat	Strange Concoction
+athenaitemwrap:wrap_trapsoven	Snowbird
 athenaitemwrap:wrap_triangledance	Pointin' Flow
 athenaitemwrap:wrap_trickydino	Saur Teeth
 athenaitemwrap:wrap_troutwrist	Nanamantium
@@ -12388,6 +12450,7 @@ athenaloadingscreen:loadingscreen_radiumfox	Hot Rod T-60 Power Armor
 athenaloadingscreen:loadingscreen_radiumfox2	T-60 Power Armor
 athenaloadingscreen:loadingscreen_ranked_crz	Go CRZ
 athenaloadingscreen:loadingscreen_raspberrypaw	Spread the Kawaii
+athenaloadingscreen:loadingscreen_razorcurate	Fires of Mordor
 athenaloadingscreen:loadingscreen_rebelclaw	Renegade Lynx
 athenaloadingscreen:loadingscreen_rebelclaw2	Dark Storm Renegade Lynx
 athenaloadingscreen:loadingscreen_redpepper	Doom Slayer
@@ -13404,6 +13467,7 @@ athenapickaxe:pickaxe_applepound	Sharpened Playful Cloud
 athenapickaxe:pickaxe_apprentice	Fanged Foresight
 athenapickaxe:pickaxe_apronchow	Freddy's Glove
 athenapickaxe:pickaxe_apronchow_guitar	Freddy's Boilermaker
+athenapickaxe:pickaxe_aptlygoose	Bear Boy's Gauntlets
 athenapickaxe:pickaxe_aquapeony	Sea Bobber
 athenapickaxe:pickaxe_arcanaagate	Creepy Candelabra
 athenapickaxe:pickaxe_arcticiceblue	Gohan's Beast Axe
@@ -13476,8 +13540,10 @@ athenapickaxe:pickaxe_bitfight	Byte Bashers
 athenapickaxe:pickaxe_bittersweet	Pineapple Parasol
 athenapickaxe:pickaxe_blankslate	Ascension Blade
 athenapickaxe:pickaxe_blazerveil	Elegance Blade
+athenapickaxe:pickaxe_bleachpolo	Cybernetic Ice Climbers
 athenapickaxe:pickaxe_blessflan	Swords of Fire and Steel
 athenapickaxe:pickaxe_blighteddriver	Driver of Darkness
+athenapickaxe:pickaxe_blinksouter	Starfire's Snowflake Orbs
 athenapickaxe:pickaxe_blob_guitar	Slurp Blaster
 athenapickaxe:pickaxe_blobrock	Floret Reppers
 athenapickaxe:pickaxe_blobrock_mic	Shweat Serenade
@@ -13511,6 +13577,8 @@ athenapickaxe:pickaxe_bravebuild	Axe 'Bout Me
 athenapickaxe:pickaxe_brawngraze	Perry the Inaction Figure
 athenapickaxe:pickaxe_brawngraze_guitar	Agent G Sharp
 athenapickaxe:pickaxe_brawnybass	Dumbbell Driver
+athenapickaxe:pickaxe_breachcastleact	Seafue Slicer
+athenapickaxe:pickaxe_breachcastleaward	The Crosshair
 athenapickaxe:pickaxe_brightion	Rip Wrecker
 athenapickaxe:pickaxe_brinegleam	Lola's Game Ball
 athenapickaxe:pickaxe_briskreign	Exalted Scepter
@@ -13647,6 +13715,7 @@ athenapickaxe:pickaxe_craftglue	Himiko Toga's Blade
 athenapickaxe:pickaxe_craneanchor	Spiralized Slicer
 athenapickaxe:pickaxe_cranelaugh	Gilded Naginata
 athenapickaxe:pickaxe_crawlytech	The Shocking Conclusion
+athenapickaxe:pickaxe_crayongush	Clippy Smasher
 athenapickaxe:pickaxe_creamdecoy_mic	Falsetto Fianchetto
 athenapickaxe:pickaxe_creamskull_dove	Camcorder Crusher
 athenapickaxe:pickaxe_creamskull_guitar	Marty's Gibson ES-345
@@ -13956,6 +14025,7 @@ athenapickaxe:pickaxe_gulchtruce	The Flame of Siege
 athenapickaxe:pickaxe_gumoutlaw	Bubble Burster
 athenapickaxe:pickaxe_hackerpass_hacker	Command Executor
 athenapickaxe:pickaxe_hadtummy	Hado Fists
+athenapickaxe:pickaxe_haikuheron	Kim’s Cozy Tote
 athenapickaxe:pickaxe_hammervice	Riptide Claws
 athenapickaxe:pickaxe_hangedgrit	Eagle's Talons
 athenapickaxe:pickaxe_hangnine	Shaka Shark Slapper
@@ -14894,6 +14964,7 @@ athenapickaxe:pickaxe_ionvial	Variable Slicer
 athenapickaxe:pickaxe_ironblaze	Royal Naboo Staff
 athenapickaxe:pickaxe_ironclash	Dummy Smacker
 athenapickaxe:pickaxe_ironlilac	Night Kama
+athenapickaxe:pickaxe_islanddepth	The Ostrich
 athenapickaxe:pickaxe_ivorybrite	Skully Light Club
 athenapickaxe:pickaxe_ivorydwell	Kaizen Mountain Axes
 athenapickaxe:pickaxe_ivycross	Snakebite Slasher
@@ -15131,6 +15202,7 @@ athenapickaxe:pickaxe_openended	Reaniman Arm
 athenapickaxe:pickaxe_orb_drum	Eerie Orbs
 athenapickaxe:pickaxe_orinblitz	Destined Fate Blade
 athenapickaxe:pickaxe_orinchai	Prince Orin's Polearm
+athenapickaxe:pickaxe_ouchbonus	Anduril
 athenapickaxe:pickaxe_outergarment	Sonic Swords
 athenapickaxe:pickaxe_outershell_drumstick	Ekonik
 athenapickaxe:pickaxe_outershell_guitar	Shatter Sonic
@@ -15254,6 +15326,7 @@ athenapickaxe:pickaxe_prodigyfire	Oath's Hold
 athenapickaxe:pickaxe_prodigyhaughty	Westward Knuckles
 athenapickaxe:pickaxe_prodigysage	Twice Bitten
 athenapickaxe:pickaxe_prongcling	Fionna's Crystal Sword
+athenapickaxe:pickaxe_psychicaioli	Glamdring and Staff
 athenapickaxe:pickaxe_psychicaphid	Proxima Blade
 athenapickaxe:pickaxe_puffinsmile	Knuckle Dagger
 athenapickaxe:pickaxe_punkdevilvibe	Starfall
@@ -15310,6 +15383,7 @@ athenapickaxe:pickaxe_rankedtandem	Corny Combo
 athenapickaxe:pickaxe_rankedtandem_reload	Corny Combo Reloaded
 athenapickaxe:pickaxe_rankedtrooper	Zadie's Blade
 athenapickaxe:pickaxe_raspberrypaw	Ultracute Bear Bat!
+athenapickaxe:pickaxe_razorcurate	Sauron's Mace
 athenapickaxe:pickaxe_rebelclaw	Scratchmark Shredder
 athenapickaxe:pickaxe_rebelfur	Lucien's Claws
 athenapickaxe:pickaxe_rebeltempo	He-Man's Weaponry
@@ -15325,6 +15399,7 @@ athenapickaxe:pickaxe_relaystick_keytar	Festival Keys
 athenapickaxe:pickaxe_remotecontrol	War Hammers
 athenapickaxe:pickaxe_renegaderaider_spark	Red Hot Revenge
 athenapickaxe:pickaxe_renegadewhip	Broom Basher
+athenapickaxe:pickaxe_repsslate	Hero's Sword
 athenapickaxe:pickaxe_reptilianocean	The Gorgonblades
 athenapickaxe:pickaxe_reptilianocean_mic	Gorgonik Mic
 athenapickaxe:pickaxe_retrowheels	Petrol Pump
@@ -15376,6 +15451,7 @@ athenapickaxe:pickaxe_samerabbit	Insectoid Claws
 athenapickaxe:pickaxe_samuraibluelight	Three-Claw
 athenapickaxe:pickaxe_sandalsite	Casey's Hockey Stick
 athenapickaxe:pickaxe_sandalsite_guitar	Casey Jones' Special
+athenapickaxe:pickaxe_sandedferry	Disassembly Claws
 athenapickaxe:pickaxe_satincheddar	Frozone's Shield
 athenapickaxe:pickaxe_satirecane_ode	Dragon Dagger
 athenapickaxe:pickaxe_saxopop	Heartbreaker Lightstick
@@ -15425,6 +15501,7 @@ athenapickaxe:pickaxe_shinystar	Brite's Shield
 athenapickaxe:pickaxe_shirttilapia	T-Axe
 athenapickaxe:pickaxe_shiverflame	Bitey
 athenapickaxe:pickaxe_shonestays	Widowmaker's Fang
+athenapickaxe:pickaxe_shortershrubs	Solver Pickaxe
 athenapickaxe:pickaxe_shortrack	Rack Attackers
 athenapickaxe:pickaxe_shovelcrop	Shunryu Kokubyo Senki Arms
 athenapickaxe:pickaxe_shrimpstroll	Scissor Hands
@@ -15662,6 +15739,7 @@ athenapickaxe:pickaxe_tracepaper	Wick's Katana
 athenapickaxe:pickaxe_trackwaver	Caduceus Pickaxe
 athenapickaxe:pickaxe_tractorfair	Skaarj Razik
 athenapickaxe:pickaxe_traffichat	Titrationator
+athenapickaxe:pickaxe_trapsoven	Robin's Snowboard
 athenapickaxe:pickaxe_treasurehunter_brigade	Gleaming Batblade
 athenapickaxe:pickaxe_tremormark	Mike's Investigation Kit
 athenapickaxe:pickaxe_trickcrate	Sword of Protection
@@ -15690,6 +15768,7 @@ athenapickaxe:pickaxe_undergroundrebel	The Takedown
 athenapickaxe:pickaxe_uniquebeetle	Void's Bane
 athenapickaxe:pickaxe_uniquebeetle_bass	Maelstrummer
 athenapickaxe:pickaxe_unluckyroll	Serrated Demonfang
+athenapickaxe:pickaxe_unmixedmocha	Dark Magic Orbs
 athenapickaxe:pickaxe_upbeatiguana	Sole Slasher
 athenapickaxe:pickaxe_urchinquota_guitar	MadKat Smirk Axe
 athenapickaxe:pickaxe_uskthump	Dundie
@@ -15744,6 +15823,7 @@ athenapickaxe:pickaxe_waywardrebelfncs	FNCS Tape Decker
 athenapickaxe:pickaxe_wealthlambfate	Crystal Smasher
 athenapickaxe:pickaxe_weaveharbor	Eh Crown
 athenapickaxe:pickaxe_weldflush	Slalom Vine
+athenapickaxe:pickaxe_whistleslogan	Quagmire's Fuzzy Dice
 athenapickaxe:pickaxe_wideplane	Yoda's Cane
 athenapickaxe:pickaxe_wideplane_drum	Endorian Drum Kit
 athenapickaxe:pickaxe_wideplane_guitar	Seven-string Hallikset
@@ -15775,6 +15855,7 @@ athenapickaxe:pickaxe_zebrascramble_bacon	The Scratcher
 athenapickaxe:pickaxe_zencrash	Stunt Chucks
 athenapickaxe:pickaxe_zenithpair	HamiKuma's Paws
 athenapickaxe:pickaxe_zirconsweep	Nomad's Spear
+athenapickaxe:pickaxe_zoneolive	Elven Knives
 athenapickaxe:sicklebatpickaxe	Batsickle
 athenapickaxe:skiicepickaxe	Cliffhanger
 athenapickaxe:spikypickaxe	Spiky
@@ -16219,6 +16300,7 @@ cosmeticcompanion:companion_bamboom	P.A.N.D.A. Team Jr.
 cosmeticcompanion:companion_bandsoda	Slurp Puppy
 cosmeticcompanion:companion_barrelwimp	Howlee Skye
 cosmeticcompanion:companion_beachcavalier	Sandy Spaniel
+cosmeticcompanion:companion_bingobush	Gollum
 cosmeticcompanion:companion_birthmitten	Snowball
 cosmeticcompanion:companion_bitterdolly	Peppermint Butler
 cosmeticcompanion:companion_bloomscar	Tony Tony Chopper
@@ -16249,11 +16331,13 @@ cosmeticcompanion:companion_flourcut	The Best Cat
 cosmeticcompanion:companion_fondcuddles	Cupid Kitty
 cosmeticcompanion:companion_fuzzysock	Cardamom
 cosmeticcompanion:companion_galaxyswish	Fox Fur Nebula
+cosmeticcompanion:companion_geckowheat	Pim
 cosmeticcompanion:companion_generalhound	The Dane
 cosmeticcompanion:companion_headwhale	Leviathan Jr.
 cosmeticcompanion:companion_honeysting	Beebo
 cosmeticcompanion:companion_hoppybun	Bun Bun Jr.
 cosmeticcompanion:companion_icyscarf	Globey
+cosmeticcompanion:companion_jeweltest	Stewie Griffin
 cosmeticcompanion:companion_knavegourd	Jack-O'-Cat
 cosmeticcompanion:companion_lavarex	Magnus
 cosmeticcompanion:companion_listdizzy	Morgana (P5R)
@@ -16289,6 +16373,7 @@ cosmeticcompanion:companion_sniffrust	Dodger
 cosmeticcompanion:companion_snugloaf	Calm Capy
 cosmeticcompanion:companion_spendplume	Patrick Star
 cosmeticcompanion:companion_spheredaily	Dog (Pen & Ink)
+cosmeticcompanion:companion_storystern	Brian Griffin
 cosmeticcompanion:companion_talonscone	Scales
 cosmeticcompanion:companion_tapitime	Bobomi
 cosmeticcompanion:companion_teapup	Teacup Chi-Pup
@@ -16607,6 +16692,7 @@ cosmeticshoes:shoes_ruralpumpteeth	adidas Campus 00s 'Black'
 cosmeticshoes:shoes_saintapplytask	Converse Chuck 70 'Cracked Egg'
 cosmeticshoes:shoes_saltfin	Fishy Flippers
 cosmeticshoes:shoes_saltybrimbash	Sonic Grind Shoes
+cosmeticshoes:shoes_sandedferry	Sneaky Drones
 cosmeticshoes:shoes_sashskewerbumble	Crocs Classic Cozzzy Slipper 'Pink Milk'
 cosmeticshoes:shoes_sashskewerstinger	Crocs Classic Crafted Clog 'Aloe'
 cosmeticshoes:shoes_scalysalt	Swamp Slippies
@@ -16690,6 +16776,7 @@ cosmeticshoes:shoes_twangfrondroad	Awake NY x Air Jordan 5 'Boro Arctic Pink'
 cosmeticshoes:shoes_twangfrondsow	Nike Air More Uptempo 'Black/Silver'
 cosmeticshoes:shoes_twangfrondtip	Awake NY x Air Jordan 5 'Boro Racer Blue'
 cosmeticshoes:shoes_umamiglintochre	Nike Air Baltoro
+cosmeticshoes:shoes_unmixedmocha	Raven's Fur Boots
 cosmeticshoes:shoes_usersigil	Converse Chuck Taylor 'Hot Pink'
 cosmeticshoes:shoes_uskthumpfix	Kevin's Dress Shoes
 cosmeticshoes:shoes_vanefetasalt	Vans Sk8-Hi 'Racing Red'
@@ -16748,10 +16835,15 @@ sparkssong:sid_placeholder_1000	Welcome to Barrier Bay
 sparkssong:sid_placeholder_1001	Rowdy
 sparkssong:sid_placeholder_1002	The Wardens
 sparkssong:sid_placeholder_1003	Dance of the Sugarplum Fairy
+sparkssong:sid_placeholder_1004	The Four Seasons: Winter (UK Drill Remix)
 sparkssong:sid_placeholder_1005	Naughty List
 sparkssong:sid_placeholder_1006	Carol of the Bells
+sparkssong:sid_placeholder_1012	Disassembly Required
+sparkssong:sid_placeholder_1013	The Knife Dance
 sparkssong:sid_placeholder_102	Dog Days Are Over
+sparkssong:sid_placeholder_1020	Last Christmas
 sparkssong:sid_placeholder_1025	Deck The Wall
+sparkssong:sid_placeholder_1026	Feliz Navidad
 sparkssong:sid_placeholder_103	March Of The Pigs
 sparkssong:sid_placeholder_104	Less Than
 sparkssong:sid_placeholder_105	Ride Wit Me
